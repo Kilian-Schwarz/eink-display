@@ -4,7 +4,7 @@ labels: [Fehler]
 body:
   - type: markdown
     attributes: { value: "Alles hier ist öffentlich. Bitte keine WLAN-Namen, Passwörter, Kalenderadressen oder Fotos von Personen." }
-  - { type: textarea, id: was, attributes: { label: Was ist passiert, und was hattest du erwartet? }, validations: { required: true } }
+  - { type: textarea, id: was, attributes: { label: "Was ist passiert, und was hattest du erwartet?" }, validations: { required: true } }
   - { type: input, id: version, attributes: { label: Version, description: "Steht in der Oberfläche unter „Gerät“" } }
   - { type: dropdown, id: pi, attributes: { label: Raspberry Pi, options: [Zero W, Zero 2 W, 3B, anderer] } }
   - { type: dropdown, id: display, attributes: { label: Display, options: ["Waveshare 7,5 Zoll V2", "Waveshare 7,3 Zoll E", anderes] } }

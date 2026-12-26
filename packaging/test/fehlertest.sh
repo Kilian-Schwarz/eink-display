@@ -153,7 +153,7 @@ daten)
     endet_mit 1.0.0 "umgeschrieben und abgestürzt"
     check "Plan ist wieder der alte" 'grep -q alt "$D/schedule.json"'
     check "Stand der neuen Version aufgehoben" 'grep -q neu "$D/after-update/schedule.json"'
-    check "Sicherung nur für den Dienst lesbar" '[ "$(stat -f %Lp "$D/before-update" 2>/dev/null || stat -c %a "$D/before-update")" = 700 ]'
+    check "Sicherung nur für den Dienst lesbar" '[ "$(stat -c %a "$D/before-update" 2>/dev/null || stat -f %Lp "$D/before-update")" = 700 ]'
     # Nach der Freigabe: nur das Unlesbare zurück, alles andere bleibt.
     frame
     publish 1.1.0 wandelt-gut 2

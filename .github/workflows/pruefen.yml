@@ -27,7 +27,13 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST" --profile minimal --component clippy && rustup default "$RUST"
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings -A clippy::result_large_err -A clippy::type_complexity
+      - name: clippy
+        run: |
+          rc=0
+          cargo clippy --locked --workspace --all-targets --keep-going --message-format short -- -D warnings -A clippy::result_large_err -A clippy::type_complexity 2>clippy.log || rc=$?
+          cat clippy.log
+          grep -E ': error' clippy.log | sed 's/^/::error::/' || true
+          exit "$rc"
       - run: cargo test --locked --workspace
       - run: find crates -name '*.test.mjs' -print0 | xargs -0 node --test
       - name: shellcheck
@@ -52,7 +58,13 @@ jobs:
       - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       - run: cargo build --manifest-path packaging/test/updater/Cargo.toml
       - name: Fehlertest der Updates
-        run: EINK_TESTUPDATER="$PWD/packaging/test/updater/target/debug/eink-testupdater" packaging/test/fehlertest.sh
+        # Fehler auch als Anmerkung, die ohne Anmeldung lesbar ist.
+        run: |
+          rc=0
+          EINK_TESTUPDATER="$PWD/packaging/test/updater/target/debug/eink-testupdater" packaging/test/fehlertest.sh >test.log 2>&1 || rc=$?
+          cat test.log
+          sed -n 's/^  FEHLER /::error::/p' test.log
+          exit "$rc"
 
   cross:
     runs-on: ubuntu-latest

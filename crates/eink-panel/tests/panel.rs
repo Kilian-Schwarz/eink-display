@@ -255,12 +255,8 @@ fn partial_over_gray_can_be_turned_off() {
     p.show(Mode::Gray4, &old, manual(false)).unwrap();
     let r = p.show_windows(Mode::Gray4, &fill(old, CLOCK, 0), &[CLOCK]);
     assert!(matches!(r, Err(Error::NeedsFull(NeedsFull::GrayFrame))));
-    for mode in [Mode::Mono] {
-        assert_eq!(
-            Model::Epd7in5V2.limits(mode).max_partials,
-            Some(DEFAULT_MAX_PARTIALS)
-        );
-    }
+    assert_eq!(Model::Epd7in5V2.limits(Mode::Mono).max_partials, Some(DEFAULT_MAX_PARTIALS));
+    assert_eq!(Model::Epd7in5V2.limits(Mode::Gray4).max_partials, None);
 }
 
 #[test]
