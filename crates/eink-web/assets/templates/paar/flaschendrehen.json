@@ -1,0 +1,23 @@
+{
+ "name": "Flaschendrehen",
+ "about": "Die Flasche zeigt jeden Tag, wer dran ist",
+ "purposes": ["paar","familie"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {"at":"2027-05-14T08:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":31.3,"y":221,"width":270,"height":140,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":30,"ry":30,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":350},
+  {"id":"shape-2","type":"shape","x":188.9,"y":193.2,"width":100,"height":140,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":350},
+  {"id":"shape-3","type":"shape","x":198.8,"y":191.5,"width":180,"height":140,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":90,"ry":70,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":350},
+  {"id":"shape-4","type":"shape","x":343.9,"y":208.5,"width":120,"height":56,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":350},
+  {"id":"shape-5","type":"shape","x":446.9,"y":182.2,"width":26,"height":72,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":350},
+  {"id":"shape-6","type":"shape","x":77.1,"y":227.1,"width":136,"height":112,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":8,"ry":8},"rotation":350},
+  {"id":"text","type":"text","x":97.5,"y":233.7,"width":96,"height":92,"properties":{"text":"♥","fontSize":74,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":74,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":350},
+  {"id":"text-2","type":"text","x":32,"y":24,"width":740,"height":84,"properties":{"text":"Heute bist du dran:","fontSize":64,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":40,"fit":"shrink"}},
+  {"id":"wer","type":"text","x":500,"y":116,"width":284,"height":190,"properties":{"text":"Jonte","fontSize":100,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Jonte","Mira"]}],"askDay":true,"slot":"wer","ask":"Wer wechselt sich ab?","askHint":"Je Zeile ein Name, jeden Tag ist der nächste dran","askMax":10,"onColor":{"color":"#FF0000"}}},
+  {"id":"was","type":"text","x":32,"y":380,"width":740,"height":84,"properties":{"text":"Müll, Blumen und das Fach, das keiner aufräumt.","fontSize":44,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"was","ask":"Was ist zu tun?","askMax":60}}
+ ]
+}

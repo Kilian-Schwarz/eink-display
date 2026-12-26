@@ -1,0 +1,23 @@
+{
+ "name": "Rollo hoch",
+ "about": "Das erste Licht im Fenster und dein Morgengruß",
+ "purposes": ["spruch","schlicht","familie"],
+ "family": "edel",
+ "style": "schlicht",
+ "plan": "morgens",
+ "preview": {"at":"2027-05-14T07:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":800,"height":35,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-2","type":"shape","x":0,"y":42,"width":800,"height":35,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-3","type":"shape","x":0,"y":84,"width":800,"height":35,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-4","type":"shape","x":0,"y":126,"width":800,"height":35,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-5","type":"shape","x":-9.9,"y":167.9,"width":830,"height":24,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0.8000000000000114},
+  {"id":"shape-6","type":"shape","x":716,"y":186,"width":4,"height":150,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-7","type":"shape","x":697,"y":335,"width":42,"height":42,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":7,"rx":21,"ry":21,"onColor":{"stroke":"#0000FF"}}},
+  {"id":"gruss","type":"text","x":40,"y":222,"width":650,"height":140,"properties":{"text":"Guten Morgen","fontSize":110,"fontFamily":"Times New Roman","verticalAlign":"middle","minFontSize":48,"fit":"shrink","slot":"gruss","askPart":"morgens","ask":"Dein Gruß","askMax":24}},
+  {"id":"satz","type":"text","x":44,"y":378,"width":640,"height":60,"properties":{"text":"Der Kaffee läuft, das Bad ist frei.","fontSize":38,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Was sagst du dazu?","askMax":44}}
+ ]
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=E-Ink-Bilderrahmen: Dateien der Boot-Partition auswerten
+After=local-fs.target boot-firmware.mount
+Before=eink.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/eink/eink-boot
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

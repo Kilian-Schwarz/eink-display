@@ -1,0 +1,14 @@
+{
+  "message": "Image uploaded successfully",
+  "filename": "beispiel-1.jpg",
+  "meta": {
+    "filename": "beispiel-1.jpg",
+    "original_name": "Ausflug.jpg",
+    "uploaded_at": "2027-02-10T17:00:00Z",
+    "size": 240123,
+    "width": 1600,
+    "height": 960,
+    "mime_type": "image/jpeg",
+    "has_thumb": true
+  }
+}

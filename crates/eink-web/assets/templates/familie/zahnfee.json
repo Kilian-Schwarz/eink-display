@@ -1,0 +1,27 @@
+{
+ "name": "Post an die Zahnfee",
+ "about": "Der wievielte Zahn ist es, und was soll sie wissen?",
+ "purposes": ["familie","persoenlich","anlass"],
+ "family": "freundlich",
+ "style": "verspielt",
+ "preview": {"at":"2027-03-09T19:30:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":87.1,"y":242.5,"width":116,"height":210,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":58,"ry":105},"rotation":10},
+  {"id":"shape-2","type":"shape","x":200.6,"y":262.7,"width":116,"height":210,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":58,"ry":105},"rotation":350},
+  {"id":"shape-3","type":"shape","x":36,"y":40,"width":196,"height":220,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":98,"ry":110}},
+  {"id":"shape-4","type":"shape","x":170,"y":40,"width":196,"height":220,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":98,"ry":110}},
+  {"id":"shape-5","type":"shape","x":36,"y":88,"width":330,"height":222,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":70,"ry":70}},
+  {"id":"shape-6","type":"shape","x":130,"y":74,"width":140,"height":120,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zahl","type":"text","x":70,"y":78,"width":262,"height":166,"properties":{"text":"5.","fontSize":170,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":80,"fit":"shrink","slot":"zahl","ask":"Der wievielte Zahn ist es?","askHint":"Zum Beispiel 5.","askMax":3,"onColor":{"color":"#FF0000"}}},
+  {"id":"was","type":"text","x":62,"y":246,"width":278,"height":54,"properties":{"text":"Wackelzahn","fontSize":40,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"was","ask":"Was steht darunter?","askMax":14}},
+  {"id":"text","type":"text","x":366,"y":24,"width":86,"height":82,"properties":{"text":"✨","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"text-2","type":"text","x":676,"y":14,"width":109,"height":104,"properties":{"text":"🌙","fontSize":84,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":84,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"text-3","type":"text","x":4,"y":408,"width":55,"height":52,"properties":{"text":"✨","fontSize":42,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":42,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"text-4","type":"text","x":408,"y":118,"width":370,"height":78,"properties":{"text":"Liebe Zahnfee,","fontSize":54,"fontFamily":"Eink Schmuck","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"brief","type":"text","x":410,"y":200,"width":364,"height":178,"properties":{"text":"er liegt unter dem Kissen. Bitte leise sein, der Hund schläft auch hier.","fontSize":40,"fontFamily":"Eink Handschrift","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"brief","ask":"Was soll die Zahnfee wissen?","askRows":4,"askMax":95}},
+  {"id":"von","type":"text","x":410,"y":392,"width":364,"height":66,"properties":{"text":"Deine Ida","fontSize":46,"fontFamily":"Eink Schmuck","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":32,"fit":"shrink","slot":"von","ask":"Von wem ist der Brief?","askMax":16,"onColor":{"color":"#FFFF00"}}}
+ ]
+}

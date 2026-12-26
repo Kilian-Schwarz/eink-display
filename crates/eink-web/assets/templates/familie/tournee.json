@@ -1,0 +1,27 @@
+{
+ "name": "Auf Tournee",
+ "about": "Konzertplakat, eure Termine sind die Tourdaten",
+ "purposes": ["familie","buero"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape","type":"shape","x":-172,"y":-58,"width":712,"height":712,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":356,"ry":356,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-2","type":"shape","x":-128,"y":-14,"width":624,"height":624,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":312,"ry":312,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-3","type":"shape","x":-84,"y":30,"width":536,"height":536,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":268,"ry":268,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-4","type":"shape","x":-40,"y":74,"width":448,"height":448,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":224,"ry":224,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-5","type":"shape","x":0,"y":114,"width":368,"height":368,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":184,"ry":184,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-6","type":"shape","x":40,"y":154,"width":288,"height":288,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":144,"ry":144,"onColor":{"stroke":"#FF0000"}}},
+  {"id":"text","type":"text","x":48,"y":168,"width":273,"height":260,"properties":{"text":"🎸","fontSize":210,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":210,"fit":"shrink"}},
+  {"id":"shape-7","type":"shape","x":0,"y":0,"width":800,"height":118,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"band","type":"text","x":20,"y":4,"width":560,"height":110,"properties":{"text":"DIE SANDERS","fontSize":84,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink","slot":"band","ask":"Wer geht auf Tournee?","askMax":16,"onColor":{"color":"#FFFF00"}}},
+  {"id":"shape-8","type":"shape","x":601.3,"y":32.1,"width":168,"height":80,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":352},
+  {"id":"text-2","type":"text","x":601.3,"y":32.1,"width":168,"height":80,"properties":{"text":"LIVE!","fontSize":56,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":34,"fit":"shrink","onColor":{"color":"#FFFFFF"}},"rotation":352},
+  {"id":"shape-9","type":"shape","x":376,"y":134,"width":408,"height":330,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0}},
+  {"id":"text-3","type":"text","x":394,"y":142,"width":372,"height":54,"properties":{"text":"Tourdaten","fontSize":40,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":24,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"kalender","type":"widget_calendar","x":394,"y":200,"width":374,"height":256,"properties":{"layout":"agenda","icalUrl":"","title":"","maxEvents":4,"daysAhead":14,"showTime":true,"whenEmpty":"text","emptyText":"Alle Auftritte sind gespielt. Zugabe auf dem Sofa.","slot":"kalender","fontSize":28,"fontFamily":"Eink Rund","minFontSize":22,"fit":"shrink","onColor":{"headerColor":"#FF0000"}}}
+ ]
+}

@@ -1,0 +1,20 @@
+# Beim ersten Start wendet systemd die Vorgaben auf alle Dienste an und würde
+# alles einschalten, was hier nicht ausgeschlossen ist, auch SSH.
+enable eink.service
+enable eink-rescue.timer
+enable eink-boot.service
+enable eink-name.path
+enable eink-save.path
+enable eink-fernzugriff-start.service
+enable NetworkManager.service
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable wpa_supplicant.service
+enable avahi-daemon.service
+enable avahi-daemon.socket
+enable systemd-timesyncd.service
+enable eink-grow.service
+enable fstrim.timer
+enable remote-fs.target
+enable systemd-pstore.service
+disable *

@@ -1,0 +1,30 @@
+{
+ "name": "Wieder ganz",
+ "about": "Eine Entschuldigung mit schönen Klebestellen",
+ "purposes": ["paar","persoenlich"],
+ "family": "edel",
+ "style": "edel",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":158,"y":396,"width":144,"height":34,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-2","type":"shape","x":34,"y":16,"width":392,"height":392,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":196,"ry":196,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-3","type":"shape","x":24,"y":0,"width":412,"height":180,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-4","type":"shape","x":34,"y":142,"width":392,"height":76,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":9,"rx":196,"ry":38,"onColor":{"stroke":"#0000FF"}}},
+  {"id":"shape-5","type":"shape","x":122.7,"y":210.7,"width":62.6,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":63.434948822922024},
+  {"id":"shape-6","type":"shape","x":150.9,"y":268.9,"width":52.5,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":107.74467162505698},
+  {"id":"shape-7","type":"shape","x":134.7,"y":316.6,"width":94.8,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":62.35402463626133},
+  {"id":"shape-8","type":"shape","x":149,"y":265.2,"width":74,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":18.92464441605125},
+  {"id":"shape-9","type":"shape","x":215.9,"y":289.8,"width":60.8,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":316.3322198538696},
+  {"id":"shape-10","type":"shape","x":260,"y":247.8,"width":51,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":318.1798301198642},
+  {"id":"shape-11","type":"shape","x":220.7,"y":290.7,"width":64.4,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":64.2306723756613},
+  {"id":"shape-12","type":"shape","x":248.9,"y":350.7,"width":57.7,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":104.03624346792651},
+  {"id":"shape-13","type":"shape","x":263.6,"y":247.5,"width":89.9,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":32.27564431457762},
+  {"id":"shape-14","type":"shape","x":337.9,"y":295,"width":58,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":358.02506598911805},
+  {"id":"botschaft","type":"text","x":466,"y":66,"width":314,"height":190,"properties":{"text":"Tut mir leid.","fontSize":88,"fontFamily":"Times New Roman","verticalAlign":"middle","minFontSize":46,"fit":"shrink","slot":"botschaft","ask":"Was willst du sagen?","askMax":24}},
+  {"id":"shape-15","type":"shape","x":470,"y":270,"width":90,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"satz","type":"text","x":470,"y":288,"width":306,"height":160,"properties":{"text":"Geklebt hält es besser als vorher. Kommst du auf einen Tee?","fontSize":36,"fontFamily":"Times New Roman","fontStyle":"italic","minFontSize":24,"fit":"shrink","slot":"satz","ask":"Und was schlägst du vor?","askRows":4,"askMax":76}}
+ ]
+}

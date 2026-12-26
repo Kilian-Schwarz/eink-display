@@ -1,0 +1,25 @@
+[package]
+name = "eink-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Models, data store, clock and shared traits"
+
+[features]
+# Attrappen für Tests anderer Crates (dort als dev-dependency einschalten).
+testing = []
+
+[dependencies]
+eink-image.workspace = true
+flate2.workspace = true
+jpeg-encoder.workspace = true
+libc.workspace = true
+jiff.workspace = true
+log.workspace = true
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zune-jpeg.workspace = true
+
+[dev-dependencies]
+eink-core = { path = ".", features = ["testing"] }

@@ -1,0 +1,31 @@
+{
+ "name": "Familienwappen",
+ "about": "Ein Schild, euer Name und euer Wahlspruch",
+ "purposes": ["familie","gaeste"],
+ "family": "edel",
+ "style": "edel",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":50,"y":240,"width":150,"height":200,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-2","type":"shape","x":200,"y":240,"width":150,"height":200,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-3","type":"shape","x":2,"y":2,"width":396,"height":476,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":96,"rx":198,"ry":238}},
+  {"id":"shape-4","type":"shape","x":48,"y":48,"width":304,"height":384,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":8,"rx":152,"ry":192}},
+  {"id":"shape-5","type":"shape","x":0,"y":0,"width":420,"height":240,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-6","type":"shape","x":44,"y":44,"width":312,"height":198,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-7","type":"shape","x":52,"y":52,"width":148,"height":188,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-8","type":"shape","x":200,"y":52,"width":148,"height":188,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-9","type":"shape","x":44,"y":238,"width":312,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-10","type":"shape","x":198,"y":44,"width":5,"height":390,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zeichen-1","type":"text","x":72,"y":96,"width":109,"height":104,"properties":{"text":"☕","fontSize":84,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":84,"fit":"shrink","slot":"zeichen-1","ask":"Zeichen oben links","askPick":{"☕":"Kaffee","🚲":"Fahrrad","📖":"Buch","🐾":"Pfote","🏠":"Haus","🌳":"Baum","⛰":"Berg","🌊":"Welle","⛺":"Zelt","☀":"Sonne","♥":"Herz","🌟":"Stern voll","🍲":"Topf","🍰":"Kuchen","⚽":"Fußball","🎸":"Gitarre","📷":"Kamera","🧳":"Koffer","🐈":"Katze","🐕":"Hund","🐦":"Vogel","🐟":"Fisch","🔑":"Schlüssel","👑":"Krone"}}},
+  {"id":"zeichen-2","type":"text","x":220,"y":96,"width":109,"height":104,"properties":{"text":"🚲","fontSize":84,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":84,"fit":"shrink","slot":"zeichen-2","ask":"Zeichen oben rechts","askPick":{"☕":"Kaffee","🚲":"Fahrrad","📖":"Buch","🐾":"Pfote","🏠":"Haus","🌳":"Baum","⛰":"Berg","🌊":"Welle","⛺":"Zelt","☀":"Sonne","♥":"Herz","🌟":"Stern voll","🍲":"Topf","🍰":"Kuchen","⚽":"Fußball","🎸":"Gitarre","📷":"Kamera","🧳":"Koffer","🐈":"Katze","🐕":"Hund","🐦":"Vogel","🐟":"Fisch","🔑":"Schlüssel","👑":"Krone"}}},
+  {"id":"zeichen-3","type":"text","x":78,"y":262,"width":101,"height":97,"properties":{"text":"📖","fontSize":78,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":78,"fit":"shrink","slot":"zeichen-3","ask":"Zeichen unten links","askPick":{"☕":"Kaffee","🚲":"Fahrrad","📖":"Buch","🐾":"Pfote","🏠":"Haus","🌳":"Baum","⛰":"Berg","🌊":"Welle","⛺":"Zelt","☀":"Sonne","♥":"Herz","🌟":"Stern voll","🍲":"Topf","🍰":"Kuchen","⚽":"Fußball","🎸":"Gitarre","📷":"Kamera","🧳":"Koffer","🐈":"Katze","🐕":"Hund","🐦":"Vogel","🐟":"Fisch","🔑":"Schlüssel","👑":"Krone"}}},
+  {"id":"zeichen-4","type":"text","x":214,"y":262,"width":101,"height":97,"properties":{"text":"🐾","fontSize":78,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":78,"fit":"shrink","slot":"zeichen-4","ask":"Zeichen unten rechts","askPick":{"☕":"Kaffee","🚲":"Fahrrad","📖":"Buch","🐾":"Pfote","🏠":"Haus","🌳":"Baum","⛰":"Berg","🌊":"Welle","⛺":"Zelt","☀":"Sonne","♥":"Herz","🌟":"Stern voll","🍲":"Topf","🍰":"Kuchen","⚽":"Fußball","🎸":"Gitarre","📷":"Kamera","🧳":"Koffer","🐈":"Katze","🐕":"Hund","🐦":"Vogel","🐟":"Fisch","🔑":"Schlüssel","👑":"Krone"}}},
+  {"id":"text","type":"text","x":400,"y":62,"width":370,"height":54,"properties":{"text":"Familie","fontSize":42,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":25,"fit":"shrink"}},
+  {"id":"name","type":"text","x":396,"y":120,"width":384,"height":130,"properties":{"text":"Sommer","fontSize":96,"fontFamily":"Times New Roman","fontWeight":"bold","verticalAlign":"middle","minFontSize":44,"fit":"shrink","slot":"name","ask":"Wie heißt ihr?","askMax":14,"onColor":{"color":"#FF0000"}}},
+  {"id":"shape-11","type":"shape","x":400,"y":262,"width":370,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-12","type":"shape","x":400,"y":269,"width":370,"height":1,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"spruch","type":"text","x":400,"y":290,"width":374,"height":124,"properties":{"text":"Erst essen,\ndann streiten.","fontSize":46,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"spruch","ask":"Wie lautet euer Wahlspruch?","askRows":2,"askMax":44}}
+ ]
+}

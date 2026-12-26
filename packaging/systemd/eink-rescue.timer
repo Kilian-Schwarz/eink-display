@@ -1,0 +1,10 @@
+[Unit]
+Description=Wöchentlicher Blick, ob der Bilderrahmen noch Updates findet
+
+[Timer]
+OnCalendar=Sun 03:30
+RandomizedDelaySec=2h
+# Kein Persistent: Der Rahmen soll nach dem Einschalten nicht gleich suchen.
+
+[Install]
+WantedBy=timers.target

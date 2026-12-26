@@ -1,0 +1,8 @@
+[Unit]
+Description=E-Ink-Bilderrahmen: neuen Namen sofort im Netz melden
+
+[Path]
+PathChanged=/etc/hostname
+
+[Install]
+WantedBy=multi-user.target

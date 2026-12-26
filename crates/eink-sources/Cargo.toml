@@ -1,0 +1,19 @@
+[package]
+name = "eink-sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Fetching and parsing of weather, calendars, news and more"
+
+[dependencies]
+eink-core.workspace = true
+jiff.workspace = true
+libc.workspace = true
+log.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+eink-core = { workspace = true, features = ["testing"] }

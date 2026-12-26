@@ -1,0 +1,21 @@
+{
+ "name": "Willkommen mit WLAN",
+ "about": "Gruß für Gäste und WLAN zum Abfotografieren",
+ "purposes": ["gaeste"],
+ "family": "freundlich",
+ "style": "modern",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"gruss","type":"text","x":28,"y":30,"width":440,"height":190,"properties":{"text":"Herzlich willkommen!","fontSize":78,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":44,"fit":"shrink","slot":"gruss","ask":"Wie begrüßt du deine Gäste?","askMax":24,"onColor":{"color":"#0000FF"}}},
+  {"id":"text","type":"text","x":30,"y":225,"width":447,"height":41,"properties":{"text":"– – – – – – – – – – – – – – –","fontSize":34,"fontFamily":"Eink Rund","fontWeight":"bold","minFontSize":34,"fit":"shrink","onColor":{"color":"#0000FF"}}},
+  {"id":"hinweis","type":"text","x":30,"y":270,"width":430,"height":180,"properties":{"text":"Handtücher liegen im Schrank, Kaffee steht in der Küche. Fühlt euch wie zu Hause.","fontSize":36,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"hinweis","ask":"Was sollen sie wissen?","askRows":4,"askMax":110}},
+  {"id":"shape","type":"shape","x":500,"y":0,"width":300,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"text-2","type":"text","x":510,"y":18,"width":280,"height":48,"properties":{"text":"WLAN","fontSize":38,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":23,"fit":"shrink"}},
+  {"id":"shape-2","type":"shape","x":530,"y":78,"width":240,"height":240,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":12,"ry":12}},
+  {"id":"wlan","type":"widget_qr","x":535,"y":83,"width":230,"height":230,"properties":{"slot":"wlan","wifi":{"ssid":"","password":""}}},
+  {"id":"wlan-2","type":"text","x":510,"y":334,"width":280,"height":58,"properties":{"text":"Name deines WLANs","fontSize":30,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink","slot":"wlan","fill":"ssid"}},
+  {"id":"wlan-3","type":"text","x":504,"y":396,"width":292,"height":66,"properties":{"text":"Passwort","fontSize":28,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":18,"fit":"shrink","slot":"wlan","fill":"password"}}
+ ]
+}

@@ -1,0 +1,79 @@
+.device { display: grid; grid-template-columns: minmax(0, 42rem); }
+.device > .abschnitt { margin-top: var(--a48); }
+.device > .abschnitt:first-child { margin-top: 0; }
+.device > .device-selten { margin: var(--a48) 0 var(--a12); }
+.device > .aufklapper { margin-top: var(--a12); }
+.device > .speicherleiste { margin-top: var(--a24); }
+.device-teil { border-radius: var(--rund); }
+.device-teil:focus { outline: none; }
+.device-teil--ziel { animation: device-ziel 2.4s ease-out; }
+@keyframes device-ziel { 0%, 40% { box-shadow: 0 0 0 6px var(--messing); } 100% { box-shadow: 0 0 0 6px transparent; } }
+.device-ort { font-size: var(--t-mittel); margin-bottom: var(--a8); }
+.device-zahlen { margin: 0; }
+.device-zahlen > div { display: flex; justify-content: space-between; gap: var(--a16); padding: var(--a8) 0; border-top: 1px solid var(--linie); }
+.device-zahlen > div:first-child { border-top: 0; }
+.device-zahlen dd { margin: 0; white-space: nowrap; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.device-wahlen { display: grid; gap: var(--a24); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.device-wahl { display: grid; gap: var(--a8); justify-items: start; align-content: start; }
+.device-wahl small { color: var(--tinte-leise); }
+.device-wahl .knopf { justify-self: stretch; }
+/* Gezeichnete Beispiele: schwarz-weiß bzw. farbig. Feste Panelfarben, keine Themenfarben. */
+.device-muster { display: grid; grid-template-columns: repeat(4, 1fr); width: 9rem; aspect-ratio: 5/3; border: 6px solid var(--leiste); background: #fff; }
+.device-muster i:nth-child(odd) { background: #111; }
+.device-muster--color i:nth-child(1) { background: #b3261e; }
+.device-muster--color i:nth-child(2) { background: #e8c21a; }
+.device-muster--color i:nth-child(3) { background: #2e7d4a; }
+.device-muster--color i:nth-child(4) { background: #1f4f9e; }
+.device-zeit { display: flex; align-items: end; gap: var(--a8); }
+.device-balken { width: 100%; height: var(--a12); accent-color: var(--akzent); }
+.device-tipp { display: grid; gap: var(--a8); justify-items: start; }
+.device-protokoll { list-style: none; margin: 0; padding: 0; }
+.device-protokoll li { display: grid; padding: var(--a8) 0; border-top: 1px solid var(--linie); }
+/* Energie: eine Reihe, eine Farbe; Lücken sind gestrichelt, nie null. */
+.strom__haupt { display: grid; gap: var(--a4); }
+.strom__haupt strong { font-size: var(--t-mittel); }
+.strom__zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--a16); margin: 0; }
+.strom__zahl dd { display: grid; margin: 0; }
+.strom__zahl strong { font-size: var(--t-mittel); }
+.strom__zahl dt, .strom__zahl small { color: var(--tinte-leise); }
+.strom { display: grid; gap: var(--a8); min-width: 0; }
+.strom__wert { min-height: 3em; }
+.strom__bild { position: relative; height: 11rem; border-bottom: 1px solid var(--kontur); border-top: 1px solid var(--linie); }
+.strom__marke { position: absolute; top: 2px; left: 0; font-size: var(--t-klein); color: var(--tinte-leise); background: var(--flaeche); padding-right: var(--a4); }
+.strom__marke--unten { display: none; }
+.strom__flaeche { display: flex; height: 100%; padding-top: var(--a24); touch-action: pan-y; }
+.strom__spalte { flex: 1; min-width: 0; display: flex; align-items: end; justify-content: center; padding: 0 1px; }
+.strom__balken { width: 100%; max-width: 1.5rem; background: var(--akzent); border-radius: 4px 4px 0 0; }
+.strom__spalte--gewaehlt { background: var(--akzent-flaeche); }
+.strom__luecke { width: 100%; max-width: 1.5rem; height: 1.25rem; border: 1px dashed var(--kontur); border-bottom: 0; }
+.strom__achse { display: flex; font-size: var(--t-klein); color: var(--tinte-leise); }
+.strom__achse span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.strom__achse--months span { overflow: hidden; }
+.strom__legende { display: flex; align-items: center; gap: var(--a8); }
+.strom__legende .strom__luecke { flex: none; width: 1rem; height: 1rem; }
+/* Eine breite Tabelle rollt in sich, statt den ganzen Abschnitt zu dehnen. */
+.strom__verlauf { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.strom__tabelle { overflow-x: auto; }
+.strom__tabelle table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.strom__tabelle th, .strom__tabelle td { text-align: left; padding: var(--a8) var(--a12) var(--a8) 0; border-top: 1px solid var(--linie); white-space: nowrap; font-weight: 400; }
+.strom__tabelle thead th { border-top: 0; font-weight: 700; }
+.device-punkte { margin: 0; padding-left: 1.25rem; display: grid; gap: var(--a8); }
+.device-qr { width: 11rem; height: 11rem; border-radius: var(--rund); }
+.device-fern { display: flex; flex-wrap: wrap; gap: var(--a24); align-items: start; }
+.device-fern > .stapel { flex: 1 1 16rem; min-width: 0; }
+/* Zweiter Rahmen: Schritte beim Verbinden, Stand je Rahmen. */
+.device-schritt, .device-rahmen__name { font-size: var(--t-mittel); }
+.device-schritt:focus { outline: none; }
+.device-codezeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a16); }
+.device-codezeile > p { flex: 1 1 14rem; }
+.device-code { flex: none; display: flex; align-items: center; justify-content: center; gap: var(--a12); width: 9rem; aspect-ratio: 5/3; border: 6px solid var(--leiste); background: var(--passepartout-farbe); color: #17211f; font-weight: 700; font-size: var(--t-mittel); }
+.device-codefeld .eingabe { font-size: var(--t-gross); font-variant-numeric: tabular-nums; }
+.device-stand { display: flex; gap: var(--a12); }
+.device-stand > .symbol { margin-top: 1px; color: var(--info); }
+.device-stand > div { display: grid; gap: var(--a4); flex: 1; min-width: 0; }
+.device-stand--success > .symbol { color: var(--erfolg); }
+.device-stand--warning > .symbol { color: var(--warnung); }
+.device-lost { display: grid; gap: var(--a12); padding: var(--a16) 0; border-top: 1px solid var(--linie); }
+.device-lost:first-child { padding-top: 0; border-top: 0; }
+.device-lost:last-child { padding-bottom: 0; }
+.device-rahmen .laden__kreis { flex: none; }

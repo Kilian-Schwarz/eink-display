@@ -1,0 +1,54 @@
+{
+  "photos": [
+    {
+      "filename": "beispiel-1.jpg",
+      "original_name": "Ausflug.jpg",
+      "uploaded_at": "2027-02-10T17:00:00Z",
+      "size": 240123,
+      "width": 1600,
+      "height": 960,
+      "mime_type": "image/jpeg",
+      "has_thumb": true,
+      "focus": {
+        "x": 0.5,
+        "y": 0.25
+      },
+      "fit": "cover",
+      "hidden": false,
+      "adjust": {
+        "auto": true,
+        "brightness": 0,
+        "contrast": 0,
+        "sharpness": 0,
+        "lift": 50
+      },
+      "taken_at": "2026-08-02T12:30:00Z",
+      "caption": "Am See",
+      "rotate": 0,
+      "albums": [
+        "a-urlaub"
+      ]
+    },
+    {
+      "filename": "beispiel-2.png",
+      "original_name": "Zeichnung.png",
+      "uploaded_at": "2027-02-10T17:00:00Z",
+      "size": 240123,
+      "width": 900,
+      "height": 900,
+      "mime_type": "image/png",
+      "has_thumb": true,
+      "focus": null,
+      "fit": "contain",
+      "hidden": true,
+      "adjust": null,
+      "taken_at": null,
+      "caption": "",
+      "rotate": 0,
+      "albums": []
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "limit": 20
+}

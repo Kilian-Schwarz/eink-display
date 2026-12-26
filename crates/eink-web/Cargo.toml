@@ -1,0 +1,28 @@
+[package]
+name = "eink-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HTTP API, sign-in and embedded user interface"
+
+[dependencies]
+axum.workspace = true
+bcrypt.workspace = true
+eink-core.workspace = true
+eink-device.workspace = true
+eink-render.workspace = true
+eink-schedule.workspace = true
+http-body.workspace = true
+jiff.workspace = true
+log.workspace = true
+qrcodegen.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+
+[dev-dependencies]
+eink-core = { workspace = true, features = ["testing"] }

@@ -1,0 +1,44 @@
+{
+ "name": "Durch den Tag",
+ "about": "Fenster und Gruß wandern von morgens bis nachts mit",
+ "purposes": [
+  "spruch",
+  "familie",
+  "schlicht"
+ ],
+ "family": "edel",
+ "style": "schlicht",
+ "preview": {
+  "at": "2027-05-14T07:00:00"
+ },
+ "version": 2,
+ "canvas": {
+  "width": 800,
+  "height": 480,
+  "background": "#FFFFFF"
+ },
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"himmel-nacht","type":"shape","x":51,"y":45,"width":278,"height":390,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"},"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"sonne-morgens","type":"shape","x":78,"y":278,"width":104,"height":104,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":9,"rx":52,"ry":52,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"},"shown":{"part":"morgens","from":"05:00","to":"11:00"}}},
+  {"id":"sonne-mittags","type":"shape","x":128,"y":78,"width":124,"height":124,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":9,"rx":62,"ry":62,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"},"shown":{"part":"mittags","from":"11:00","to":"14:00"}}},
+  {"id":"sonne-nachmittags","type":"shape","x":184,"y":164,"width":112,"height":112,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":9,"rx":56,"ry":56,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"},"shown":{"part":"nachmittags","from":"14:00","to":"18:00"}}},
+  {"id":"sonne-abends","type":"shape","x":202,"y":276,"width":120,"height":120,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":9,"rx":60,"ry":60,"onColor":{"fill":"#FF0000","stroke":"#FF0000"},"shown":{"part":"abends","from":"18:00","to":"22:00"}}},
+  {"id":"mond","type":"shape","x":140,"y":110,"width":110,"height":110,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":55,"ry":55,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"},"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"mond-schatten","type":"shape","x":172,"y":96,"width":104,"height":104,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":52,"ry":52,"onColor":{"fill":"#0000FF","stroke":"#0000FF"},"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"stern-1","type":"shape","x":92,"y":96,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4,"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"stern-2","type":"shape","x":288,"y":150,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4,"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"stern-3","type":"shape","x":104,"y":268,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4,"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"stern-4","type":"shape","x":236,"y":292,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4,"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"stern-5","type":"shape","x":290,"y":84,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4,"shown":{"part":"nachts","from":"22:00","to":"05:00"}}},
+  {"id":"huegel","type":"shape","x":51,"y":340,"width":278,"height":94,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"huegel-linie","type":"shape","x":51,"y":340,"width":278,"height":6,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00AA00","stroke":"#00AA00"}}},
+  {"id":"huegel-2","type":"shape","x":51,"y":372,"width":278,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00AA00","stroke":"#00AA00"}}},
+  {"id":"huegel-3","type":"shape","x":51,"y":396,"width":278,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00AA00","stroke":"#00AA00"}}},
+  {"id":"rahmen","type":"shape","x":46,"y":40,"width":288,"height":400,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":10,"rx":0,"ry":0}},
+  {"id":"sprosse-hoch","type":"shape","x":186,"y":40,"width":8,"height":400,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"sprosse-quer","type":"shape","x":46,"y":232,"width":288,"height":8,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"bank","type":"shape","x":30,"y":434,"width":320,"height":14,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"gruss","type":"text","x":384,"y":120,"width":380,"height":240,"properties":{"text":"Schön, dass du da bist","fontSize":70,"fontFamily":"Times New Roman","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"gruss","ask":"Dein Gruß für jede Tageszeit","askMax":28,"askDay":"an"}}
+ ]
+}

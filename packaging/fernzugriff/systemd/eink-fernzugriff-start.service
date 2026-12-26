@@ -1,0 +1,16 @@
+[Unit]
+Description=Fernzugriff nach Stromausfall oder Zurücksetzen aufräumen
+# Läuft nur, wenn etwas liegen blieb.
+ConditionPathExists=|/var/lib/eink-fernzugriff/probe
+ConditionPathExists=|/var/lib/eink/zuruecksetzen.json
+After=NetworkManager.service
+# eink.service löscht den Auftrag zum Zurücksetzen, darum vorher.
+Before=eink.service netbird.service tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/eink/eink-fernzugriff pruefen
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

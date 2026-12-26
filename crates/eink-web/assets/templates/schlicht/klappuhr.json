@@ -1,0 +1,20 @@
+{
+ "name": "Klappuhr",
+ "about": "Große Uhr wie früher am Bahnhof, dazu Tag und Wetter",
+ "purposes": ["schlicht","wetter"],
+ "family": "klar",
+ "style": "retro",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":28,"y":28,"width":744,"height":316,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":30,"ry":30}},
+  {"id":"clock","type":"widget_clock","x":40,"y":36,"width":720,"height":300,"properties":{"layout":"custom","customTemplate":"%HH%:%MM%","tickMinutes":5,"whenQuiet":"date","fontSize":272,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":180,"fit":"shrink"}},
+  {"id":"shape-2","type":"shape","x":28,"y":183,"width":744,"height":6,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-3","type":"shape","x":28,"y":166,"width":14,"height":40,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-4","type":"shape","x":758,"y":166,"width":14,"height":40,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"clock-2","type":"widget_clock","x":32,"y":366,"width":370,"height":90,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":60,"fontWeight":"bold","verticalAlign":"middle","minFontSize":40,"fit":"shrink"}},
+  {"id":"ort","type":"widget_weather","x":410,"y":366,"width":358,"height":90,"properties":{"layout":"custom","customTemplate":"%icon% %temperature%°","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":60,"textAlign":"right","verticalAlign":"middle","minFontSize":36,"fit":"shrink"}}
+ ]
+}

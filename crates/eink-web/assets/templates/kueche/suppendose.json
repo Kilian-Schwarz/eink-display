@@ -1,0 +1,29 @@
+{
+ "name": "Aus der Dose",
+ "about": "Das heutige Essen als Etikett auf einer großen Dose",
+ "purposes": ["kueche","familie"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":40,"y":396,"width":420,"height":76,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":210,"ry":38}},
+  {"id":"shape-2","type":"shape","x":40,"y":60,"width":420,"height":374,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#000000","stroke":"#000000"}}},
+  {"id":"shape-3","type":"shape","x":40,"y":22,"width":420,"height":76,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":210,"ry":38}},
+  {"id":"shape-4","type":"shape","x":62,"y":32,"width":376,"height":54,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":3,"rx":188,"ry":27,"onColor":{"fill":"#FFFFFF"}}},
+  {"id":"shape-5","type":"shape","x":46,"y":346,"width":408,"height":76,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":204,"ry":38,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape-6","type":"shape","x":46,"y":118,"width":408,"height":268,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-7","type":"shape","x":46,"y":80,"width":408,"height":76,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":204,"ry":38}},
+  {"id":"shape-8","type":"shape","x":46,"y":268,"width":408,"height":118,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-9","type":"shape","x":46,"y":264,"width":408,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-10","type":"shape","x":200,"y":216,"width":100,"height":100,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":50,"ry":50,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"text","type":"text","x":211,"y":226,"width":78,"height":74,"properties":{"text":"🍲","fontSize":60,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#000000"}}},
+  {"id":"von","type":"text","x":70,"y":158,"width":360,"height":66,"properties":{"text":"Omas","fontSize":60,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"von","ask":"Von wem ist das Rezept?","askMax":12,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"essen","type":"text","x":58,"y":318,"width":384,"height":72,"properties":{"text":"Linsensuppe","fontSize":52,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"essen","ask":"Was gibt es heute?","askMax":18,"onColor":{"color":"#FF0000"}}},
+  {"id":"ruf","type":"text","x":484,"y":30,"width":300,"height":190,"properties":{"text":"Heute im Topf!","fontSize":70,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"ruf","ask":"Was ruft das Plakat?","askMax":20,"onColor":{"color":"#FF0000"}}},
+  {"id":"shape-11","type":"shape","x":486,"y":236,"width":280,"height":8,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"hinweis","type":"text","x":484,"y":256,"width":296,"height":196,"properties":{"text":"Reicht für vier. Nachschlag nur mit leerem Teller.","fontSize":34,"fontFamily":"Eink Rund","minFontSize":24,"fit":"shrink","slot":"hinweis","ask":"Was sollen alle wissen?","askRows":4,"askMax":60}}
+ ]
+}

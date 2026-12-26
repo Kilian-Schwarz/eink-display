@@ -1,0 +1,25 @@
+{
+ "name": "Damals und heute",
+ "about": "Zwei Fotos, dazwischen ein Schieber",
+ "purposes": ["paar","fotos","anlass"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {"at":"2027-05-14T18:00:00","photos":["tulpen","berge"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":394,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-2","type":"shape","x":406,"y":0,"width":394,"height":480,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"ohne-foto","type":"text","x":60,"y":160,"width":270,"height":120,"properties":{"text":"Hier erscheinen eure Fotos.","fontSize":36,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink"}},
+  {"id":"foto-damals","type":"image","x":0,"y":0,"width":394,"height":480,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto-damals","ask":"Ein Foto von damals"}},
+  {"id":"foto-heute","type":"image","x":406,"y":0,"width":394,"height":480,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto-heute","ask":"Ein Foto von heute"}},
+  {"id":"shape-3","type":"shape","x":394,"y":0,"width":12,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape-4","type":"shape","x":354,"y":154,"width":92,"height":92,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":46,"ry":46}},
+  {"id":"text","type":"text","x":356,"y":168,"width":88,"height":64,"properties":{"text":"←→","fontSize":46,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink"}},
+  {"id":"shape-5","type":"shape","x":0,"y":400,"width":366,"height":80,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"damals","type":"text","x":20,"y":408,"width":334,"height":64,"properties":{"text":"Damals, ohne Plan","fontSize":36,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","slot":"damals","ask":"Was steht links?","askMax":24}},
+  {"id":"shape-6","type":"shape","x":434,"y":400,"width":366,"height":80,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"heute","type":"text","x":446,"y":408,"width":334,"height":64,"properties":{"text":"Heute, auch ohne","fontSize":36,"fontWeight":"bold","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","slot":"heute","ask":"Was steht rechts?","askMax":24}}
+ ]
+}

@@ -1,0 +1,27 @@
+[
+  {
+    "name": "beispiel-3.jpg",
+    "deleted_at": "2027-02-20T10:00:00Z",
+    "extra": {
+      "focus": {
+        "x": 0.5,
+        "y": 0.25
+      },
+      "fit": "cover",
+      "hidden": false,
+      "adjust": {
+        "auto": true,
+        "brightness": 0,
+        "contrast": 0,
+        "sharpness": 0,
+        "lift": 50
+      },
+      "taken_at": "2026-08-02T12:30:00Z",
+      "caption": "Am See",
+      "rotate": 0
+    },
+    "albums": [
+      "a-urlaub"
+    ], "size": 240123, "uses": []
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "name": "2026-12-25-raspios-trixie-armhf-lite",
+  "url": "https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2026-12-25/2026-12-25-raspios-trixie-armhf-lite.img.xz",
+  "xz_sha256": "71b0ba71ecd41671408dae5874a542b4c08eca36aa3fd3c21fb0578a7ca819a5",
+  "img_sha256": "04322371cd6d925f686e93de5706a53d2c0590d971708f49ee1d20bc67ff3896",
+  "e2fsprogs": "1.47.4"
+}

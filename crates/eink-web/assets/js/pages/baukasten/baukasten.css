@@ -1,0 +1,65 @@
+/* Vorlagen und Baukasten. Nur Variablen aus app.css; Farben in .bk-probe zeigen die Stile des Displays. */
+.bk-wege { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--a12); margin-bottom: var(--a24); max-width: 60rem; }
+.bk-weg { display: flex; align-items: center; gap: var(--a12); min-height: 3.5rem; padding: var(--a12) var(--a16); border: 1px solid var(--kontur); border-radius: var(--rund); background: var(--flaeche); color: var(--tinte); text-decoration: none; }
+span.bk-weg--hier { border: 2px solid var(--akzent); background: var(--akzent-flaeche); }
+@media (max-width: 599px) { .bk-wege { gap: var(--a8); } .bk-weg { flex-direction: column; justify-content: center; gap: var(--a4); padding: var(--a8) var(--a4); text-align: center; line-height: 1.2; } }
+.bk-weg:hover { background: var(--akzent-flaeche); } .bk-weg small { display: block; color: var(--tinte-leise); }
+.bk-datei { margin: calc(-1 * var(--a12)) 0 var(--a16); }
+.bk-suche { display: flex; flex-wrap: wrap; align-items: end; gap: var(--a12) var(--a24); } .bk-suche .feld { flex: 1 1 14rem; max-width: 26rem; }
+.bk-suche .bk-filter { display: grid; grid-template-columns: repeat(2, minmax(0, 13rem)); gap: var(--a12); flex: 1 1 18rem; } .bk-filter .feld { max-width: none; }
+.bk-kopfzeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a8); } .bk-anzahl { margin: 0; color: var(--tinte-leise); }
+@media (max-width: 599px) { .bk-suche .bk-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; } }
+.bk-ansicht { display: flex; gap: var(--a4); }
+.bk-zwecke { display: flex; flex-wrap: wrap; gap: var(--a8); }
+.bk-zwecke [aria-pressed="true"], .bk-ansicht [aria-pressed="true"] { background: var(--akzent); border-color: var(--akzent); color: var(--auf-akzent); }
+@media (max-width: 599px) { .bk-weg small { display: none; } .bk-zwecke { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--a16) * -1); padding: var(--a4) var(--a16); scrollbar-width: none; } .bk-zwecke .knopf { flex: none; } }
+.bk-vorlagen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--a16) var(--a12); }
+@media (min-width: 600px) { .bk-vorlagen { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--a24); } }
+.bk-vorlagen .kachel__bild { position: relative; overflow: hidden; border: 3px solid var(--leiste); border-radius: 0; aspect-ratio: 5 / 3; background: var(--flaeche); box-shadow: var(--schatten-klein); }
+.bk-vorlagen .kachel__bild > img { width: 100%; height: 100%; }
+.bk-vorlagen .kachel__bild > .bk-eigenes, .bk-treffer__feld, .bk-mini > span { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); }
+.bk-vorlagen img:not([src]) { visibility: hidden; } .bk-eigenes { object-fit: cover; } .kachel__bild[data-farbe="nein"] .bk-eigenes { filter: grayscale(1) contrast(1.1); }
+.bk-nichts { display: grid; gap: var(--a12); justify-items: start; }
+
+/* Ausfüllen: Bild bleibt stehen, Fragen laufen darunter oder daneben */
+.bk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a16); align-items: start; }
+.bk-bild { position: sticky; top: 0; z-index: 10; margin-inline: calc(var(--a16) * -1); padding: var(--a8) var(--a16); background: var(--wand); }
+.bk-bild .panel__glas { margin-inline: auto; box-shadow: 0 0 0 1px var(--kontur); } .bk-bild .panel { transition: opacity .15s; } .bk-bild .panel[data-arbeitet] .bk-treffer { cursor: progress; }
+.bk-seite { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a16); align-content: start; } .bk-seite > :empty { display: none; }
+@media (max-height: 560px) { .bk-bild { position: static; } }
+/* Was den Fokus bekommt, rollt unter dem stehenden Bild hervor. */
+@media (max-width: 1099px) and (min-height: 561px) { html:has(.bk-bild) { scroll-padding-top: calc(60vw + var(--a32)); } html:has(.bk-anlegen) { scroll-padding-bottom: calc(var(--unten) + var(--ablage) + 9rem); } }
+@media (min-width: 1100px) { .bk { grid-template-columns: minmax(0, 1fr) 26rem; gap: var(--a32); } .bk > .speicherleiste { grid-column: 1 / -1; } .bk-bild { margin: 0; padding: 0; top: var(--a24); } }
+.bk-treffer { position: absolute; inset: 0; } .bk-treffer__feld { min-height: var(--ziel); padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+@media (hover: hover) { .bk-treffer__feld:hover { box-shadow: inset 0 0 0 3px #0e5a5e, inset 0 0 0 5px #fff; } } .bk-treffer__feld:focus-visible { outline: 3px solid #0e5a5e; outline-offset: -3px; border-radius: 0; }
+
+.bk-schritte { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--linie); }
+.bk-schritt { display: flex; align-items: center; justify-content: center; gap: var(--a8); min-height: var(--ziel); padding: 0 var(--a4); border: 0; border-bottom: 3px solid transparent; background: none; color: var(--tinte-leise); cursor: pointer; }
+.bk-schritt__zahl { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid currentcolor; border-radius: 50%; font-size: var(--t-klein); }
+.bk-schritt[aria-pressed="true"] { border-color: var(--akzent); color: var(--tinte); font-weight: 700; } .bk-schritt[aria-pressed="true"] .bk-schritt__zahl { border-color: var(--akzent); background: var(--akzent); color: var(--auf-akzent); }
+@media (max-width: 359px) { .bk-schritt__zahl { display: none; } }
+.bk-arbeit { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a16); }
+.bk-aufteilungen, .bk-stile { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--a12); }
+.bk-aufteilungen button, .bk-stile button { display: grid; gap: var(--a8); align-content: start; width: 100%; height: 100%; padding: var(--a8); border: 2px solid transparent; border-radius: var(--rund); background: var(--flaeche); text-align: left; line-height: 1.25; cursor: pointer; }
+.bk-aufteilungen button:hover, .bk-stile button:hover { background: var(--akzent-flaeche); } .bk-aufteilungen [aria-pressed="true"], .bk-stile [aria-pressed="true"] { border-color: var(--akzent); background: var(--akzent-flaeche); font-weight: 700; }
+.bk-mini { position: relative; display: block; aspect-ratio: 5 / 3; background: var(--flaeche); box-shadow: inset 0 0 0 1px var(--kontur); }
+.bk-mini > span { border: 1px solid var(--kontur); background: var(--flaeche-tief); } .bk-mini > .bk-mini__an { background: var(--akzent); }
+.bk-stile { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); } .bk-stile small { display: block; color: var(--tinte-leise); font-weight: 400; }
+.bk-probe { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--a16); aspect-ratio: 5 / 2; box-shadow: inset 0 0 0 1px var(--kontur); background: #fff; color: #000; font: 700 1.75rem/1 Arial, sans-serif; }
+.bk-probe i { width: 30%; height: 3px; background: currentcolor; } .bk-probe[data-stil="plakat"] { background: linear-gradient(90deg, #000 50%, #fff 50%); color: #888; font-family: var(--rundschrift, ui-rounded, Arial); } .bk-probe[data-stil="plakat"] b { color: #fff; } .bk-probe[data-stil="plakat"] i { height: 1rem; background: #000; }
+.bk-probe[data-stil="zeitung"] { font-family: "Times New Roman", serif; } .bk-probe[data-stil="zeitung"] i { height: 8px; border-top: 4px solid; border-bottom: 1px solid; background: none; } .bk-probe[data-stil="nacht"] { background: #000; color: #fff; }
+.bk-probe[data-stil="karten"] { background: #b5b5b5; } .bk-probe[data-stil="karten"] b, .bk-probe[data-stil="karten"] i { display: grid; place-items: center; width: 40%; height: 72%; border-radius: .5rem; background: #fff; } .bk-probe[data-stil="persoenlich"] { font: 400 1.75rem/1 "Bradley Hand", "Comic Sans MS", cursive; } .bk-probe[data-stil="persoenlich"] i { height: 0; border-top: 3px dashed; background: none; }
+.bk-weiter { display: grid; }
+
+.bk-feld { display: grid; gap: var(--a16); } @media (min-width: 1100px) { .bk-feld { scroll-margin-top: var(--a24); } }
+@media (min-width: 1100px) { .bk-frage { scroll-margin-top: var(--a24); } } .bk-frage + .bk-frage { padding-top: var(--a16); border-top: 1px solid var(--linie); }
+.bk-frage .zeile { padding-inline: 0; border: 0; background: none; } .bk-frage .aufklapper summary, .bk-frage .aufklapper__inhalt { padding-inline: 0; } .bk-frage .aufklapper { margin-top: 0; }
+.bk-feld__kopf { display: flex; align-items: center; gap: var(--a8); } .bk-feld__kopf .bk-mini { flex: none; width: 3.25rem; } .bk-feld__kopf > :not(h2) { flex: none; } .bk-feld__kopf h2 { flex: 1 1 0; overflow-wrap: anywhere; min-width: 0; font-size: var(--t); } .bk-feld__kopf h2 small { display: block; color: var(--tinte-leise); font-weight: 400; }
+.bk-feld__kopf .menue-halter .knopf { width: 2.75rem; padding: 0; overflow: hidden; font-size: 0; gap: 0; }
+.bk-gemeint { outline: 3px solid var(--messing); outline-offset: 4px; border-radius: var(--rund-klein); }
+.bk-liste { display: grid; gap: var(--a4); } .bk-liste li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--a4); }
+.bk-anlegen__knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--a8); } @media (max-width: 599px) { .bk-anlegen__knoepfe .knopf { flex: 1 1 auto; } }
+/* Meine Vorlagen; die Überschrift darunter gibt es nur, wenn es welche gibt */
+.bk-meine { display: grid; gap: var(--a12); padding-bottom: var(--a24); border-bottom: 1px solid var(--linie); }
+.bk-meine[hidden], .bk-meine[hidden] + .bk-alle { display: none; }
+.bk-meine .kachel__bild .panel { width: 100%; }

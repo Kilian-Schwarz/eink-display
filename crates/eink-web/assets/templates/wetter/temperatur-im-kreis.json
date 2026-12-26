@@ -1,0 +1,19 @@
+{
+ "name": "Temperatur im Kreis",
+ "about": "Eine große Sonne mit der Temperatur darin",
+ "purposes": ["wetter","schlicht"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {"at":"2027-06-18T14:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":244,"y":-90,"width":632,"height":632,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":316,"ry":316,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-2","type":"shape","x":284,"y":-50,"width":552,"height":552,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":276,"ry":276,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"ort","type":"widget_weather","x":316,"y":84,"width":480,"height":250,"properties":{"layout":"custom","customTemplate":"%temperature%°","whenEmpty":"text","emptyText":"Wetter\nfolgt","slot":"ort","fontSize":240,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#000000"}}},
+  {"id":"ort-2","type":"widget_weather","x":376,"y":344,"width":370,"height":60,"properties":{"layout":"custom","customTemplate":"%temp_min%° bis %temp_max%°","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":42,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":25,"fit":"shrink","onColor":{"color":"#000000"}}},
+  {"id":"clock","type":"widget_clock","x":28,"y":24,"width":230,"height":52,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":36,"fontWeight":"bold","minFontSize":26,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
+  {"id":"ort-3","type":"widget_weather","x":28,"y":330,"width":216,"height":126,"properties":{"layout":"custom","customTemplate":"%description%","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":36,"verticalAlign":"bottom","minFontSize":26,"fit":"shrink","onColor":{"color":"#FFFFFF"}}}
+ ]
+}

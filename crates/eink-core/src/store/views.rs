@@ -1,0 +1,82 @@
+//! Der Store als Quelle für Planung und Renderer.
+
+use std::sync::Arc;
+
+use super::Store;
+use crate::decode::{decode_image, Decoded};
+use crate::photos::PhotoExtra;
+use crate::plan::{Catalog, PhotoKey, ALBUM_ALL};
+use crate::view::MediaView;
+
+impl Store {
+    fn album_photos(&self, id: &str) -> Vec<PhotoKey> {
+        let book = self.photos();
+        let members = if id == ALBUM_ALL {
+            None
+        } else {
+            match book.albums.iter().find(|a| a.id == id) {
+                Some(a) => Some(&a.photos),
+                None => return Vec::new(),
+            }
+        };
+        self.images()
+            .into_iter()
+            .filter(|m| members.is_none_or(|names| names.contains(&m.filename)))
+            .filter_map(|m| {
+                let extra = book.photos.get(&m.filename);
+                if extra.is_some_and(|e| e.hidden) {
+                    return None;
+                }
+                Some(PhotoKey {
+                    name: m.filename,
+                    taken_at: extra.and_then(|e| e.taken_at),
+                    uploaded_at: m.uploaded_at,
+                })
+            })
+            .collect()
+    }
+}
+
+/// Liest bei jedem Aufruf den Bilderordner. Für lange Vorschauen vorher eine
+/// eigene Momentaufnahme ziehen.
+impl Catalog for Store {
+    fn design_exists(&self, id: &str) -> bool {
+        self.design(id).is_ok()
+    }
+
+    fn album(&self, id: &str) -> Vec<PhotoKey> {
+        self.album_photos(id)
+    }
+}
+
+/// Dekodiert bei jedem Aufruf neu; Zwischenspeichern ist Sache des Aufrufers.
+impl MediaView for Store {
+    fn image(&self, name: &str) -> Option<Arc<Decoded>> {
+        let bytes = std::fs::read(self.image_path(name).ok()?).ok()?;
+        match decode_image(&bytes) {
+            Ok(d) => Some(Arc::new(d)),
+            Err(e) => {
+                log::warn!("Bild {name}: {e}");
+                None
+            }
+        }
+    }
+
+    fn photo(&self, name: &str) -> PhotoExtra {
+        self.photos().photos.remove(name).unwrap_or_default()
+    }
+
+    fn stamp(&self, name: &str) -> Option<u64> {
+        let meta = std::fs::metadata(self.image_path(name).ok()?).ok()?;
+        let since = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some((since.as_nanos() as u64).rotate_left(20) ^ meta.len())
+    }
+
+    fn font(&self, name: &str) -> Option<Arc<Vec<u8>>> {
+        std::fs::read(self.font_path(name).ok()?).ok().map(Arc::new)
+    }
+
+    fn album(&self, id: &str) -> Vec<PhotoKey> {
+        self.album_photos(id)
+    }
+}

@@ -1,0 +1,85 @@
+{
+  "shown": {
+    "hash": "a8a05612a9bcca0b3d576ec8e1f74207",
+    "page": {
+      "design": "d-kueche"
+    },
+    "reason": {
+      "kind": "default"
+    },
+    "since": "2027-03-01T05:00:00Z"
+  },
+  "next": {
+    "at": "2027-03-01T17:00:00Z",
+    "page": {
+      "photo": "beispiel-1.jpg"
+    },
+    "reason": {
+      "kind": "weekly",
+      "entry": "e-abend"
+    }
+  },
+  "override": null,
+  "panel": {
+    "mode": "mono",
+    "state": "idle",
+    "last_full": "2027-03-01T05:00:00Z",
+    "last_partial": "2027-03-01T07:55:00Z",
+    "error": null,
+    "next_full_allowed_s": 0
+  },
+  "wear": {
+    "full": 1840,
+    "partial": 12650,
+    "at_least": false,
+    "forecast": {
+      "used_percent": 1.45,
+      "age_percent": 3.2,
+      "per_day_full": 8.0,
+      "per_day_partial": 204.5,
+      "years_left": 4.84,
+      "limited_by": "age",
+      "level": "ok"
+    }
+  },
+  "clock": {
+    "synced": true,
+    "time": "2027-03-01T08:00:00Z",
+    "timezone": "Europe/Berlin"
+  },
+  "sources": [
+    {
+      "key_label": "Kalender",
+      "fetched_at": "2027-03-01T07:30:00Z",
+      "failing_since": null,
+      "error": null
+    },
+    {
+      "key_label": "Wetter",
+      "fetched_at": "2027-03-01T03:30:00Z",
+      "failing_since": "2027-03-01T04:30:00Z",
+      "error": "offline"
+    },
+    {
+      "key_label": "Nachrichten",
+      "fetched_at": null,
+      "failing_since": "2027-02-28T12:00:00Z",
+      "error": {
+        "http": 404
+      }
+    }
+  ],
+  "net": {
+    "mode": "online",
+    "ssid": "Heimnetz",
+    "ip": "192.0.2.10",
+    "signal": 71,
+    "name": "wohnzimmer"
+  },
+  "storage": {
+    "free_mb": 5200
+  },
+  "version": "2.0.0",
+  "uptime_s": 86400,
+  "rss_kb": 18000
+}

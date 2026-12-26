@@ -1,0 +1,20 @@
+{
+ "name": "Foto mit Datum",
+ "about": "Ein großes Foto, darunter Tag und Wetter",
+ "purposes": ["fotos","wetter"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {"photos":["berge"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"ohne-foto","type":"text","x":100,"y":60,"width":600,"height":240,"properties":{"text":"Hier erscheinen deine Fotos.\nÖffne die Oberfläche und tippe auf „Fotos hinzufügen“.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":0,"y":0,"width":800,"height":364,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"band","type":"shape","x":0,"y":364,"width":800,"height":116,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"strich","type":"shape","x":152,"y":384,"width":4,"height":76,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"tag","type":"widget_clock","x":12,"y":366,"width":136,"height":112,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":100,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"wochentag","type":"widget_clock","x":168,"y":372,"width":330,"height":52,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":42,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink"}},
+  {"id":"monat","type":"widget_clock","x":168,"y":424,"width":330,"height":46,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":32,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink"}},
+  {"id":"wetter","type":"widget_weather","x":540,"y":372,"width":244,"height":100,"properties":{"layout":"custom","customTemplate":"%icon% %temperature%°","whenEmpty":"text","emptyText":"Wetter folgt","slot":"ort","fontSize":72,"textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","onColor":{"iconColors":{"sun":"#FFFF00"}}}}
+ ]
+}

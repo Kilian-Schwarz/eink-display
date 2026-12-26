@@ -1,0 +1,20 @@
+[Unit]
+Description=E-Ink-Bilderrahmen: Updatesuche der Grundversion, falls die laufende keine mehr findet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=eink
+Environment=EINK_DATA_DIR=/var/lib/eink EINK_ROOT=/opt/eink EINK_BASE=/usr/lib/eink/eink
+ExecStart=/usr/lib/eink/eink-rescue
+# Mit den Rechten von root, liest aber nur, ob eine Version auf Probe wartet.
+ExecStartPost=+/bin/sh -c 'if [ -e /opt/eink/pending ]; then systemctl --no-block restart eink.service; fi'
+TimeoutStartSec=45min
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/eink
+ProtectHome=read-only
+PrivateTmp=yes
+CapabilityBoundingSet=

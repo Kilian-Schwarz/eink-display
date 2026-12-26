@@ -1,0 +1,30 @@
+{
+ "name": "Schallplatte",
+ "about": "Dein Foto auf der Plattenhülle, die Scheibe schaut raus",
+ "purposes": ["fotos","persoenlich"],
+ "family": "plakat",
+ "style": "retro",
+ "preview": {"photos":["duenen"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":338,"y":18,"width":444,"height":444,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":222,"ry":222}},
+  {"id":"shape-2","type":"shape","x":354,"y":34,"width":412,"height":412,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":1,"rx":206,"ry":206}},
+  {"id":"shape-3","type":"shape","x":370,"y":50,"width":380,"height":380,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":1,"rx":190,"ry":190}},
+  {"id":"shape-4","type":"shape","x":386,"y":66,"width":348,"height":348,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":1,"rx":174,"ry":174}},
+  {"id":"shape-5","type":"shape","x":402,"y":82,"width":316,"height":316,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":1,"rx":158,"ry":158}},
+  {"id":"shape-6","type":"shape","x":418,"y":98,"width":284,"height":284,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":1,"rx":142,"ry":142}},
+  {"id":"shape-7","type":"shape","x":434,"y":114,"width":252,"height":252,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":1,"rx":126,"ry":126}},
+  {"id":"shape-8","type":"shape","x":462,"y":142,"width":196,"height":196,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":98,"ry":98,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-9","type":"shape","x":549,"y":229,"width":22,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11}},
+  {"id":"text","type":"text","x":504,"y":176,"width":140,"height":42,"properties":{"text":"Seite A","fontSize":25,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-2","type":"text","x":534,"y":258,"width":80,"height":48,"properties":{"text":"33","fontSize":36,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"shape-10","type":"shape","x":20,"y":20,"width":476,"height":440,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0}},
+  {"id":"ohne-foto","type":"text","x":60,"y":150,"width":390,"height":80,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":23,"y":23,"width":470,"height":318,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"shape-11","type":"shape","x":20,"y":341,"width":476,"height":119,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"band","type":"text","x":38,"y":344,"width":440,"height":64,"properties":{"text":"Die Gartenstühle","fontSize":50,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":32,"fit":"shrink","slot":"band","ask":"Wie heißt eure Band?","askMax":20,"onColor":{"color":"#FFFF00"}}},
+  {"id":"album","type":"text","x":38,"y":410,"width":440,"height":42,"properties":{"text":"Barfuß bis September","fontSize":29,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"album","ask":"Und das Album?","askMax":28}}
+ ]
+}

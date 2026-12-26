@@ -1,0 +1,18 @@
+{
+ "name": "Schräg ins Bild",
+ "about": "Foto bis zum Rand, davor ein großer Zuruf",
+ "purposes": ["fotos","spruch"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {"photos":["berge"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"ohne-foto","type":"text","x":150,"y":110,"width":500,"height":80,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":30,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":0,"y":0,"width":800,"height":480,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"shape","type":"shape","x":-70,"y":333,"width":940,"height":12,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":352},
+  {"id":"shape-2","type":"shape","x":-67.2,"y":352.8,"width":940,"height":330,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":352},
+  {"id":"zuruf","type":"text","x":23,"y":348.2,"width":740,"height":140,"properties":{"text":"Ab ins Grüne!","fontSize":112,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":50,"fit":"shrink","slot":"zuruf","ask":"Was rufst du?","askMax":18},"rotation":352},
+  {"id":"clock","type":"widget_clock","x":260.4,"y":456.3,"width":510,"height":44,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%, %dd%. %MONTH_NAME%","fontSize":30,"fontFamily":"Eink Rund","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"},"rotation":352}
+ ]
+}

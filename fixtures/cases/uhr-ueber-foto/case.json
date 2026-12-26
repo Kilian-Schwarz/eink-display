@@ -1,0 +1,54 @@
+{
+  "title": "Uhr über einem Foto",
+  "at": "2027-03-01T10:47:00[Europe/Berlin]",
+  "design": {
+    "name": "Uhr über Foto",
+    "version": 2,
+    "canvas": {
+      "width": 800,
+      "height": 480,
+      "background": "#FFFFFF"
+    },
+    "elements": [
+      {
+        "id": "foto",
+        "type": "image",
+        "x": 0,
+        "y": 0,
+        "width": 800,
+        "height": 480,
+        "rotation": 0,
+        "zIndex": 1,
+        "locked": false,
+        "visible": true,
+        "properties": {
+          "image": "berge.png",
+          "fitMode": "cover"
+        }
+      },
+      {
+        "id": "uhr",
+        "type": "widget_clock",
+        "x": 520,
+        "y": 24,
+        "width": 256,
+        "height": 104,
+        "rotation": 0,
+        "zIndex": 2,
+        "locked": false,
+        "visible": true,
+        "properties": {
+          "layout": "digital_large",
+          "tickMinutes": 5,
+          "whenQuiet": "date",
+          "fontSize": 84,
+          "color": "#000000"
+        }
+      }
+    ]
+  },
+  "expect": [
+    "Foto füllt die ganze Fläche, vier Tonstufen in Gray4 sichtbar",
+    "Uhrzeit 10:47 in einem rein weißen Feld, vollständig, ohne Grau am Rand"
+  ]
+}

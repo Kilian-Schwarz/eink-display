@@ -1,0 +1,10 @@
+{
+  "message": "Der Plan hat noch Fehler.",
+  "code": "invalid_plan",
+  "problems": [
+    {
+      "path": "entries[1].when.time",
+      "message": "Beginn und Ende dürfen nicht gleich sein."
+    }
+  ]
+}

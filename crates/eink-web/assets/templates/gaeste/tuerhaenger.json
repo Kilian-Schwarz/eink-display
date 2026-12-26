@@ -1,0 +1,21 @@
+{
+ "name": "Fürs Gästezimmer",
+ "about": "Türanhänger und ein paar liebe Zeilen",
+ "purposes": ["gaeste","persoenlich"],
+ "family": "persoenlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":41.9,"y":30,"width":260,"height":430,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":26,"ry":26,"onColor":{"fill":"#0000FF"}},"rotation":354},
+  {"id":"shape-2","type":"shape","x":111.9,"y":44.8,"width":124,"height":124,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":62,"ry":62},"rotation":354},
+  {"id":"shape-3","type":"shape","x":142,"y":58,"width":76,"height":76,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":5,"rx":38,"ry":38,"onColor":{"fill":"#FFFF00","stroke":"#000000"}}},
+  {"id":"text","type":"text","x":141.8,"y":176.4,"width":94,"height":89,"properties":{"text":"🌙","fontSize":72,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":72,"fit":"shrink","onColor":{"color":"#FFFF00"}},"rotation":354},
+  {"id":"schild","type":"text","x":79,"y":267.5,"width":236,"height":176,"properties":{"text":"Bitte nicht wecken","fontSize":48,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"schild","ask":"Was steht auf dem Anhänger?","askMax":28},"rotation":354},
+  {"id":"anrede","type":"text","x":392,"y":36,"width":380,"height":96,"properties":{"text":"Liebe Omi,","fontSize":66,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"anrede","ask":"Wer schläft hier?","askMax":16,"onColor":{"color":"#FF0000"}}},
+  {"id":"brief","type":"text","x":394,"y":146,"width":376,"height":230,"properties":{"text":"Frühstück gibt es, wenn du wach bist. Handtücher liegen auf dem Bett, und nachts knarrt nur die Treppe.","fontSize":38,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"brief","ask":"Deine Nachricht","askRows":5,"askMax":115}},
+  {"id":"von","type":"text","x":394,"y":392,"width":300,"height":60,"properties":{"text":"Deine Mäuse","fontSize":40,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"von","ask":"Von wem?","askMax":18}},
+  {"id":"text-2","type":"text","x":700,"y":394,"width":62,"height":60,"rotation":8,"properties":{"text":"♥","fontSize":48,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":48,"fit":"shrink","onColor":{"color":"#FF0000"}}}
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "name": "Urlaub in Sicht",
+ "about": "Die Tage bis zur Reise in einer großen Sonne",
+ "purposes": ["anlass","familie"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {"at":"2027-06-20T09:41:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":183.4,"y":178.8,"width":36,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":202.5},
+  {"id":"shape-2","type":"shape","x":231.7,"y":102.2,"width":68,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":225},
+  {"id":"shape-3","type":"shape","x":305.7,"y":50,"width":36,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":247.5},
+  {"id":"shape-4","type":"shape","x":394,"y":30,"width":68,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":270},
+  {"id":"shape-5","type":"shape","x":483.2,"y":45.4,"width":36,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":292.5},
+  {"id":"shape-6","type":"shape","x":559.8,"y":93.7,"width":68,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":315},
+  {"id":"shape-7","type":"shape","x":612,"y":167.7,"width":36,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#FF0000"}},"rotation":337.5},
+  {"id":"shape-8","type":"shape","x":188,"y":50,"width":424,"height":424,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":212,"ry":212,"onColor":{"fill":"#FF0000"}}},
+  {"id":"anlass","type":"widget_timer","x":212,"y":130,"width":376,"height":170,"properties":{"target":{"kind":"date"},"targetDate":"2027-07-24T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Endlich!","slot":"anlass","ask":"Wann geht es los?","fontSize":104,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":50,"fit":"shrink"}},
+  {"id":"shape-9","type":"shape","x":0,"y":326,"width":800,"height":10,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-10","type":"shape","x":0,"y":336,"width":800,"height":144,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF"}}},
+  {"id":"shape-11","type":"shape","x":30,"y":362,"width":130,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-12","type":"shape","x":90,"y":394,"width":90,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-13","type":"shape","x":20,"y":428,"width":110,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-14","type":"shape","x":640,"y":362,"width":90,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-15","type":"shape","x":680,"y":398,"width":96,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-16","type":"shape","x":630,"y":436,"width":140,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"text","type":"text","x":652,"y":238,"width":104,"height":99,"properties":{"text":"⛵","fontSize":80,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":80,"fit":"shrink"}},
+  {"id":"ziel","type":"text","x":200,"y":350,"width":420,"height":110,"properties":{"text":"Ab nach Kreta!","fontSize":60,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"ziel","ask":"Wohin geht es?","askMax":20}}
+ ]
+}

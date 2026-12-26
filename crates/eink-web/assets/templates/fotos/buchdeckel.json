@@ -1,0 +1,23 @@
+{
+ "name": "Familienroman",
+ "about": "Dein Foto auf dem Einband eines Romans",
+ "purposes": ["fotos","familie","persoenlich"],
+ "family": "edel",
+ "style": "edel",
+ "preview": {"photos":["meer"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":52,"y":26,"width":404,"height":446,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":6,"ry":6}},
+  {"id":"shape-2","type":"shape","x":40,"y":18,"width":404,"height":446,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-3","type":"shape","x":66,"y":18,"width":3,"height":446,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-4","type":"shape","x":86,"y":34,"width":342,"height":414,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":2,"rx":0,"ry":0,"onColor":{"stroke":"#FFFF00"}}},
+  {"id":"ohne-foto","type":"text","x":110,"y":110,"width":294,"height":100,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":30,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":100,"y":48,"width":314,"height":240,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"titel","type":"text","x":98,"y":298,"width":318,"height":100,"properties":{"text":"Vier Tage Regen","fontSize":44,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"titel","ask":"Wie heißt euer Roman?","askMax":26,"onColor":{"color":"#FFFF00"}}},
+  {"id":"autor","type":"text","x":98,"y":400,"width":318,"height":40,"properties":{"text":"Familie Sander","fontSize":28,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"autor","ask":"Wer hat ihn geschrieben?","askMax":22}},
+  {"id":"kapitel","type":"text","x":486,"y":62,"width":290,"height":46,"properties":{"text":"Erstes Kapitel","fontSize":34,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"kapitel","ask":"Welches Kapitel?","askMax":18,"onColor":{"color":"#0000FF"}}},
+  {"id":"shape-5","type":"shape","x":486,"y":118,"width":90,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"anfang","type":"text","x":486,"y":140,"width":292,"height":280,"properties":{"text":"in dem das Zelt davonfliegt und trotzdem keiner nach Hause will.","fontSize":42,"fontFamily":"Times New Roman","minFontSize":28,"fit":"shrink","slot":"anfang","ask":"Was passiert darin?","askRows":4,"askMax":76}}
+ ]
+}

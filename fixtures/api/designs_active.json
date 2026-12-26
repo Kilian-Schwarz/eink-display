@@ -1,0 +1,72 @@
+{
+  "id": "d-kueche",
+  "name": "Küche",
+  "version": 2,
+  "canvas": {
+    "width": 800,
+    "height": 480,
+    "background": "#FFFFFF"
+  },
+  "elements": [
+    {
+      "id": "el-titel",
+      "type": "text",
+      "x": 40,
+      "y": 30,
+      "width": 400,
+      "height": 60,
+      "rotation": 0,
+      "zIndex": 1,
+      "locked": false,
+      "visible": true,
+      "groupId": null,
+      "properties": {
+        "content": "Guten Morgen",
+        "fontSize": 40,
+        "fontFamily": "Arial",
+        "fit": "shrink"
+      }
+    },
+    {
+      "id": "el-uhr",
+      "type": "widget_clock",
+      "x": 520,
+      "y": 30,
+      "width": 240,
+      "height": 90,
+      "rotation": 0,
+      "zIndex": 2,
+      "locked": false,
+      "visible": true,
+      "groupId": null,
+      "properties": {
+        "layout": "digital_large",
+        "tickMinutes": 5,
+        "whenQuiet": "date"
+      }
+    },
+    {
+      "id": "el-kalender",
+      "type": "widget_calendar",
+      "x": 40,
+      "y": 130,
+      "width": 720,
+      "height": 150.5,
+      "rotation": 0,
+      "zIndex": 3,
+      "locked": false,
+      "visible": true,
+      "groupId": null,
+      "properties": {
+        "layout": "list",
+        "icalUrl": "https://kalender.example/familie.ics",
+        "maxEvents": 5
+      }
+    }
+  ],
+  "timestamp": "2027-01-10_09-00-00",
+  "active": true,
+  "keep_alive": false,
+  "created_at": "2027-01-10T09:00:00Z",
+  "updated_at": "2027-02-27T18:20:00Z"
+}

@@ -1,0 +1,53 @@
+[Unit]
+Description=E-Ink-Bilderrahmen
+After=network.target NetworkManager.service
+# Nie aufgeben: eink-launch wechselt bei Dauerabstürzen selbst die Version.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=eink
+SupplementaryGroups=spi gpio
+Environment=PORT=80 EINK_DATA_DIR=/var/lib/eink EINK_ROOT=/opt/eink
+Environment=EINK_BASE=/usr/lib/eink/eink EINK_MANAGE_DEVICE=1
+# Gewinnt gegen Environment=, darum darf darin kein PORT stehen.
+EnvironmentFile=-/etc/eink/env
+ExecStart=/usr/lib/eink/eink-launch serve
+ExecStopPost=/usr/lib/eink/eink-launch --stopped
+Restart=always
+RestartSec=5
+# Ein laufendes Panelbild (Farbe: gut 30 s) wird noch fertig.
+TimeoutStopSec=60
+
+# In der Probezeit ist das Programm ein Kind von eink-launch. Die Überwachung
+# schaltet das Programm selbst ein (WATCHDOG_USEC); hier kein WatchdogSec, sonst
+# würde eine Version ohne Lebenszeichen ständig abgeschossen.
+NotifyAccess=all
+MemoryMax=150M
+# Bei Speichermangel stirbt nur das Programm, eink-launch zählt es als Absturz.
+OOMPolicy=continue
+
+# Absturzzähler, Passwortdateien für nmcli. Muss Neustarts des Dienstes überleben.
+RuntimeDirectory=eink
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+
+# Port 80 ohne root. Umgebungsrechte vertragen sich mit NoNewPrivileges;
+# PrivateUsers dagegen würde sie entwerten und fehlt deshalb.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/eink /var/lib/eink
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+{
+  "title": "Vorlage Tagesübersicht, normaler Tag",
+  "template": "tagesuebersicht",
+  "at": "2027-03-01T09:05:00[Europe/Berlin]",
+  "fetched_at": {
+    "wetter": "2027-03-01T08:00:00Z",
+    "kalender": "2027-03-01T08:00:00Z"
+  },
+  "expect": [
+    "Uhrzeit 09:05 weiß auf schwarz, vollständig lesbar",
+    "Temperatur 7 Grad und eine Wetterangabe",
+    "Termine in richtiger Reihenfolge: Müllabfuhr, Elternabend, Zahnarzt, Frühjahrsputz",
+    "Umlaute und Unterlängen vollständig, nichts überlappt"
+  ],
+  "set": {
+    "wetter": {
+      "latitude": 50.0,
+      "longitude": 10.0
+    },
+    "vorhersage": {
+      "latitude": 50.0,
+      "longitude": 10.0
+    },
+    "kalender": {
+      "icalUrl": "https://example.org/kalender.ics"
+    }
+  }
+}

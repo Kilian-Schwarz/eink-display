@@ -1,0 +1,20 @@
+{
+ "name": "Kalenderblatt",
+ "about": "Der Tag riesig, dazu der nächste Feiertag",
+ "purposes": ["schlicht","familie","buero"],
+ "family": "klar",
+ "style": "schlicht",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":0,"y":0,"width":450,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"clock","type":"widget_clock","x":8,"y":40,"width":434,"height":400,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":380,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":200,"fit":"shrink"}},
+  {"id":"clock-2","type":"widget_clock","x":478,"y":40,"width":306,"height":66,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":52,"fontWeight":"bold","verticalAlign":"middle","minFontSize":34,"fit":"shrink"}},
+  {"id":"clock-3","type":"widget_clock","x":478,"y":106,"width":306,"height":50,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME% %yyyy%","fontSize":34,"verticalAlign":"middle","minFontSize":26,"fit":"shrink"}},
+  {"id":"shape-2","type":"shape","x":486,"y":172,"width":286,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"land","type":"widget_holidays","x":478,"y":190,"width":306,"height":130,"properties":{"layout":"next_countdown","state":"DE","slot":"land","fontSize":30,"minFontSize":22,"fit":"shrink"}},
+  {"id":"text","type":"text","x":486,"y":354,"width":290,"height":40,"properties":{"text":"So weit ist das Jahr","fontSize":26,"verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"progress","type":"widget_progress","x":478,"y":396,"width":306,"height":50,"properties":{"period":"year","layout":"bar_percent","fontSize":30,"minFontSize":20,"fit":"shrink"}}
+ ]
+}

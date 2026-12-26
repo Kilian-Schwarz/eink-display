@@ -1,0 +1,27 @@
+{
+ "name": "Erster Schultag",
+ "about": "Kreidetafel mit Foto zur Einschulung",
+ "purposes": ["anlass","familie"],
+ "family": "persoenlich",
+ "style": "retro",
+ "preview": {"photos":["ballons"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape","type":"shape","x":20,"y":20,"width":760,"height":420,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":10,"ry":10}},
+  {"id":"shape-2","type":"shape","x":60,"y":446,"width":70,"height":14,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":6,"ry":6}},
+  {"id":"shape-3","type":"shape","x":146,"y":448,"width":44,"height":14,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":6,"ry":6,"onColor":{"fill":"#FFFF00","stroke":"#000000"}}},
+  {"id":"shape-4","type":"shape","x":620,"y":442,"width":110,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":4,"ry":4,"onColor":{"fill":"#0000FF"}}},
+  {"id":"text","type":"text","x":48,"y":28,"width":390,"height":164,"properties":{"text":"Mein erster Schultag","fontSize":68,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":41,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"shape-5","type":"shape","x":50,"y":200,"width":300,"height":5,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":2,"ry":2}},
+  {"id":"name","type":"text","x":48,"y":214,"width":390,"height":60,"properties":{"text":"Matti, Klasse 1b","fontSize":46,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"name","ask":"Wer kommt in welche Klasse?","askMax":22}},
+  {"id":"satz","type":"text","x":48,"y":282,"width":390,"height":140,"properties":{"text":"Ich will lernen, wie man die Uhr liest und eine Rakete baut.","fontSize":36,"fontFamily":"Eink Handschrift","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was möchtest du lernen?","askRows":3,"askMax":65}},
+  {"id":"shape-6","type":"shape","x":484.6,"y":53.6,"width":286,"height":334,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0},"rotation":5},
+  {"id":"shape-7","type":"shape","x":480.1,"y":47.2,"width":286,"height":334,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":5},
+  {"id":"ohne-foto","type":"text","x":503.5,"y":146.6,"width":222,"height":100,"properties":{"text":"Hier erscheint dein Foto.","fontSize":28,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":5},
+  {"id":"foto","type":"image","x":491,"y":60.2,"width":262,"height":270,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":5},
+  {"id":"bildtext","type":"text","x":467.1,"y":333.1,"width":262,"height":44,"properties":{"text":"mit Schultüte!","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","slot":"bildtext","ask":"Was steht unter dem Foto?","askMax":17},"rotation":5},
+  {"id":"shape-8","type":"shape","x":565.6,"y":29.5,"width":110,"height":30,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":8}
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "name": "Schatzkarte zum Sparen",
+ "about": "Worauf ihr spart, Etappe für Etappe zum Abhaken",
+ "purposes": ["familie","persoenlich"],
+ "family": "persoenlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":22,"y":22,"width":756,"height":436,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":30,"ry":30,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"text","type":"text","x":44,"y":36,"width":400,"height":48,"properties":{"text":"Unser Schatz:","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":23,"fit":"shrink"}},
+  {"id":"ziel","type":"text","x":44,"y":84,"width":470,"height":84,"properties":{"text":"Drei Tage am Meer","fontSize":56,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"ziel","ask":"Worauf spart ihr?","askMax":24,"onColor":{"color":"#0000FF"}}},
+  {"id":"shape-2","type":"shape","x":628,"y":58.8,"width":160,"height":30,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8,"ry":8,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":45},
+  {"id":"shape-3","type":"shape","x":741.2,"y":80,"width":160,"height":30,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8,"ry":8,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":135},
+  {"id":"shape-4","type":"shape","x":629.8,"y":208.2,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":168},
+  {"id":"shape-5","type":"shape","x":595.9,"y":231,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":155},
+  {"id":"shape-6","type":"shape","x":559.8,"y":251.8,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":150},
+  {"id":"shape-7","type":"shape","x":520.8,"y":271.2,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":120},
+  {"id":"shape-8","type":"shape","x":497.8,"y":304.6,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":85},
+  {"id":"shape-9","type":"shape","x":516.2,"y":351.3,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":130},
+  {"id":"shape-10","type":"shape","x":549.9,"y":385.5,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":165},
+  {"id":"shape-11","type":"shape","x":589,"y":395,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":180},
+  {"id":"shape-12","type":"shape","x":622.8,"y":388.8,"width":26,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":210},
+  {"id":"text-2","type":"text","x":636,"y":322,"width":120,"height":114,"properties":{"text":"⛺","fontSize":92,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":92,"fit":"shrink","onColor":{"color":"#000000"}}},
+  {"id":"text-3","type":"text","x":664,"y":212,"width":99,"height":94,"properties":{"text":"🌴","fontSize":76,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":76,"fit":"shrink","onColor":{"color":"#000000"}}},
+  {"id":"text-4","type":"text","x":318,"y":322,"width":135,"height":129,"properties":{"text":"🧭","fontSize":104,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":104,"fit":"shrink"}},
+  {"id":"etappen","type":"text","x":44,"y":182,"width":260,"height":266,"properties":{"text":"☑ 100 €\n☑ 200 €\n☐ 300 €\n☐ 400 €\n☐ 500 €","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"etappen","ask":"Welche Etappen sind geschafft?","askRows":5,"askList":true,"askMax":60}}
+ ]
+}

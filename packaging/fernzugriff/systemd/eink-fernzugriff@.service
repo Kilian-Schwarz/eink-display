@@ -1,0 +1,23 @@
+[Unit]
+Description=Fernzugriff des E-Ink-Bilderrahmens (%i)
+Documentation=file:/usr/lib/eink/eink-fernzugriff
+After=network.target NetworkManager.service
+# Der Zustand wird bei offener Seite bis zu alle zehn Sekunden gefragt.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Welche Aufträge es gibt, steht im Skript. Als root, weil es Pakete einrichtet;
+# der Webdienst bekommt diese Rechte nie.
+ExecStart=/usr/lib/eink/eink-fernzugriff %i
+# Installieren auf langsamer Karte, Anmelden bis zu 10 Minuten.
+TimeoutStartSec=30min
+TimeoutStopSec=60
+KillMode=mixed
+Nice=10
+IOSchedulingClass=idle
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictRealtime=yes
+LockPersonality=yes

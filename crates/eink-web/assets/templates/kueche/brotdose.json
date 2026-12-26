@@ -1,0 +1,27 @@
+{
+ "name": "Zettel in der Brotdose",
+ "about": "Ein Gruß für die Mittagspause, gut verpackt",
+ "purposes": ["kueche","familie","persoenlich"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "plan": "mittags",
+ "preview": {"at":"2027-05-14T12:15:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":20,"y":14,"width":760,"height":452,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":60,"ry":60,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-2","type":"shape","x":44,"y":38,"width":460,"height":404,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":40,"ry":40,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape-3","type":"shape","x":524,"y":38,"width":232,"height":192,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":40,"ry":40}},
+  {"id":"shape-4","type":"shape","x":524,"y":250,"width":232,"height":192,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":40,"ry":40}},
+  {"id":"shape-5","type":"shape","x":65.6,"y":97.9,"width":400,"height":318,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":356},
+  {"id":"shape-6","type":"shape","x":57.1,"y":90.5,"width":400,"height":318,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#000000"}},"rotation":356},
+  {"id":"gruss","type":"text","x":69.9,"y":101.6,"width":376,"height":116,"properties":{"text":"Mittagspause!","fontSize":56,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"gruss","askPart":"mittags","ask":"Dein Gruß","askMax":24,"onColor":{"color":"#FF0000"}},"rotation":356},
+  {"id":"satz","type":"text","x":90.6,"y":226.5,"width":352,"height":164,"properties":{"text":"Das Brot ist mit dem guten Käse. Den Apfel darfst du tauschen.","fontSize":40,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was steht auf dem Zettel?","askRows":3,"askMax":70},"rotation":356},
+  {"id":"text","type":"text","x":560,"y":62,"width":161,"height":154,"properties":{"text":"🍎","fontSize":124,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":124,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"shape-7","type":"shape","x":565.2,"y":282,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355},
+  {"id":"shape-8","type":"shape","x":545.2,"y":320,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355},
+  {"id":"shape-9","type":"shape","x":569.2,"y":358,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355},
+  {"id":"shape-10","type":"shape","x":551.2,"y":396,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355}
+ ]
+}

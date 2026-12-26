@@ -1,0 +1,25 @@
+{
+ "name": "Licht überm Tisch",
+ "about": "Für alle, die spät nach Hause kommen",
+ "purposes": ["familie","kueche","spruch"],
+ "family": "klar",
+ "style": "schlicht",
+ "plan": "abends",
+ "preview": {"at":"2027-05-14T19:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#000000","stroke":"#000000"}}},
+  {"id":"shape","type":"shape","x":0,"y":104,"width":800,"height":284,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-2","type":"shape","x":290,"y":104,"width":460,"height":400,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":135.60000000000002},
+  {"id":"shape-3","type":"shape","x":789.9,"y":-181.8,"width":460,"height":400,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":44.39999999999998},
+  {"id":"shape-4","type":"shape","x":397,"y":0,"width":6,"height":40,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-5","type":"shape","x":376,"y":30,"width":48,"height":24,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":8,"ry":8,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-6","type":"shape","x":286,"y":42,"width":228,"height":130,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":114,"ry":65,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-7","type":"shape","x":286,"y":107,"width":228,"height":70,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-8","type":"shape","x":280,"y":100,"width":240,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"gruss","type":"text","x":170,"y":176,"width":460,"height":184,"properties":{"text":"Hast du schon gegessen?","fontSize":70,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"gruss","askPart":"abends","ask":"Dein Gruß","askMax":26}},
+  {"id":"shape-9","type":"shape","x":0,"y":388,"width":800,"height":10,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"satz","type":"text","x":40,"y":408,"width":720,"height":58,"properties":{"text":"Auflauf steht im Ofen. Ich setz mich dazu.","fontSize":38,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Was steht bereit?","askMax":48}}
+ ]
+}

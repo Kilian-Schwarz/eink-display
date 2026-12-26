@@ -1,0 +1,13 @@
+E-Ink-Bilderrahmen
+
+Einrichten: Karte in den Rahmen stecken, Netzteil anschließen, ein paar
+Minuten warten. Der Rahmen zeigt dann selbst, wie es weitergeht.
+
+Passwort des Rahmens vergessen: In diesem Laufwerk eine leere Datei mit dem
+Namen zuruecksetzen.txt anlegen, Karte wieder einstecken und einschalten.
+Der Rahmen vergisst nur das Passwort und zeigt wieder die Einrichtung.
+Fotos und Seiten bleiben.
+
+Für Fachleute: Mit einem öffentlichen SSH-Schlüssel in der Datei
+ssh-schluessel.txt ist der Rahmen als root erreichbar, solange die Datei
+hier liegt.

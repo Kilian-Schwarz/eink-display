@@ -1,0 +1,334 @@
+#!/bin/sh
+# Startet die aktuelle Version und fällt zurück, wenn sie abstürzt oder hängt.
+# Liegt fest auf dem System und wird von Updates nicht ersetzt.
+#
+#   ExecStart=/usr/lib/eink/eink-launch serve
+#   ExecStopPost=/usr/lib/eink/eink-launch --stopped     (zählt Abstürze)
+#
+# Reihenfolge: aktuelle Version, vorige Version, Grundversion. Stürzen alle ab,
+# beginnt es wieder vorn: Aufgeben gibt es nicht.
+#
+# EINK_ROOT         Programmordner mit versions/, current, previous
+# EINK_BASE         mitgelieferte Grundversion, letzte Rettung
+# EINK_DATA_DIR     Daten; ihr Stand vor dem Update kommt nach before-update/
+# RUNTIME_DIRECTORY flüchtiger Ordner für die Absturzzähler
+ROOT=${EINK_ROOT:-/opt/eink}
+BASE=${EINK_BASE:-/usr/lib/eink/eink}
+DATA=${EINK_DATA_DIR:-}
+RUN=${RUNTIME_DIRECTORY:-$ROOT/run}
+# Sekunden, in denen sich eine neue Version melden muss.
+LIMIT=${EINK_PROBATION_S:-240}
+# So lange darf ein laufendes Panelbild beim Beenden noch fertig werden.
+STOP=${EINK_STOP_S:-40}
+TRIES=3
+# So oft darf der Dienst während der Probe von außen beendet werden.
+STOPS=${EINK_STOPS:-10}
+# So viele Abstürze, je höchstens WINDOW Sekunden auseinander, sind zu viel.
+CRASHES=${EINK_CRASHES:-5}
+WINDOW=${EINK_CRASH_WINDOW_S:-21600}
+# Wer sich so früh ohne Fehler beendet, gilt auch als abgestürzt.
+SHORT=${EINK_SHORT_S:-30}
+export EINK_ROOT="$ROOT"
+umask 022
+
+log() { echo "eink-launch: $*" >&2; }
+runs() { [ -f "$1" ] && [ -s "$1" ] && [ -x "$1" ]; }
+first() { line=; [ -f "$1" ] && IFS= read -r line <"$1"; printf '%s' "$line"; }
+target() { t=$(readlink "$ROOT/$1" 2>/dev/null) && printf '%s' "${t##*/}"; }
+number() { case $1 in '' | *[!0-9]*) echo 0 ;; *) echo "$1" ;; esac; }
+usable() { [ -n "$1" ] && runs "$ROOT/versions/$1/eink"; }
+# Läuft auch bei falsch gestellter Uhr richtig.
+now() {
+    if [ -r /proc/uptime ]; then
+        read -r up _ </proc/uptime
+        printf '%s' "${up%%.*}"
+    else
+        date +%s
+    fi
+}
+# Volle Karte darf den Start nie verhindern: Fehler werden nur gemeldet.
+put() {
+    { printf '%s\n' "$2" >"$1.tmp" && sync && mv -f "$1.tmp" "$1" && sync; } 2>/dev/null ||
+        { rm -f "${1:?}.tmp" 2>/dev/null; log "kann $1 nicht schreiben"; return 1; }
+}
+# Nur im flüchtigen Speicher, darum ohne sync.
+note() { mkdir -p "$RUN" 2>/dev/null; { printf '%s\n' "$2" >"$RUN/$1"; } 2>/dev/null; }
+# Atomar; GNU-mv kennt -T, BSD-mv -h.
+relink() {
+    rm -f "${ROOT:?}/${1:?}.new" 2>/dev/null
+    ln -s "versions/$2" "$ROOT/$1.new" 2>/dev/null &&
+        { mv -T "$ROOT/$1.new" "$ROOT/$1" 2>/dev/null || mv -h "$ROOT/$1.new" "$ROOT/$1" 2>/dev/null; } &&
+        sync
+}
+forget() { rm -f "${ROOT:?}/pending" "${ROOT:?}/attempts" "${ROOT:?}/stops" 2>/dev/null; sync; }
+calm() { rm -f "${RUN:?}/crashes" 2>/dev/null; }
+reject() {
+    grep -qxF "$1" "$ROOT/failed" 2>/dev/null ||
+        put "$ROOT/failed" "$(cat "$ROOT/failed" 2>/dev/null; printf '%s' "$1")"
+}
+
+# --- Daten ---------------------------------------------------------------
+
+# Stand vor dem ersten Start einer neuen Version: alle JSON-Dateien und Seiten.
+# Fotos ändert keine Version, sie bleiben außen vor.
+snapshot() {
+    [ -n "$DATA" ] && [ -d "$DATA" ] || return 0
+    [ "$(first "$DATA/before-update/for")" = "$1" ] && return 0
+    tmp="$DATA/before-update.tmp"
+    if rm -rf "${DATA:?}/before-update.tmp" 2>/dev/null && (
+        umask 077
+        mkdir "$tmp" "$tmp/data" || exit 1
+        for f in "$DATA"/*.json; do
+            [ ! -f "$f" ] || cp -p "$f" "$tmp/data/" || exit 1
+        done
+        [ ! -d "$DATA/designs" ] || cp -R -p "$DATA/designs" "$tmp/data/" || exit 1
+        printf '%s\n' "$1" >"$tmp/for" && sync
+    ) 2>/dev/null && rm -rf "${DATA:?}/before-update" && mv "$tmp" "$DATA/before-update" && sync; then
+        return 0
+    fi
+    rm -rf "${DATA:?}/before-update.tmp" 2>/dev/null
+    log "Daten lassen sich vor dem Update nicht sichern"
+    return 1
+}
+
+version_of() { number "$(sed -n 's/^  "version": *\([0-9]*\),\{0,1\} *$/\1/p' "$1" 2>/dev/null | head -n 1)"; }
+# Leer oder abgeschnitten: Eine JSON-Datei endet mit einer Klammer.
+broken() { case $(tail -c 3 "$1" 2>/dev/null | tr -d ' \r\n') in *'}' | *']') return 1 ;; *) return 0 ;; esac; }
+
+# restore <version> <all|newer>
+# all:   die neue Version kam nie aus der Probe, ihr Stand wird verworfen
+#        (und unter after-update/ aufgehoben).
+# newer: nur Dateien, die die alte Version nicht lesen kann. Änderungen der
+#        letzten Tage bleiben erhalten.
+restore() {
+    from="$DATA/before-update"
+    [ -n "$DATA" ] && [ "$(first "$from/for")" = "$1" ] || return 0
+    [ "$(first "$DATA/after-update/for")" = "$1" ] || rm -rf "${DATA:?}/after-update"
+    (cd "$from/data" && find . -type f) | while IFS= read -r f; do
+        f=${f#./}
+        old="$from/data/$f"
+        new="$DATA/$f"
+        cmp -s "$old" "$new" && continue
+        if [ -f "$new" ] && ! broken "$new" && [ "$(version_of "$new")" -le "$(version_of "$old")" ]; then
+            [ "$2" = all ] || continue
+            # Zähler und Bildzustand des Displays, WLAN und Kopplung gelten weiter.
+            case $f in wear.json | panel.json | state.json | device.json | sync.json) continue ;; esac
+        fi
+        # In der späten Stufe kann eine Seite absichtlich gelöscht worden sein.
+        [ -f "$new" ] || [ "$2" = all ] || continue
+        if [ -f "$new" ] && [ ! -e "$DATA/after-update/$f" ]; then
+            (
+                umask 077
+                mkdir -p "$(dirname "$DATA/after-update/$f")" && printf '%s\n' "$1" >"$DATA/after-update/for" &&
+                    cp -p "$new" "$DATA/after-update/$f"
+            ) 2>/dev/null
+        fi
+        mkdir -p "$(dirname "$new")" 2>/dev/null
+        if cp -p "$old" "$new.tmp" 2>/dev/null && mv -f "$new.tmp" "$new"; then
+            log "$f auf den Stand vor dem Update gesetzt"
+        else
+            rm -f "${new:?}.tmp"
+            log "$f lässt sich nicht zurücksetzen"
+        fi
+    done
+    sync
+}
+
+# --- Auswahl -------------------------------------------------------------
+
+run_version() {
+    note running "$1 $(now)"
+    shift
+    exec "$@"
+}
+
+start_any() {
+    cur=$(target current)
+    prev=$(target previous)
+    if [ ! -e "$ROOT/use-base" ] && usable "$cur"; then
+        run_version "$cur" "$ROOT/versions/$cur/eink" "$@"
+    elif [ ! -e "$ROOT/use-base" ] && usable "$prev"; then
+        run_version "$prev" "$ROOT/versions/$prev/eink" "$@"
+    elif runs "$BASE"; then
+        run_version base "$BASE" "$@"
+    fi
+    for p in "$ROOT"/versions/*/eink; do
+        v=${p%/eink}
+        runs "$p" && run_version "${v##*/}" "$p" "$@"
+    done
+    log "kein startfähiges Programm gefunden"
+    exit 1
+}
+
+# Zu viele Abstürze der bestätigten Version: eine Stufe tiefer.
+step_down() {
+    [ -f "$RUN/crashes" ] && read -r bad count _ <"$RUN/crashes" || return 0
+    [ "$(number "$count")" -ge "$CRASHES" ] || return 0
+    if [ "$bad" = base ]; then
+        log "auch die Grundversion stürzt ab, wieder von vorn"
+        rm -f "${ROOT:?}/use-base"
+        calm
+        return 0
+    fi
+    good=$(target previous)
+    if [ "$bad" = "$(target current)" ] && [ "$good" != "$bad" ] && usable "$good" &&
+        ! grep -qxF "$good" "$ROOT/failed" 2>/dev/null; then
+        log "Version $bad stürzt immer wieder ab, zurück zu $good"
+        reject "$bad"
+        restore "$bad" newer
+        calm
+        relink current "$good" || run_version "$good" "$ROOT/versions/$good/eink" "$@"
+        return 0
+    fi
+    if runs "$BASE"; then
+        log "Version $bad stürzt immer wieder ab, weiter mit der Grundversion"
+        calm
+        { : >"$ROOT/use-base"; } 2>/dev/null || run_version base "$BASE" "$@"
+    fi
+    return 0
+}
+
+# ExecStopPost: hat sich der Dienst von selbst verabschiedet?
+stopped() {
+    # In der Probe zählt der Hauptteil unten selbst.
+    [ -z "$(first "$ROOT/pending")" ] || exit 0
+    [ -f "$RUN/running" ] && read -r name since <"$RUN/running" || exit 0
+    at=$(now)
+    if [ "${SERVICE_RESULT:-success}" = success ] && [ $((at - $(number "$since"))) -ge "$SHORT" ]; then
+        exit 0
+    fi
+    last=
+    count=0
+    when=0
+    [ -f "$RUN/crashes" ] && read -r last count when <"$RUN/crashes"
+    count=$(number "$count")
+    if [ "$last" != "$name" ] || [ $((at - $(number "$when"))) -gt "$WINDOW" ]; then
+        count=0
+    fi
+    note crashes "$name $((count + 1)) $at"
+    exit 0
+}
+
+[ "${1:-}" != --stopped ] || stopped
+
+# --- Probe ---------------------------------------------------------------
+
+rollback() {
+    log "Version $pending meldet sich nicht, zurück zur vorigen"
+    reject "$pending"
+    restore "$pending" all
+    good=$(target previous)
+    # Erst umschalten: Ohne das bleibt `pending`, und der nächste Start
+    # versucht den Rückfall noch einmal.
+    if [ "$good" != "$pending" ] && usable "$good"; then
+        # Schafft auf voller Karte den Platz für das Umschalten.
+        rm -f "${ROOT:?}/versions/${pending:?}/eink" 2>/dev/null
+        reject "$pending"
+        if relink current "$good"; then forget; fi
+        run_version "$good" "$ROOT/versions/$good/eink" "$@"
+    fi
+    if runs "$BASE"; then
+        run_version base "$BASE" "$@"
+    fi
+    log "keine andere Version vorhanden"
+    start_any "$@"
+}
+
+stop_child() {
+    kill "$pid" 2>/dev/null
+    n=0
+    while kill -0 "$pid" 2>/dev/null && [ "$n" -lt "$STOP" ]; do
+        sleep 1
+        n=$((n + 1))
+    done
+    kill -9 "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+}
+
+confirmed() {
+    forget
+    rm -f "${ROOT:?}/use-base" 2>/dev/null
+    calm
+}
+
+pending=$(first "$ROOT/pending")
+if [ -n "$pending" ]; then
+    if [ "$pending" != "$(target current)" ]; then
+        # Abbruch mitten im Umschalten oder im Rückfall.
+        forget
+        pending=
+    elif [ "$(first "$ROOT/healthy")" = "$pending" ]; then
+        confirmed
+        pending=
+    fi
+fi
+if [ -z "$pending" ]; then
+    step_down "$@"
+    start_any "$@"
+fi
+
+new="$ROOT/versions/$pending/eink"
+runs "$new" || rollback "$@"
+
+if ! snapshot "$pending"; then
+    # Ohne Sicherung kein Versuch. Die Version ist nicht schuld und darf später
+    # noch einmal kommen.
+    good=$(target previous)
+    if [ "$good" != "$pending" ] && usable "$good" && relink current "$good"; then
+        forget
+        run_version "$good" "$ROOT/versions/$good/eink" "$@"
+    fi
+fi
+
+tries=$(number "$(first "$ROOT/attempts")")
+elapsed=0
+stopping=
+pid=
+trap 'stopping=1; [ -n "$pid" ] && kill "$pid" 2>/dev/null' TERM INT
+
+while [ "$tries" -lt "$TRIES" ] && [ "$elapsed" -lt "$LIMIT" ]; do
+    tries=$((tries + 1))
+    # Lässt sich der Versuch nicht zählen, gäbe es nach einem Stromausfall
+    # kein Ende: dann lieber gleich zurück.
+    put "$ROOT/attempts" "$tries" || rollback "$@"
+    note running "$pending $(now)"
+    "$new" "$@" &
+    pid=$!
+    while [ -z "$stopping" ] && kill -0 "$pid" 2>/dev/null; do
+        if [ "$(first "$ROOT/healthy")" = "$pending" ]; then
+            confirmed
+            wait "$pid"
+            status=$?
+            if [ -n "$stopping" ]; then
+                wait "$pid" 2>/dev/null
+                status=0
+            fi
+            exit "$status"
+        fi
+        if [ "$elapsed" -ge "$LIMIT" ]; then
+            log "Version $pending hängt"
+            stop_child
+            rollback "$@"
+        fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    if [ -n "$stopping" ]; then
+        # Von außen beendet (Neustart, Ausschalten) zählt nicht als Versuch,
+        # aber nicht beliebig oft: Eine Version könnte den Neustart auslösen.
+        stop_child
+        stops=$(($(number "$(first "$ROOT/stops")") + 1))
+        put "$ROOT/stops" "$stops"
+        [ "$stops" -gt "$STOPS" ] || put "$ROOT/attempts" "$((tries - 1))"
+        exit 0
+    fi
+    wait "$pid" 2>/dev/null
+    if [ "$(first "$ROOT/healthy")" = "$pending" ]; then
+        confirmed
+        exit 1
+    fi
+    log "Version $pending ist beendet (Versuch $tries von $TRIES)"
+    sleep 1
+    elapsed=$((elapsed + 1))
+done
+rollback "$@"

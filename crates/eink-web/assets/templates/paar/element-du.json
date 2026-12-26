@@ -1,0 +1,25 @@
+{
+ "name": "Element Du",
+ "about": "Der wichtigste Stoff im ganzen Periodensystem",
+ "purposes": ["paar","persoenlich"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":440,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"text","type":"text","x":34,"y":22,"width":120,"height":80,"properties":{"text":"1","fontSize":60,"fontWeight":"bold","color":"#FFFFFF","minFontSize":36,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"text-2","type":"text","x":24,"y":104,"width":400,"height":264,"properties":{"text":"Du","fontSize":260,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":200,"fit":"shrink"}},
+  {"id":"name","type":"text","x":24,"y":380,"width":396,"height":72,"properties":{"text":"Lieblingsmensch","fontSize":46,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"name","ask":"Wie heißt das Element?","askMax":18,"onColor":{"color":"#FFFF00"}}},
+  {"id":"text-3","type":"text","x":482,"y":30,"width":296,"height":34,"properties":{"text":"Vorkommen","fontSize":26,"minFontSize":20,"fit":"shrink"}},
+  {"id":"vorkommen","type":"text","x":482,"y":64,"width":296,"height":84,"properties":{"text":"genau einmal","fontSize":38,"fontWeight":"bold","minFontSize":24,"fit":"shrink","slot":"vorkommen","ask":"Wie oft gibt es das?","askMax":28}},
+  {"id":"shape-2","type":"shape","x":482,"y":160,"width":290,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"text-4","type":"text","x":482,"y":178,"width":296,"height":34,"properties":{"text":"Siedepunkt","fontSize":26,"minFontSize":20,"fit":"shrink"}},
+  {"id":"siede","type":"text","x":482,"y":212,"width":296,"height":84,"properties":{"text":"leere Keksdose","fontSize":38,"fontWeight":"bold","minFontSize":24,"fit":"shrink","slot":"siede","ask":"Was bringt dich zum Kochen?","askMax":28}},
+  {"id":"shape-3","type":"shape","x":482,"y":308,"width":290,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"text-5","type":"text","x":482,"y":326,"width":296,"height":34,"properties":{"text":"Verbindet sich mit","fontSize":26,"minFontSize":20,"fit":"shrink"}},
+  {"id":"bindung","type":"text","x":482,"y":360,"width":296,"height":84,"properties":{"text":"Sofa, Decke und mir","fontSize":38,"fontWeight":"bold","minFontSize":24,"fit":"shrink","slot":"bindung","ask":"Womit verbindet es sich?","askMax":28}}
+ ]
+}

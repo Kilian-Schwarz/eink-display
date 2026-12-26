@@ -1,0 +1,29 @@
+{
+ "name": "Kaffee ist fertig",
+ "about": "Dein Morgengruß steht auf dem Becher",
+ "purposes": ["persoenlich","paar","kueche"],
+ "family": "persoenlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":340,"y":198,"width":184,"height":184,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":92,"ry":92,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-2","type":"shape","x":376,"y":234,"width":112,"height":112,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":56,"ry":56,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-3","type":"shape","x":50,"y":142,"width":380,"height":306,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":46,"ry":46,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-4","type":"shape","x":50,"y":142,"width":380,"height":90,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8,"ry":8,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-5","type":"shape","x":24,"y":456,"width":460,"height":8,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-6","type":"shape","x":155,"y":72.5,"width":34,"height":34,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":33},
+  {"id":"shape-7","type":"shape","x":125.6,"y":73.6,"width":34,"height":34,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":17,"ry":17,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":348},
+  {"id":"shape-8","type":"shape","x":149.1,"y":68.6,"width":34,"height":34,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":17,"ry":17,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":348},
+  {"id":"shape-9","type":"shape","x":241.6,"y":34,"width":46,"height":46,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":55},
+  {"id":"shape-10","type":"shape","x":204.2,"y":20.5,"width":46,"height":46,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":23,"ry":23,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":10},
+  {"id":"shape-11","type":"shape","x":236.2,"y":26.2,"width":46,"height":46,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":23,"ry":23,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":10},
+  {"id":"shape-12","type":"shape","x":314.2,"y":82,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":33},
+  {"id":"shape-13","type":"shape","x":291.7,"y":82.9,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":348},
+  {"id":"shape-14","type":"shape","x":309.7,"y":79.1,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":348},
+  {"id":"gruss","type":"text","x":66,"y":156,"width":348,"height":276,"properties":{"text":"Guten Morgen, Schlafmütze!","fontSize":60,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":38,"fit":"shrink","slot":"gruss","ask":"Was steht auf dem Becher?","askMax":32}},
+  {"id":"satz","type":"text","x":552,"y":110,"width":226,"height":260,"properties":{"text":"Kaffee ist fertig. Der Kuss steht daneben und wird nicht kalt.","fontSize":42,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und dazu?","askRows":5,"askMax":70}}
+ ]
+}

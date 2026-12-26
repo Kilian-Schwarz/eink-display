@@ -1,0 +1,27 @@
+{
+ "name": "Gießkanne",
+ "about": "Was heute Wasser braucht, steht auf der Kanne",
+ "purposes": ["familie","schlicht"],
+ "family": "freundlich",
+ "style": "natur",
+ "preview": {"at":"2027-06-12T18:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":120,"y":34,"width":250,"height":190,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":24,"rx":90,"ry":90,"onColor":{"stroke":"#00FF00"}}},
+  {"id":"shape-2","type":"shape","x":412.1,"y":395.5,"width":350,"height":46,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":309},
+  {"id":"shape-3","type":"shape","x":593,"y":107,"width":28,"height":128,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8,"ry":8,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":309},
+  {"id":"shape-4","type":"shape","x":26,"y":120,"width":446,"height":344,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":36,"ry":36,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}}},
+  {"id":"shape-5","type":"shape","x":26,"y":176,"width":446,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"titel","type":"text","x":46,"y":120,"width":406,"height":56,"properties":{"text":"Wer hat Durst?","fontSize":40,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"titel","ask":"Überschrift","askMax":18,"onColor":{"color":"#FFFF00"}}},
+  {"id":"liste","type":"text","x":54,"y":190,"width":400,"height":262,"properties":{"text":"☐ Tomaten\n☐ Basilikum\n☐ Farn im Bad\n☐ Omas Geranien","fontSize":44,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"liste","ask":"Was muss gegossen werden?","askRows":5,"askList":true,"askMax":80}},
+  {"id":"shape-6","type":"shape","x":704.7,"y":53.9,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":24},
+  {"id":"shape-7","type":"shape","x":731.5,"y":88,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-8","type":"shape","x":705.8,"y":115,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":8},
+  {"id":"shape-9","type":"shape","x":755.4,"y":137.3,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":352},
+  {"id":"shape-10","type":"shape","x":723.5,"y":168,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-11","type":"shape","x":761.5,"y":198,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-12","type":"shape","x":733.5,"y":230,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"text","type":"text","x":594,"y":288,"width":185,"height":176,"properties":{"text":"🪴","fontSize":142,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":142,"fit":"shrink","onColor":{"color":"#00FF00"}}}
+ ]
+}

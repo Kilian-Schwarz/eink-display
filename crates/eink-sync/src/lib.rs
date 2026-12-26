@@ -1,0 +1,19 @@
+//! Gleichlauf: Zwei oder mehr Rahmen halten dieselben Inhalte. Zusammenführen,
+//! Koppeln, Verschlüsseln und das Protokoll. Netz, Ablage und Anzeige kommen
+//! über [`Host`], [`PeerLink`] und [`Finder`].
+
+mod blob;
+pub mod crypto;
+pub mod mdns;
+mod model;
+mod node;
+mod pair;
+mod wire;
+
+pub use crypto::{open, seal, unhex};
+pub use model::{digest, merge, next_stamp, scan, Entry, Merge, Peer, Scan, SyncFile};
+pub use node::{Finder, Host, LinkError, Node, Outcome, PeerLink};
+pub use wire::{Envelope, Head, PeerMsg, PeerReply, ReplyEnvelope};
+
+/// Protokollversion. Jeder Rahmen spricht die eigene und die vorige.
+pub const PROTO: u32 = 1;

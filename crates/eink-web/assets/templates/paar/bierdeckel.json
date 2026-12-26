@@ -1,0 +1,27 @@
+{
+ "name": "Auf dem Bierdeckel",
+ "about": "Für jedes gemeinsame Jahr ein Strich",
+ "purposes": ["paar","anlass","persoenlich"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {"at":"2027-05-14T18:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#000000","stroke":"#000000"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":800,"height":116,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-2","type":"shape","x":0,"y":122,"width":800,"height":116,"properties":{"fill":"#555555","stroke":"#555555","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-3","type":"shape","x":0,"y":244,"width":800,"height":116,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-4","type":"shape","x":0,"y":366,"width":800,"height":116,"properties":{"fill":"#555555","stroke":"#555555","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-5","type":"shape","x":58.2,"y":46.3,"width":460,"height":440,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":56,"ry":56},"rotation":355},
+  {"id":"shape-6","type":"shape","x":49.5,"y":39.1,"width":460,"height":440,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":56,"ry":56},"rotation":355},
+  {"id":"shape-7","type":"shape","x":66.9,"y":53.6,"width":428,"height":408,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":8,"rx":42,"ry":42,"onColor":{"stroke":"#FF0000"}},"rotation":355},
+  {"id":"wirtshaus","type":"text","x":84.4,"y":70.1,"width":396,"height":66,"properties":{"text":"Zum Goldenen Wir","fontSize":46,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"wirtshaus","ask":"Wie heißt euer Wirtshaus?","askMax":20,"onColor":{"color":"#FF0000"}},"rotation":355},
+  {"id":"seit","type":"widget_timer","x":99,"y":145.2,"width":380,"height":176,"properties":{"target":{"kind":"since","date":"2019-09-21","unit":"years"},"layout":"tally","finishedText":"","slot":"seit","ask":"Seit wann schreibt ihr an?","fontSize":130,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink"},"rotation":355},
+  {"id":"shape-8","type":"shape","x":135.3,"y":330.7,"width":340,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":355},
+  {"id":"seit-2","type":"widget_timer","x":112.1,"y":340.8,"width":388,"height":104,"properties":{"label":"auf dem Deckel","target":{"kind":"since","date":"2019-09-21","unit":"full"},"layout":"days_only","milestones":true,"milestoneText":"","finishedText":"","slot":"seit","fontSize":36,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink"},"rotation":355},
+  {"id":"shape-9","type":"shape","x":574.1,"y":121.4,"width":204,"height":224,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
+  {"id":"shape-10","type":"shape","x":568.6,"y":113,"width":204,"height":224,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0},"rotation":4},
+  {"id":"notiz","type":"text","x":579.9,"y":123.9,"width":180,"height":204,"properties":{"text":"Zahlen wir später. Noch eine Runde!","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"notiz","ask":"Was steht auf dem Zettel?","askRows":2,"askMax":40},"rotation":4}
+ ]
+}

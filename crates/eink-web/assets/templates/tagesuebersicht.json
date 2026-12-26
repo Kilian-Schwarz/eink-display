@@ -1,0 +1,20 @@
+{
+ "name": "Tagesübersicht",
+ "about": "Uhr, Datum, Wetter und Termine auf einen Blick",
+ "purposes": ["familie","buero"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {"at":"2027-12-04T09:40:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"feld","type":"shape","x":0,"y":0,"width":340,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"uhr","type":"widget_clock","x":10,"y":18,"width":320,"height":222,"properties":{"layout":"digital_with_date","fontSize":118,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"},"tickMinutes":5,"whenQuiet":"date"}},
+  {"id":"linie","type":"shape","x":40,"y":252,"width":260,"height":3,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"ort","type":"widget_weather","x":20,"y":264,"width":300,"height":90,"properties":{"layout":"custom","customTemplate":"%icon% %temperature%°","whenEmpty":"text","emptyText":"Wetter folgt","slot":"ort","fontSize":68,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","onColor":{"iconColors":{"sun":"#FFFF00"}}}},
+  {"id":"ort-2","type":"widget_forecast","x":20,"y":360,"width":300,"height":112,"properties":{"layout":"compact_row","days":3,"whenEmpty":"text","emptyText":"Vorhersage folgt","slot":"ort","fontSize":28,"textAlign":"center","color":"#FFFFFF","minFontSize":22,"fit":"shrink","onColor":{"iconColors":{"sun":"#FFFF00"}}}},
+  {"id":"titel-termine","type":"text","x":368,"y":20,"width":408,"height":56,"properties":{"text":"Als Nächstes","fontSize":42,"fontWeight":"bold","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"titel","ask":"Überschrift","askMax":16,"onColor":{"color":"#0000FF"}}},
+  {"id":"strich","type":"shape","x":368,"y":80,"width":408,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"kalender","type":"widget_calendar","x":360,"y":96,"width":428,"height":372,"properties":{"layout":"agenda","icalUrl":"","title":"","maxEvents":5,"daysAhead":14,"showTime":true,"whenEmpty":"text","emptyText":"Hier stehen bald deine Termine.","slot":"kalender","fontSize":32,"minFontSize":24,"fit":"shrink","onColor":{"headerColor":"#0000FF","accentColor":"#0000FF"}}}
+ ]
+}

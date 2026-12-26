@@ -1,0 +1,32 @@
+{
+ "name": "Endlich eingezogen",
+ "about": "Ein Umzugskarton, der angekommen ist, mit Foto",
+ "purposes": ["anlass","persoenlich"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {"photos":["katze"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":800,"height":62,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000"}}},
+  {"id":"shape-2","type":"shape","x":0,"y":60,"width":800,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-3","type":"shape","x":0,"y":28,"width":800,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text","type":"text","x":44,"y":84,"width":170,"height":62,"properties":{"text":"Küche","fontSize":50,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink"}},
+  {"id":"shape-4","type":"shape","x":34.1,"y":120.5,"width":160,"height":6,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":355},
+  {"id":"text-2","type":"text","x":232,"y":84,"width":170,"height":62,"properties":{"text":"Keller","fontSize":50,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink"}},
+  {"id":"shape-5","type":"shape","x":222.4,"y":107.6,"width":152,"height":6,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
+  {"id":"wort","type":"text","x":40,"y":146,"width":400,"height":134,"properties":{"text":"Zuhause!","fontSize":96,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":50,"fit":"shrink","slot":"wort","ask":"Was steht auf dem Karton?","askMax":12}},
+  {"id":"satz","type":"text","x":44,"y":290,"width":390,"height":92,"properties":{"text":"Lena und Tom, dritter Stock, Klingel klemmt noch","fontSize":36,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Wer wohnt jetzt wo?","askRows":2,"askMax":55}},
+  {"id":"shape-6","type":"shape","x":44,"y":396,"width":268,"height":66,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":4,"rx":8,"ry":8}},
+  {"id":"text-3","type":"text","x":44,"y":402,"width":57,"height":55,"properties":{"text":"🍷","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":44,"fit":"shrink"}},
+  {"id":"text-4","type":"text","x":108,"y":400,"width":100,"height":58,"properties":{"text":"↑ ↑","fontSize":46,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink"}},
+  {"id":"text-5","type":"text","x":224,"y":402,"width":57,"height":55,"properties":{"text":"☔","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":44,"fit":"shrink"}},
+  {"id":"shape-7","type":"shape","x":479.2,"y":104.5,"width":294,"height":324,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
+  {"id":"shape-8","type":"shape","x":474.7,"y":98.1,"width":294,"height":324,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":4},
+  {"id":"ohne-foto","type":"text","x":500.2,"y":192.1,"width":230,"height":100,"properties":{"text":"Hier erscheint dein Foto.","fontSize":28,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":4},
+  {"id":"foto","type":"image","x":485.8,"y":110.9,"width":270,"height":260,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":4},
+  {"id":"bildtext","type":"text","x":467.4,"y":374.3,"width":270,"height":44,"properties":{"text":"Probesitzen am Fenster","fontSize":30,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","slot":"bildtext","ask":"Was steht unter dem Foto?","askMax":20},"rotation":4},
+  {"id":"shape-9","type":"shape","x":554.3,"y":85.9,"width":110,"height":30,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000"}},"rotation":357}
+ ]
+}

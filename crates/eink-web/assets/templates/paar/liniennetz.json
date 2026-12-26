@@ -1,0 +1,31 @@
+{
+ "name": "Unser Liniennetz",
+ "about": "Zwei Linien, ein Umstieg, und dann zusammen weiter",
+ "purposes": ["paar","persoenlich","anlass"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {"at":"2027-05-14T18:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":-31,"y":93,"width":212,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":0},
+  {"id":"shape-2","type":"shape","x":170,"y":88.4,"width":200.2,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":45},
+  {"id":"shape-3","type":"shape","x":285,"y":219,"width":546,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":0},
+  {"id":"shape-4","type":"shape","x":-31,"y":369,"width":212,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-5","type":"shape","x":154.4,"y":380,"width":200.2,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":315},
+  {"id":"shape-6","type":"shape","x":285,"y":243,"width":546,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-7","type":"shape","x":-25,"y":375,"width":200,"height":10,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":5,"ry":5,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-8","type":"shape","x":162.9,"y":380,"width":188.2,"height":10,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":5,"ry":5,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":315},
+  {"id":"shape-9","type":"shape","x":291,"y":249,"width":534,"height":10,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":5,"ry":5,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
+  {"id":"shape-10","type":"shape","x":64,"y":88,"width":32,"height":32,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":16,"ry":16}},
+  {"id":"shape-11","type":"shape","x":64,"y":364,"width":32,"height":32,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":16,"ry":16}},
+  {"id":"shape-12","type":"shape","x":308,"y":200,"width":84,"height":84,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":10,"rx":42,"ry":42}},
+  {"id":"shape-13","type":"shape","x":596,"y":212,"width":32,"height":60,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":16,"ry":16}},
+  {"id":"eins","type":"text","x":30,"y":26,"width":260,"height":56,"properties":{"text":"Mira","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"eins","ask":"Wie heißt die erste Linie?","askMax":12,"onColor":{"color":"#FF0000"}}},
+  {"id":"zwei","type":"text","x":30,"y":404,"width":260,"height":56,"properties":{"text":"Jonte","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zwei","ask":"Wie heißt die zweite Linie?","askMax":12,"onColor":{"color":"#0000FF"}}},
+  {"id":"umstieg","type":"text","x":330,"y":34,"width":440,"height":150,"properties":{"text":"Am Bootssteg, im Regen","fontSize":66,"fontWeight":"bold","verticalAlign":"bottom","minFontSize":40,"fit":"shrink","slot":"umstieg","ask":"Wo habt ihr euch getroffen?","askMax":30}},
+  {"id":"text","type":"text","x":480,"y":288,"width":290,"height":38,"properties":{"text":"Nächster Halt","fontSize":28,"minFontSize":20,"fit":"shrink"}},
+  {"id":"halt","type":"text","x":480,"y":330,"width":290,"height":110,"properties":{"text":"Gemeinsame Küche","fontSize":42,"minFontSize":28,"fit":"shrink","slot":"halt","ask":"Was kommt als Nächstes?","askMax":28}}
+ ]
+}

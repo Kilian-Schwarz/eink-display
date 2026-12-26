@@ -1,0 +1,19 @@
+{
+ "name": "Unsere Löffelliste",
+ "about": "Was ihr zusammen noch vorhabt, zum Abhaken",
+ "purposes": ["persoenlich","paar","familie"],
+ "family": "freundlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":198.4,"y":70.5,"width":640,"height":88,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":40,"ry":40,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":357},
+  {"id":"shape-2","type":"shape","x":17.8,"y":25.9,"width":290,"height":200,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":145,"ry":100,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":357},
+  {"id":"shape-3","type":"shape","x":44.8,"y":44.5,"width":226,"height":154,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":113,"ry":77,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":357},
+  {"id":"text","type":"text","x":107.9,"y":63.2,"width":114,"height":109,"properties":{"text":"♥","fontSize":88,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":88,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":357},
+  {"id":"titel","type":"text","x":320.3,"y":66.1,"width":460,"height":84,"properties":{"text":"Machen wir zusammen","fontSize":50,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":32,"fit":"shrink","slot":"titel","ask":"Wie heißt eure Liste?","askMax":20},"rotation":357},
+  {"id":"liste","type":"text","x":150,"y":222,"width":620,"height":236,"properties":{"text":"☐ Nachts im See schwimmen\n☑ Zelten, trotz Regen\n☐ Pasta ganz von vorn machen\n☐ Mit dem Nachtzug nach Süden","fontSize":40,"verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"liste","ask":"Was habt ihr vor?","askRows":5,"askList":true,"askMax":130}}
+ ]
+}

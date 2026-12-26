@@ -1,0 +1,94 @@
+//! Nachrichten im Umschlag.
+
+use eink_core::{Amount, BlobRef, Fetched, Item, ItemKey, SourceKey, Stamp};
+use serde::{Deserialize, Serialize};
+
+/// So viel Rohdaten je Stück einer Datei.
+pub const CHUNK: usize = 256 << 10;
+/// Dokumente, die eine Änderungsnachricht gleich mitbringt.
+pub const INLINE: usize = 64 << 10;
+/// Dokumente je Nachricht; ein einzelnes darf größer sein.
+pub const BATCH: usize = 1 << 20;
+pub const BATCH_ITEMS: usize = 32;
+/// Größer wird keine Seite; die Oberfläche nimmt höchstens 2 MB an.
+pub const MAX_DOC: usize = 2 << 20;
+pub const MAX_BLOB: u64 = 32 << 20;
+
+#[derive(Serialize, Deserialize)]
+pub struct Envelope {
+    pub proto: u32,
+    pub digest: String,
+    #[serde(default)]
+    pub showing: Option<String>,
+    /// Unter welcher Adresse der Absender zu erreichen ist.
+    #[serde(default)]
+    pub addr: String,
+    /// Der Absender hat den Empfänger zuletzt nicht erreicht.
+    #[serde(default)]
+    pub blocked: bool,
+    /// Die Kennung aus der letzten Antwort des Empfängers. Er lehnt alles ab,
+    /// was seine jetzige nicht nennt: So nützt ein Mitschnitt nichts.
+    #[serde(default)]
+    pub run: String,
+    pub msg: PeerMsg,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PeerMsg {
+    Changed { items: Vec<Item> },
+    Index,
+    Get { keys: Vec<ItemKey> },
+    /// Ein Stück einer Datei holen.
+    Blob { sha256: String, offset: u64 },
+    /// Ein Stück einer Datei bringen. Ohne Daten: fragen, wie viel da ist.
+    Push { sha256: String, size: u64, offset: u64, data: String },
+    Sources { keys: Vec<SourceKey>, fresh_since: jiff::Timestamp },
+    /// "Übernimm meine Inhalte", nur direkt nach dem Koppeln.
+    Adopt,
+    Bye,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ReplyEnvelope {
+    pub proto: u32,
+    pub digest: String,
+    #[serde(default)]
+    pub showing: Option<String>,
+    #[serde(default)]
+    pub blocked: bool,
+    /// Gehört in die nächste Anfrage.
+    #[serde(default)]
+    pub run: String,
+    pub reply: PeerReply,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PeerReply {
+    Ok,
+    Index { heads: Vec<Head>, amount: Amount },
+    Items { items: Vec<Item> },
+    Blob { data: String, end: bool },
+    /// So viel der Datei liegt schon da.
+    Have { size: u64 },
+    Sources { found: Vec<(SourceKey, Fetched)> },
+    Refused { code: String },
+}
+
+/// Eintrag des Verzeichnisses: was es gibt, ohne Inhalt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Head {
+    pub key: ItemKey,
+    pub stamp: Stamp,
+    #[serde(default)]
+    pub deleted: bool,
+    #[serde(default)]
+    pub blob: Option<BlobRef>,
+}
+
+/// Gemeinsame Version, `None` = zu weit auseinander.
+pub fn common_proto(theirs: u32) -> Option<u32> {
+    let low = theirs.min(crate::PROTO);
+    (low >= 1 && theirs.abs_diff(crate::PROTO) <= 1).then_some(low)
+}

@@ -1,0 +1,18 @@
+# Nur für den Fehlertest: der echte SignedUpdater mit Testschlüssel, der statt
+# GitHub einen Server auf diesem Rechner fragt. Kommt nie auf einen Rahmen.
+[package]
+name = "eink-testupdater"
+version = "0.0.0"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+
+[dependencies]
+eink-core = { path = "../../../crates/eink-core" }
+eink-device = { path = "../../../crates/eink-device" }
+serde_json = "1"
+
+[workspace]
+
+[profile.dev]
+debug = 0

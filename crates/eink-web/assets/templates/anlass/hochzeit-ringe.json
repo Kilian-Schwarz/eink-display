@@ -1,0 +1,21 @@
+{
+ "name": "Wir sagen Ja",
+ "about": "Zwei Ringe und die Tage bis zur Hochzeit",
+ "purposes": ["anlass","paar","persoenlich"],
+ "family": "edel",
+ "style": "edel",
+ "preview": {"at":"2027-05-14T09:41:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":0,"y":0,"width":400,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000"}}},
+  {"id":"shape-2","type":"shape","x":125,"y":32,"width":300,"height":300,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":24,"rx":150,"ry":150}},
+  {"id":"shape-3","type":"shape","x":125,"y":32,"width":300,"height":300,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":16,"rx":150,"ry":150,"onColor":{"stroke":"#FFFF00"}}},
+  {"id":"shape-4","type":"shape","x":375,"y":32,"width":300,"height":300,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":24,"rx":150,"ry":150}},
+  {"id":"shape-5","type":"shape","x":375,"y":32,"width":300,"height":300,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":16,"rx":150,"ry":150,"onColor":{"stroke":"#FFFF00"}}},
+  {"id":"name-1","type":"text","x":142,"y":132,"width":226,"height":100,"properties":{"text":"Anna","fontSize":72,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":36,"fit":"shrink","slot":"name-1","ask":"Wer heiratet?","askMax":10}},
+  {"id":"name-2","type":"text","x":432,"y":132,"width":226,"height":100,"properties":{"text":"Jonas","fontSize":72,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"name-2","ask":"Und wen?","askMax":10,"onColor":{"color":"#FF0000"}}},
+  {"id":"text","type":"text","x":20,"y":372,"width":356,"height":80,"properties":{"text":"Wir sagen Ja","fontSize":50,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink"}},
+  {"id":"anlass","type":"widget_timer","x":418,"y":372,"width":360,"height":80,"properties":{"target":{"kind":"date"},"targetDate":"2027-08-21T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Verheiratet!","slot":"anlass","ask":"Wann ist die Hochzeit?","fontSize":60,"fontFamily":"Times New Roman","fontWeight":"bold","verticalAlign":"middle","minFontSize":36,"fit":"shrink"}}
+ ]
+}

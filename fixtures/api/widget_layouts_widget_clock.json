@@ -1,0 +1,47 @@
+{
+  "layouts": [
+    {
+      "id": "digital_large",
+      "name": "Große Uhr",
+      "description": "Nur die Uhrzeit, groß"
+    },
+    {
+      "id": "digital_with_seconds",
+      "name": "Uhrzeit",
+      "description": "Wie die große Uhr, Sekunden zeigt das Display nicht"
+    },
+    {
+      "id": "digital_with_date",
+      "name": "Uhr mit Datum",
+      "description": "Uhrzeit und Datum"
+    },
+    {
+      "id": "date_only",
+      "name": "Nur Datum",
+      "description": "Datum ohne Uhrzeit"
+    },
+    {
+      "id": "full",
+      "name": "Ausführlich",
+      "description": "Wochentag, Datum und Uhrzeit"
+    },
+    {
+      "id": "custom",
+      "name": "Eigenes Format",
+      "description": "Aus Platzhaltern selbst zusammengestellt"
+    }
+  ],
+  "placeholders": [
+    "%HH%",
+    "%hh%",
+    "%MM%",
+    "%SS%",
+    "%dd%",
+    "%mm%",
+    "%yyyy%",
+    "%WEEKDAY%",
+    "%WEEKDAY_SHORT%",
+    "%MONTH_NAME%",
+    "%AMPM%"
+  ]
+}

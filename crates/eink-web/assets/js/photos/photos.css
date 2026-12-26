@@ -1,0 +1,57 @@
+.photos-bereit { outline: 3px solid var(--akzent); outline-offset: 3px; }
+.photos-verlauf:empty { display: none; }
+.photos-zeigen { display: grid; justify-items: start; gap: var(--a8); }
+.photos-alben { display: flex; flex-wrap: wrap; gap: var(--a8); }
+.photos-alben .knopf { max-width: 100%; overflow-wrap: anywhere; }
+.photos-alben .knopf[aria-current="page"] { background: var(--akzent-flaeche); border-color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
+.photos-zahl { color: var(--tinte-leise); }
+
+.photos-warteschlange { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a12); max-width: 42rem; padding: var(--a16); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten-klein); }
+.photos-warteschlange[hidden] { display: none; }
+.photos-liste { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.photos-liste:empty { display: none; }
+.photos-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a8) var(--a12); padding: var(--a8) 0; border-top: 1px solid var(--linie); }
+.photos-zeile:first-child { border-top: 0; }
+.photos-zeile__bild { display: grid; place-items: center; flex: none; width: 4rem; height: 3rem; object-fit: cover; border-radius: var(--rund-klein); background: var(--flaeche-tief); color: var(--tinte-leise); }
+.photos-zeile__text { display: grid; flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.photos-zeile__text > span { font-size: var(--t-klein); color: var(--tinte-leise); }
+.photos-zeile__bild > .seitenbild { width: 100%; }
+.photos-papierkorb { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a32); max-width: 48rem; }
+.photos-zeile--fehler .photos-zeile__text > span:first-of-type { color: var(--gefahr); }
+.photos-zeile--fehler > span.photos-zeile__bild { color: var(--gefahr); background: var(--gefahr-flaeche); }
+.photos-zeile__text .photos-zeile__hinweis { display: flex; gap: var(--a4); color: var(--warnung); }
+.photos-zeile__text progress { width: 100%; accent-color: var(--akzent); }
+
+.photos-auswahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: var(--a8); }
+.photos-auswahl__bild { position: relative; display: block; aspect-ratio: 5/3; cursor: pointer; }
+.photos-auswahl__bild img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--rund-klein); }
+.photos-auswahl__bild input { position: absolute; z-index: 1; top: var(--a8); left: var(--a8); width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--akzent); }
+.photos-auswahl__bild:has(:checked) img { outline: 4px solid var(--akzent); outline-offset: -4px; }
+
+/* Editor: am Handy untereinander, am PC links das Panelbild, rechts die Einstellungen. */
+.photos-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a32); }
+.photos-wirkung, .photos-editor__regler { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--a16); min-width: 0; }
+/* Das Panelbild bleibt beim Schieben der Regler sichtbar. */
+.photos-vorschau { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a4); padding: var(--a8) 0; background: var(--wand); }
+/* Sonst läge ein mit Tab erreichter Regler unter dem klebenden Bild. */
+@media (max-width: 1099px) { .photos-editor__regler :is(button, input, a) { scroll-margin-top: min(60vw, 30rem); } }
+.photos-stand { text-align: center; color: var(--tinte-leise); font-size: var(--t-klein); }
+.photos-stelle { position: relative; justify-self: start; max-width: 100%; line-height: 0; cursor: crosshair; overflow: hidden; border-radius: var(--rund-klein); touch-action: manipulation; }
+.photos-stelle--ganz { cursor: default; }
+/* Am Handy bleibt darunter Platz für die beiden Ausschnitte über der Speicherleiste. */
+@media (max-width: 599px) { .photos-stelle .photos-stelle__bild { max-height: 36vh; } }
+.photos-stelle__bild { display: block; max-width: 100%; max-height: 55vh; width: auto; height: auto; user-select: none; }
+.photos-stelle__rahmen { position: absolute; box-shadow: 0 0 0 100vmax rgb(10 20 18 / .5); outline: 2px solid #fff; outline-offset: -2px; pointer-events: none; }
+.photos-stelle__punkt { position: absolute; width: 2.25rem; height: 2.25rem; margin: -1.125rem 0 0 -1.125rem; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; pointer-events: none; }
+.photos-ausschnitte { display: flex; align-items: flex-end; gap: var(--a16); }
+.photos-ausschnitt { flex: var(--anteil) 1 0; max-width: calc(20rem * var(--anteil)); margin: 0; font-size: var(--t-klein); color: var(--tinte-leise); }
+.photos-ausschnitt canvas { display: block; width: 100%; height: auto; border: 4px solid var(--leiste); background: #fff; }
+.photos-editor__rest { min-width: 0; }
+@media (min-width: 1100px) {
+  .photos-editor { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+  .photos-wirkung { display: contents; }
+  .photos-editor > .photos-zeigen { grid-column: 1 / -1; }
+  .photos-vorschau { grid-column: 1; grid-row: 2 / span 3; top: var(--a16); }
+  .photos-editor__ausschnitt, .photos-editor__regler, .photos-editor__rest { grid-column: 2; }
+  .photos-editor > .speicherleiste { grid-column: 1 / -1; }
+}

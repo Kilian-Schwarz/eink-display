@@ -1,0 +1,11 @@
+[package]
+name = "eink-image"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Photo tone mapping and dithering for e-ink panels"
+
+[dependencies]
+
+[dev-dependencies]
+png = "0.18"

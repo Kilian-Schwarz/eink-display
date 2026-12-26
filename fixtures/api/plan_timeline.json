@@ -1,0 +1,60 @@
+{
+  "segments": [
+    {
+      "from": "2027-03-01T08:00:00Z",
+      "to": "2027-03-01T17:00:00Z",
+      "target": {
+        "design": "d-kueche"
+      },
+      "reason": {
+        "kind": "default"
+      },
+      "label": "Küche"
+    },
+    {
+      "from": "2027-03-01T17:00:00Z",
+      "to": "2027-03-01T18:00:00Z",
+      "target": {
+        "photo": "beispiel-1.jpg"
+      },
+      "reason": {
+        "kind": "weekly",
+        "entry": "e-abend"
+      },
+      "label": "Ausflug.jpg"
+    },
+    {
+      "from": "2027-03-01T18:00:00Z",
+      "to": "2027-03-01T21:00:00Z",
+      "target": {
+        "design": "d-kueche"
+      },
+      "reason": {
+        "kind": "weekly",
+        "entry": "e-abend"
+      },
+      "label": "Küche"
+    },
+    {
+      "from": "2027-03-01T21:00:00Z",
+      "to": "2027-03-02T05:00:00Z",
+      "target": {
+        "photo": "beispiel-2.png"
+      },
+      "reason": {
+        "kind": "weekly",
+        "entry": "e-nacht"
+      },
+      "label": "Zeichnung.png"
+    },
+    {
+      "from": "2027-03-02T05:00:00Z",
+      "to": "2027-03-02T08:00:00Z",
+      "target": "builtin",
+      "reason": {
+        "kind": "fallback"
+      },
+      "label": "Datum"
+    }
+  ]
+}

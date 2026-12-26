@@ -1,0 +1,26 @@
+# Was im Image bleibt, samt allem, wovon es abhängt. Alles andere fliegt raus
+# (Compiler, Kamera, cloud-init, Bluetooth, cron, sudo …).
+
+# Grundsystem
+base-files base-passwd bash bsdutils coreutils dash debianutils diffutils dpkg e2fsprogs
+findutils grep gzip hostname init sed tar util-linux mount login passwd perl-base
+sysvinit-utils libc-bin ncurses-base ncurses-bin netbase adduser tzdata
+systemd systemd-sysv libpam-systemd udev dbus kmod procps linux-sysctl-defaults
+
+# Zeit, Name im Netz, Rechte
+systemd-timesyncd avahi-daemon polkitd
+
+# WLAN und Hotspot. nftables braucht NetworkManager für geteilte Netze.
+network-manager wpasupplicant iw dnsmasq-base nftables rfkill iproute2 iputils-ping
+wireless-regdb firmware-brcm80211 raspberrypi-net-mods
+
+# Start, Kernel für alle Modelle, Vergrößern beim ersten Start
+raspi-firmware raspi-copies-and-fills linux-image-rpi-v6 linux-image-rpi-v7 linux-image-rpi-v8
+initramfs-tools raspberrypi-sys-mods parted fdisk dosfstools zstd
+
+# Auslagern nur in den Arbeitsspeicher
+rpi-swap systemd-zram-generator
+
+# Zur Fehlersuche mit ssh-schluessel.txt und zum Nachinstallieren
+openssh-server apt gpgv sqv ca-certificates raspberrypi-archive-keyring raspbian-archive-keyring
+less nano

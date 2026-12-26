@@ -1,0 +1,49 @@
+#!/bin/sh
+# Nutzt die ganze Karte: vergrößert erst die Systempartition, dann das
+# Dateisystem. Läuft bei jedem Start und tut nichts, wenn alles passt; ein
+# Stromausfall mittendrin wird so beim nächsten Start aufgeholt. Der Weg von
+# Raspberry Pi OS ("resize" in cmdline.txt) ändert dagegen Kartenkennung, fstab
+# und cmdline.txt nacheinander: Fehlt dabei der Strom, startet die Karte nie mehr.
+SYS=${EINK_SYS:-/sys}
+DEV=${EINK_DEV:-/dev}
+GROWFS=${EINK_GROWFS:-/usr/lib/systemd/systemd-growfs}
+PARTX=${EINK_PARTX:-partx}
+
+log() { echo "eink-grow: $*" >&2; }
+value() { v=; [ -r "$1" ] && read -r v <"$1"; echo "${v:-0}"; }
+bytes() { od -An -v "-t$2" -j "$3" -N "$4" "$1" | tr -s ' \n' '  ' | sed 's/^ //; s/ $//'; }
+
+grow_partition() {
+    part=$(cd "$SYS/dev/block/$1" 2>/dev/null && pwd -P) || return 1
+    folder=${part%/*}
+    disk=$DEV/${folder##*/}
+    [ "$(value "$part/partition")" = 2 ] || return 1
+    start=$(value "$part/start") have=$(value "$part/size") all=$(value "$folder/size")
+    # Mehr Sektoren kennt diese Partitionstabelle nicht.
+    [ "$all" -le 4294967295 ] || all=4294967295
+    want=$((all - start))
+    [ $((want - have)) -ge 2048 ] || return 0
+
+    # Nur die eigene Aufteilung anfassen: Linux an zweiter Stelle, danach nichts.
+    # shellcheck disable=SC2046 # zwei Zahlen
+    set -- $(bytes "$disk" u4 470 8)
+    if [ "$(bytes "$disk" u1 510 2)" != "85 170" ] || [ "$(bytes "$disk" u1 466 1)" != 131 ] ||
+        [ "${1:-0}" != "$start" ] || [ -n "$(bytes "$disk" u1 478 32 | tr -d ' 0')" ]; then
+        log "unerwartete Partitionen, Karte bleibt, wie sie ist"
+        return 1
+    fi
+    if [ "${2:-0}" != "$want" ]; then
+        # Vier Byte Länge und zwei Nullen des leeren dritten Eintrags: Position
+        # 474 = 79 x 6, dadurch ein einziger Schreibvorgang in einem Sektor.
+        # shellcheck disable=SC2059 # Das Format sind die Bytes.
+        printf "$(printf '\\%03o\\%03o\\%03o\\%03o\\000\\000' \
+            $((want & 255)) $((want >> 8 & 255)) $((want >> 16 & 255)) $((want >> 24 & 255)))" |
+            dd of="$disk" bs=6 seek=79 count=1 conv=notrunc,fsync 2>/dev/null || return 1
+        log "Partition von $have auf $want Sektoren vergrößert"
+    fi
+    # Sagt es dem laufenden Kernel. Klappt das nicht, gilt es ab dem nächsten Start.
+    "$PARTX" -u --nr 2 "$disk"
+}
+
+grow_partition "${EINK_ROOTDEV:-$(findmnt -no MAJ:MIN /)}" || log "Partition nicht vergrößert"
+exec "$GROWFS" /

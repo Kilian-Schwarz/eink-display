@@ -1,0 +1,372 @@
+//! Einrichtung über den Hotspot und die Geräteverwaltung.
+
+use std::io::{self, Read};
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Extension, Request, State};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::response::Response;
+use eink_core::ports::{DevicePort, PortError};
+use eink_core::{Change, ConnectError, Credentials, Place, Settings};
+use http_body::{Body as HttpBody, Frame};
+use serde::Deserialize;
+use serde_json::json;
+use tokio::sync::mpsc;
+
+use super::settings::valid_prefs;
+use super::Ctx;
+use crate::auth;
+use crate::guard::OnHotspot;
+use crate::http::{
+    accepted, blocking, multipart, next_chunk, next_field, ok, ApiError, ApiResult, Json,
+};
+
+/// Der Dienst prüft den freien Platz; das hier ist nur die äußere Grenze.
+const MAX_BACKUP: u64 = 4 << 30;
+
+/// Ob noch niemand etwas eingestellt hat; im Zweifel nicht.
+fn untouched(s: &Settings) -> bool {
+    [
+        &s.display_type,
+        &s.refresh_cron,
+        &s.render_quality,
+        &s.dither_algorithm,
+        &s.calibration,
+        &s.panel_image_mode,
+        &s.sleep_start,
+        &s.sleep_end,
+    ]
+    .iter()
+    .all(|f| f.is_empty())
+        && (s.refresh_interval == 0 || s.refresh_interval == eink_core::settings::DEFAULT_REFRESH_INTERVAL)
+}
+
+pub async fn setup_status(State(ctx): State<Ctx>) -> ApiResult {
+    let store = ctx.app.store.clone();
+    let (password_set, completed, fresh) = blocking(move || {
+        let raw = store.raw_settings();
+        let password = store.auth_hash().is_some();
+        let fresh = !password
+            && !raw.setup_completed
+            && untouched(&raw)
+            && store.is_pristine()
+            && store.images().is_empty()
+            && store.fonts().is_empty();
+        (password, raw.setup_completed, fresh)
+    })
+    .await?;
+    let now = ctx.local_now();
+    ok(&json!({
+        "wizard": fresh,
+        "password_set": password_set,
+        "setup_completed": completed,
+        "server_time": format!("{}", now.strftime("%Y-%m-%dT%H:%M:%S%:z")),
+        "server_timezone": now.time_zone().iana_name().unwrap_or(""),
+        "hotspot": ctx.app.device.hotspot_active(),
+    }))
+}
+
+/// Ruft den Dienst abseits des Web-Fadens auf.
+async fn call<T: Send + 'static>(
+    ctx: &Ctx,
+    f: impl FnOnce(&dyn DevicePort) -> Result<T, PortError> + Send + 'static,
+) -> ApiResult<T> {
+    let device = ctx.app.device.clone();
+    Ok(blocking(move || f(&*device)).await??)
+}
+
+pub async fn setup_state(State(ctx): State<Ctx>) -> ApiResult {
+    let p = call(&ctx, |d| d.setup_progress()).await?;
+    let problem = p.problem.map(|e| match e {
+        ConnectError::WrongPassword => "wrong_password",
+        ConnectError::NotFound => "not_found",
+        ConnectError::NoAddress => "no_address",
+        ConnectError::Other(e) if e == "wpa3_only" => "wpa3_only",
+        ConnectError::Other(e) if e == "needs_user" => "needs_user",
+        ConnectError::Other(e) if e == "wep_only" => "wep_only",
+        // Die Meldung des Systems ist nichts für die Einrichtungsseite.
+        ConnectError::Timeout | ConnectError::Other(_) => "timeout",
+    });
+    ok(&json!({
+        "state": p.state,
+        "networks": p.networks,
+        "problem": problem,
+        "name": ctx.app.store.prefs().device_name,
+        "needs_password": ctx.app.store.auth_hash().is_none(),
+    }))
+}
+
+/// Körper von `POST /api/setup/finish`.
+#[derive(Deserialize)]
+pub struct Finish {
+    wifi: Credentials,
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    timezone: String,
+    #[serde(default)]
+    place: Option<Place>,
+    #[serde(default)]
+    template: Option<String>,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    holiday_state: Option<String>,
+}
+
+/// `finish` und `rescan` nur vom Hotspot aus.
+fn need_hotspot(on: OnHotspot) -> ApiResult<()> {
+    if on.0 {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "not_hotspot",
+            "Das geht nur, während der Rahmen sein eigenes WLAN anbietet.",
+        ))
+    }
+}
+
+pub async fn setup_finish(
+    State(ctx): State<Ctx>,
+    Extension(on): Extension<OnHotspot>,
+    Json(mut body): Json<Finish>,
+) -> ApiResult {
+    need_hotspot(on)?;
+    let ssid = &body.wifi.ssid;
+    let wifi_password = body.wifi.password.as_deref().unwrap_or("");
+    if ssid.is_empty() || ssid.len() > 32 || ssid.contains('\0') {
+        return Err(ApiError::invalid("Bitte wähle ein WLAN."));
+    }
+    if !wifi_password.is_empty() && !(8..=64).contains(&wifi_password.len()) {
+        return Err(ApiError::invalid("Ein WLAN-Passwort hat 8 bis 63 Zeichen."));
+    }
+    let mut prefs = ctx.app.store.prefs();
+    if !body.timezone.is_empty() {
+        prefs.timezone.clone_from(&body.timezone);
+    }
+    if body.place.is_some() {
+        prefs.place.clone_from(&body.place);
+    }
+    if !body.name.trim().is_empty() {
+        prefs.device_name = body.name.trim().into();
+    }
+    if let Some(state) = body.holiday_state.take() {
+        prefs.holiday_state = state;
+    }
+    valid_prefs(&prefs).map_err(ApiError::invalid)?;
+
+    // Ein vorhandenes Passwort bleibt: Wer nur das WLAN wechselt, ändert es nicht.
+    let hash = if ctx.app.store.auth_hash().is_none() {
+        let password = body.password.take().filter(|p| !p.is_empty()).ok_or_else(|| {
+            ApiError::invalid("Bitte lege ein Passwort für den Rahmen fest.")
+        })?;
+        auth::check_new_password(&password)
+            .map_err(|_| ApiError::invalid("Das Passwort ist zu lang."))?;
+        Some(ctx.sessions.hash(password, ctx.app.config.bcrypt_cost).await?)
+    } else {
+        None
+    };
+    body.password = None;
+    ctx.write(move |s| {
+        if let Some(hash) = hash {
+            s.set_auth_hash(&hash, true)?;
+        }
+        s.edit_prefs(|p| *p = prefs)?;
+        s.edit_settings(|x| x.setup_completed = true)
+    })
+    .await?;
+    ctx.changed(Change::Settings);
+    call(&ctx, move |d| d.connect(body.wifi, body.template)).await?;
+    accepted("Der Rahmen verbindet sich jetzt mit deinem WLAN.")
+}
+
+pub async fn setup_rescan(State(ctx): State<Ctx>, Extension(on): Extension<OnHotspot>) -> ApiResult {
+    need_hotspot(on)?;
+    call(&ctx, |d| d.rescan()).await?;
+    accepted("Der Rahmen sucht neu. Sein WLAN ist etwa 15 Sekunden weg.")
+}
+
+fn managed(ctx: &Ctx) -> ApiResult<()> {
+    if ctx.app.config.manage_device {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "not_managed",
+            "Diese Funktion gibt es nur auf Rahmen mit dem fertigen Speicherkarten-Abbild.",
+        ))
+    }
+}
+
+pub async fn wifi(State(ctx): State<Ctx>) -> ApiResult {
+    managed(&ctx)?;
+    ok(&call(&ctx, |d| d.status()).await?)
+}
+
+pub async fn wifi_change(State(ctx): State<Ctx>) -> ApiResult {
+    managed(&ctx)?;
+    call(&ctx, |d| d.open_hotspot()).await?;
+    accepted("Der Rahmen öffnet jetzt sein eigenes WLAN. Folge der Anleitung auf dem Display.")
+}
+
+/// Updates gehen auch ohne Geräteverwaltung, sobald `eink-launch` startet.
+pub async fn update(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&call(&ctx, |d| d.update_status()).await?)
+}
+
+pub async fn update_check(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&call(&ctx, |d| d.check_update()).await?)
+}
+
+pub async fn update_install(State(ctx): State<Ctx>) -> ApiResult {
+    call(&ctx, |d| d.install_update()).await?;
+    accepted("Das Update läuft. Der Rahmen startet danach neu.")
+}
+
+pub async fn restart(State(ctx): State<Ctx>) -> ApiResult {
+    managed(&ctx)?;
+    call(&ctx, |d| d.reboot()).await?;
+    accepted("Der Rahmen startet neu.")
+}
+
+pub async fn power_off(State(ctx): State<Ctx>) -> ApiResult {
+    managed(&ctx)?;
+    call(&ctx, |d| d.power_off()).await?;
+    accepted("Der Rahmen schaltet sich aus. Das Bild bleibt stehen.")
+}
+
+#[derive(Deserialize)]
+pub struct Reset {
+    #[serde(default)]
+    confirm: String,
+    #[serde(default)]
+    keep_photos: bool,
+}
+
+pub async fn reset(State(ctx): State<Ctx>, Json(body): Json<Reset>) -> ApiResult {
+    managed(&ctx)?;
+    if body.confirm != "ZURÜCKSETZEN" {
+        return Err(ApiError::invalid("Bitte bestätige mit dem Wort ZURÜCKSETZEN."));
+    }
+    let peers = ctx.app.peers.clone();
+    crate::http::blocking(move || peers.leave()).await?;
+    call(&ctx, move |d| d.factory_reset(body.keep_photos)).await?;
+    accepted("Der Rahmen wird zurückgesetzt.")
+}
+
+/// Antwortkörper, den ein blockierender Faden füllt. Geht der Client, endet
+/// der Faden beim nächsten Stück.
+struct Download(mpsc::Receiver<io::Result<Bytes>>);
+
+impl HttpBody for Download {
+    type Data = Bytes;
+    type Error = io::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<io::Result<Frame<Bytes>>>> {
+        self.0.poll_recv(cx).map(|c| c.map(|c| c.map(Frame::data)))
+    }
+}
+
+/// Liest stückweise; ein Lesefehler bricht die Verbindung ab, damit eine halbe
+/// Datei nicht wie eine ganze aussieht.
+fn pump(mut from: Box<dyn Read + Send>, to: mpsc::Sender<io::Result<Bytes>>) {
+    let mut buf = vec![0; 64 << 10];
+    loop {
+        let chunk = match from.read(&mut buf) {
+            Ok(0) => return,
+            Ok(n) => Ok(Bytes::copy_from_slice(&buf[..n])),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                log::error!("Sicherung: {e}");
+                Err(e)
+            }
+        };
+        let failed = chunk.is_err();
+        if to.blocking_send(chunk).is_err() || failed {
+            return;
+        }
+    }
+}
+
+pub async fn backup(State(ctx): State<Ctx>) -> ApiResult {
+    let from = call(&ctx, |d| d.backup()).await?;
+    let (tx, rx) = mpsc::channel(2);
+    tokio::task::spawn_blocking(move || pump(from, tx));
+    let mut response = Response::new(Body::new(Download(rx)));
+    let name = format!("attachment; filename=\"bilderrahmen-{}.tar\"", ctx.local_now().date());
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-tar"));
+    if let Ok(name) = HeaderValue::from_str(&name) {
+        headers.insert(header::CONTENT_DISPOSITION, name);
+    }
+    Ok(response)
+}
+
+/// Stücke der hochgeladenen Datei für den blockierenden Leser. Ohne das
+/// Schlusszeichen (`Ok(None)`) endet das Lesen mit einem Fehler.
+struct Pipe {
+    chunks: mpsc::Receiver<Option<Bytes>>,
+    current: Bytes,
+    done: bool,
+}
+
+impl Read for Pipe {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        while self.current.is_empty() && !self.done {
+            match self.chunks.blocking_recv() {
+                Some(Some(chunk)) => self.current = chunk,
+                Some(None) => self.done = true,
+                None => return Err(io::ErrorKind::UnexpectedEof.into()),
+            }
+        }
+        let n = buf.len().min(self.current.len());
+        buf[..n].copy_from_slice(&self.current.split_to(n));
+        Ok(n)
+    }
+}
+
+/// Die Sicherung strömt an den Dienst, sie liegt nie ganz im Speicher.
+pub async fn restore(State(ctx): State<Ctx>, request: Request) -> ApiResult {
+    let mut form = multipart(request).await?;
+    let missing = || ApiError::invalid("Es kam keine Datei an.");
+    let mut field = loop {
+        let field = next_field(&mut form).await?.ok_or_else(missing)?;
+        if field.name() == Some("file") {
+            break field;
+        }
+    };
+    let (tx, rx) = mpsc::channel(4);
+    let device = ctx.app.device.clone();
+    let worker = tokio::task::spawn_blocking(move || {
+        device.restore(&mut Pipe { chunks: rx, current: Bytes::new(), done: false })
+    });
+    let mut total = 0u64;
+    loop {
+        match next_chunk(&mut field).await? {
+            Some(chunk) => {
+                total += chunk.len() as u64;
+                if total > MAX_BACKUP {
+                    return Err(ApiError::too_large());
+                }
+                // Der Dienst hat aufgehört zu lesen: Sein Ergebnis zählt.
+                if tx.send(Some(chunk)).await.is_err() {
+                    break;
+                }
+            }
+            None => {
+                let _ = tx.send(None).await;
+                break;
+            }
+        }
+    }
+    drop(tx);
+    let report = worker.await.map_err(ApiError::internal)??;
+    ctx.changed(Change::All);
+    ok(&json!(report))
+}

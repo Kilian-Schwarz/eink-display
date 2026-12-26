@@ -1,0 +1,126 @@
+// Neuer Eintrag: Was? Wann? Fertig. Der Stand liegt im Entwurf, Zurück geht Schritt für Schritt.
+import { h, fill, icon } from '../core/dom.js';
+import { ApiError } from '../core/api.js';
+import { textField } from '../core/fields.js';
+import { button, buttonRow, notice } from '../core/ui.js';
+import { SUGGESTIONS, conflicts, conflictText, insertEntry, showText, theShow, suggestion, wallNow, weekName, whenText, isOccasion, moveBefore } from './model.js';
+import * as way from '../core/way.js';
+import { contentPicker } from './pick.js';
+import { whenForm } from './when.js';
+import { thumb } from './thumb.js';
+import { newId, withPlaylist } from './store.js';
+
+const STEPS = [['was', 'Was?'], ['wann', 'Wann?'], ['fertig', 'Fertig']];
+const page = (show) => (show.type === 'design' ? { design: show.id } : show.type === 'photo' ? { photo: { name: show.name } } : null);
+
+export function wizard(data, ctx) {
+  const today = wallNow(data.zone).date;
+  const preset = suggestion(ctx.route.query.vorlage, today);
+  const fresh = newId('e');
+  // Feste Kennung im Entwurf, sonst käme er nach dem Neuladen nicht zurück.
+  const empty = { id: 'e-neu', show: null, playlist: null, kind: preset?.kind || null, when: preset?.when || null, name: null, person: '', winner: null };
+  const root = h('div', { class: 'plan-seite plan-neu' });
+  const draft = ctx.draft({ key: `plan:neu:${preset?.kind || ''}`, label: 'Neuer Eintrag im Plan', scope: 'plan/neu', value: empty, save: commit });
+  const state = () => draft.value;
+  const complete = () => state().show && state().when;
+  const go = (schritt, replace) => ctx.navigate(ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt }), { replace });
+
+  const autoName = (s) => {
+    if (s.kind === 'geburtstag') return s.person.trim() ? `Geburtstag ${s.person.trim()}` : 'Geburtstag';
+    if (s.kind === 'woche') return weekName(s.when);
+    return suggestion(s.kind, today)?.name || 'Neuer Eintrag';
+  };
+  const entry = (s) => ({ id: s.id, name: (s.name ?? autoName(s)).trim(), enabled: true, show: s.show, when: s.when });
+  const placed = (entries, s) => {
+    const list = insertEntry(entries, entry(s), today);
+    const hit = conflicts(list, today).find((c) => c.winner.id === s.id || c.loser.id === s.id);
+    if (!hit || !s.winner) return list;
+    const other = hit.winner.id === s.id ? hit.loser.id : hit.winner.id;
+    return s.winner === 'new' ? moveBefore(list, s.id, other) : moveBefore(list, other, s.id);
+  };
+  async function commit() {
+    if (!complete() || !entry(state()).name) throw new ApiError('invalid', 'Wähle zuerst, was zu sehen sein soll und wann.');
+    const s = { ...state(), id: fresh };
+    await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, s.playlist), entries: placed(plan.entries, s) }));
+    return state();
+  }
+
+  const after = () => (state().kind && (suggestion(state().kind, today).ready || state().name !== null) ? 'fertig' : 'wann');
+  const chosen = (show, playlist) => { draft.set({ show, playlist: playlist || null }); go(after()); };
+
+  const head = (step, question) => {
+    const at = STEPS.findIndex(([k]) => k === step);
+    return [
+      h('ol', { class: 'plan-schritte', aria: { label: `Schritt ${at + 1} von 3` } }, STEPS.map(([k, label], i) => h('li', { aria: { current: k === step ? 'step' : undefined }, class: i < at ? 'plan-schritte--da' : '' }, i < at ? icon('check', { size: 18 }) : `${i + 1}`, h('span', null, label)))),
+      h('h2', { class: 'plan-frage', tabindex: '-1' }, question),
+    ];
+  };
+
+  const steps = {
+    was: () => [
+      head('was', 'Was soll zu sehen sein?'),
+      contentPicker(data, { current: state().show, back: { slot: 'neu', label: 'In den Plan übernehmen', park: () => draft.park() }, onPick: chosen }),
+    ],
+    wann: () => {
+      const { kind } = state();
+      if (!kind) {
+        return [head('wann', 'Wann?'), h('div', { class: 'plan-arten' }, SUGGESTIONS.map((k) => {
+          const s = suggestion(k, today);
+          const hint = { geburtstag: 'Ein Tag, jedes Jahr', advent: '1. bis 24. Dezember', weihnachten: '24. bis 26. Dezember', ferien: 'Von einem Tag bis zu einem anderen', tage: 'Feier, Besuch, Urlaub', woche: 'Zum Beispiel werktags morgens' }[k];
+          return h('button', { class: 'plan-art', type: 'button', on: { click: () => { draft.set({ kind: k, when: s.when, name: null }); if (s.ready) go('fertig'); else paint('wann'); } } }, icon(s.icon), h('span', null, h('strong', null, s.label), h('small', null, hint)));
+        }))];
+      }
+      const s = suggestion(kind, today);
+      const form = whenForm(state().when, { onChange: (when) => draft.set({ when }), oneDay: kind === 'geburtstag', repeat: kind === 'tage' });
+      const person = kind === 'geburtstag' && textField({ label: 'Wer hat Geburtstag?', optional: true, value: state().person, onChange: (v) => draft.set({ person: v }) });
+      return [head('wann', kind === 'woche' ? 'An welchen Tagen und zu welcher Zeit?' : `${s.label}: wann?`), h('div', { class: 'karte' }, person, form),
+        buttonRow(button({ label: 'Weiter', kind: 'main', onClick: () => { if (!form.check()) go('fertig'); } }), button({ label: 'Anderen Anlass wählen', kind: 'quiet', onClick: () => { draft.set({ kind: null, when: null, name: null }); paint('wann'); } }))];
+    },
+    fertig: () => {
+      const s = state();
+      const summary = h('p', { class: 'plan-satz' });
+      const clash = h('div', { class: 'stapel' });
+      const say = () => {
+        const e = entry(state());
+        fill(summary, `${whenText(e.when)} zeigt der Rahmen ${theShow(showText(e.show, data.catalog, [...data.plan.playlists, ...(state().playlist ? [state().playlist] : [])]))}.`);
+        const list = placed(data.plan.entries, state());
+        const hit = conflicts(list, today).find((c) => c.winner.id === e.id || c.loser.id === e.id);
+        const wins = hit?.winner.id === e.id;
+        fill(clash,
+          hit && notice({ kind: 'info', title: 'Zwei Einträge treffen sich', text: conflictText(hit, today), actions: button({ label: wins ? `Lieber „${hit.loser.name}“ gewinnen lassen` : `„${e.name}“ soll gewinnen`, small: true, onClick: () => { draft.set({ winner: wins ? 'old' : 'new' }); say(); } }) }),
+          isOccasion(e) && data.plan.entries.some((x) => x.enabled && !isOccasion(x)) && h('p', { class: 'plan-leise' }, 'An diesen Tagen hat das Vorrang vor allem unter „Jede Woche“.'));
+      };
+      const name = textField({ label: 'Name', value: s.name ?? autoName(s), onChange: (v) => { draft.set({ name: v }); name.setError(null); say(); } });
+      say();
+      const image = page(s.show) && thumb(page(s.show), { alt: 'Vorschau', signal: ctx.signal });
+      return [head('fertig', 'Passt das so?'),
+        h('div', { class: 'karte' }, image, summary,
+          buttonRow(button({ label: 'Was ändern', small: true, onClick: () => go('was') }), button({ label: 'Wann ändern', small: true, onClick: () => go('wann') })),
+          name, clash),
+        h('div', { class: 'plan-abschluss' }, button({ label: 'Fertig', icon: 'check', kind: 'main', busy: 'Wird gespeichert', onClick: async () => {
+          if (!name.value.trim()) { name.setError('Gib dem Eintrag einen Namen.'); name.input.focus(); return; }
+          if (!(await draft.save())) throw draft.error;
+          draft.forget();
+          ctx.navigate('#plan');
+        } }))];
+    },
+  };
+
+  let painted;
+  const paint = (step) => {
+    fill(root, steps[step]());
+    if (painted) { scrollTo(0, 0); root.querySelector('.plan-frage')?.focus({ preventScroll: true }); }
+    painted = step;
+    ctx.setHeader({ title: 'Neuer Eintrag', back: step === 'was' ? { label: 'Plan', href: '#plan' } : { label: step === 'wann' ? 'Was?' : 'Wann?', href: ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt: step === 'wann' ? 'was' : 'wann' }) } });
+  };
+  const show = (route) => {
+    let step = STEPS.some(([k]) => k === route.query.schritt) ? route.query.schritt : 'was';
+    if (step !== 'was' && !state().show) step = 'was';
+    else if (step === 'fertig' && !complete()) step = 'wann';
+    paint(step);
+  };
+  // Zurück aus „Neue Seite“ oder aus einer frisch angelegten Diashow: gleich weiter mit „Wann?“.
+  const made = way.take('neu');
+  if (made) { draft.set({ show: made.show, playlist: made.playlist || null }); history.replaceState(history.state, '', ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt: after() })); paint(after()); } else show(ctx.route);
+  return { el: root, show };
+}

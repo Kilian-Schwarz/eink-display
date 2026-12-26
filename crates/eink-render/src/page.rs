@@ -1,0 +1,585 @@
+//! Seiten aus einem Design: Elemente in Reihenfolge, Boxen, Gültigkeit.
+
+use eink_core::{
+    BoxState, Design, Element, ElementBox, Fitted, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
+    RenderInput, SourceKey, Validity, Weight,
+};
+use jiff::{Timestamp, Zoned};
+
+use std::borrow::Cow;
+
+use crate::arrange;
+use crate::canvas::{luma, parse_color, Area, Canvas, Rgb, BLACK, WHITE};
+use crate::daytime;
+use crate::font::Fonts;
+use crate::layout::{Align, Block, Fit, Outcome, Role, Setter, Style, VAlign};
+use crate::paint::{qr_field, shape, Pen, Pivot, ShapeSpec, Tints};
+use crate::photo::{Pictures, Scale, Sort, Spec};
+use crate::widgets::{default_size, fill, keys, midnight, Context};
+
+/// Innenabstand der Widgets.
+const PAD: (f64, f64) = (8.0, 4.0);
+
+/// Listen schrumpfen höchstens auf diesen Anteil, danach „+n weitere“. Zehn
+/// winzige Termine liest aus zwei Metern niemand.
+const LIST_SHRINK: f64 = 0.75;
+/// In Spalten dürfen sie bis hierher, wenn dafür mehr Einträge Platz finden.
+const COLUMN_FLOOR: f64 = 16.0;
+
+#[derive(Default)]
+pub struct Result {
+    pub boxes: Vec<ElementBox>,
+    pub used: Vec<SourceKey>,
+    until: Vec<Validity>,
+}
+
+impl Result {
+    pub fn content(&mut self, at: Timestamp) {
+        self.until.push(Validity { at, weight: Weight::Content });
+    }
+
+    /// Frühester Zeitpunkt nach `now`; bei Gleichstand zählt der Inhalt.
+    pub fn valid_until(&self, now: Timestamp) -> Option<Validity> {
+        self.until
+            .iter()
+            .filter(|v| v.at > now)
+            .min_by_key(|v| (v.at, v.weight == Weight::Tick))
+            .copied()
+    }
+}
+
+/// Element als Text, auch unter den Namen des alten Editors.
+pub fn kind(e: &Element) -> &str {
+    known(&e.kind)
+}
+
+pub fn known(kind: &str) -> &str {
+    match kind {
+        "i-text" | "textbox" => "text",
+        k => k,
+    }
+}
+
+/// Sichtbare Elemente von unten nach oben.
+pub fn ordered(design: &Design) -> Vec<&Element> {
+    let mut list: Vec<_> = design.elements.iter().filter(|e| e.is_visible()).collect();
+    list.sort_by_key(|e| e.z_index);
+    list
+}
+
+/// Zeichenfläche gleichmäßig auf das Panel: Faktor und Versatz.
+struct Fitting {
+    k: f64,
+    x: f64,
+    y: f64,
+}
+
+pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Result) {
+    let background = parse_color(&d.canvas.background).unwrap_or(WHITE);
+    let mut canvas = Canvas::new(input.panel, background);
+    let (pw, ph) = canvas.size();
+    let (cw, ch) = (f64::from(d.canvas.width.max(1)), f64::from(d.canvas.height.max(1)));
+    let k = (f64::from(pw) / cw).min(f64::from(ph) / ch);
+    let to = Fitting {
+        k,
+        x: ((f64::from(pw) - cw * k) / 2.0).round(),
+        y: ((f64::from(ph) - ch * k) / 2.0).round(),
+    };
+    canvas.set_clip(Area {
+        x: to.x as i32,
+        y: to.y as i32,
+        w: (cw * k).round() as i32,
+        h: (ch * k).round() as i32,
+    });
+    let pictures = Pictures::new(input.media, input.panel);
+    let mut out = Result::default();
+    let mut albums = Vec::new();
+    let color = input.panel.mode == PanelMode::Color6;
+    let elements = ordered(d);
+    let codes: Vec<&str> = elements
+        .iter()
+        .filter(|e| kind(e) == "widget_qr" && !qr_content(&e.properties).is_empty())
+        .map(|e| e.id.as_str())
+        .collect();
+    for e in elements {
+        // Ältere Seiten bringen den QR-Code zusätzlich als Rechtecke mit.
+        if codes.contains(&e.properties.str_or("qrOf", "").as_ref()) {
+            continue;
+        }
+        let p = &*styled(&e.properties, color);
+        let shown = match daytime::shown(p, input.at) {
+            // Ohne gestellte Uhr ist jede Tageszeit geraten.
+            Some((on, until)) if input.clock_ok => {
+                until.into_iter().for_each(|at| out.content(at));
+                on
+            }
+            window => window.is_none(),
+        };
+        let round = |v: f64| v.round().clamp(-20_000.0, 20_000.0) as i32;
+        let (x, y) = (round(to.x + e.x * k), round(to.y + e.y * k));
+        let size =
+            (round(to.x + (e.x + e.width) * k) - x, round(to.y + (e.y + e.height) * k) - y);
+        let pivot = Pivot::new(x, y, e.rotation);
+        let mut entry = ElementBox {
+            id: e.id.clone(),
+            x,
+            y,
+            w: size.0,
+            h: size.1,
+            font_size: None,
+            state: BoxState::Ok,
+            fitted: None,
+        };
+        if !shown {
+            entry.state = BoxState::Hidden;
+            out.boxes.push(entry);
+            continue;
+        }
+        match kind(e) {
+            "shape" => shape(&mut canvas, pivot, size, &shape_spec(p, k)),
+            "image" => {
+                entry.state = image(
+                    p, pivot, size, input, &pictures, &mut canvas, &mut albums, &mut out,
+                );
+            }
+            "widget_qr" => {
+                let content = qr_content(p);
+                entry.state = match content.is_empty() {
+                    true => BoxState::Hidden,
+                    false if qr_field(&mut canvas, &content, pivot, size) => BoxState::Ok,
+                    false => BoxState::Truncated,
+                };
+            }
+            k => {
+                words(p, k, pivot, size, to.k, input, fonts, &mut canvas, &mut entry, &mut out);
+            }
+        }
+        out.boxes.push(entry);
+    }
+    (canvas, out)
+}
+
+/// Inhalt eines QR-Codes: `content`, sonst der WLAN-Zugang aus `wifi`.
+fn qr_content(p: &Props) -> String {
+    let own = p.str_or("content", "");
+    if !own.trim().is_empty() {
+        return own.into_owned();
+    }
+    let Some(wifi) = p.get("wifi").and_then(|w| w.as_object()) else { return String::new() };
+    let escaped = |name: &str| -> String {
+        let special = |c| matches!(c, '\\' | ';' | ',' | ':' | '"');
+        let text = wifi.str_or(name, "");
+        text.chars().flat_map(|c| special(c).then_some('\\').into_iter().chain([c])).collect()
+    };
+    let (ssid, password) = (escaped("ssid"), escaped("password"));
+    if ssid.is_empty() {
+        return ssid;
+    }
+    let (kind, password) = match password.is_empty() {
+        true => ("nopass", password),
+        false => ("WPA", format!("P:{password};")),
+    };
+    let hidden = if wifi.bool_or("hidden", false) { "H:true;" } else { "" };
+    format!("WIFI:T:{kind};S:{ssid};{password}{hidden};")
+}
+
+/// Was `onColor` ändern darf: nur das Aussehen. Inhalt, Schriftgröße und
+/// Aufteilung bleiben auf beiden Displayarten gleich.
+const STYLE: [&str; 8] = [
+    "color", "fill", "fillColor", "stroke", "headerColor", "accentColor", "iconColors", "opacity",
+];
+
+/// Eigenschaften mit den abweichenden Stilwerten für das Farbdisplay.
+fn styled(p: &Props, color: bool) -> Cow<'_, Props> {
+    let Some(own) = p.get("onColor").and_then(|v| v.as_object()).filter(|_| color) else {
+        return Cow::Borrowed(p);
+    };
+    let mut p = p.clone();
+    for name in STYLE {
+        if let Some(v) = own.get(name) {
+            p.insert(name.into(), v.clone());
+        }
+    }
+    // Beide Namen meinen dasselbe, der ältere gewinnt sonst.
+    if own.contains_key("fillColor") && !own.contains_key("fill") {
+        p.remove("fill");
+    }
+    Cow::Owned(p)
+}
+
+/// Farben für Überschriften, Linien, Balken und Wettersymbole.
+fn tints(p: &Props, canvas: &Canvas, pure: bool, behind: Area, text: Rgb) -> Tints {
+    let of = |c: Option<Rgb>| c.map(|c| canvas.line_ink(c, pure, behind));
+    let own = |name: &str| of(parse_color(&p.str_or(name, "")));
+    // Blau auf Schwarz wäre kaum zu sehen, Gelb trägt der Rand der Sonne.
+    let dark = luma(text) < 128;
+    let (mut sun, mut rain) = (Some([255, 255, 0]), dark.then_some([0, 0, 255]));
+    match p.get("iconColors") {
+        Some(serde_json::Value::Bool(false)) => (sun, rain) = (None, None),
+        Some(serde_json::Value::Object(o)) => {
+            sun = parse_color(&o.str_or("sun", "")).or(sun);
+            rain = parse_color(&o.str_or("rain", "")).or(rain);
+        }
+        _ => {}
+    }
+    Tints { header: own("headerColor"), accent: own("accentColor"), sun: of(sun), rain: of(rain) }
+}
+
+fn shape_spec(p: &Props, k: f64) -> ShapeSpec {
+    let color = |names: [&str; 2]| {
+        names.iter().map(|n| p.str_or(n, "").into_owned()).find(|c| !c.is_empty())
+    };
+    let fill = match color(["fill", "fillColor"]) {
+        Some(c) if c == "transparent" => None,
+        Some(c) => Some(parse_color(&c).unwrap_or(BLACK)),
+        None => Some(parse_color(&p.str_or("color", "")).unwrap_or(BLACK)),
+    };
+    let stroke = color(["stroke", "stroke"]).filter(|c| c != "transparent");
+    let width = p.f64_or("strokeWidth", 0.0).max(0.0) * k;
+    let rx = p.f64_or("rx", 0.0).max(0.0) * k;
+    ShapeSpec {
+        fill,
+        stroke: stroke.map(|c| parse_color(&c).unwrap_or(BLACK)),
+        stroke_width: if width > 0.0 { (width.round() as i32).max(1) } else { 0 },
+        rx: rx as f32,
+        ry: (p.f64_or("ry", rx / k).max(0.0) * k) as f32,
+    }
+}
+
+// Text und Widgets
+
+#[allow(clippy::too_many_arguments)]
+fn words(
+    p: &Props,
+    kind: &str,
+    pivot: Pivot,
+    size: (i32, i32),
+    k: f64,
+    input: &RenderInput<'_>,
+    fonts: &mut Fonts<'_>,
+    canvas: &mut Canvas,
+    entry: &mut ElementBox,
+    out: &mut Result,
+) {
+    let filled = fill(
+        kind,
+        p,
+        &Context::new(input),
+    );
+    for key in keys(kind, p) {
+        if !out.used.contains(&key) {
+            out.used.push(key);
+        }
+    }
+    for at in &filled.until {
+        out.content(*at);
+    }
+    if filled.block.is_empty() {
+        entry.state = filled.state.unwrap_or(BoxState::Hidden);
+        return;
+    }
+
+    let is_text = kind == "text";
+    let pad = if is_text { (0, 0) } else { ((PAD.0 * k) as i32, (PAD.1 * k) as i32) };
+    let inner = (size.0 - 2 * pad.0, size.1 - 2 * pad.1);
+    let wanted = p.f64_or("fontSize", default_size(kind) as f64).clamp(4.0, 1000.0) * k;
+    let mut font_size = (wanted.round() as u32).max(4);
+    let list = filled.block.rows.iter().any(|r| r.role == Role::Item);
+    let floor = match p.get("minFontSize") {
+        None if list => (wanted * LIST_SHRINK).round().max(10.0),
+        _ => p.f64_or("minFontSize", 10.0).max(4.0),
+    } as u32;
+    let mode = match p.str_or("fit", "shrink").as_ref() {
+        "grow" => Fit::Grow,
+        "ellipsis" => Fit::Ellipsis,
+        _ => Fit::Shrink,
+    };
+    let steady = filled.ticks.is_some();
+    let live = steady && input.panel.live;
+    let hard = live || canvas.hard_edges();
+    let strike = p.bool_or("strikethrough", false);
+    let mut setter = Setter { fonts, hard, style: style(p), least: floor, rough: false };
+    if list && !p.contains_key("minFontSize") {
+        setter.least = floor.min((10.0 * k).round() as u32).max(4);
+    }
+    let full = p.bool_or("fontFill", false);
+    let mode = if full { Fit::Shrink } else { mode };
+    if full {
+        font_size = (inner.1.clamp(8, 600) as u32 * 3 / 2).max(floor);
+    }
+    let columns = |b: &Block| match b.columns > 1 && list && !p.contains_key("minFontSize") {
+        true => floor.min((COLUMN_FLOOR * k).round() as u32),
+        false => floor,
+    };
+    let measured: Vec<_> = filled
+        .forms
+        .iter()
+        .map(|f| arrange::measure(&mut setter, f, inner, font_size, columns(&f.block), mode))
+        .collect();
+    let at = arrange::choose(&measured, &p.str_or("arrange", "auto"), !full);
+    let form = filled.forms.get(at);
+    let block = form.map_or(&filled.block, |f| &f.block);
+    let floor = columns(block);
+    // Eine Uhr richtet sich immer nach ihrem längsten Inhalt, alles andere nur,
+    // wenn die Schrift das Feld füllt. Sonst wechselte sie mit jedem Wert.
+    let probe = form.and_then(|f| f.probe.as_ref()).filter(|_| filled.even || full);
+    let near = form.map(|_| measured[at].size).or_else(|| {
+        let one = arrange::Form::new("", block.clone());
+        full.then(|| arrange::measure(&mut setter, &one, inner, font_size, floor, mode).size)
+    });
+    let stand_in = form.and_then(|f| f.stand_in.as_ref());
+    let like = filled.like.as_ref().or(probe.filter(|_| stand_in.is_some()));
+    if let Some(clock) = like {
+        // Datum statt Uhrzeit: nie größer als die Uhr, die sonst hier steht.
+        let clock = clock.neutral();
+        font_size =
+            setter.fit_as(&clock, Some(&clock), inner, font_size, floor, mode, near.filter(|_| form.is_some())).1;
+    }
+    let alone = font_size;
+    for peer in &filled.peers {
+        font_size = setter.fit_as(peer, None, inner, font_size, floor, mode, None).1;
+    }
+    let neutral = steady.then(|| block.neutral());
+    let probe = stand_in.or(probe).or(neutral.as_ref());
+    let near = near.filter(|_| like.is_none());
+    let (placed, used_size, mut outcome) =
+        setter.fit_as(block, probe, inner, font_size, floor, mode, near);
+    if outcome == Outcome::Ok && font_size < alone {
+        outcome = Outcome::Shrunk;
+    }
+    if full && outcome == Outcome::Shrunk {
+        outcome = Outcome::Ok;
+    }
+    let small = matches!(outcome, Outcome::Shrunk | Outcome::Truncated) && !full;
+    let need = small.then(|| {
+        let (w, h) = setter.need(probe.unwrap_or(block), wanted.round() as u32, inner);
+        (w + 2 * pad.0, h + 2 * pad.1)
+    });
+    let area = |w: i32, h: i32| i64::from(w.max(0)) * i64::from(h.max(0));
+    entry.fitted = Some(Fitted {
+        arrange: form.map_or(String::new(), |f| f.name.into()),
+        options: arrange::possible(&measured, at).into_iter().map(Into::into).collect(),
+        used: (area(placed.ink.w, placed.ink.h) * 100 / area(inner.0, inner.1).max(1)).min(100)
+            as u8,
+        need,
+    });
+    let mut height = inner.1;
+    if outcome == Outcome::Grown {
+        height = placed.ink.h;
+        entry.h = height + 2 * pad.1;
+        // Oben bleibt oben, sonst wächst die Box nach beiden Seiten bzw. hoch.
+        match setter.style.valign {
+            VAlign::Top => {}
+            VAlign::Middle => entry.y -= (entry.h - size.1) / 2,
+            VAlign::Bottom => entry.y -= entry.h - size.1,
+        }
+    }
+    let dy = pad.1 + setter.offset(&placed, height) + (entry.y - pivot.y);
+    entry.font_size = Some(used_size);
+    entry.state = match (filled.state, outcome) {
+        (Some(s), _) => s,
+        (None, Outcome::Ok) => BoxState::Ok,
+        (None, Outcome::Shrunk) => BoxState::Shrunk,
+        (None, Outcome::Grown) => BoxState::Grown,
+        (None, Outcome::Truncated) => BoxState::Truncated,
+    };
+
+    let ink = Area { x: placed.ink.x + pad.0, y: placed.ink.y + dy, ..placed.ink };
+    let color = parse_color(&p.str_or("color", "#000000")).unwrap_or(BLACK);
+    let behind = pivot.bounds(ink);
+    let color = canvas.line_ink(color, live, behind);
+    let tints = tints(p, canvas, live, behind, color);
+    if let Some(every) = filled.ticks {
+        let mut area = Area { x: 0, y: entry.y - pivot.y, w: size.0, h: entry.h };
+        if area.intersect(ink) != ink {
+            // Passt selbst in der kleinsten Größe nicht: etwas Luft, damit das
+            // Feld nicht mit den Ziffern wandert.
+            let roomy = Area { x: ink.x - 4, y: ink.y - 4, w: ink.w + 8, h: ink.h + 8 };
+            area = area.union(roomy);
+        }
+        if live {
+            canvas.add_live(pivot.bounds(area), if color == WHITE { BLACK } else { WHITE });
+        }
+        if let Some(at) = next_tick(input.at, every) {
+            out.until.push(Validity { at, weight: Weight::Tick });
+        }
+    }
+    Pen { canvas, fonts, pivot, color, hard, strike, tints }.draw(&placed, pad.0, dy);
+}
+
+/// Nächste volle Taktminute.
+fn next_tick(now: &Zoned, every: i64) -> Option<Timestamp> {
+    let step = every * 60;
+    let passed = i64::from(now.minute()) * 60 + i64::from(now.second());
+    let left = (step - passed % step).min(3600 - passed);
+    Timestamp::from_second(now.timestamp().as_second() + left).ok()
+}
+
+fn style(p: &Props) -> Style {
+    let bold = p.bool_or("bold", false)
+        || matches!(p.str_or("fontWeight", "").as_ref(), "bold" | "600" | "700" | "800" | "900");
+    Style {
+        family: p.str_or("fontFamily", "").into_owned(),
+        bold,
+        italic: p.bool_or("italic", false) || p.str_or("fontStyle", "") == "italic",
+        align: match p.str_or("textAlign", "left").as_ref() {
+            "center" => Align::Center,
+            "right" => Align::Right,
+            _ => Align::Left,
+        },
+        valign: match p.str_or("verticalAlign", "top").as_ref() {
+            "middle" => VAlign::Middle,
+            "bottom" => VAlign::Bottom,
+            _ => VAlign::Top,
+        },
+    }
+}
+
+// Bilder
+
+#[allow(clippy::too_many_arguments)]
+fn image(
+    p: &Props,
+    pivot: Pivot,
+    size: (i32, i32),
+    input: &RenderInput<'_>,
+    pictures: &Pictures<'_>,
+    canvas: &mut Canvas,
+    albums: &mut Vec<String>,
+    out: &mut Result,
+) -> BoxState {
+    let mut names = Vec::new();
+    if let Some(src) = p.get("source").and_then(|s| s.as_object()) {
+        let id = src.str_or("album", "").into_owned();
+        // Mehrere Bilder aus einem Album auf einer Seite zeigen verschiedene.
+        let shift = albums.iter().filter(|a| **a == id).count() as i64;
+        let every = src.i64_or("everyMinutes", 180).max(1);
+        let photos = pictures.media.album(&id);
+        albums.push(id.clone());
+        names.extend(pick(photos, &id, &src.str_or("order", "shuffle"), every, shift, input.at));
+        if !names.is_empty() && input.clock_ok {
+            out.until.extend(
+                next_round(input.at, every)
+                    .map(|at| Validity { at, weight: Weight::Content }),
+            );
+        }
+    }
+    names.extend(
+        ["image", "src"]
+            .iter()
+            .map(|n| p.str_or(n, "").into_owned())
+            .find(|n| !n.is_empty()),
+    );
+    if names.is_empty() {
+        return BoxState::Hidden;
+    }
+    for name in names {
+        let extra = pictures.media.photo(&name);
+        if pictures.draw(canvas, &name, pivot, size, &spec(p, &extra)) {
+            return BoxState::Ok;
+        }
+    }
+    BoxState::MissingImage
+}
+
+pub fn spec(p: &Props, extra: &PhotoExtra) -> Spec {
+    let crop = ["cropX", "cropY", "cropW", "cropH"].map(|n| p.f64_or(n, f64::NAN));
+    let crop = (!crop.iter().all(|v| v.is_nan())).then(|| {
+        [crop[0], crop[1]].map(|v| if v.is_nan() { 0.0 } else { v }).into_iter().chain(
+            [crop[2], crop[3]].map(|v| if v.is_nan() { f64::MAX } else { v }),
+        )
+    });
+    let crop = crop.map(|mut c| std::array::from_fn(|_| c.next().unwrap_or(0.0)));
+    let focus = extra.focus.map_or((0.5, 0.5), |f| (f64::from(f.x), f64::from(f.y)));
+    let adjust = p
+        .get("adjust")
+        .and_then(|a| serde_json::from_value(a.clone()).ok())
+        .or(extra.adjust)
+        .unwrap_or_default();
+    Spec {
+        scale: match p.str_or("resizeMode", "").as_ref() {
+            "free" => Scale::Stretch,
+            "contain" => Scale::Contain,
+            "" | "cover" if extra.fit == PhotoFit::Contain => Scale::Contain,
+            // Der Bestand hält das Seitenverhältnis der Box; weicht sie doch
+            // ab, wird beschnitten statt verzerrt.
+            _ => Scale::Cover,
+        },
+        rotate: extra.rotate,
+        crop,
+        focus: (focus.0.clamp(0.0, 1.0), focus.1.clamp(0.0, 1.0)),
+        adjust,
+        sort: match p.str_or("imageKind", "auto").as_ref() {
+            "photo" => Sort::Photo,
+            "graphic" => Sort::Graphic,
+            _ => Sort::Auto,
+        },
+        opacity: (p.f64_or("opacity", 1.0).clamp(0.0, 1.0) * 255.0).round() as u32,
+    }
+}
+
+/// Minuten der Wanduhr seit 1970, wie in der Planung (Vertrag 4.2).
+fn wall_minutes(now: &Zoned) -> i64 {
+    (now.timestamp().as_second() + i64::from(now.offset().seconds())).div_euclid(60)
+}
+
+fn next_round(now: &Zoned, every: i64) -> Option<Timestamp> {
+    let left = every - wall_minutes(now).rem_euclid(every);
+    let whole = now.timestamp().as_second().div_euclid(60) * 60;
+    Timestamp::from_second(whole + left * 60).ok()
+}
+
+/// Foto der laufenden Runde. Zustandslos: nach einem Stromausfall dasselbe.
+fn pick(
+    mut photos: Vec<PhotoKey>,
+    id: &str,
+    order: &str,
+    every: i64,
+    shift: i64,
+    now: &Zoned,
+) -> Option<String> {
+    let n = photos.len() as i64;
+    if n == 0 {
+        return None;
+    }
+    let round = wall_minutes(now) / every + shift;
+    let (cycle, at) = (round.div_euclid(n), round.rem_euclid(n) as usize);
+    match order {
+        "date" => photos.sort_by_key(|k| (k.taken_at.unwrap_or(k.uploaded_at), k.name.clone())),
+        "name" | "listed" => photos.sort_by(|a, b| a.name.cmp(&b.name)),
+        _ => {
+            photos.sort_by(|a, b| a.name.cmp(&b.name));
+            let last = shuffled(photos.len(), id, cycle - 1).last().copied();
+            let mut order = shuffled(photos.len(), id, cycle);
+            if order.len() > 1 && order.first().copied() == last {
+                order.swap(0, 1);
+            }
+            return photos.get(order[at]).map(|k| k.name.clone());
+        }
+    }
+    photos.get(at).map(|k| k.name.clone())
+}
+
+fn shuffled(n: usize, id: &str, cycle: i64) -> Vec<usize> {
+    let mut seed = 0xcbf2_9ce4_8422_2325u64;
+    for b in id.bytes().chain(cycle.to_le_bytes()) {
+        seed = (seed ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut next = || {
+        seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = seed;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    let mut order: Vec<usize> = (0..n).collect();
+    for i in (1..n).rev() {
+        order.swap(i, (next() % (i as u64 + 1)) as usize);
+    }
+    order
+}
+
+/// Tageswechsel, für Seiten ohne Elemente.
+pub fn day_change(now: &Zoned) -> Option<Timestamp> {
+    midnight(now)
+}

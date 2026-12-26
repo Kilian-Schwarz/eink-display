@@ -1,0 +1,18 @@
+{
+  "state": "hotspot",
+  "networks": [
+    {
+      "ssid": "Heimnetz",
+      "signal": 78,
+      "secured": true
+    },
+    {
+      "ssid": "Gastnetz",
+      "signal": 41,
+      "secured": false
+    }
+  ],
+  "problem": "wrong_password",
+  "name": "eink",
+  "needs_password": true
+}

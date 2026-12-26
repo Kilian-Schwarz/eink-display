@@ -1,0 +1,11 @@
+{
+  "ok": [
+    "beispiel-1.jpg"
+  ],
+  "failed": [
+    {
+      "name": "weg.jpg",
+      "message": "Dieses Foto gibt es nicht mehr."
+    }
+  ]
+}

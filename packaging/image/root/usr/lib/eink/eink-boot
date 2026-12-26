@@ -1,0 +1,53 @@
+#!/bin/sh
+# Läuft als root bei jedem Start vor dem Programm.
+BOOT=${EINK_BOOT:-/boot/firmware}
+DATA=${EINK_DATA_DIR:-/var/lib/eink}
+SSH=${EINK_SSH_DIR:-/root/.ssh}
+KEYS=${EINK_HOSTKEYS:-/etc/ssh}
+LEDS=${EINK_LEDS:-/sys/class/leds}
+
+log() { echo "eink-boot: $*" >&2; }
+
+# Passwort vergessen: Nur das Passwort wird gelöscht. Windows hängt gern ein
+# zweites .txt an.
+for f in "$BOOT"/[Zz][Uu][Rr]*[Cc][Kk][Ss][Ee][Tt][Zz][Ee][Nn]*; do
+    [ -f "$f" ] || continue
+    mount -o remount,rw "$BOOT" 2>/dev/null
+    # Erst die Datei weg, sonst verlöre der Rahmen bei jedem Start sein Passwort.
+    if rm -f "$f" && [ ! -e "$f" ]; then
+        rm -f "$DATA/auth.json"
+        log "Passwort des Rahmens zurückgesetzt"
+    else
+        log "Datei zum Zurücksetzen lässt sich nicht löschen, Passwort bleibt"
+    fi
+    sync
+    mount -o remount,ro "$BOOT" 2>/dev/null
+done
+
+# Fernzugang nur, solange der Schlüssel auf der Boot-Partition liegt.
+key=
+for f in "$BOOT"/ssh-schluessel.txt "$BOOT"/ssh-schluessel.txt.txt; do
+    [ -f "$f" ] && key=$(tr -d '\r' <"$f" | grep -E '^(ssh|ecdsa|sk)-[a-z0-9@.-]+ ') && break
+done
+if [ -n "$key" ]; then
+    (
+        umask 077
+        mkdir -p "$SSH"
+        printf '%s\n' "$key" >"$SSH/authorized_keys"
+    )
+    [ -s "$KEYS/ssh_host_ed25519_key" ] || ssh-keygen -q -t ed25519 -N '' -C '' -f "$KEYS/ssh_host_ed25519_key"
+    log "SSH ist an, ssh-schluessel.txt liegt auf der Boot-Partition"
+    systemctl start --no-block ssh.service
+else
+    rm -f "$SSH/authorized_keys"
+fi
+
+# Bis zur Einrichtung blinkt die Lampe als Lebenszeichen, danach ist sie aus.
+if [ -s "$DATA/auth.json" ]; then
+    for led in "$LEDS"/ACT "$LEDS"/PWR; do
+        [ -w "$led/trigger" ] || continue
+        echo none >"$led/trigger"
+        echo 0 >"$led/brightness"
+    done 2>/dev/null
+fi
+exit 0

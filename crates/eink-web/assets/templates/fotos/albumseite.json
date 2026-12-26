@@ -1,0 +1,30 @@
+{
+ "name": "Albumseite",
+ "about": "Zwei Fotos mit Fotoecken, dazu ein paar Worte",
+ "purposes": ["fotos","familie","persoenlich"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {"photos":["berge","tulpen"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape","type":"shape","x":40,"y":40,"width":440,"height":316,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"ohne-foto","type":"text","x":90,"y":148,"width":340,"height":100,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":30,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":50,"y":50,"width":420,"height":296,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"shape-2","type":"shape","x":40,"y":0.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-3","type":"shape","x":480,"y":0.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-4","type":"shape","x":40,"y":316.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-5","type":"shape","x":480,"y":316.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-6","type":"shape","x":16,"y":16,"width":488,"height":364,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":48,"rx":0,"ry":0,"onColor":{"stroke":"#FF0000"}}},
+  {"id":"shape-7","type":"shape","x":544,"y":170,"width":214,"height":270,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"foto-2","type":"image","x":554,"y":180,"width":194,"height":250,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"shape-8","type":"shape","x":544,"y":130.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-9","type":"shape","x":758,"y":130.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-10","type":"shape","x":544,"y":400.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-11","type":"shape","x":758,"y":400.4,"width":56,"height":56,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":45},
+  {"id":"shape-12","type":"shape","x":520,"y":146,"width":262,"height":318,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":48,"rx":0,"ry":0,"onColor":{"stroke":"#FF0000"}}},
+  {"id":"titel","type":"text","x":510,"y":22,"width":276,"height":122,"properties":{"text":"Unser Sommer","fontSize":56,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"titel","ask":"Wie heißt die Seite?","askMax":18,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"text","type":"text","x":40,"y":376,"width":440,"height":90,"properties":{"text":"Drei Tage Regen, und trotzdem will keiner nach Hause.","fontSize":36,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"text","ask":"Was war da los?","askRows":2,"askMax":60}}
+ ]
+}

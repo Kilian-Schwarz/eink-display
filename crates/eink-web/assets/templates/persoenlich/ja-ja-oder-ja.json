@@ -1,0 +1,26 @@
+{
+ "name": "Ja, ja oder ja",
+ "about": "Ein Briefchen wie früher unter der Schulbank",
+ "purposes": ["persoenlich","paar"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}}},
+  {"id":"shape","type":"shape","x":36.8,"y":40.6,"width":712,"height":424,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":358},
+  {"id":"shape-2","type":"shape","x":60.2,"y":108.8,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":358},
+  {"id":"shape-3","type":"shape","x":64.8,"y":238.7,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":358},
+  {"id":"shape-4","type":"shape","x":69.3,"y":368.6,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":358},
+  {"id":"shape-5","type":"shape","x":110.8,"y":38,"width":3,"height":424,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":358},
+  {"id":"frage","type":"text","x":139.3,"y":53,"width":590,"height":170,"properties":{"text":"Gehst du heute Abend mit mir essen?","fontSize":68,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"frage","ask":"Was willst du fragen?","askRows":2,"askMax":48},"rotation":358},
+  {"id":"shape-6","type":"shape","x":152,"y":244.7,"width":42,"height":42,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0},"rotation":358},
+  {"id":"antwort-1","type":"text","x":213.6,"y":232.5,"width":330,"height":62,"properties":{"text":"ja","fontSize":46,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"antwort-1","ask":"Erste Antwort","askMax":18},"rotation":358},
+  {"id":"shape-7","type":"shape","x":154.4,"y":312.6,"width":42,"height":42,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0},"rotation":358},
+  {"id":"antwort-2","type":"text","x":216,"y":300.5,"width":330,"height":62,"properties":{"text":"ja, klar","fontSize":46,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"antwort-2","ask":"Zweite Antwort","askMax":18},"rotation":358},
+  {"id":"shape-8","type":"shape","x":156.8,"y":380.6,"width":42,"height":42,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0},"rotation":358},
+  {"id":"antwort-3","type":"text","x":218.4,"y":368.4,"width":330,"height":62,"properties":{"text":"ja, aber Pizza","fontSize":46,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"antwort-3","ask":"Dritte Antwort","askMax":18},"rotation":358},
+  {"id":"text","type":"text","x":566.7,"y":256.2,"width":169,"height":161,"properties":{"text":"✏","fontSize":130,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":130,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":358}
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "name": "Ablauf der Feier",
+ "about": "Vier Programmpunkte als Treppe in den Abend",
+ "purposes": ["gaeste","anlass"],
+ "family": "freundlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":0,"y":250,"width":200,"height":230,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}}},
+  {"id":"text","type":"text","x":57,"y":258,"width":86,"height":82,"properties":{"text":"🍰","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":66,"fit":"shrink","onColor":{"color":"#000000"}}},
+  {"id":"punkt-1","type":"text","x":10,"y":342,"width":180,"height":134,"properties":{"text":"15 Uhr\nKaffee und Kuchen","fontSize":32,"fontFamily":"Eink Rund","textAlign":"center","color":"#000000","minFontSize":22,"fit":"shrink","slot":"punkt-1","ask":"Programmpunkt 1","askRows":3,"askMax":28,"onColor":{"color":"#000000"}}},
+  {"id":"shape-2","type":"shape","x":200,"y":176,"width":200,"height":304,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#00FF00"}}},
+  {"id":"text-2","type":"text","x":257,"y":184,"width":86,"height":82,"properties":{"text":"⚽","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
+  {"id":"punkt-2","type":"text","x":210,"y":268,"width":180,"height":134,"properties":{"text":"17 Uhr\nSpiele im Garten","fontSize":32,"fontFamily":"Eink Rund","textAlign":"center","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"punkt-2","ask":"Programmpunkt 2","askRows":3,"askMax":28,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"shape-3","type":"shape","x":400,"y":102,"width":200,"height":378,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#FF0000"}}},
+  {"id":"text-3","type":"text","x":457,"y":110,"width":86,"height":82,"properties":{"text":"🍴","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
+  {"id":"punkt-3","type":"text","x":410,"y":194,"width":180,"height":134,"properties":{"text":"19 Uhr\nEssen und Reden","fontSize":32,"fontFamily":"Eink Rund","textAlign":"center","color":"#000000","minFontSize":22,"fit":"shrink","slot":"punkt-3","ask":"Programmpunkt 3","askRows":3,"askMax":28,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"shape-4","type":"shape","x":600,"y":28,"width":200,"height":452,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0,"onColor":{"fill":"#0000FF"}}},
+  {"id":"text-4","type":"text","x":657,"y":36,"width":86,"height":82,"properties":{"text":"🎶","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
+  {"id":"punkt-4","type":"text","x":610,"y":120,"width":180,"height":134,"properties":{"text":"21 Uhr\nTanzen bis zum Schluss","fontSize":32,"fontFamily":"Eink Rund","textAlign":"center","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"punkt-4","ask":"Programmpunkt 4","askRows":3,"askMax":28,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"titel","type":"text","x":24,"y":6,"width":350,"height":146,"properties":{"text":"Oma wird achtzig","fontSize":56,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":38,"fit":"shrink","slot":"titel","ask":"Was wird gefeiert?","askMax":24,"onColor":{"color":"#FF0000"}}}
+ ]
+}

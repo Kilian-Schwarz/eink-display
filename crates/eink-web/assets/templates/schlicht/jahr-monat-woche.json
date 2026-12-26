@@ -1,0 +1,22 @@
+{
+ "name": "Jahr, Monat, Woche",
+ "about": "Wie weit die Zeit schon ist, als drei dicke Balken",
+ "purposes": ["schlicht","buero"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {"at":"2027-08-19T10:00:00"},
+ "overlap": ["text+progress-2","progress+progress-2","progress-2+text-2","progress-2+progress-3","text-2+progress-4","progress-3+progress-4","progress-4+text-3","progress-4+progress-5","text-3+progress-6","progress-5+progress-6"],
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"text","type":"text","x":28,"y":16,"width":300,"height":70,"properties":{"slot":"seite","text":"Jahr","fontSize":52,"fontWeight":"bold","verticalAlign":"middle","minFontSize":31,"fit":"shrink"}},
+  {"id":"progress","type":"widget_progress","x":478,"y":16,"width":302,"height":70,"properties":{"period":"year","layout":"percent","fontSize":52,"fontWeight":"bold","textAlign":"right","verticalAlign":"middle","minFontSize":31,"fit":"shrink"}},
+  {"id":"progress-2","type":"widget_progress","x":20,"y":34,"width":760,"height":226,"properties":{"period":"year","layout":"bar","fontSize":200,"minFontSize":120,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"text-2","type":"text","x":28,"y":244,"width":300,"height":48,"properties":{"text":"Monat","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"progress-3","type":"widget_progress","x":478,"y":244,"width":302,"height":48,"properties":{"period":"month","layout":"percent","fontSize":36,"textAlign":"right","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"progress-4","type":"widget_progress","x":20,"y":272,"width":760,"height":110,"properties":{"period":"month","layout":"bar","fontSize":96,"minFontSize":58,"fit":"shrink","onColor":{"color":"#0000FF"}}},
+  {"id":"text-3","type":"text","x":28,"y":372,"width":300,"height":48,"properties":{"text":"Woche","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"progress-5","type":"widget_progress","x":478,"y":372,"width":302,"height":48,"properties":{"period":"week","layout":"percent","fontSize":36,"textAlign":"right","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"progress-6","type":"widget_progress","x":20,"y":408,"width":760,"height":60,"properties":{"period":"week","layout":"bar","fontSize":50,"minFontSize":30,"fit":"shrink","onColor":{"color":"#00FF00"}}}
+ ]
+}

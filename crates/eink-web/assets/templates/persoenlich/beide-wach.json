@@ -1,0 +1,22 @@
+{
+ "name": "Beide wach",
+ "about": "Zwei Zeitzonen und die Stunden, die euch gehören",
+ "purposes": ["persoenlich","paar","familie","schlicht"],
+ "family": "edel",
+ "style": "schlicht",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":102,"y":8,"width":392,"height":392,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":7,"rx":196,"ry":196,"onColor":{"stroke":"#FF0000"}}},
+  {"id":"shape-2","type":"shape","x":306,"y":8,"width":392,"height":392,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":7,"rx":196,"ry":196,"onColor":{"stroke":"#0000FF"}}},
+  {"id":"ich","type":"text","x":136,"y":92,"width":160,"height":104,"properties":{"text":"Ich in Kassel","fontSize":42,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"ich","ask":"Wo bist du?","askMax":18,"onColor":{"color":"#FF0000"}}},
+  {"id":"ich-wach","type":"text","x":130,"y":206,"width":168,"height":90,"properties":{"text":"wach ab sieben","fontSize":32,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"ich-wach","ask":"Ab wann bist du wach?","askMax":22}},
+  {"id":"du","type":"text","x":504,"y":92,"width":160,"height":104,"properties":{"text":"Du in Boston","fontSize":42,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"du","ask":"Wo ist der andere?","askMax":16,"onColor":{"color":"#0000FF"}}},
+  {"id":"du-wach","type":"text","x":504,"y":206,"width":172,"height":90,"properties":{"text":"sechs Stunden später dran","fontSize":32,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"du-wach","ask":"Wie ist es dort?","askMax":28}},
+  {"id":"shape-3","type":"shape","x":326,"y":58,"width":148,"height":292,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":74,"ry":146,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"zeit","type":"text","x":336,"y":108,"width":128,"height":192,"properties":{"text":"13\nbis 23\nUhr","fontSize":48,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"zeit","ask":"Wann seid ihr beide wach?","askRows":3,"askMax":14,"onColor":{"color":"#000000"}}},
+  {"id":"satz","type":"text","x":40,"y":412,"width":720,"height":58,"properties":{"text":"Da sind wir beide wach. Ruf einfach an.","fontSize":38,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Und ein Satz dazu","askMax":46}}
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "name": "Gerecht geteilt",
+ "about": "Ein Bett, eine Decke und ein Gruß für jede Tageszeit",
+ "purposes": ["paar","spruch"],
+ "family": "klar",
+ "style": "schlicht",
+ "preview": {"at":"2027-05-14T07:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":800,"height":16,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-2","type":"shape","x":44,"y":38,"width":330,"height":122,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":5,"rx":38,"ry":38}},
+  {"id":"shape-3","type":"shape","x":426,"y":38,"width":330,"height":122,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":5,"rx":38,"ry":38}},
+  {"id":"links","type":"text","x":64,"y":48,"width":290,"height":102,"properties":{"text":"Mira","fontSize":60,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"links","ask":"Wer schläft links?","askMax":12}},
+  {"id":"rechts","type":"text","x":446,"y":48,"width":290,"height":102,"properties":{"text":"Jonte","fontSize":60,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"rechts","ask":"Wer schläft rechts?","askMax":12}},
+  {"id":"shape-4","type":"shape","x":0,"y":186,"width":650,"height":294,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-5","type":"shape","x":0,"y":186,"width":650,"height":44,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-6","type":"shape","x":0,"y":228,"width":650,"height":5,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-7","type":"shape","x":642,"y":182,"width":260,"height":420,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":13},
+  {"id":"gruss","type":"text","x":34,"y":240,"width":500,"height":220,"properties":{"text":"Guten Morgen, ihr zwei","fontSize":88,"fontFamily":"Times New Roman","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink","askDay":true,"variants":[{"part":"morgens","from":"05:00","to":"11:00","texts":["Guten Morgen, ihr zwei","Wer steht zuerst auf?","Noch fünf Minuten"]},{"part":"mittags","from":"11:00","to":"18:00","texts":["Schönen Tag, ihr zwei","Bis nachher, ihr zwei"]},{"part":"abends","from":"18:00","to":"22:00","texts":["Schön, dass ihr da seid","Endlich Feierabend"]},{"part":"nachts","from":"22:00","to":"05:00","texts":["Gute Nacht, ihr zwei","Kalte Füße bleiben drüben","Träumt was Schönes"]}],"slot":"gruss","ask":"Euer Gruß für jede Tageszeit","askMax":28}},
+  {"id":"satz","type":"text","x":644,"y":250,"width":146,"height":200,"properties":{"text":"Hier wird leise gefroren.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was steht auf der leeren Seite?","askRows":4,"askMax":30,"onColor":{"color":"#0000FF"}}}
+ ]
+}

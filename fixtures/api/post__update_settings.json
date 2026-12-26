@@ -1,0 +1,27 @@
+{
+  "display_type": "waveshare_7in5_v2",
+  "display": {
+    "type": "waveshare_7in5_v2",
+    "name": "Waveshare 7.5\" V2 (Black/White)",
+    "width": 800,
+    "height": 480,
+    "colors": [
+      "#000000",
+      "#FFFFFF"
+    ],
+    "color_names": [
+      "Black",
+      "White"
+    ],
+    "driver": "epd7in5_V2",
+    "refresh_sec": 5
+  },
+  "refresh_interval": 3600,
+  "refresh_cron": "",
+  "render_quality": "high",
+  "dither_algorithm": "floyd_steinberg",
+  "calibration": "default",
+  "panel_image_mode": "dithered",
+  "sleep_start": "23:00",
+  "sleep_end": "06:00"
+}

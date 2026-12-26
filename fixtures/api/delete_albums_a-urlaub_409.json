@@ -1,0 +1,11 @@
+{
+  "message": "Dieses Album ist eingeplant: „Fotos und Kalender“.",
+  "code": "in_use",
+  "used_by": [
+    {
+      "type": "playlist",
+      "id": "p-abend",
+      "name": "Fotos und Kalender"
+    }
+  ]
+}

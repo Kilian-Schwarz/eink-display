@@ -1,0 +1,23 @@
+{
+ "name": "Schön, dass es dich gibt",
+ "about": "Foto mit Klebestreifen und ein paar Zeilen von dir",
+ "purposes": ["persoenlich","paar","familie"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {"photos":["katze"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":31.3,"y":84.6,"width":330,"height":364,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0},"rotation":355},
+  {"id":"shape-2","type":"shape","x":25.8,"y":79.1,"width":330,"height":364,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":355},
+  {"id":"ohne-foto","type":"text","x":55.5,"y":188.9,"width":290,"height":100,"properties":{"text":"Hier erscheint dein Foto.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":355},
+  {"id":"foto","type":"image","x":38.8,"y":90,"width":306,"height":300,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":355},
+  {"id":"bildtext","type":"text","x":65.3,"y":392.8,"width":306,"height":44,"properties":{"text":"Fensterplatz, wie immer","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","slot":"bildtext","ask":"Was steht unter dem Foto?","askMax":20},"rotation":355},
+  {"id":"shape-3","type":"shape","x":151.9,"y":42.1,"width":110,"height":30,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":3},
+  {"id":"gruss","type":"text","x":424,"y":26,"width":350,"height":172,"properties":{"text":"Schön, dass es dich gibt!","fontSize":62,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"gruss","ask":"Dein Gruß","askMax":32,"onColor":{"color":"#FF0000"}}},
+  {"id":"text","type":"text","x":432,"y":201,"width":357,"height":41,"properties":{"text":"– – – – – – – – – – –","fontSize":34,"fontFamily":"Eink Rund","fontWeight":"bold","minFontSize":34,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"brief","type":"text","x":432,"y":244,"width":336,"height":172,"properties":{"text":"Danke für den Kaffee am Morgen und dafür, dass du immer an alles denkst.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"brief","ask":"Ein paar Zeilen von dir","askRows":4,"askMax":90}},
+  {"id":"text-2","type":"text","x":700,"y":410,"width":57,"height":55,"rotation":8,"properties":{"text":"♥","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":44,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"text-3","type":"text","x":660,"y":430,"width":34,"height":32,"rotation":-14,"properties":{"text":"♥","fontSize":26,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","onColor":{"color":"#FF0000"}}}
+ ]
+}

@@ -1,0 +1,7 @@
+{
+  "should_refresh": true,
+  "reason": "manual",
+  "refresh_interval": 3600,
+  "last_trigger": "2027-03-01T08:00:00Z",
+  "last_client_refresh": "2027-03-01T07:00:00Z"
+}

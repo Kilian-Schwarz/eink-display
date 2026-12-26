@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Bilderrahmen einrichten</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--wand:#e6ebe9;--flaeche:#fbfcfb;--tinte:#17211f;--leise:#4a5753;--linie:#c5cfcb;--kontur:#6f7d78;--akzent:#0e5a5e;--auf:#fff;--hell:#cfe3e0;--gefahr:#a2262b;--gefahr-h:#f8e3e2;--warn-h:#f7e8c8;--rahmen:#232e2b}
+@media (prefers-color-scheme:dark){:root{--wand:#131a19;--flaeche:#1d2725;--tinte:#e7ece9;--leise:#a9b6b1;--linie:#36433f;--kontur:#7f908a;--akzent:#86cdc6;--auf:#06211f;--hell:#1f4543;--gefahr:#ff9d97;--gefahr-h:#43211f;--warn-h:#3b2e14;--rahmen:#070b0a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wand);color:var(--tinte);font:400 1rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word}
+main{max-width:30rem;margin:0 auto;padding:1rem 1rem calc(2rem + env(safe-area-inset-bottom))}
+h1{font-size:1.5rem;line-height:1.2;margin:.25rem 0 .75rem}
+h1:focus{outline:none}
+h2{font-size:1rem;margin:0}
+p{margin:0 0 .75rem}
+.schritt{color:var(--leise);font-size:.875rem;margin:0}
+.leise,small{color:var(--leise);font-size:.875rem}
+[hidden]{display:none!important}
+.meldung{background:var(--warn-h);border-radius:.5rem;padding:.75rem 1rem;margin-bottom:1rem}
+.meldung.fehler{background:var(--gefahr-h)}
+.meldung>:last-child{margin-bottom:0}
+.liste{display:grid;gap:.5rem;margin:0 0 1rem;padding:0;border:0}
+.liste legend{font-weight:600;margin-bottom:.5rem;padding:0}
+.wahl{display:flex;gap:.75rem;align-items:center;min-height:3rem;padding:.5rem .75rem;border:1px solid var(--kontur);border-radius:.5rem;background:var(--flaeche);cursor:pointer}
+.wahl input{width:1.375rem;height:1.375rem;flex:none;margin:0;accent-color:var(--akzent)}
+.wahl span{flex:1;min-width:0}
+.wahl small{display:block}
+.wahl:has(:checked){border-color:var(--akzent);box-shadow:inset 0 0 0 1px var(--akzent);background:var(--hell)}
+.feld{margin-bottom:1rem}
+.feld>label{display:block;font-weight:600;margin-bottom:.25rem}
+.reihe{display:flex;gap:.5rem}
+input[type=text],input[type=password],input[type=search]{width:100%;min-width:0;min-height:3rem;padding:.5rem .75rem;border:1px solid var(--kontur);border-radius:.5rem;background:var(--flaeche);color:var(--tinte);font:inherit}
+input[aria-invalid=true]{border:2px solid var(--gefahr)}
+.falsch{color:var(--gefahr);font-weight:600;margin:.5rem 0 0}
+button{min-height:3rem;padding:.5rem 1rem;border:1px solid var(--kontur);border-radius:.5rem;background:var(--flaeche);color:var(--tinte);font:inherit;font-weight:600;cursor:pointer;touch-action:manipulation}
+button.haupt{width:100%;min-height:3.5rem;background:var(--akzent);border-color:var(--akzent);color:var(--auf)}
+button.leise-knopf{border-color:transparent;background:transparent;color:var(--akzent)}
+button[aria-disabled=true]{opacity:.6;cursor:progress}
+:focus-visible{outline:3px solid var(--akzent);outline-offset:2px}
+.fuss{display:grid;gap:.5rem;margin-top:1.5rem}
+dl{margin:0 0 1rem}
+dl div{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-top:1px solid var(--linie)}
+dd{margin:0;font-weight:600;text-align:right;min-width:0}
+ol{padding-left:1.25rem;margin:0 0 1rem}
+li{margin-bottom:.75rem}
+.rahmen{border:8px solid var(--rahmen);background:var(--flaeche);padding:1rem;text-align:center;margin-bottom:1rem}
+</style>
+</head>
+<body>
+<main id="app"><h1>Bilderrahmen einrichten</h1><p>Einen Moment, der Rahmen wird gefragt.</p></main>
+<noscript><main><p>Damit die Einrichtung geht, muss JavaScript eingeschaltet sein.</p></main></noscript>
+<script>
+(function () {
+'use strict';
+var TEMPLATES = [
+  ['tagesuebersicht', 'Tagesübersicht', 'Uhr, Datum, Wetter und Termine'],
+  ['foto-datum', 'Foto mit Datum', 'Ein großes Foto, darunter Tag und Wetter'],
+  ['nur-foto', 'Nur Foto', 'Das ganze Display ist ein Foto'],
+  ['foto-kalender', 'Foto und Kalender', 'Links ein Foto, rechts die nächsten Termine'],
+  ['woche', 'Wochenkalender', 'Alle Termine der nächsten sieben Tage'],
+  ['countdown', 'Countdown mit Foto', 'Wie viele Tage noch bis zum Fest'],
+  ['fotowand', 'Fotowand', 'Drei Fotos, die sich abwechseln'],
+  ['unsere-pinnwand', 'Unsere Pinnwand', 'Ein Foto, ein Zettel und eine kleine Liste']
+];
+/* Name, Land, Breite, Länge. Reicht für die Wettervorhersage; genauer geht es später unter "Gerät". */
+var CITIES = ('Aachen,NW,50.78,6.08;Augsburg,BY,48.37,10.90;Bamberg,BY,49.89,10.89;Basel,,47.56,7.59;Bayreuth,BY,49.95,11.58;Berlin,BE,52.52,13.40;Bern,,46.95,7.45;Bielefeld,NW,52.02,8.53;Bochum,NW,51.48,7.22;Bonn,NW,50.73,7.10;Braunschweig,NI,52.27,10.52;Bregenz,,47.50,9.75;Bremen,HB,53.08,8.80;Bremerhaven,HB,53.54,8.58;Celle,NI,52.62,10.08;Chemnitz,SN,50.83,12.92;Cottbus,BB,51.76,14.33;Darmstadt,HE,49.87,8.65;Dortmund,NW,51.51,7.47;Dresden,SN,51.05,13.74;Duisburg,NW,51.43,6.76;Düsseldorf,NW,51.23,6.78;Emden,NI,53.37,7.21;Erfurt,TH,50.98,11.03;Essen,NW,51.46,7.01;Flensburg,SH,54.78,9.44;Frankfurt am Main,HE,50.11,8.68;Frankfurt (Oder),BB,52.35,14.55;Freiburg,BW,48.00,7.85;Fulda,HE,50.55,9.68;Gera,TH,50.88,12.08;Gießen,HE,50.58,8.68;Göttingen,NI,51.54,9.92;Graz,,47.07,15.44;Halle (Saale),ST,51.48,11.97;Hamburg,HH,53.55,9.99;Hamm,NW,51.68,7.82;Hannover,NI,52.37,9.73;Heidelberg,BW,49.40,8.69;Heilbronn,BW,49.14,9.22;Hildesheim,NI,52.15,9.95;Hof,BY,50.31,11.91;Ingolstadt,BY,48.76,11.43;Innsbruck,,47.27,11.39;Jena,TH,50.93,11.59;Kaiserslautern,RP,49.44,7.77;Karlsruhe,BW,49.01,8.40;Kassel,HE,51.31,9.49;Kempten,BY,47.73,10.32;Kiel,SH,54.32,10.14;Klagenfurt,,46.62,14.31;Koblenz,RP,50.36,7.59;Köln,NW,50.94,6.96;Konstanz,BW,47.66,9.18;Krefeld,NW,51.34,6.59;Leipzig,SN,51.34,12.37;Linz,,48.31,14.29;Lübeck,SH,53.87,10.69;Lüneburg,NI,53.25,10.41;Luzern,,47.05,8.31;Magdeburg,ST,52.13,11.63;Mainz,RP,49.99,8.25;Mannheim,BW,49.49,8.47;Marburg,HE,50.81,8.77;Minden,NW,52.29,8.92;Mönchengladbach,NW,51.19,6.44;München,BY,48.14,11.58;Münster,NW,51.96,7.63;Neubrandenburg,MV,53.56,13.26;Nürnberg,BY,49.45,11.08;Offenburg,BW,48.47,7.94;Oldenburg,NI,53.14,8.21;Osnabrück,NI,52.28,8.05;Paderborn,NW,51.72,8.75;Passau,BY,48.57,13.46;Potsdam,BB,52.39,13.06;Regensburg,BY,49.01,12.10;Rosenheim,BY,47.86,12.13;Rostock,MV,54.09,12.14;Saarbrücken,SL,49.24,6.99;Salzburg,,47.81,13.04;Schwerin,MV,53.63,11.41;Siegen,NW,50.87,8.02;St. Gallen,,47.42,9.37;St. Pölten,,48.20,15.63;Stralsund,MV,54.31,13.09;Stuttgart,BW,48.78,9.18;Trier,RP,49.75,6.64;Tübingen,BW,48.52,9.06;Ulm,BW,48.40,9.99;Villach,,46.61,13.85;Wien,,48.21,16.37;Wiesbaden,HE,50.08,8.24;Wilhelmshaven,NI,53.53,8.11;Wolfsburg,NI,52.42,10.79;Wuppertal,NW,51.26,7.15;Würzburg,BY,49.79,9.95;Zürich,,47.37,8.54;Zwickau,SN,50.72,12.49')
+  .split(';').map(function (s) { var p = s.split(','); return { name: p[0], state: p[1], lat: +p[2], lon: +p[3] }; });
+var PROBLEMS = {
+  wrong_password: ['Das WLAN-Passwort war falsch.', 'Tippe es noch einmal ein. Auf dem Router steht es oft als „WLAN-Schlüssel“. Groß- und Kleinschreibung zählt.'],
+  not_found: ['Der Rahmen hat dieses WLAN nicht gefunden.', 'Stell ihn näher an den Router und tippe auf „Neu suchen“. Er kann nur 2,4-GHz-WLAN, kein reines 5-GHz-Netz.'],
+  no_address: ['Der Router hat dem Rahmen keine Adresse gegeben.', 'Starte den Router neu und versuche es dann noch einmal.'],
+  timeout: ['Die Verbindung hat zu lange gedauert.', 'Stell den Rahmen näher an den Router und versuche es noch einmal.'],
+  wpa3_only: ['Dieses WLAN lässt nur WPA3 zu, das kann der Rahmen nicht.', 'Stell den Router auf „WPA2 + WPA3“ um oder nimm ein anderes WLAN, zum Beispiel das Gastnetz.'],
+  needs_user: ['Dieses WLAN verlangt einen Benutzernamen.', 'Solche Firmen- oder Hochschulnetze kann der Rahmen nicht nutzen. Nimm ein anderes WLAN.'],
+  wep_only: ['Dieses WLAN ist mit WEP gesichert, das ist veraltet und unsicher.', 'Stell den Router auf WPA2 um und versuche es dann noch einmal.']
+};
+
+var app = document.getElementById('app');
+var step = 0;
+var info = null;
+var data = { ssid: '', manual: false, secured: true, wifiPassword: '', name: '', password: '', city: null, template: 'tagesuebersicht' };
+try {
+  var kept = JSON.parse(localStorage.getItem('einrichtung') || '{}');
+  ['ssid', 'manual', 'name', 'template', 'city', 'secured'].forEach(function (k) { if (k in kept) data[k] = kept[k]; });
+} catch (e) { /* Anmeldefenster ohne Speicher */ }
+function keep() {
+  try { localStorage.setItem('einrichtung', JSON.stringify({ ssid: data.ssid, manual: data.manual, name: data.name, template: data.template, city: data.city, secured: data.secured })); } catch (e) { /* egal */ }
+}
+
+/* Texte landen nie als HTML im Dokument. */
+function h(tag, props) {
+  var el = document.createElement(tag), i, k, c;
+  for (k in props || {}) {
+    if (k === 'text') el.textContent = props[k];
+    else if (k === 'on') for (var n in props.on) el.addEventListener(n, props.on[n]);
+    else if (props[k] !== null && props[k] !== undefined && props[k] !== false) el.setAttribute(k, props[k] === true ? '' : props[k]);
+  }
+  for (i = 2; i < arguments.length; i++) {
+    c = arguments[i];
+    [].concat(c).forEach(function (x) { if (x !== null && x !== undefined && x !== false) el.append(x); });
+  }
+  return el;
+}
+function p(text, cls) { return h('p', { text: text, class: cls }); }
+function show(title, children, stepNo) {
+  var head = h('h1', { text: title, tabindex: '-1' });
+  app.replaceChildren();
+  if (stepNo) app.append(p('Schritt ' + stepNo + ' von 5', 'schritt'));
+  app.append(head);
+  [].concat(children).forEach(function (x) { if (x) app.append(x); });
+  window.scrollTo(0, 0);
+  head.focus({ preventScroll: true });
+}
+function box(title, text, bad) { return h('div', { class: 'meldung' + (bad ? ' fehler' : ''), role: bad ? 'alert' : 'status' }, h('h2', { text: title }), text ? p(text) : null); }
+function primary(label, fn) { return h('button', { type: 'submit', class: 'haupt', text: label, on: fn ? { click: fn } : {} }); }
+function back(fn) { return h('button', { type: 'button', class: 'leise-knopf', text: 'Zurück', on: { click: fn } }); }
+function formStep(submit, children) {
+  return h('form', { novalidate: true, on: { submit: function (e) { e.preventDefault(); submit(); } } }, children);
+}
+function field(label, attrs, hint, toggle) {
+  var input = h('input', attrs);
+  var error = h('p', { class: 'falsch', role: 'alert', hidden: true, id: attrs.id + '-f' });
+  var line = input;
+  if (toggle) {
+    var b = h('button', { type: 'button', text: 'Zeigen', 'aria-controls': attrs.id, on: { click: function () {
+      var on = input.type === 'password';
+      input.type = on ? 'text' : 'password';
+      b.textContent = on ? 'Verbergen' : 'Zeigen';
+    } } });
+    line = h('div', { class: 'reihe' }, input, b);
+  }
+  var el = h('div', { class: 'feld' }, h('label', { for: attrs.id, text: label }), hint ? h('p', { class: 'leise', text: hint }) : null, line, error);
+  el.input = input;
+  el.fail = function (text) {
+    error.textContent = text || '';
+    error.hidden = !text;
+    input.setAttribute('aria-invalid', text ? 'true' : 'false');
+    if (text) { input.setAttribute('aria-describedby', attrs.id + '-f'); input.focus(); }
+  };
+  input.addEventListener('input', function () { if (!error.hidden) el.fail(''); });
+  return el;
+}
+function radio(name, value, checked, title, text, onPick) {
+  return h('label', { class: 'wahl' },
+    h('input', { type: 'radio', name: name, value: value, checked: checked, on: { change: onPick } }),
+    h('span', null, title, text ? h('small', { text: text }) : null));
+}
+
+function request(method, path, body) {
+  var control = new AbortController();
+  var timer = setTimeout(function () { control.abort(); }, 8000);
+  return fetch(path, { method: method, cache: 'no-store', credentials: 'same-origin', signal: control.signal,
+    headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+    .then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { var e = new Error(d.code && d.message ? d.message : 'Der Rahmen hat das nicht angenommen.'); e.status = r.status; throw e; }
+        return d;
+      });
+    })
+    .finally(function () { clearTimeout(timer); });
+}
+function lostText() { return 'Der Rahmen antwortet nicht. Prüfe in den WLAN-Einstellungen deines Handys, ob es noch mit dem WLAN des Rahmens verbunden ist (Name und Passwort stehen auf dem Display). Dann versuche es noch einmal.'; }
+
+/* ---- 1: WLAN ---- */
+function bars(signal) { return signal >= 65 ? 'starker Empfang' : signal >= 40 ? 'mittlerer Empfang' : 'schwacher Empfang'; }
+function wifiStep() {
+  step = 1;
+  var nets = info.networks.slice().sort(function (a, b) { return b.signal - a.signal; });
+  var seen = {};
+  nets = nets.filter(function (n) { if (!n.ssid || seen[n.ssid]) return false; seen[n.ssid] = 1; return true; });
+  var known = nets.some(function (n) { return n.ssid === data.ssid; });
+  if (data.ssid && !known) data.manual = true;
+  var ssid = field('Name des WLANs', { type: 'text', id: 'ssid', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false', value: data.manual ? data.ssid : '' });
+  var pass = field('WLAN-Passwort', { type: 'password', id: 'wlanpass', autocomplete: 'off', autocapitalize: 'off', value: data.wifiPassword }, 'Das Passwort deines Heim-WLANs, meist auf der Rückseite des Routers.', true);
+  var open = p('Dieses WLAN hat kein Passwort.', 'leise');
+  var listError = h('p', { class: 'falsch', role: 'alert', hidden: true });
+  function update() {
+    ssid.hidden = !data.manual;
+    pass.hidden = !data.manual && (!data.ssid || !data.secured);
+    open.hidden = data.manual || !data.ssid || data.secured;
+    listError.hidden = true;
+  }
+  var rows = nets.map(function (n) {
+    return radio('netz', n.ssid, !data.manual && n.ssid === data.ssid, n.ssid, bars(n.signal) + (n.secured ? '' : ', ohne Passwort'), function () {
+      data.manual = false; data.ssid = n.ssid; data.secured = n.secured; data.wifiPassword = ''; pass.input.value = ''; pass.fail(''); update();
+      if (n.secured) pass.input.focus();
+    });
+  });
+  rows.push(radio('netz', '', data.manual, 'Netz von Hand eingeben', 'Wenn dein WLAN nicht in der Liste steht', function () { data.manual = true; data.secured = true; update(); ssid.input.focus(); }));
+  var problem = info.problem && PROBLEMS[info.problem];
+  show('Mit welchem WLAN soll der Rahmen arbeiten?', [
+    problem ? box(problem[0], problem[1], true) : null,
+    nets.length ? null : box('Kein WLAN gefunden', 'Stell den Rahmen näher an den Router und tippe auf „Neu suchen“, oder gib den Namen von Hand ein.'),
+    formStep(function () {
+      if (data.manual) { data.ssid = ssid.input.value; data.secured = true; }
+      data.wifiPassword = data.secured ? pass.input.value : '';
+      if (!data.ssid) {
+        if (data.manual) return ssid.fail('Bitte gib den Namen des WLANs ein.');
+        listError.textContent = 'Bitte tippe zuerst auf dein WLAN.';
+        listError.hidden = false;
+        return rows[0].querySelector('input').focus();
+      }
+      if (data.manual && data.wifiPassword && data.wifiPassword.length < 8) return pass.fail('Ein WLAN-Passwort hat mindestens 8 Zeichen.');
+      if (!data.manual && data.secured && data.wifiPassword.length < 8) return pass.fail(data.wifiPassword ? 'Ein WLAN-Passwort hat mindestens 8 Zeichen.' : 'Bitte gib das WLAN-Passwort ein.');
+      keep();
+      nameStep();
+    }, [
+      h('fieldset', { class: 'liste' }, h('legend', { text: 'Gefundene WLANs' }), rows),
+      listError, ssid, pass, open,
+      h('div', { class: 'fuss' }, primary('Weiter'), h('button', { type: 'button', class: 'leise-knopf', text: 'Neu suchen', on: { click: rescan } }))
+    ])
+  ], 1);
+  update();
+  if (info.problem === 'wrong_password' && data.ssid) pass.input.focus();
+}
+function rescan() {
+  show('Der Rahmen sucht neu', [p('Das WLAN des Rahmens ist dafür etwa 15 Sekunden weg. Bleib auf dieser Seite. Falls dein Handy es verlässt, verbinde dich wieder damit.')]);
+  request('POST', '/api/setup/rescan').then(function () {
+    setTimeout(function () { load(40); }, 12000);
+  }, function (e) {
+    show('Neu suchen hat nicht geklappt', [p(e.status ? e.message : lostText()), h('div', { class: 'fuss' }, primary('Zurück zur Liste', wifiStep))]);
+  });
+}
+
+/* ---- 2: Name und Zugangspasswort ---- */
+function netName(t) {
+  var map = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue', 'ß': 'ss' };
+  return t.trim().replace(/[äöüÄÖÜß]/g, function (c) { return map[c]; }).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+}
+function nameStep() {
+  step = 2;
+  var name = field('Name des Rahmens', { type: 'text', id: 'name', autocomplete: 'off', autocorrect: 'off', maxlength: 40, value: data.name }, 'Zum Beispiel Küche oder Wohnzimmer.');
+  var address = p('', 'leise');
+  function preview() { var n = netName(name.input.value); address.textContent = n ? 'Später im Browser: http://' + n + '.local' : ''; }
+  name.input.addEventListener('input', preview);
+  name.append(address);
+  preview();
+  var pass = info.needs_password ? field('Neues Passwort für den Rahmen', { type: 'password', id: 'zugang', autocomplete: 'new-password', autocapitalize: 'off', value: data.password }, 'Mindestens 8 Zeichen. Nur wer es kennt, kann den Rahmen ändern. Nimm nicht dein WLAN-Passwort und schreib es dir auf.', true) : null;
+  show('Name und Passwort', formStep(function () {
+    data.name = name.input.value.trim();
+    if (!netName(data.name)) return name.fail('Bitte gib dem Rahmen einen Namen mit Buchstaben oder Ziffern.');
+    if (pass) {
+      data.password = pass.input.value;
+      if (data.password.length < 8) return pass.fail('Das Passwort braucht mindestens 8 Zeichen.');
+    }
+    keep();
+    placeStep();
+  }, [name, pass, pass ? null : p('Dein bisheriges Passwort für den Rahmen bleibt.', 'leise'), h('div', { class: 'fuss' }, primary('Weiter'), back(wifiStep))]), 2);
+}
+
+/* ---- 3: Ort ---- */
+function plain(t) { return t.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss'); }
+function placeStep() {
+  step = 3;
+  var search = field('Größere Stadt in deiner Nähe', { type: 'search', id: 'stadt', autocomplete: 'off', value: data.city ? data.city.name : '' }, 'Tippe die ersten Buchstaben und wähle aus. Dein genauer Ort lässt sich später unter „Gerät“ einstellen.');
+  var hits = h('fieldset', { class: 'liste' });
+  function list() {
+    var q = plain(search.input.value.trim());
+    var found = q ? CITIES.filter(function (c) { return plain(c.name).indexOf(q) === 0; }) : [];
+    if (q.length > 2) found = found.concat(CITIES.filter(function (c) { return plain(c.name).indexOf(q) > 0; }));
+    hits.replaceChildren.apply(hits, found.slice(0, 6).map(function (c) {
+      return radio('stadt', c.name, data.city && data.city.name === c.name, c.name, '', function () { data.city = c; search.input.value = c.name; search.fail(''); });
+    }));
+    if (q && !found.length) hits.append(p('Nicht in der kurzen Liste. Nimm die nächste größere Stadt.', 'leise'));
+  }
+  search.input.addEventListener('input', function () { data.city = null; list(); });
+  list();
+  show('Wo hängt der Rahmen?', [p('Für die Wettervorhersage.'), formStep(function () {
+    var typed = plain(search.input.value.trim());
+    if (!data.city && typed) data.city = CITIES.filter(function (c) { return plain(c.name) === typed; })[0] || null;
+    if (!data.city) return search.fail(typed ? 'Bitte tippe eine Stadt aus der Liste an oder wähle „Ohne Ort weiter“.' : 'Bitte gib eine Stadt ein oder wähle „Ohne Ort weiter“.');
+    keep();
+    pageStep();
+  }, [search, hits, h('div', { class: 'fuss' }, primary('Weiter'), h('button', { type: 'button', class: 'leise-knopf', text: 'Ohne Ort weiter', on: { click: function () { data.city = null; keep(); pageStep(); } } }), back(nameStep))])], 3);
+}
+
+/* ---- 4: erste Seite ---- */
+function pageStep() {
+  step = 4;
+  show('Was soll zuerst zu sehen sein?', [p('Du kannst das jederzeit ändern. Fotos lädst du später hoch.'), formStep(function () { keep(); summaryStep(); }, [
+    h('fieldset', { class: 'liste' }, TEMPLATES.map(function (t) { return radio('seite', t[0], data.template === t[0], t[1], t[2], function () { data.template = t[0]; }); })),
+    h('div', { class: 'fuss' }, primary('Weiter'), back(placeStep))
+  ])], 4);
+}
+
+/* ---- 5: prüfen und verbinden ---- */
+function summaryStep(error) {
+  step = 5;
+  var template = TEMPLATES.filter(function (t) { return t[0] === data.template; })[0] || TEMPLATES[0];
+  var rows = [['WLAN', data.ssid], ['Name', netName(data.name)], ['Ort', data.city ? data.city.name : 'ohne'], ['Erste Seite', template[1]]];
+  var go = primary('Jetzt verbinden');
+  show('Alles richtig?', [
+    error ? box('Das hat nicht geklappt', error, true) : null,
+    h('dl', null, rows.map(function (r) { return h('div', null, h('dt', { text: r[0] }), h('dd', { text: r[1] })); })),
+    box('Gleich reißt die Verbindung ab', 'Nach dem Tippen verliert dein Handy das WLAN des Rahmens und diese Seite kann nicht antworten. Das ist richtig so. Schau dann auf den Bilderrahmen.'),
+    formStep(function () { send(go); }, [h('div', { class: 'fuss' }, go, back(pageStep))])
+  ], 5);
+}
+function send(button) {
+  if (button.getAttribute('aria-disabled') === 'true') return;
+  button.setAttribute('aria-disabled', 'true');
+  button.textContent = 'Wird geschickt';
+  var zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* egal */ }
+  var body = { wifi: { ssid: data.ssid, password: data.wifiPassword || null, hidden: data.manual }, timezone: zone, name: netName(data.name), template: data.template };
+  if (info.needs_password) body.password = data.password;
+  if (data.city) {
+    body.place = { name: data.city.name, lat: data.city.lat, lon: data.city.lon };
+    body.holiday_state = data.city.state;
+  }
+  request('POST', '/api/setup/finish', body).then(function () { doneStep(false); }, function (e) {
+    if (e.status === 409) return summaryStep('Der Rahmen nimmt gerade keine Einrichtung an. Verbinde dein Handy mit dem WLAN, das auf dem Display steht, und lade die Seite neu.');
+    if (e.status) return summaryStep(e.message);
+    /* Keine Antwort: Vielleicht hat der Rahmen den Hotspot schon beendet. */
+    doneStep(true);
+  });
+}
+function doneStep(unsure) {
+  step = 6;
+  var address = 'http://' + netName(data.name) + '.local';
+  show('Weiter am Bilderrahmen', [
+    unsure ? box('Es kam keine Antwort', 'Wahrscheinlich hat der Rahmen schon mit dem Verbinden begonnen. Schau auf das Display.') : null,
+    h('div', { class: 'rahmen' }, h('h2', { text: 'Schau jetzt auf den Bilderrahmen' }), p('Nach ein bis zwei Minuten zeigt er, wie es ausgegangen ist.')),
+    h('ol', null,
+      h('li', { text: 'Er zeigt einen QR-Code: Es hat geklappt. Verbinde dein Handy wieder mit deinem WLAN „' + data.ssid + '“ und scanne den Code mit der Kamera.' }),
+      h('li', { text: 'Er zeigt wieder sein eigenes WLAN: Etwas stimmte nicht, meist das Passwort. Verbinde dein Handy noch einmal damit. Diese Seite sagt dir dann, woran es lag.' })),
+    p('Am Computer oder später erreichst du den Rahmen auch unter ' + address + '.', 'leise')
+  ]);
+  watch();
+}
+/* Kommt der Hotspot mit einer Fehlermeldung zurück, führt die Seite wieder zum WLAN. */
+function watch() {
+  var lost = false;
+  (function tick() {
+    setTimeout(function () {
+      if (step !== 6) return;
+      request('GET', '/api/setup/state').then(function (s) {
+        if (lost && s.state === 'hotspot') { info = s; data.wifiPassword = ''; wifiStep(); }
+        else tick();
+      }, function () { lost = true; tick(); });
+    }, 3000);
+  })();
+}
+
+function load(tries) {
+  request('GET', '/api/setup/state').then(function (s) {
+    if (s.state === 'connecting') { data.name = data.name || s.name; return doneStep(false); }
+    if (s.state === 'online') return show('Der Rahmen ist schon im WLAN', [p('Er muss nicht neu eingerichtet werden.'), h('p', null, h('a', { href: '/designer', text: 'Zu den Einstellungen' }))]);
+    info = s;
+    if (!data.name && s.name && s.name !== 'eink') data.name = s.name;
+    wifiStep();
+  }, function (e) {
+    if (tries > 0) return setTimeout(function () { load(tries - 1); }, 3000);
+    show('Der Rahmen antwortet nicht', [p(e.status ? e.message : lostText()), h('div', { class: 'fuss' }, primary('Noch einmal versuchen', function () { load(3); }))]);
+  });
+}
+load(2);
+})();
+</script>
+</body>
+</html>

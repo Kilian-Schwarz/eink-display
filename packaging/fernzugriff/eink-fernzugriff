@@ -1,0 +1,513 @@
+#!/bin/sh
+# Fernzugriff: installiert, verbindet, trennt und entfernt genau einen VPN-Zugang.
+# Läuft als root, gestartet nur über eink-fernzugriff@<auftrag>.service. Der
+# Auftrag steht in der Liste unten, alles andere wird abgelehnt.
+#
+# Der Webdienst (nicht root) legt Angaben nach /run/eink/fernzugriff/auftrag.
+# Sie werden hier noch einmal geprüft, nie ausgeführt und sofort gelöscht.
+# Ergebnis: /run/eink-fernzugriff/{job,status,*.json}. Ins Journal kommen nur
+# feste Texte, nie die Ausgabe der VPN-Programme: Darin können Schlüssel stehen.
+set -u
+umask 027
+export LC_ALL=C HOME=/root USER=root DEBIAN_FRONTEND=noninteractive
+unset SUDO_USER
+
+# Nur für den Test: anderer Wurzelordner und kürzere Wartezeiten.
+R=${EINK_FERN_ROOT:-}
+TICK=${EINK_FERN_TICK:-1}
+if [ -z "$R" ]; then
+    PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    export PATH
+fi
+
+IN=$R/run/eink/fernzugriff
+OUT=$R/run/eink-fernzugriff
+PRIV=$OUT/geheim
+KEEP=$R/var/lib/eink-fernzugriff
+KEYS=$R/usr/lib/eink/fernzugriff
+APT=$R/etc/apt
+DATA=${EINK_DATA_DIR:-$R/var/lib/eink}
+WG=eink-fern
+LOG=$PRIV/ausgabe
+JOB=''
+PHASE=''
+URL=''
+child=''
+
+say() { echo "eink-fernzugriff: $*" >&2; }
+line() { l=; [ -f "$1" ] && IFS= read -r l <"$1"; printf '%s' "$l"; }
+pause() { i=$1; while [ "$i" -gt 0 ]; do sleep "$TICK"; i=$((i - 1)); done; }
+
+# --- Rückmeldung ------------------------------------------------------------
+job() {
+    {
+        printf 'auftrag=%s\nphase=%s\n' "$JOB" "$PHASE"
+        [ -z "$URL" ] || printf 'url=%s\n' "$URL"
+        [ $# -eq 0 ] || printf 'ergebnis=%s\n' "$1"
+        [ $# -lt 2 ] || printf 'code=%s\n' "$2"
+    } >"$OUT/job.neu" && mv -f "$OUT/job.neu" "$OUT/job"
+}
+phase() { PHASE=$1; URL=''; job; }
+clean() { rm -rf "${PRIV:?}/"; rm -f "${IN:?}/auftrag"; }
+done_ok() { URL=''; job ok; clean; exit 0; }
+fail() { say "$JOB: $1"; URL=''; job fehler "$1"; clean; exit 1; }
+unprobe() { rm -f "${KEEP:?}/probe"; }
+disown_vpn() { rm -f "${KEEP:?}/${1:?}"; }
+
+# --- Hilfen -----------------------------------------------------------------
+# Läuft höchstens $1 Sekunden, Ausgabe nur nach $LOG. 124 = Zeit um.
+limited() {
+    left=$1
+    shift
+    "$@" >"$LOG" 2>&1 </dev/null &
+    child=$!
+    while kill -0 "$child" 2>/dev/null; do
+        if [ "$left" -le 0 ]; then
+            kill "$child" 2>/dev/null
+            wait "$child" 2>/dev/null
+            child=''
+            return 124
+        fi
+        left=$((left - 1))
+        sleep "$TICK"
+    done
+    wait "$child"
+    rc=$?
+    child=''
+    return $rc
+}
+
+matches() { printf '%s\n' "$1" | grep -Eqx -e "$2"; }
+
+private() { mkdir -p "$PRIV" && chmod 700 "$PRIV" || exit 1; }
+
+# Angabe $1 aus dem Auftrag des Webdienstes, eine Zeile, höchstens 300 Zeichen.
+field() {
+    [ -f "$PRIV/auftrag" ] || return 0
+    sed -n "s/^$1=//p" "$PRIV/auftrag" | head -n 1 | cut -c 1-300
+}
+
+take_request() {
+    private
+    if [ -f "$IN/auftrag" ] && [ ! -L "$IN/auftrag" ]; then
+        (umask 077 && head -c 16384 "$IN/auftrag" >"$PRIV/auftrag")
+    fi
+    rm -f "${IN:?}/auftrag"
+    server=$(field server)
+    name=$(field name)
+    [ -z "$server" ] || matches "$server" 'https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?' || fail bad_server
+    [ -z "$name" ] || matches "$name" '[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?' || fail bad_request
+    [ -n "$name" ] || name=eink
+    key=$(field key)
+    if [ -n "$key" ]; then
+        matches "$key" '[A-Za-z0-9][A-Za-z0-9_-]{7,255}' || { key=''; fail bad_key; }
+        (umask 077 && printf '%s\n' "$key" >"$PRIV/schluessel")
+        key=ja
+    fi
+}
+
+present() {
+    case $1 in
+    wireguard) command -v nmcli >/dev/null && nmcli -g connection.type connection show "$WG" >/dev/null 2>&1 ;;
+    *)
+        # dash merkt sich Fundorte auch, wenn das Programm längst gelöscht ist.
+        hash -r
+        command -v "$1" >/dev/null 2>&1
+        ;;
+    esac
+}
+ours() { [ -f "$KEEP/$1" ]; }
+daemon() { case $1 in netbird) echo netbird ;; tailscale) echo tailscaled ;; esac; }
+
+# --- Netz: vorher merken, nachher vergleichen -------------------------------
+route_out() { ip -4 route get 9.9.9.9 2>/dev/null | head -n 1 | sed 's/^[^ ]* //; s/ uid .*//'; }
+defaults() { ip -4 route show default 2>/dev/null | sed 's/ metric .*//; s/ expires .*//'; }
+resolver() { grep -v '^[[:space:]]*#' "$R/etc/resolv.conf" 2>/dev/null; }
+gateway() { defaults | sed -n 's/^default via \([0-9.]*\) .*/\1/p' | head -n 1; }
+answers() { [ -n "$1" ] && ping -c 1 -W 2 "$1" >/dev/null 2>&1; }
+
+remember() {
+    old_route=$(route_out)
+    old_defaults=$(defaults)
+    old_dns=$(resolver)
+    old_gw=$(gateway)
+    old_ping=''
+    if answers "$old_gw"; then old_ping=ja; fi
+    # Bleibt nach einem Stromausfall liegen: Dann nimmt "pruefen" beim nächsten
+    # Start die ungeprüfte Verbindung zurück.
+    printf '%s\n' "$1" >"$KEEP/probe" && sync
+}
+unharmed() {
+    [ "$(route_out)" = "$old_route" ] && [ "$(defaults)" = "$old_defaults" ] && [ "$(resolver)" = "$old_dns" ] || return 1
+    [ -n "$old_ping" ] || return 0
+    for _ in 1 2 3 4 5; do
+        if answers "$old_gw"; then return 0; fi
+        sleep "$TICK"
+    done
+    return 1
+}
+# Nach dem Verbinden 30 s beobachten; Störungen kommen oft verzögert.
+watch_net() {
+    phase pruefen
+    for _ in 1 2 3; do
+        if ! unharmed; then
+            pause 5
+            if ! unharmed; then
+                stop_vpn "$1"
+                unprobe
+                fail network
+            fi
+        fi
+        pause 10
+    done
+    unprobe
+}
+
+stop_vpn() {
+    case $1 in
+    wireguard)
+        nmcli connection modify "$WG" connection.autoconnect no >/dev/null 2>&1
+        nmcli connection down "$WG" >/dev/null 2>&1
+        ;;
+    *)
+        limited 20 "$1" down
+        systemctl disable --now "$(daemon "$1")" >/dev/null 2>&1
+        ;;
+    esac
+    return 0
+}
+
+# --- Installieren -----------------------------------------------------------
+cause() {
+    if grep -Eqi 'NO_PUBKEY|BADSIG|EXPKEYSIG|REVKEYSIG|not signed|hash sum mismatch' "$LOG"; then echo signature
+    elif grep -Eqi 'not valid yet' "$LOG"; then echo clock
+    elif grep -Eqi 'no space left|enough free space' "$LOG"; then echo space
+    else echo "$1"; fi
+}
+forget_source() {
+    rm -f "${APT:?}/sources.list.d/eink-${1:?}.sources" "${APT:?}/preferences.d/eink-${1:?}" \
+        "${APT:?}/keyrings/eink-${1:?}.asc" "${APT:?}/keyrings/eink-${1:?}.gpg"
+}
+purge() {
+    limited 300 apt-get purge -y -o DPkg::Lock::Timeout=120 "$1"
+    rc=$?
+    forget_source "$1"
+    return $rc
+}
+undo_install() {
+    purge "$p" || say "Rest von $p bleibt liegen"
+    present "$p" || disown_vpn "$p"
+    fail "$1"
+}
+install_vpn() {
+    p=$1
+    if present "$p"; then
+        ours "$p" || fail foreign
+        return 0
+    fi
+    for other in netbird tailscale; do
+        [ "$other" = "$p" ] || ! present "$other" || fail other
+    done
+    case $(dpkg --print-architecture) in armhf | arm64 | amd64) ;; *) fail unsupported ;; esac
+    codename=$(sed -n 's/^VERSION_CODENAME=//p' "$R/etc/os-release" | tr -d '"')
+    case $codename in bookworm | trixie) ;; *) fail unsupported ;; esac
+    # Heruntergeladenes Paket, ausgepacktes Programm und Luft für Updates.
+    case $p in netbird) need=200 ;; tailscale) need=300 ;; esac
+    free=$(df -Pk "$KEEP" | awk 'NR == 2 { print int($4 / 1024) }')
+    [ "${free:-0}" -ge "$need" ] || fail space
+
+    phase laden
+    case $p in
+    netbird) ext=asc uri=https://pkgs.netbird.io/debian suite=stable host=pkgs.netbird.io ;;
+    tailscale) ext=gpg uri=https://pkgs.tailscale.com/stable/raspbian suite=$codename host=pkgs.tailscale.com ;;
+    esac
+    [ -f "$KEYS/schluessel/$p.$ext" ] || fail unsupported
+    # Vor dem ersten Schritt merken, damit ein Abbruch als eigener gilt.
+    : >"$KEEP/$p"
+    mkdir -p "$APT/sources.list.d" "$APT/preferences.d" "$APT/keyrings"
+    # apt prüft Unterschriften als eigener Nutzer und muss alles lesen können.
+    chmod 755 "$APT/sources.list.d" "$APT/preferences.d" "$APT/keyrings"
+    cp "$KEYS/schluessel/$p.$ext" "$APT/keyrings/eink-$p.$ext" || undo_install install_failed
+    printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\nSigned-By: %s\n' \
+        "$uri" "$suite" "/etc/apt/keyrings/eink-$p.$ext" >"$APT/sources.list.d/eink-$p.sources"
+    # Die Quelle darf nur dieses eine Paket liefern, nie Teile des Systems.
+    printf 'Package: *\nPin: origin %s\nPin-Priority: -1\n\nPackage: %s\nPin: origin %s\nPin-Priority: 500\n' \
+        "$host" "$p" "$host" >"$APT/preferences.d/eink-$p"
+    chmod 644 "$APT/keyrings/eink-$p.$ext" "$APT/sources.list.d/eink-$p.sources" "$APT/preferences.d/eink-$p"
+
+    # Reste eines Stromausfalls mitten in einer Installation.
+    limited 300 dpkg --configure -a
+    if [ "$p" = tailscale ] && ! command -v iptables >/dev/null 2>&1; then
+        limited 600 apt-get update -o APT::Update::Error-Mode=any || undo_install "$(cause no_internet)"
+    else
+        limited 300 apt-get update -o APT::Update::Error-Mode=any -o Dir::Etc::sourcelist="/etc/apt/sources.list.d/eink-$p.sources" \
+            -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 || undo_install "$(cause no_internet)"
+    fi
+    phase installieren
+    limited 900 apt-get install -y --no-install-recommends -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 "$p" ||
+        undo_install "$(cause install_failed)"
+    present "$p" || undo_install install_failed
+    limited 60 apt-get clean
+    return 0
+}
+
+# --- Verbinden --------------------------------------------------------------
+wrong() {
+    if grep -Eqi 'expired|overused|usage limit' "$LOG"; then echo key_expired
+    elif grep -Eqi 'invalid|not valid|not found|unauthorized|unauthenticated|permission ?denied|does not exist' "$LOG"; then echo bad_key
+    else echo no_answer; fi
+}
+# Startet "up" und reicht einen Anmeldelink durch, sobald einer erscheint.
+bring_up() {
+    left=$1
+    shift
+    "$@" >"$LOG" 2>&1 </dev/null &
+    child=$!
+    while kill -0 "$child" 2>/dev/null; do
+        if [ "$left" -le 0 ]; then
+            kill "$child" 2>/dev/null
+            wait "$child" 2>/dev/null
+            child=''
+            return 124
+        fi
+        if [ -z "$key" ] && [ -z "$URL" ]; then
+            # Nur nach der Aufforderung suchen: Auch Fehler enthalten Adressen.
+            found=$(sed -nE '/log in|authenticate/,$p' "$LOG" | grep -Eo 'https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/?=&%+:-]*' | head -n 1 | cut -c 1-500)
+            [ -z "$found" ] || { PHASE=anmelden; URL=$found; job; }
+        fi
+        left=$((left - 1))
+        sleep "$TICK"
+    done
+    wait "$child"
+    rc=$?
+    child=''
+    return $rc
+}
+clash() {
+    # NetBird und Tailscale vergeben 100.64.0.0/10. Heißt das Heimnetz auch so,
+    # wäre der Rahmen danach zu Hause nicht mehr erreichbar.
+    ip -4 -o addr show 2>/dev/null | grep -Ev '[ :](wt|tailscale)[0-9]+ ' |
+        grep -Eq 'inet 100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.'
+}
+connect_vpn() {
+    p=$1
+    present "$p" || fail missing
+    ours "$p" || fail foreign
+    ! clash || fail clash
+    phase verbinden
+    [ -n "$server" ] || server=$(line "$KEEP/$p")
+    remember "$p"
+    systemctl enable --now "$(daemon "$p")" >/dev/null 2>&1 || { unprobe; fail start_failed; }
+    n=30
+    until limited 10 "$p" status --json; do
+        n=$((n - 1))
+        [ "$n" -gt 0 ] || { stop_vpn "$p"; unprobe; fail start_failed; }
+        sleep "$TICK"
+    done
+    # Schlüssel nur als Datei, damit er in keiner Prozessliste steht. Keine
+    # fremden Wege, kein fremder Namensdienst.
+    case $p in
+    netbird)
+        set -- netbird up --no-browser --hostname "$name" --disable-dns --disable-client-routes \
+            --disable-server-routes --block-lan-access
+        [ -z "$server" ] || set -- "$@" --management-url "$server"
+        [ -z "$key" ] || set -- "$@" --setup-key-file "$PRIV/schluessel"
+        ;;
+    tailscale)
+        set -- tailscale up --reset --hostname "$name" --accept-dns=false --accept-routes=false
+        [ -z "$server" ] || set -- "$@" --login-server "$server"
+        [ -z "$key" ] || set -- "$@" --auth-key "file:$PRIV/schluessel"
+        ;;
+    esac
+    if [ -n "$key" ]; then bring_up 120 "$@"; else bring_up 600 "$@"; fi
+    rc=$?
+    rm -f "${PRIV:?}/schluessel"
+    # Wartet nur noch auf die Freigabe im Konto: Der Dienst läuft weiter.
+    if [ $rc -ne 0 ] && ! grep -Eqi 'approve your machine|pending approval' "$LOG"; then
+        code=login_timeout
+        [ -n "$URL" ] || code=$(wrong)
+        stop_vpn "$p"
+        unprobe
+        fail "$code"
+    fi
+    printf '%s\n' "$server" >"$KEEP/$p"
+    watch_net "$p"
+}
+
+# Nur diese Zeilen, damit in der Datei nichts Ausführbares stehen kann.
+wg_valid() {
+    ! grep -Evq '^(\[Interface\]|\[Peer\]|(PrivateKey|PublicKey|PresharedKey) = [A-Za-z0-9+/]{43}=|(Address|AllowedIPs) = [0-9A-Fa-f:./, ]+|Endpoint = [][A-Za-z0-9.:-]+:[0-9]{1,5}|(MTU|PersistentKeepalive) = [0-9]{1,5})$' "$1" &&
+        ! grep -Eq '^AllowedIPs = (.*[ ,])?[0-9A-Fa-f.:]+/0([ ,]|$)' "$1" && grep -q '^PrivateKey = ' "$1" && grep -q '^Endpoint = ' "$1"
+}
+connect_wireguard() {
+    command -v nmcli >/dev/null || fail unsupported
+    phase verbinden
+    f=$PRIV/$WG.conf
+    (umask 077 && sed -n 's/^wg=//p' "$PRIV/auftrag" 2>/dev/null >"$f")
+    if [ -s "$f" ]; then
+        wg_valid "$f" || fail bad_config
+        if present wireguard; then
+            ours wireguard || fail foreign
+        fi
+        remember wireguard
+        nmcli connection delete "$WG" >/dev/null 2>&1
+        : >"$KEEP/wireguard"
+        if ! limited 60 nmcli connection import type wireguard file "$f"; then
+            unprobe
+            disown_vpn wireguard
+            fail bad_config
+        fi
+    else
+        present wireguard || fail missing
+        ours wireguard || fail foreign
+        remember wireguard
+    fi
+    if ! limited 60 nmcli connection modify "$WG" connection.autoconnect yes ipv4.never-default yes ipv6.never-default yes \
+        ipv4.ignore-auto-dns yes ipv6.ignore-auto-dns yes || ! limited 60 nmcli connection up "$WG"; then
+        stop_vpn wireguard
+        unprobe
+        fail start_failed
+    fi
+    watch_net wireguard
+}
+
+# --- Entfernen --------------------------------------------------------------
+# $2 = still: ohne Abmeldung beim Anbieter, weil das Netz noch fehlt.
+remove_vpn() {
+    p=$1
+    if ! ours "$p"; then
+        ! present "$p" || fail foreign
+        return 0
+    fi
+    phase entfernen
+    if [ "$p" = wireguard ]; then
+        nmcli connection delete "$WG" >/dev/null 2>&1
+        ! present wireguard || fail remove_failed
+    else
+        d=$(daemon "$p")
+        if present "$p"; then
+            if [ "${2:-}" != still ]; then
+                systemctl start "$d" >/dev/null 2>&1
+                case $p in netbird) limited 20 netbird deregister ;; tailscale) limited 20 tailscale logout ;; esac
+            fi
+            systemctl disable --now "$d" >/dev/null 2>&1
+            purge "$p"
+            ! present "$p" || fail remove_failed
+        fi
+        forget_source "$p"
+        # Hier liegen Anmeldung und Schlüssel des Rahmens.
+        case $p in
+        netbird) rm -rf "$R/var/lib/netbird" "$R/etc/netbird" "$R/var/log/netbird" ;;
+        tailscale) rm -rf "$R/var/lib/tailscale" "$R/var/cache/tailscale" ;;
+        esac
+    fi
+    disown_vpn "$p"
+    unprobe
+}
+
+# --- Zustand ----------------------------------------------------------------
+whose() { if present "$1"; then if ours "$1"; then echo eigen; else echo fremd; fi; else echo fehlt; fi; }
+status() {
+    LOG=$OUT/status.log
+    {
+        for p in netbird tailscale; do
+            w=$(whose $p)
+            printf '%s=%s\n' "$p" "$w"
+            rm -f "${OUT:?}/$p.json"
+            [ "$w" != fehlt ] || continue
+            case $p in netbird) set -- netbird status --json ;; tailscale) set -- tailscale status --json --peers=false ;; esac
+            # Meldungen vor dem JSON weglassen.
+            if limited 10 "$@"; then
+                sed -n '/^{/,$p' "$LOG" >"$OUT/$p.neu" && mv -f "$OUT/$p.neu" "$OUT/$p.json"
+            fi
+        done
+        w=$(whose wireguard)
+        printf 'wireguard=%s\n' "$w"
+        if [ "$w" != fehlt ]; then
+            printf 'wireguard_aktiv=%s\n' "$(nmcli -g GENERAL.STATE connection show "$WG" 2>/dev/null | head -n 1)"
+            printf 'wireguard_adresse=%s\n' "$(nmcli -g ipv4.addresses connection show "$WG" 2>/dev/null | head -n 1)"
+            rx=$(line "$R/sys/class/net/$WG/statistics/rx_bytes")
+            printf 'wireguard_empfangen=%s\n' "${rx:-0}"
+        fi
+    } >"$OUT/status.neu"
+    rm -f "${OUT:?}/status.log"
+    mv -f "$OUT/status.neu" "$OUT/status"
+}
+
+# --- Ablauf -----------------------------------------------------------------
+JOB=${1:-}
+case $JOB in
+status | pruefen | netbird-install | netbird-connect | netbird-disconnect | netbird-remove | \
+    tailscale-install | tailscale-connect | tailscale-disconnect | tailscale-remove | \
+    wireguard-connect | wireguard-disconnect | wireguard-remove) ;;
+*) say "unbekannter Auftrag"; exit 2 ;;
+esac
+
+# Lesen darf der Webdienst: Der Ordner bekommt die Gruppe von /run/eink.
+mkdir -p "$OUT" "$KEEP" || exit 1
+chmod 700 "$KEEP"
+group=$(ls -ldn "$R/run/eink" 2>/dev/null | awk '{ print $4 }')
+[ -z "$group" ] || chgrp "$group" "$OUT" 2>/dev/null
+chmod 2750 "$OUT"
+
+if [ "$JOB" = status ]; then
+    status
+    exit 0
+fi
+
+# Nie zwei Änderungen zugleich.
+if command -v flock >/dev/null; then
+    exec 9>"$KEEP/sperre"
+    flock -n 9 || { say "es läuft schon ein Auftrag"; exit 3; }
+fi
+
+if [ "$JOB" = pruefen ]; then
+    # Beim Einschalten, vor dem Webdienst.
+    if [ -f "$DATA/zuruecksetzen.json" ]; then
+        for v in netbird tailscale wireguard; do
+            private
+            (remove_vpn $v still)
+        done
+    fi
+    private
+    v=$(line "$KEEP/probe")
+    case $v in
+    netbird | tailscale | wireguard)
+        PHASE=pruefen
+        stop_vpn "$v"
+        unprobe
+        fail interrupted
+        ;;
+    esac
+    clean
+    exit 0
+fi
+
+vpn=${JOB%-*}
+stopped() {
+    [ -z "$child" ] || kill "$child" 2>/dev/null
+    case $JOB in
+    *-connect)
+        stop_vpn "$vpn"
+        unprobe
+        ;;
+    esac
+    fail cancelled
+}
+key=''
+take_request
+trap stopped TERM INT
+PHASE=start
+job
+case $JOB in
+*-install) install_vpn "$vpn" ;;
+wireguard-connect) connect_wireguard ;;
+*-connect) connect_vpn "$vpn" ;;
+*-disconnect)
+    ours "$vpn" || fail foreign
+    phase trennen
+    stop_vpn "$vpn"
+    ;;
+*-remove) remove_vpn "$vpn" ;;
+esac
+done_ok

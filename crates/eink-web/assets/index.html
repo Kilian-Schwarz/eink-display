@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Bilderrahmen</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e6ebe9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131a19" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/static/css/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/css/fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="modulepreload" href="/static/js/core/dom.js">
+<link rel="modulepreload" href="/static/js/core/icons.js">
+<link rel="modulepreload" href="/static/js/core/api.js">
+<link rel="modulepreload" href="/static/js/core/format.js">
+<link rel="modulepreload" href="/static/js/core/draft.js">
+<link rel="modulepreload" href="/static/js/core/router.js">
+<link rel="modulepreload" href="/static/js/core/status.js">
+<link rel="modulepreload" href="/static/js/core/ui.js">
+<link rel="modulepreload" href="/static/js/core/fields.js">
+<link rel="modulepreload" href="/static/js/core/panel.js">
+<link rel="modulepreload" href="/static/js/core/start.js">
+<script type="module" src="/static/js/core/app.js"></script>
+</head>
+<body>
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+<div class="huelle">
+  <nav class="haupt" aria-label="Bereiche">
+    <p class="haupt__name"><span class="haupt__zeichen" aria-hidden="true"></span><span id="rahmenname">Bilderrahmen</span></p>
+    <ul>
+      <li><a href="#start" data-area="start" data-icon="house"><span>Start</span></a></li>
+      <li><a href="#fotos" data-area="fotos" data-icon="images"><span>Fotos</span></a></li>
+      <li><a href="#seiten" data-area="seiten" data-icon="layout-dashboard"><span>Seiten</span></a></li>
+      <li><a href="#plan" data-area="plan" data-icon="calendar-days"><span>Plan</span></a></li>
+      <li><a href="#geraet" data-area="geraet" data-icon="sliders-horizontal"><span>Gerät</span></a></li>
+    </ul>
+  </nav>
+  <div class="seite">
+    <div id="stoerung" class="stoerung"></div>
+    <header class="kopf">
+      <div id="zurueck"></div>
+      <h1 id="titel" tabindex="-1">Bilderrahmen</h1>
+      <div id="kopfaktionen" class="kopf__aktionen"></div>
+    </header>
+    <main id="inhalt" tabindex="-1"></main>
+  </div>
+</div>
+<noscript><p class="ohne-js">Damit du den Rahmen einstellen kannst, muss JavaScript in deinem Browser eingeschaltet sein.</p></noscript>
+</body>
+</html>

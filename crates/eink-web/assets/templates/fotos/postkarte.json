@@ -1,0 +1,29 @@
+{
+ "name": "Postkarte",
+ "about": "Vorn dein Foto, hinten ein Gruß mit Marke und Stempel",
+ "purposes": ["fotos","persoenlich"],
+ "family": "persoenlich",
+ "style": "retro",
+ "preview": {"photos":["meer"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}}},
+  {"id":"shape","type":"shape","x":16.5,"y":52,"width":400,"height":328,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0},"rotation":356},
+  {"id":"shape-2","type":"shape","x":11,"y":46.4,"width":400,"height":328,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":356},
+  {"id":"ohne-foto","type":"text","x":48.2,"y":148,"width":230,"height":100,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":30,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":356},
+  {"id":"foto","type":"image","x":26,"y":59.3,"width":372,"height":300,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":356},
+  {"id":"shape-3","type":"shape","x":344.7,"y":130.7,"width":456,"height":300,"properties":{"fill":"#555555","stroke":"#555555","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
+  {"id":"shape-4","type":"shape","x":339.2,"y":124.3,"width":456,"height":300,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":4},
+  {"id":"gruss","type":"text","x":354,"y":141.4,"width":228,"height":268,"properties":{"text":"Das Wasser ist kalt, das Eis ist gut. Wir bleiben noch.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"gruss","ask":"Was schreibst du?","askRows":5,"askMax":80,"onColor":{"color":"#0000FF"}},"rotation":4},
+  {"id":"shape-5","type":"shape","x":591.3,"y":160,"width":3,"height":264,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
+  {"id":"shape-6","type":"shape","x":701.3,"y":163.7,"width":78,"height":92,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FF0000"}},"rotation":4},
+  {"id":"text","type":"text","x":706.4,"y":176.1,"width":68,"height":64,"properties":{"text":"⛵","fontSize":52,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":52,"fit":"shrink"},"rotation":4},
+  {"id":"shape-7","type":"shape","x":606.8,"y":167.1,"width":96,"height":96,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":48,"ry":48},"rotation":4},
+  {"id":"clock","type":"widget_clock","x":612.9,"y":195.6,"width":80,"height":40,"properties":{"layout":"custom","customTemplate":"%dd%.%mm%.","fontSize":26,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":4},
+  {"id":"an","type":"text","x":600.6,"y":285,"width":172,"height":44,"properties":{"text":"Oma und Opa","fontSize":32,"fontFamily":"Eink Handschrift","verticalAlign":"bottom","minFontSize":28,"fit":"shrink","slot":"an","ask":"An wen geht die Karte?","askMax":14,"onColor":{"color":"#0000FF"}},"rotation":4},
+  {"id":"shape-8","type":"shape","x":597.4,"y":330.8,"width":168,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
+  {"id":"strasse","type":"text","x":596.8,"y":338.8,"width":172,"height":44,"properties":{"text":"Birkenweg 3","fontSize":32,"fontFamily":"Eink Handschrift","verticalAlign":"bottom","minFontSize":28,"fit":"shrink","slot":"strasse","ask":"Zweite Zeile der Anschrift","askMax":14,"onColor":{"color":"#0000FF"}},"rotation":4},
+  {"id":"shape-9","type":"shape","x":593.6,"y":384.7,"width":168,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4}
+ ]
+}

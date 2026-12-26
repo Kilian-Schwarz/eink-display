@@ -1,0 +1,32 @@
+{
+ "name": "Gesucht und gefunden",
+ "about": "Eure Kleinanzeige, dick eingekringelt",
+ "purposes": ["paar","persoenlich","anlass"],
+ "family": "edel",
+ "style": "retro",
+ "preview": {"at":"2027-05-14T18:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"text","type":"text","x":24,"y":6,"width":460,"height":66,"properties":{"text":"Kleinanzeigen","fontSize":50,"fontFamily":"Times New Roman","fontWeight":"bold","verticalAlign":"middle","minFontSize":30,"fit":"shrink"}},
+  {"id":"text-2","type":"text","x":560,"y":16,"width":216,"height":50,"properties":{"text":"Ich, du, wir","fontSize":30,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"right","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"shape","type":"shape","x":24,"y":74,"width":752,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-2","type":"shape","x":24,"y":83,"width":752,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text-3","type":"text","x":24,"y":98,"width":168,"height":130,"properties":{"text":"Standuhr, geht nach, an Geduldige abzugeben.","fontSize":25,"fontFamily":"Times New Roman","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-3","type":"shape","x":24,"y":246,"width":160,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text-4","type":"text","x":24,"y":262,"width":168,"height":100,"properties":{"text":"Einrad, kaum benutzt. Aus Gründen.","fontSize":25,"fontFamily":"Times New Roman","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-4","type":"shape","x":24,"y":380,"width":160,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text-5","type":"text","x":24,"y":396,"width":168,"height":70,"properties":{"text":"Suche linken Schuh.","fontSize":25,"fontFamily":"Times New Roman","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-6","type":"text","x":614,"y":98,"width":164,"height":130,"properties":{"text":"Zelt für zwei, reicht wirklich nur für einen.","fontSize":25,"fontFamily":"Times New Roman","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-5","type":"shape","x":614,"y":246,"width":160,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text-7","type":"text","x":614,"y":262,"width":164,"height":70,"properties":{"text":"Biete rechten Schuh.","fontSize":25,"fontFamily":"Times New Roman","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-6","type":"shape","x":614,"y":350,"width":160,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text-8","type":"text","x":614,"y":366,"width":164,"height":100,"properties":{"text":"Tausche Trompete gegen Ruhe.","fontSize":25,"fontFamily":"Times New Roman","minFontSize":22,"fit":"shrink"}},
+  {"id":"anzeige","type":"text","x":258,"y":146,"width":284,"height":174,"properties":{"text":"Suche jemanden, der die Oliven von der Pizza isst.","fontSize":40,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"anzeige","ask":"Was hast du gesucht?","askRows":3,"askMax":60}},
+  {"id":"biete","type":"text","x":268,"y":324,"width":264,"height":44,"properties":{"text":"Biete den Rand.","fontSize":34,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"biete","ask":"Was hast du geboten?","askMax":20}},
+  {"id":"shape-7","type":"shape","x":192.2,"y":112.7,"width":400,"height":304,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":7,"rx":200,"ry":152,"onColor":{"stroke":"#FF0000"}},"rotation":357},
+  {"id":"shape-8","type":"shape","x":214.5,"y":88.1,"width":392,"height":312,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":4,"rx":196,"ry":156,"onColor":{"stroke":"#FF0000"}},"rotation":3},
+  {"id":"gefunden","type":"text","x":214,"y":412,"width":372,"height":60,"properties":{"text":"Gefunden im Mai!","fontSize":44,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"gefunden","ask":"Wann oder wo gefunden?","askMax":20,"onColor":{"color":"#FF0000"}}}
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "name": "Echo",
+ "about": "Ein Wort, das nachhallt und leiser wird",
+ "purposes": ["spruch","schlicht"],
+ "family": "plakat",
+ "style": "modern",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"wort","type":"text","x":18,"y":4,"width":750,"height":198,"properties":{"text":"Ruhe.","fontSize":190,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":80,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFF00"}}},
+  {"id":"wort-2","type":"text","x":22,"y":204,"width":442,"height":112,"properties":{"text":"Ruhe.","fontSize":112,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":47,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"wort-3","type":"text","x":24,"y":320,"width":276,"height":72,"properties":{"text":"Ruhe.","fontSize":70,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":29,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"wort-4","type":"text","x":26,"y":394,"width":174,"height":46,"properties":{"text":"Ruhe.","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":18,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}},
+  {"id":"wort-5","type":"text","x":27,"y":442,"width":111,"height":32,"properties":{"text":"Ruhe.","fontSize":28,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":18,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}}
+ ]
+}

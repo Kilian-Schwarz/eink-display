@@ -1,0 +1,122 @@
+use eink_core::{Engine, FakePeers, PanelMode};
+use serde_json::{json, Value};
+
+use super::support::*;
+
+const PEER: &str = "00000000000000bb";
+
+#[test]
+fn frames_need_a_session_and_hide_documents() {
+    let s = Server::signed_in();
+    for (method, path) in [
+        ("GET", "/api/frames"),
+        ("POST", "/api/frames/search"),
+        ("POST", "/api/frames/pair"),
+        ("DELETE", "/api/frames/pair"),
+        ("POST", "/api/frames/pair/code"),
+        ("POST", "/api/frames/pair/keep"),
+        ("DELETE", "/api/frames/00000000000000bb"),
+        ("POST", "/api/frames/lost/1/restore"),
+    ] {
+        assert_eq!(s.send(Request::new(method, path)).status, 401, "{method} {path}");
+    }
+    let r = s.get("/api/frames?ask=1");
+    assert_eq!(r.status, 200);
+    let v: Value = serde_json::from_str(&r.text()).unwrap();
+    assert_eq!(v["peers"][0]["state"], "same");
+    assert_eq!(v["peers"][0]["card"]["panel"]["mode"], "color6");
+    assert_eq!(v["lost"][0]["label"], "Der Plan");
+    assert!(!r.text().contains("geheim"), "{}", r.text());
+    let found: Value = serde_json::from_str(&s.call("POST", "/api/frames/search", json!({})).text()).unwrap();
+    assert_eq!(found["found"][0]["name"], "Flur");
+}
+
+#[test]
+fn pairing_answers() {
+    let s = Server::signed_in();
+    let call = |path: &str, body: Value| {
+        let r = s.call("POST", path, body);
+        (r.status, serde_json::from_str::<Value>(&r.text()).unwrap())
+    };
+    let (status, v) = call("/api/frames/pair", json!({ "addr": "192.168.1.30" }));
+    assert_eq!((status, &v["step"]), (200, &json!("waiting")));
+    for (addr, status, code) in [("voll", 429, "too_many"), ("alt", 409, "needs_update"), ("weg", 404, "not_found")] {
+        let (got, v) = call("/api/frames/pair", json!({ "addr": addr }));
+        assert_eq!((got, &v["code"]), (status, &json!(code)));
+    }
+    let (status, v) = call("/api/frames/pair/code", json!({ "code": "11111111" }));
+    assert_eq!((status, &v["code"], &v["left"]), (400, &json!("wrong_code"), &json!(2)));
+    assert_eq!(call("/api/frames/pair/code", json!({ "code": "00000000" })).0, 410);
+    let (status, v) = call("/api/frames/pair/code", json!({ "code": "48271935" }));
+    assert_eq!((status, &v["step"], &v["theirs"]["photos"]), (200, &json!("choose"), &json!(40)));
+    assert_eq!(call("/api/frames/pair/keep", json!({ "keep": "mine" })).0, 202);
+    let (status, v) = call("/api/frames/pair/keep", json!({ "keep": "theirs" }));
+    assert_eq!((status, &v["code"]), (507, &json!("no_space")));
+    assert_eq!(s.call("DELETE", "/api/frames/pair", json!({})).status, 200);
+    assert_eq!(s.call("DELETE", &format!("/api/frames/{PEER}"), json!({})).status, 200);
+    assert_eq!(s.call("DELETE", "/api/frames/gibtsnicht", json!({})).status, 404);
+    assert_eq!(call("/api/frames/lost/1/restore", json!({})).0, 200);
+    assert_eq!(call("/api/frames/lost/7/restore", json!({})).0, 404);
+}
+
+/// Andere Rahmen kommen ohne Sitzung und unter jedem Namen herein, Browser nie.
+#[test]
+fn peers_are_not_browsers() {
+    let s = Server::start(Setup::default());
+    let hello = || Request::new("GET", "/api/peer/hello").header("Host", "rahmen.vpn.example.com");
+    let r = s.send(hello());
+    assert_eq!(r.status, 200);
+    let v: Value = serde_json::from_str(&r.text()).unwrap();
+    assert_eq!((&v["name"], &v["addr"]), (&json!("Küche"), &json!("")));
+    for (k, v) in [("Origin", "http://boese.example"), ("Origin", "null"), ("Sec-Fetch-Site", "same-origin")] {
+        assert_eq!(s.send(hello().header(k, v)).status, 403, "{k}: {v}");
+        let start = Request::new("POST", "/api/peer/pair").header(k, v);
+        assert_eq!(s.send(start).status, 403);
+    }
+    // Der übrige Schutz gilt weiter.
+    assert_eq!(s.send(Request::new("GET", "/api/frames").header("Host", "rahmen.vpn.example.com")).status, 421);
+    s.device.set_hotspot(true);
+    assert_eq!(s.send(hello()).status, 404);
+}
+
+#[test]
+fn pairing_between_frames() {
+    let s = Server::start(Setup::default());
+    let send = |body: Value| s.send(Request::new("POST", "/api/peer/pair").json(&body));
+    let card = serde_json::to_value(FakePeers::card("00000000000000cc", "Flur", PanelMode::Mono)).unwrap();
+    assert_eq!(send(json!({ "step": "start", "proto": 1, "from": card, "pk": "00" })).status, 429);
+    assert_eq!(send(json!({ "step": "finish", "session": "x", "proof": "y" })).status, 401);
+    assert_eq!(send(json!({ "step": "unsinn" })).status, 400);
+    assert_eq!(send(json!({ "step": "finish", "session": "x".repeat(9000), "proof": "" })).status, 413);
+}
+
+#[test]
+fn strangers_are_slowed_down() {
+    let s = Server::start(Setup::default());
+    let x = |from: &str, body: &[u8]| {
+        let mut r = Request::new("POST", "/api/peer/x").header("X-Eink-Peer", from);
+        r.body = body.to_vec();
+        s.send(r)
+    };
+    let r = x(PEER, b"gut");
+    assert_eq!((r.status, r.text().as_str()), (200, "antwort"));
+    // Fremder Absender und falscher Schlüssel sehen gleich aus.
+    let (a, b) = (x("00000000000000ff", b"gut"), x(PEER, b"schlecht"));
+    assert_eq!((a.status, a.text()), (401, b.text()));
+    assert!(a.text().contains("unknown_peer"));
+    assert_eq!(x(PEER, &vec![0; (3 << 20) + 1]).status, 413);
+    let mut last = 0;
+    for _ in 0..30 {
+        last = x("00000000000000ff", b"gut").status;
+    }
+    assert_eq!(last, 429);
+    s.clock.advance(std::time::Duration::from_secs(61));
+    assert_eq!(x(PEER, b"gut").status, 200);
+
+    let hello = || s.send(Request::new("GET", "/api/peer/hello")).status;
+    let codes: Vec<u16> = (0..70).map(|_| hello()).collect();
+    assert_eq!((codes[0], codes[69]), (200, 429));
+    // Die Oberfläche bleibt davon unberührt.
+    assert_eq!(s.send(Request::new("GET", "/health")).status, 200);
+    let _ = s.engine.status();
+}

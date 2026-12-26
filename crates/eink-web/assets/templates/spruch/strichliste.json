@@ -1,0 +1,26 @@
+{
+ "name": "Fünf Striche",
+ "about": "Die Woche ist abgezählt, jetzt ist Wochenende",
+ "purposes": ["spruch","familie","buero"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "plan": "wochenende",
+ "preview": {"at":"2027-05-15T09:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":97,"y":66.3,"width":306.1,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":91.49758773901749},
+  {"id":"shape-2","type":"shape","x":165,"y":75.7,"width":288.1,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":88.80651057601796},
+  {"id":"shape-3","type":"shape","x":251,"y":66.3,"width":290.1,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":91.1852608186224},
+  {"id":"shape-4","type":"shape","x":319,"y":75.6,"width":296.1,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":88.45184230102205},
+  {"id":"shape-5","type":"shape","x":26.7,"y":306,"width":395.8,"height":28,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":14,"ry":14,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":328.63905205237205},
+  {"id":"text","type":"text","x":43,"y":392,"width":66,"height":52,"properties":{"text":"Mo","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":23,"fit":"shrink"}},
+  {"id":"text-2","type":"text","x":125,"y":392,"width":66,"height":52,"properties":{"text":"Di","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":23,"fit":"shrink"}},
+  {"id":"text-3","type":"text","x":199,"y":392,"width":66,"height":52,"properties":{"text":"Mi","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":23,"fit":"shrink"}},
+  {"id":"text-4","type":"text","x":281,"y":392,"width":66,"height":52,"properties":{"text":"Do","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":23,"fit":"shrink"}},
+  {"id":"text-5","type":"text","x":352,"y":60,"width":70,"height":52,"properties":{"text":"Fr","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":23,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"gruss","type":"text","x":388,"y":136,"width":390,"height":130,"properties":{"text":"Wochenende!","fontSize":78,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":44,"fit":"shrink","slot":"gruss","askPart":"wochenende","ask":"Dein Gruß","askMax":24,"onColor":{"color":"#FF0000"}}},
+  {"id":"satz","type":"text","x":392,"y":284,"width":380,"height":130,"properties":{"text":"Ab hier zählt keiner mehr mit.","fontSize":46,"fontFamily":"Eink Handschrift","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Und was jetzt?","askRows":2,"askMax":46}}
+ ]
+}

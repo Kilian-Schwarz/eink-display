@@ -1,0 +1,94 @@
+{
+  "plan": {
+    "version": 1,
+    "default": {
+      "type": "design",
+      "id": "d-kueche"
+    },
+    "playlists": [
+      {
+        "id": "p-abend",
+        "name": "Fotos und Kalender",
+        "every_minutes": 60,
+        "order": "listed",
+        "items": [
+          {
+            "type": "album",
+            "id": "a-urlaub"
+          },
+          {
+            "type": "design",
+            "id": "d-kueche"
+          }
+        ]
+      }
+    ],
+    "entries": [
+      {
+        "id": "e-advent",
+        "name": "Advent",
+        "enabled": true,
+        "show": {
+          "type": "design",
+          "id": "d-advent"
+        },
+        "when": {
+          "dates": {
+            "from": "12-01",
+            "to": "12-24",
+            "yearly": true
+          },
+          "weekdays": [],
+          "time": null
+        }
+      },
+      {
+        "id": "e-abend",
+        "name": "Fotos am Abend",
+        "enabled": true,
+        "show": {
+          "type": "playlist",
+          "id": "p-abend"
+        },
+        "when": {
+          "dates": null,
+          "weekdays": [
+            "mo",
+            "tu",
+            "we",
+            "th",
+            "fr"
+          ],
+          "time": {
+            "from": "18:00",
+            "to": "22:00"
+          }
+        }
+      },
+      {
+        "id": "e-nacht",
+        "name": "Nachtbild",
+        "enabled": true,
+        "show": {
+          "type": "photo",
+          "name": "beispiel-2.png"
+        },
+        "when": {
+          "dates": null,
+          "weekdays": [],
+          "time": {
+            "from": "21:00",
+            "to": "06:00"
+          }
+        }
+      }
+    ]
+  },
+  "rev": "5d1c7a90b2e4f683",
+  "overlaps": [
+    [
+      "e-abend",
+      "e-nacht"
+    ]
+  ]
+}

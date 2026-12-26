@@ -1,0 +1,30 @@
+{
+ "name": "Umarmung zum Abreißen",
+ "about": "Ein Aushang wie im Hausflur, nur viel netter",
+ "purposes": ["persoenlich","paar","familie"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":64,"y":22,"width":672,"height":270,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text","type":"text","x":366,"y":22,"width":65,"height":62,"properties":{"text":"📌","fontSize":50,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":50,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"was","type":"text","x":84,"y":84,"width":632,"height":128,"properties":{"text":"Umarmungen","fontSize":100,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":50,"fit":"shrink","slot":"was","ask":"Was verschenkst du?","askMax":14,"onColor":{"color":"#FF0000"}}},
+  {"id":"satz","type":"text","x":84,"y":214,"width":632,"height":64,"properties":{"text":"Kostenlos. Bei Bedarf einfach eine abreißen.","fontSize":36,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was steht darunter?","askMax":56}},
+  {"id":"shape-2","type":"shape","x":64,"y":292,"width":96,"height":174,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zettel","type":"text","x":150,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
+  {"id":"shape-3","type":"shape","x":162,"y":292,"width":94,"height":174,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zettel-2","type":"text","x":246,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
+  {"id":"shape-4","type":"shape","x":258,"y":292,"width":94,"height":174,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zettel-3","type":"text","x":342,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
+  {"id":"shape-5","type":"shape","x":354,"y":292,"width":94,"height":168,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zettel-4","type":"text","x":438,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
+  {"id":"shape-6","type":"shape","x":546,"y":292,"width":94,"height":174,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zettel-5","type":"text","x":630,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
+  {"id":"shape-7","type":"shape","x":642,"y":292,"width":94,"height":174,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"zettel-6","type":"text","x":726,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
+  {"id":"text-2","type":"text","x":70,"y":277,"width":677,"height":29,"properties":{"text":"– – – – – – – – – – – – – – – – – – – – – – – – – – – – – – –","fontSize":24,"fontWeight":"bold","minFontSize":24,"fit":"shrink"}}
+ ]
+}

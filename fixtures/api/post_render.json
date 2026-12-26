@@ -1,0 +1,45 @@
+{
+  "hash": "a8a05612a9bcca0b3d576ec8e1f74207",
+  "width": 800,
+  "height": 480,
+  "mode": "mono",
+  "png": "iVBORw0KGgoAAAANSUhEUgAAAyAAAAHgAQMAAABnyZu2AAAABlBMVEUAAAD///+l2Z/dAAAA6UlEQVR42u3csQ0AIAgEQDZw/y3dAFt7QyDxvqC9zvAWRMi4rCzPhkAgEAgEAoFAIBAIBAKBQCAQyDCk9lcZAoHMQjyQEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCCQvE5kr8IBgUAgEAikBdkRWTgSAoFAIBBID2IlgkAgEAhEj7cSQSAQCASix9u7IBAIBALR4yEQCAQCgejxEAgEAoFA9HgIBAKBQD7v8c4JQCAQCOQRkXE5SF4GzcObXecAAAAASUVORK5CYII=",
+  "boxes": [
+    {
+      "id": "el-titel",
+      "x": 40,
+      "y": 34,
+      "w": 262,
+      "h": 38,
+      "font_size": 40,
+      "state": "ok"
+    },
+    {
+      "id": "el-uhr",
+      "x": 520,
+      "y": 30,
+      "w": 240,
+      "h": 88,
+      "font_size": 72,
+      "state": "shrunk"
+    },
+    {
+      "id": "el-kalender",
+      "x": 40,
+      "y": 130,
+      "w": 720,
+      "h": 120,
+      "font_size": 18,
+      "state": "stale"
+    }
+  ],
+  "resolved": {
+    "target": {
+      "design": "d-kueche"
+    },
+    "reason": {
+      "kind": "default"
+    }
+  },
+  "loading": false
+}

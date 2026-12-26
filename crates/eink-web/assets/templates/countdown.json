@@ -1,0 +1,17 @@
+{
+ "name": "Countdown mit Foto",
+ "about": "Wie viele Tage noch bis zum Urlaub oder Fest",
+ "purposes": ["anlass","fotos"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {"at":"2027-11-29T10:00:00","photos":["winter"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"ohne-foto","type":"text","x":410,"y":120,"width":370,"height":240,"properties":{"text":"Hier erscheinen deine Fotos.\nÖffne die Oberfläche und tippe auf „Fotos hinzufügen“.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":390,"y":0,"width":410,"height":480,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"feld","type":"shape","x":0,"y":0,"width":390,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"titel","type":"text","x":24,"y":24,"width":342,"height":112,"properties":{"text":"Bald ist Weihnachten","fontSize":44,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"titel","ask":"Worauf freut ihr euch?","askMax":30}},
+  {"id":"anlass","type":"widget_timer","x":16,"y":144,"width":358,"height":312,"properties":{"target":{"kind":"yearly","date":"12-24"},"layout":"custom","customTemplate":"%days% Tage","slot":"anlass","ask":"Wann ist es so weit?","fontSize":140,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"}}}
+ ]
+}

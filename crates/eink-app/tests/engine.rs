@@ -1,0 +1,652 @@
+//! Abschnitt 5 des Vertrags mit gestellter Uhr und gespieltem Panel.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use eink_app::engine::{lock, Core, Job, Msg};
+use eink_app::How;
+use eink_core::testing::FakeClock;
+use eink_core::*;
+use serde_json::json;
+
+struct Rig {
+    core: Core,
+    clock: Arc<FakeClock>,
+    store: Store,
+    dir: PathBuf,
+    /// Ortszeit, Art und ob ein Mensch es wollte.
+    shown: Vec<(String, How, bool)>,
+    fetched: Vec<String>,
+    wakes: u32,
+    offline: bool,
+    broken: bool,
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn clock_design() -> Vec<Element> {
+    serde_json::from_value(json!([
+        {"id":"t","type":"text","x":20,"y":300,"width":400,"height":60,"rotation":0,"zIndex":1,
+         "locked":false,"visible":true,"properties":{"text":"Hallo","fontSize":40}},
+        {"id":"u","type":"widget_clock","x":80,"y":40,"width":400,"height":160,"rotation":0,"zIndex":2,
+         "locked":false,"visible":true,"properties":{"layout":"digital_large","tickMinutes":5,"fontSize":100}}
+    ]))
+    .unwrap()
+}
+
+fn text(t: &str) -> Vec<Element> {
+    let mut e = clock_design();
+    e.truncate(1);
+    e[0].properties.insert("text".into(), t.into());
+    e
+}
+
+fn news() -> Vec<Element> {
+    serde_json::from_value(json!([
+        {"id":"n","type":"widget_news","x":20,"y":20,"width":700,"height":300,"rotation":0,"zIndex":1,
+         "locked":false,"visible":true,"properties":{"feedUrl":"https://example.org/rss","maxItems":3}}
+    ]))
+    .unwrap()
+}
+
+impl Rig {
+    fn new(at: &str, elements: Vec<Element>) -> Rig {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let n = N.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("eink-engine-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).unwrap();
+        let clock = Arc::new(FakeClock::at(at));
+        let d = store.create_design("Test", elements, Canvas::default(), clock.now()).unwrap();
+        store.activate(&d.id).unwrap();
+        store
+            .edit_settings(|s| {
+                s.display_type = settings::DISPLAY_7IN5_V2.into();
+                s.refresh_interval = 3600;
+            })
+            .unwrap();
+        Self::on(dir, store, clock)
+    }
+
+    fn on(dir: PathBuf, store: Store, clock: Arc<FakeClock>) -> Rig {
+        let mut core = Core::new(store.clone(), clock.clone(), 120);
+        core.handle(Msg::Found { found: PanelFound::Ready(record("a")), real: true });
+        let (shown, fetched) = (vec![], vec![]);
+        Rig { core, clock, store, dir, shown, fetched, wakes: 0, offline: false, broken: false }
+    }
+
+    /// Programm neu gestartet, die Dateien bleiben.
+    fn restart(mut self, clean: bool) -> Rig {
+        if clean {
+            self.core.handle(Msg::Stop);
+            self.core.shutdown();
+        }
+        let dir = std::mem::take(&mut self.dir);
+        let store = Store::open(&dir).unwrap();
+        Self::on(dir, store, self.clock.clone())
+    }
+
+    fn local(&self) -> String {
+        let tz = jiff::tz::TimeZone::get("Europe/Berlin").unwrap();
+        self.clock.now().to_zoned(tz).strftime("%d. %H:%M:%S").to_string()
+    }
+
+    fn jobs(&mut self) -> bool {
+        let jobs = std::mem::take(&mut self.core.jobs);
+        let any = !jobs.is_empty();
+        for job in jobs {
+            match job {
+                Job::Fetch(keys) => {
+                    self.clock.advance(Duration::from_secs(2));
+                    for k in keys {
+                        self.fetched.push(self.local());
+                        let item = NewsItem { title: "Neu".into(), summary: String::new(), published: None };
+                        let r = match (self.offline, &k) {
+                            (true, _) => Err(FetchError::Offline),
+                            (_, SourceKey::News { .. }) => Ok(SourceData::News(vec![item])),
+                            _ => Err(FetchError::Invalid),
+                        };
+                        lock(&self.core.shared().mailbox).push((k, r, None));
+                    }
+                    self.core.handle(Msg::Fetched);
+                    self.wakes += 1;
+                }
+                Job::Show { how, manual, .. } => {
+                    self.shown.push((self.local(), how.clone(), manual));
+                    self.clock.advance(Duration::from_secs(4));
+                    let r = match how {
+                        _ if self.broken => Err(PanelError::Hardware("kein Strom".into())),
+                        How::Full => Ok(Refreshed::Full),
+                        How::Partial(r) => Ok(Refreshed::Partial(r.len() as u32)),
+                    };
+                    self.core.handle(Msg::PanelDone(r));
+                    self.wakes += 1;
+                }
+                Job::Detect => {}
+            }
+        }
+        any
+    }
+
+    fn settle(&mut self) -> Duration {
+        for _ in 0..50 {
+            let sleep = self.core.turn();
+            if !self.jobs() {
+                return sleep;
+            }
+        }
+        panic!("kommt nicht zur Ruhe");
+    }
+
+    fn run(&mut self, total: Duration) {
+        let end = self.clock.mono() + total;
+        // Nach jedem Vorschaubild meldet sich die Engine sofort wieder, damit
+        // Wichtigeres dazwischenkommt. Das endet mit dem letzten Bild.
+        let mut again = 0;
+        loop {
+            let sleep = self.settle();
+            let left = end.saturating_sub(self.clock.mono());
+            if left.is_zero() {
+                return;
+            }
+            if sleep.is_zero() {
+                again += 1;
+                assert!(again < 20, "dreht sich im Kreis um {}", self.local());
+                continue;
+            }
+            again = 0;
+            self.clock.advance(sleep.min(left));
+            self.wakes += 1;
+        }
+    }
+
+    fn hours(&mut self, h: u64) {
+        self.run(Duration::from_secs(h * 3600));
+    }
+
+    fn fulls(&self) -> Vec<&str> {
+        self.shown.iter().filter(|s| s.1 == How::Full).map(|s| s.0.as_str()).collect()
+    }
+
+    fn show(&mut self, s: OverrideShow, until: Option<jiff::Timestamp>) {
+        self.core.handle(Msg::Show(Some(Override { show: s, until })));
+    }
+}
+
+fn record(fingerprint: &str) -> PanelRecord {
+    PanelRecord {
+        version: 1,
+        display_type: settings::DISPLAY_7IN5_V2.into(),
+        source: PanelSource::Detected,
+        fingerprint: Some(fingerprint.into()),
+        gray4: Some(Gray4Source::Registers),
+        checked: jiff::Timestamp::UNIX_EPOCH,
+    }
+}
+
+#[test]
+fn static_page_costs_one_refresh_a_day_and_few_wakeups() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.hours(24);
+    assert_eq!(r.shown.len(), 1, "{:?}", r.shown);
+    assert!(r.wakes <= 6 * 24, "{} Aufwachvorgänge", r.wakes);
+    r.hours(1);
+    assert_eq!(r.shown.len(), 2, "Pflege nach 24 Stunden: {:?}", r.shown);
+}
+
+#[test]
+fn data_page_stays_under_six_wakeups_an_hour() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", news());
+    r.hours(1);
+    r.wakes = 0;
+    r.hours(20);
+    assert!(r.wakes <= 6 * 20, "{} Aufwachvorgänge", r.wakes);
+    assert_eq!(r.shown.len(), 1);
+    assert!((20..=23).contains(&r.fetched.len()), "{:?}", r.fetched);
+}
+
+#[test]
+#[ignore = "Teilbilder über Graustufen sind aus, bis es eine eigene Wellenform gibt"]
+fn clock_ticks_partially_with_full_refresh_once_an_hour() {
+    let mut r = Rig::new("2027-03-01T10:07:00+01:00", clock_design());
+    r.run(Duration::from_secs(2 * 3600));
+    assert_eq!(r.fulls(), ["01. 10:07:00", "01. 11:00:00", "01. 12:00:00"]);
+    let mut row = 0;
+    for (_, how, _) in &r.shown {
+        row = if *how == How::Full { 0 } else { row + 1 };
+        assert!(row <= 11);
+    }
+    assert_eq!(r.shown.len(), 25, "{:?}", r.shown);
+    let w = r.core.wear();
+    assert_eq!((w.totals.gray, w.totals.partial), (3, 22));
+}
+
+#[test]
+#[ignore = "Teilbilder über Graustufen sind aus, bis es eine eigene Wellenform gibt"]
+fn a_fresh_picture_is_not_refreshed_again_at_the_next_hour() {
+    let mut r = Rig::new("2027-03-01T10:50:00+01:00", clock_design());
+    r.run(Duration::from_secs(50 * 60));
+    assert_eq!(r.fulls(), ["01. 10:50:00"]);
+    assert!(r.shown.len() > 8, "{:?}", r.shown);
+}
+
+#[test]
+fn clock_rests_at_night_without_general_quiet_time() {
+    let mut r = Rig::new("2027-03-01T22:50:00+01:00", clock_design());
+    r.run(Duration::from_secs(7 * 3600 + 600));
+    let times: Vec<_> = r.shown.iter().map(|s| &s.0[4..]).collect();
+    // Letzter Takt 22:55, um 23:00 verschwindet die Uhrzeit, um 06:00 geht es weiter.
+    // Um Mitternacht darf das Datum wechseln.
+    assert!(times.iter().all(|t| *t < "00:01" || *t >= "06:00" ), "{times:?}");
+    assert!(times.iter().any(|t| t.starts_with("23:00")) && times.iter().any(|t| t.starts_with("06:00")));
+}
+
+#[test]
+fn general_quiet_time_stops_everything() {
+    let mut r = Rig::new("2027-03-01T21:00:00+01:00", clock_design());
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("22:00".into(), "07:00".into())).unwrap();
+    r.hours(12);
+    let night: Vec<_> = r.shown.iter().filter(|s| s.0.as_str() > "01. 22:00:30" && s.0.as_str() < "02. 07:00:00").collect();
+    assert!(night.is_empty(), "{night:?}");
+    assert!(r.shown.iter().any(|s| s.0 == "01. 22:00:00"));
+    assert!(r.shown.iter().any(|s| s.0 == "02. 07:00:00"));
+}
+
+/// Zähler seit einem Datum; Bezeichnungen wie in `clock_design`.
+fn since(unit: &str) -> Vec<Element> {
+    let mut e = clock_design().remove(0);
+    e.kind = "widget_timer".into();
+    e.properties = serde_json::from_value(serde_json::json!({"layout": "days_only", "fontSize": 40, "label": "zusammen",
+        "target": {"kind": "since", "date": "2024-02-29", "unit": unit}, "milestones": true})).unwrap();
+    vec![e]
+}
+
+#[test]
+fn a_day_counter_changes_once_a_day_and_waits_for_the_morning() {
+    // Über die Umstellung auf Sommerzeit am 28.03.2027.
+    let mut r = Rig::new("2027-03-26T12:00:00+01:00", since("days"));
+    r.hours(4 * 24);
+    let days: Vec<_> = r.shown.iter().skip(1).map(|s| &s.0[..9]).collect();
+    assert_eq!(days, ["27. 00:00", "28. 00:00", "29. 00:00", "30. 00:00"], "{:?}", r.shown);
+
+    let mut r = Rig::new("2027-03-26T12:00:00+01:00", since("days"));
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("22:00".into(), "07:00".into())).unwrap();
+    r.hours(3 * 24);
+    assert!(r.shown.iter().all(|s| ("07:00".."22:01").contains(&&s.0[4..9])), "{:?}", r.shown);
+    assert_eq!(r.shown.iter().filter(|s| &s.0[4..9] == "07:00").count(), 3, "{:?}", r.shown);
+
+    // In Jahren gezählt gibt es um Mitternacht nichts Neues, nur die tägliche Auffrischung.
+    let mut r = Rig::new("2027-03-26T12:00:00+01:00", since("years"));
+    r.hours(4 * 24);
+    assert!(r.shown.len() == 4 && r.shown.iter().all(|s| &s.0[4..6] != "00"), "{:?}", r.shown);
+}
+
+#[test]
+fn quiet_time_fetches_nothing_but_a_human_may() {
+    let mut r = Rig::new("2027-03-01T21:00:00+01:00", news());
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("22:00".into(), "07:00".into())).unwrap();
+    r.hours(5);
+    assert!(r.fetched.iter().all(|t| t.as_str() < "01. 22:00:10"), "{:?}", r.fetched);
+    let d = r.store.create_design("B", text("Nacht"), Canvas::default(), r.clock.now()).unwrap();
+    r.show(OverrideShow::Show(Show::Design { id: d.id }), None);
+    r.settle();
+    assert!(r.shown.last().unwrap().2);
+    let n = r.shown.len();
+    r.hours(1);
+    assert_eq!(r.shown.len(), n);
+}
+
+#[test]
+fn several_saves_give_one_refresh_after_20_seconds() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.hours(1);
+    let id = r.store.active_id().unwrap();
+    for t in ["A", "B", "C"] {
+        let patch = DesignPatch { elements: Some(text(t)), ..DesignPatch::default() };
+        r.store.update_design(&id, patch, r.clock.now()).unwrap();
+        r.core.handle(Msg::Changed(Change::Design(id.clone())));
+        r.run(Duration::from_secs(10));
+    }
+    assert_eq!(r.shown.len(), 1);
+    r.run(Duration::from_secs(15));
+    assert_eq!(r.shown.len(), 2);
+}
+
+#[test]
+fn show_now_waits_30_seconds_and_survives_a_restart() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.run(Duration::from_secs(10));
+    let d = r.store.create_design("B", text("Besuch"), Canvas::default(), r.clock.now()).unwrap();
+    let until = r.clock.now() + jiff::SignedDuration::from_hours(2);
+    r.show(OverrideShow::Show(Show::Design { id: d.id.clone() }), Some(until));
+    r.run(Duration::from_secs(60));
+    assert_eq!(r.shown.len(), 2);
+    assert_eq!(r.shown[1].0, "01. 10:00:34");
+    let mut r = r.restart(true);
+    r.run(Duration::from_secs(3600));
+    assert!(r.shown.is_empty(), "gleiches Bild, kein Refresh: {:?}", r.shown);
+    r.hours(1);
+    assert_eq!(r.shown.len(), 1, "Ende von Jetzt anzeigen");
+    assert!(r.store.state().over.is_some(), "Abgelaufenes bleibt stehen");
+}
+
+#[test]
+fn pause_keeps_the_page_and_removes_the_clock() {
+    let mut r = Rig::new("2027-03-01T10:01:00+01:00", clock_design());
+    r.run(Duration::from_secs(300));
+    let until = r.clock.now() + jiff::SignedDuration::from_hours(3);
+    r.show(OverrideShow::Hold { hold: true }, Some(until));
+    r.run(Duration::from_secs(120));
+    let n = r.shown.len();
+    r.hours(2);
+    assert_eq!(r.shown.len(), n, "{:?}", r.shown);
+    r.hours(1);
+    assert!(r.shown.len() > n);
+}
+
+#[test]
+fn crash_with_a_clock_forces_a_full_refresh() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", clock_design());
+    r.run(Duration::from_secs(1200));
+    let mut r = r.restart(false);
+    r.run(Duration::from_secs(300));
+    assert_eq!(r.shown[0].1, How::Full);
+}
+
+#[test]
+fn unsynced_clock_leaves_the_panel_alone() {
+    let mut r = Rig::new("1970-01-02T00:00:00Z", clock_design());
+    r.clock.set_synced(false);
+    r.hours(1);
+    assert!(r.shown.is_empty());
+    r.clock.jump_to("2027-03-01T10:00:00Z".parse().unwrap());
+    r.clock.set_synced(true);
+    r.run(Duration::from_secs(60));
+    assert_eq!(r.shown.len(), 1);
+}
+
+#[test]
+fn failing_source_is_retried_after_2_10_30_minutes() {
+    let mut r = Rig::new("2027-03-01T10:10:00+01:00", news());
+    r.offline = true;
+    r.run(Duration::from_secs(45 * 60));
+    let minutes: Vec<_> = r.fetched.iter().map(|t| &t[4..9]).collect();
+    assert_eq!(minutes, ["10:10", "10:12", "10:22", "10:52"]);
+}
+
+#[test]
+fn broken_panel_is_retried_with_growing_pauses() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", clock_design());
+    r.broken = true;
+    r.hours(2);
+    let minutes: Vec<_> = r.shown.iter().map(|t| &t.0[4..9]).collect();
+    assert_eq!(minutes, ["10:00", "10:01", "10:06", "10:36", "11:36"]);
+    assert_eq!(lock(&r.core.shared().view).status.panel.state, PanelState::Error);
+    assert_eq!(r.core.wear().totals, Counts::default());
+}
+
+#[test]
+fn swapped_panel_starts_a_new_counter() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.hours(1);
+    assert_eq!(r.core.wear().totals.gray, 1);
+    r.core.handle(Msg::Found { found: PanelFound::Ready(record("b")), real: true });
+    r.run(Duration::from_secs(10));
+    assert_eq!(r.core.wear().totals.gray, 1, "nur das neue Bild");
+    assert_eq!(r.shown.len(), 2);
+    let old = std::fs::read_dir(&r.dir).unwrap().flatten();
+    assert_eq!(old.filter(|f| f.file_name().to_string_lossy().starts_with("wear-")).count(), 1);
+}
+
+#[test]
+fn nothing_is_driven_until_a_human_chose_the_panel() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    let found = PanelFound::Choose { reason: "?".into() };
+    r.core.handle(Msg::Found { found, real: true });
+    r.hours(1);
+    assert!(r.shown.is_empty());
+}
+
+#[test]
+fn newer_preview_replaces_the_waiting_one() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    let mut ask = |client: &str, page| {
+        let (reply, rx) = Reply::channel();
+        let req = RenderRequest { page, at: None, mode: Some(PanelMode::Color6), client_id: client.into(), wait_sources: false };
+        r.core.handle(Msg::Render(req, reply));
+        rx
+    };
+    let (a, b, c) = (ask("x", PageRef::PlanAt), ask("x", PageRef::PlanAt), ask("y", PageRef::PlanAt));
+    r.settle();
+    r.settle();
+    assert!(a.wait(Duration::ZERO).is_none());
+    let b = b.wait(Duration::ZERO).unwrap();
+    assert_eq!(b.frame.mode, PanelMode::Color6);
+    assert!(b.resolved.is_some() && c.wait(Duration::ZERO).is_some());
+}
+
+#[test]
+fn stop_waits_for_the_running_image() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.core.turn();
+    r.core.handle(Msg::Stop);
+    assert!(!r.core.stopped());
+    r.core.handle(Msg::PanelDone(Ok(Refreshed::Full)));
+    assert!(r.core.stopped());
+}
+
+// --- Vorschaubilder ---
+
+fn thumbs(r: &Rig) -> std::collections::BTreeMap<String, Thumb> {
+    lock(&r.core.shared().thumbs).list()
+}
+
+fn page(r: &Rig) -> String {
+    format!("design:{}", r.store.active_id().unwrap())
+}
+
+#[test]
+fn thumbs_are_made_when_idle_and_only_again_when_something_changed() {
+    let mut r = Rig::new("2027-03-10T09:00[Europe/Berlin]", text("Hallo"));
+    // Erst das Panel, dann das Vorschaubild.
+    r.core.turn();
+    assert_eq!(r.core.jobs.len(), 1);
+    assert!(thumbs(&r).is_empty());
+    r.settle();
+    let name = page(&r);
+    let first = thumbs(&r)[&name].clone();
+    assert!(first.fresh && first.v.ends_with("-0"), "Text gilt jeden Tag: {first:?}");
+
+    // Neuer Tag, neues Programm: gleiches Bild, nichts wird geschrieben.
+    let (_, path) = lock(&r.core.shared().thumbs).file(&name).unwrap();
+    let written = std::fs::metadata(&path).unwrap().modified().unwrap();
+    r.hours(30);
+    let mut r = r.restart(true);
+    assert!(!thumbs(&r)[&name].fresh);
+    r.settle();
+    assert_eq!(thumbs(&r)[&name], first);
+    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), written);
+
+    // Gespeichert: Das alte Bild bleibt abrufbar, bis das neue da ist.
+    let id = r.store.active_id().unwrap();
+    let mut d = (*r.store.design(&id).unwrap()).clone();
+    d.elements = text("Neu");
+    r.store.update_design(&id, eink_core::store::DesignPatch { elements: Some(d.elements), ..Default::default() }, r.clock.now()).unwrap();
+    lock(&r.core.shared().thumbs).doubt(Some(&name));
+    r.core.handle(Msg::Changed(Change::Design(id)));
+    assert!(!thumbs(&r)[&name].fresh && path.exists());
+    r.run(Duration::from_secs(1));
+    let second = thumbs(&r)[&name].clone();
+    assert!(second.fresh && second.v != first.v && !path.exists());
+}
+
+#[test]
+fn thumbs_follow_the_day_and_missing_data_but_never_wait() {
+    let mut r = Rig::new("2027-03-10T09:00[Europe/Berlin]", news());
+    r.settle();
+    let name = page(&r);
+    let monday = thumbs(&r)[&name].v.clone();
+    assert!(monday.ends_with("-20270310"));
+    r.hours(16);
+    assert!(thumbs(&r)[&name].v.ends_with("-20270311"));
+
+    // Eine zweite Seite, die nie am Panel war: erst leer, nach dem Abruf mit Daten.
+    let mut e = news();
+    e[0].properties.insert("feedUrl".into(), "https://example.org/andere".into());
+    let d = r.store.create_design("Zweite", e, Canvas::default(), r.clock.now()).unwrap();
+    r.core.handle(Msg::Changed(Change::Design(d.id.clone())));
+    r.clock.advance(Duration::from_secs(1));
+    let name = format!("design:{}", d.id);
+    r.core.turn();
+    let empty = thumbs(&r)[&name].v.clone();
+    assert!(r.core.jobs.iter().any(|j| matches!(j, Job::Fetch(_))));
+    r.settle();
+    assert_ne!(thumbs(&r)[&name].v, empty);
+
+    r.store.delete_design(&d.id).unwrap();
+    r.core.handle(Msg::Changed(Change::Design(d.id)));
+    r.run(Duration::from_secs(1));
+    assert!(!thumbs(&r).contains_key(&name));
+}
+
+#[test]
+fn someone_waiting_goes_before_thumbs() {
+    let mut r = Rig::new("2027-03-10T09:00[Europe/Berlin]", text("Hallo"));
+    r.settle();
+    let mut elements = text("Foto");
+    elements[0].kind = "image".into();
+    elements[0].properties = serde_json::from_value(json!({"image": "gibt-es-nicht.jpg"})).unwrap();
+    let d = r.store.create_design("Foto", elements, Canvas::default(), r.clock.now()).unwrap();
+    let name = format!("design:{}", d.id);
+    r.core.handle(Msg::Changed(Change::Design(d.id.clone())));
+    r.clock.advance(Duration::from_secs(1));
+
+    // Die Anfrage steckt noch in der Leitung: Das halbe Bild wird verworfen.
+    let shared = r.core.shared();
+    shared.waiting.store(1, Ordering::SeqCst);
+    assert_eq!(r.core.turn(), Duration::ZERO);
+    assert!(!thumbs(&r).contains_key(&name));
+
+    // Sie kommt an und ist vor dem Vorschaubild fertig.
+    let (reply, rx) = Reply::channel();
+    let req = RenderRequest {
+        page: PageRef::Design(d.id),
+        at: None,
+        mode: None,
+        client_id: "a".into(),
+        wait_sources: false,
+    };
+    r.core.handle(Msg::Render(req, reply));
+    assert_eq!(shared.waiting.load(Ordering::SeqCst), 0);
+    r.core.turn();
+    assert!(rx.wait(Duration::ZERO).is_some());
+    r.settle();
+    assert!(thumbs(&r)[&name].fresh);
+}
+
+#[test]
+fn saving_what_the_editor_just_showed_needs_no_second_drawing() {
+    let mut r = Rig::new("2027-03-10T09:00[Europe/Berlin]", text("Hallo"));
+    r.settle();
+    let id = r.store.active_id().unwrap();
+    let mut d = (*r.store.design(&id).unwrap()).clone();
+    d.elements = text("Aus dem Editor");
+    let (reply, _rx) = Reply::channel();
+    let req = RenderRequest {
+        page: PageRef::Inline(d.clone()),
+        at: None,
+        mode: None,
+        client_id: "a".into(),
+        wait_sources: false,
+    };
+    r.core.handle(Msg::Render(req, reply));
+    r.core.turn();
+    r.store.update_design(&id, eink_core::store::DesignPatch { elements: Some(d.elements), ..Default::default() }, r.clock.now()).unwrap();
+    r.core.handle(Msg::Changed(Change::Design(id)));
+    r.clock.advance(Duration::from_secs(1));
+    // Würde gezeichnet, bräche es wegen der wartenden Anfrage ab.
+    r.core.shared().waiting.store(1, Ordering::SeqCst);
+    r.core.turn();
+    assert!(thumbs(&r)[&page(&r)].fresh);
+}
+
+/// Entscheidung 25: Uhr auf Farbe im eigenen Takt, nachts Ruhe, jeder Wechsel zählt.
+#[test]
+fn clock_on_color_ticks_with_full_refreshes_and_rests_at_night() {
+    let mut e = clock_design();
+    e[1].properties.insert("colorTickMinutes".into(), json!(15));
+    let mut r = Rig::new("2027-03-01T20:02:00Z", e);
+    let color = PanelRecord { display_type: settings::DISPLAY_7IN3_E.into(), gray4: None, ..record("c") };
+    r.core.handle(Msg::Found { found: PanelFound::Ready(color), real: true });
+    r.hours(1);
+    assert!((4..=6).contains(&r.shown.len()), "{:?}", r.shown);
+    assert!(r.shown.iter().all(|(_, how, _)| *how == How::Full), "{:?}", r.shown);
+    assert_eq!(r.core.wear().totals.full, r.shown.len() as u64);
+    r.hours(1);
+    r.shown.clear();
+    // 23:02 bis 05:02: nur der Datumswechsel um Mitternacht.
+    r.hours(6);
+    assert!(r.shown.len() <= 2, "{:?}", r.shown);
+    r.shown.clear();
+    r.hours(2);
+    assert!(r.shown.len() >= 4 && r.shown[0].0.contains("06:0"), "{:?}", r.shown);
+}
+
+#[test]
+fn text_of_a_widget_waits_for_its_source() {
+    let mut r = Rig::new("2027-03-01T08:00:00Z", text("a"));
+    r.settle();
+    let mut ask = |kind: &str, p: serde_json::Value| {
+        let (reply, rx) = Reply::channel();
+        r.core.handle(Msg::Text(kind.into(), p.as_object().unwrap().clone(), reply));
+        r.settle();
+        rx.wait(Duration::from_secs(1)).flatten()
+    };
+    let news = ask("widget_news", json!({"feedUrl":"https://example.org/rss","maxItems":3}));
+    assert!(news.is_some_and(|t| t.contains("Neu")));
+    assert_eq!(ask("shape", json!({})), None);
+}
+
+/// Ein Farbbild je Takt soll die Karte nicht beschreiben, und nach einem
+/// Absturz darf der Rahmen dem alten Bild auf der Karte nicht glauben.
+#[test]
+fn clock_on_color_spares_the_card_and_survives_a_crash() {
+    let mut e = clock_design();
+    e[1].properties.insert("colorTickMinutes".into(), json!(15));
+    let mut r = Rig::new("2027-03-01T10:02:00Z", e);
+    let color = PanelRecord { display_type: settings::DISPLAY_7IN3_E.into(), gray4: None, ..record("c") };
+    let found = Msg::Found { found: PanelFound::Ready(color), real: true };
+    r.core.handle(found);
+    r.hours(1);
+    assert!(r.shown.len() >= 4);
+    assert!(r.store.last_frame().is_none(), "nach jedem Takt geschrieben");
+    assert!(!r.store.wear().clean, "ein Absturz bliebe unbemerkt");
+    r.core.shutdown();
+    let saved = r.store.last_frame().expect("beim Beenden gesichert");
+    assert_eq!(Some(saved.hash().to_string()), r.store.state().frame);
+    assert!(r.store.wear().clean);
+}
+
+#[test]
+fn a_greeting_refreshes_only_at_its_edges_and_never_at_night() {
+    let mut page = text("Hallo");
+    page[0].properties.insert("variants".into(), serde_json::json!([
+        { "from": "05:00", "to": "11:00", "texts": ["Guten Morgen"] },
+        { "from": "11:00", "to": "14:00", "texts": ["Mahlzeit"] },
+        { "from": "14:00", "to": "18:00", "texts": ["Mahlzeit"] },
+        { "from": "18:00", "to": "22:00", "texts": ["Guten Abend"] },
+        { "from": "22:00", "to": "05:00", "texts": ["Gute Nacht"] },
+    ]));
+    let mut r = Rig::new("2026-12-28T12:00:00+01:00", page);
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("23:00".into(), "06:00".into())).unwrap();
+    r.hours(48);
+    let at: Vec<_> = r.fulls().iter().map(|t| t.to_string()).collect();
+    println!("{at:?}");
+    assert_eq!(at.len(), 9, "{at:?}");
+}

@@ -1,0 +1,23 @@
+{
+ "name": "Samstag plus Sonntag",
+ "about": "Countdown bis zum Wochenende zu zweit",
+ "purposes": ["paar","anlass"],
+ "family": "plakat",
+ "style": "plakat",
+ "preview": {"at":"2027-05-14T18:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape","type":"shape","x":0,"y":0,"width":800,"height":74,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text","type":"text","x":24,"y":12,"width":144,"height":50,"properties":{"text":"MO","fontSize":36,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-2","type":"text","x":176,"y":12,"width":144,"height":50,"properties":{"text":"DI","fontSize":36,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-3","type":"text","x":328,"y":12,"width":144,"height":50,"properties":{"text":"MI","fontSize":36,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-4","type":"text","x":480,"y":12,"width":144,"height":50,"properties":{"text":"DO","fontSize":36,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-5","type":"text","x":632,"y":12,"width":144,"height":50,"properties":{"text":"FR","fontSize":36,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-2","type":"shape","x":24,"y":34,"width":752,"height":6,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text-6","type":"text","x":16,"y":84,"width":768,"height":260,"properties":{"text":"SA+SO","fontSize":218,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":131,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"anlass","type":"widget_timer","x":30,"y":354,"width":290,"height":100,"properties":{"target":{"kind":"date"},"targetDate":"2027-05-22T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Jetzt!","slot":"anlass","ask":"Wann ist euer Wochenende?","fontSize":72,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":43,"fit":"shrink"}},
+  {"id":"plan","type":"text","x":344,"y":354,"width":430,"height":100,"properties":{"text":"Zelt, Kanu, kein Empfang. Nur wir zwei.","fontSize":38,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"plan","ask":"Was habt ihr vor?","askMax":56}}
+ ]
+}

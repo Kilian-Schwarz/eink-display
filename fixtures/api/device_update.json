@@ -1,0 +1,14 @@
+{
+  "current": "2.0.0",
+  "available": "2.1.0",
+  "notes": "Neue Vorlagen und schnellere Vorschau.",
+  "state": "idle",
+  "error": null,
+  "enabled": true,
+  "auto": true,
+  "channel": "stable",
+  "last_check": "2026-12-28T02:10:00Z",
+  "next_try": "2026-12-31T02:10:00Z",
+  "failed": ["2.0.5"],
+  "history": [{ "version": "2.0.0", "installed_at": "2026-12-20T02:12:00Z" }]
+}

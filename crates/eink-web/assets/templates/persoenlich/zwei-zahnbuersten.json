@@ -1,0 +1,29 @@
+{
+ "name": "Deine Zahnbürste",
+ "about": "Sie steht noch hier. Tage zählen bis zum Wiedersehen",
+ "purposes": ["persoenlich","paar","anlass"],
+ "family": "freundlich",
+ "style": "verspielt",
+ "preview": {"at":"2027-05-14T09:41:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":58.6,"y":25.3,"width":26,"height":300,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":12,"ry":12,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":344},
+  {"id":"shape-2","type":"shape","x":81.8,"y":22.8,"width":34,"height":84,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":4,"ry":4},"rotation":344},
+  {"id":"shape-3","type":"shape","x":88.7,"y":39.5,"width":30,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":344},
+  {"id":"shape-4","type":"shape","x":94.5,"y":59.7,"width":30,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":344},
+  {"id":"shape-5","type":"shape","x":100.3,"y":79.9,"width":30,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":344},
+  {"id":"shape-6","type":"shape","x":302.1,"y":17.2,"width":26,"height":300,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":12,"ry":12,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":15},
+  {"id":"shape-7","type":"shape","x":323.3,"y":27,"width":34,"height":84,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":4,"ry":4},"rotation":15},
+  {"id":"shape-8","type":"shape","x":320.6,"y":44.9,"width":30,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":15},
+  {"id":"shape-9","type":"shape","x":315.2,"y":65.2,"width":30,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":15},
+  {"id":"shape-10","type":"shape","x":309.7,"y":85.4,"width":30,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":15},
+  {"id":"shape-11","type":"shape","x":330,"y":278,"width":78,"height":124,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":20,"rx":36,"ry":36,"onColor":{"stroke":"#0000FF"}}},
+  {"id":"shape-12","type":"shape","x":44,"y":232,"width":312,"height":220,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":26,"ry":26,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-13","type":"shape","x":44,"y":250,"width":312,"height":5,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"anlass","type":"widget_timer","x":56,"y":268,"width":288,"height":164,"properties":{"target":{"kind":"date"},"targetDate":"2027-06-05T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Endlich!","slot":"anlass","ask":"Wann seht ihr euch?","fontSize":78,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink"}},
+  {"id":"botschaft","type":"text","x":432,"y":40,"width":346,"height":240,"properties":{"text":"Deine Zahnbürste steht noch hier.","fontSize":60,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"botschaft","ask":"Was sagst du?","askRows":3,"askMax":40}},
+  {"id":"satz","type":"text","x":434,"y":306,"width":340,"height":130,"properties":{"text":"Meine langweilt sich ohne sie.","fontSize":42,"fontFamily":"Eink Handschrift","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Und noch ein Satz","askRows":2,"askMax":46,"onColor":{"color":"#FF0000"}}}
+ ]
+}

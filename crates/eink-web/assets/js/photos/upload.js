@@ -1,0 +1,173 @@
+// Warteschlange zum Hochladen: ein Bild nach dem anderen. Sie lebt weiter, auch wenn man den Bereich wechselt.
+import { api, errorText, isAborted, url } from '../core/api.js';
+import { h, fill, icon, announce } from '../core/dom.js';
+import { plural, shorten } from '../core/format.js';
+import { button, buttonRow, disclosure, notice, progress } from '../core/ui.js';
+import { thumb } from './common.js';
+import { prepare } from './prepare.js';
+
+const items = [];
+const events = new EventTarget();
+let running = false;
+let paused = null;
+let current = null;
+let control = null;
+let misses = 0;
+
+const emit = (name = 'change') => events.dispatchEvent(new Event(name));
+const open = (x) => x.state === 'wartet' || x.state === 'aktiv';
+export const uploading = () => items.some(open);
+
+/** stored(dateiname) läuft je Foto, sobald es auf dem Rahmen liegt. */
+export function add(files, album, stored) {
+  if (!items.some(open) && !items.some((x) => x.state === 'fehler')) items.length = 0;
+  for (const file of files) items.push({ file, album, onDone: stored, state: 'wartet', part: 0, warnings: [], name: file.name });
+  announce(`${plural(files.length, 'Foto', 'Fotos')} ausgewählt`);
+  emit();
+  run();
+}
+
+function retry(list) {
+  for (const x of list) Object.assign(x, { state: 'wartet', error: null, part: 0 });
+  paused = null;
+  misses = 0;
+  emit();
+  run();
+}
+
+async function send(item) {
+  item.state = 'aktiv';
+  item.step = 'Wird verkleinert';
+  emit();
+  const { blob, name, takenAt } = await prepare(item.file);
+  const form = new FormData();
+  form.append('file', blob, name);
+  // Während des Verkleinerns abgebrochen: nichts mehr senden.
+  if (item.cancelled) return null;
+  if (takenAt) form.append('taken_at', takenAt);
+  if (item.album) form.append('album', item.album);
+  item.step = 'Wird übertragen';
+  emit();
+  control = new AbortController();
+  return api.upload('/api/photos', form, { signal: control.signal, onProgress: (p) => { item.part = p; emit('part'); } });
+}
+
+async function run() {
+  if (running) return;
+  running = true;
+  addEventListener('beforeunload', warn);
+  for (;;) {
+    current = !paused && items.find((x) => x.state === 'wartet');
+    if (!current) break;
+    const item = current;
+    try {
+      const answer = await send(item);
+      if (!answer) continue;
+      Object.assign(item, { state: 'fertig', stored: answer.filename, warnings: answer.warnings || [], file: null });
+      misses = 0;
+      item.onDone?.(answer.filename);
+      emit('stored');
+    } catch (error) {
+      if (isAborted(error) || item.cancelled) continue;
+      item.state = 'fehler';
+      // prepare() wirft fertige Sätze, der Rahmen ApiError.
+      item.error = error.kind ? errorText(error) : error.message;
+      if (error.kind === 'session') paused = 'Du bist nicht angemeldet.';
+      misses = error.kind === 'offline' || error.kind === 'timeout' ? misses + 1 : 0;
+      if (misses >= 3) paused = 'Der Rahmen antwortet nicht. Prüfe Strom und WLAN.';
+    }
+    emit();
+  }
+  running = false;
+  current = null;
+  removeEventListener('beforeunload', warn);
+  emit();
+  emit('stored');
+  if (!paused) {
+    const failed = items.filter((x) => x.state === 'fehler').length;
+    announce(failed ? `Hochladen beendet, ${plural(failed, 'Foto', 'Fotos')} nicht geschafft` : 'Alle Fotos sind auf dem Rahmen');
+  }
+}
+function warn(event) { event.preventDefault(); event.returnValue = ''; }
+
+function cancel() {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!open(items[i])) continue;
+    items[i].cancelled = true;
+    items.splice(i, 1);
+  }
+  paused = null;
+  control?.abort();
+  emit();
+}
+
+const HINTS = { dark: 'Sehr dunkel. Du kannst es beim Bearbeiten aufhellen.', small: 'Sehr klein, es kann unscharf wirken.', duplicate: 'Dieses Foto war schon auf dem Rahmen.' };
+
+function itemRow(item, bars) {
+  let text = { wartet: 'Wartet', fertig: 'Auf dem Rahmen gespeichert', fehler: item.error }[item.state];
+  let bar = null;
+  if (item.state === 'aktiv') {
+    text = item.step;
+    bar = h('progress', { max: 1, value: item.part, aria: { label: `${item.name} übertragen` } });
+    bars.push(bar);
+  }
+  const symbol = item.state === 'fehler' ? 'circle-alert' : item.state === 'fertig' ? 'circle-check' : 'image';
+  return h('li', { class: `photos-zeile photos-zeile--${item.state}` },
+    item.stored ? h('img', { class: 'photos-zeile__bild', src: thumb(item.stored), alt: '' }) : h('span', { class: 'photos-zeile__bild' }, icon(symbol)),
+    h('div', { class: 'photos-zeile__text' },
+      h('strong', null, shorten(item.name, 36)),
+      h('span', null, text),
+      item.warnings.map((w) => h('span', { class: 'photos-zeile__hinweis' }, icon('triangle-alert', { size: 16 }), HINTS[w] || w)),
+      bar),
+    item.state === 'fehler' && button({ label: 'Nochmal', small: true, icon: 'refresh-cw', onClick: () => retry([item]) }),
+    item.state === 'fertig' && item.warnings.includes('duplicate') && button({
+      label: 'Kopie entfernen', small: true, busy: 'Wird entfernt',
+      onClick: async () => {
+        await api.delete(url`/api/media/images/${item.stored}`);
+        items.splice(items.indexOf(item), 1);
+        emit();
+        emit('stored');
+      },
+    }));
+}
+
+/** Anzeige der Warteschlange. onStored läuft, wenn neue Fotos auf dem Rahmen sind (gebündelt). */
+export function uploadPanel({ signal, onStored }) {
+  const el = h('div', { class: 'photos-warteschlange', hidden: true });
+  const total = progress({ label: 'Fotos hochladen' });
+  const head = h('div', { class: 'stapel' });
+  const notable = h('ul', { class: 'photos-liste', aria: { label: 'Gerade und mit Hinweis' } });
+  const allList = h('ul', { class: 'photos-liste', aria: { label: 'Alle Bilder dieser Runde' } });
+  const all = disclosure({ title: 'Jedes Bild einzeln ansehen', children: allList });
+  el.append(total, head, notable, all);
+  let bars = [];
+  const update = () => {
+    el.hidden = !items.length;
+    if (!items.length) return;
+    const done = items.filter((x) => x.state === 'fertig').length;
+    const failed = items.filter((x) => x.state === 'fehler');
+    const busy = items.some(open);
+    total.set(done, items.length, busy && !paused ? 'Lass diese Seite offen und den Bildschirm an, bis alle Fotos oben sind.' : '');
+    fill(head,
+      paused && notice({ kind: 'warning', title: 'Hochladen angehalten', text: paused, actions: button({ label: 'Weiter hochladen', icon: 'play', onClick: () => retry(items.filter((x) => x.state === 'fehler')) }) }),
+      !busy && !failed.length && notice({ kind: 'success', text: done === 1 ? 'Das Foto ist auf dem Rahmen gespeichert.' : `Alle ${done} Fotos sind auf dem Rahmen gespeichert.` }),
+      !busy && failed.length > 0 && notice({ kind: 'error', text: `${plural(failed.length, 'Foto hat', 'Fotos haben')} nicht geklappt. ${done ? `${plural(done, 'Foto ist', 'Fotos sind')} gespeichert.` : ''}` }),
+      buttonRow(
+        !paused && failed.length > 1 && button({ label: `${failed.length} Fotos nochmal versuchen`, icon: 'refresh-cw', onClick: () => retry(failed) }),
+        busy && button({ label: 'Restliche abbrechen', kind: 'quiet', onClick: cancel }),
+        !busy && button({ label: 'Liste schließen', kind: 'quiet', onClick: () => { items.length = 0; emit(); } })));
+    bars = [];
+    fill(notable, items.filter((x) => x.state === 'aktiv' || x.state === 'fehler' || x.warnings.length).map((x) => itemRow(x, bars)));
+    fill(allList, all.open ? items.map((x) => itemRow(x, bars)) : null);
+  };
+  all.addEventListener('toggle', update);
+  let timer = null;
+  const stored = () => { timer ||= setTimeout(() => { timer = null; onStored(); }, items.some(open) ? 2500 : 100); };
+  const part = () => { for (const bar of bars) bar.value = current?.part || 0; };
+  events.addEventListener('change', update, { signal });
+  events.addEventListener('part', part, { signal });
+  events.addEventListener('stored', stored, { signal });
+  signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  update();
+  return el;
+}

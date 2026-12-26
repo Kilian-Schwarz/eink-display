@@ -1,0 +1,32 @@
+{
+ "name": "Unsere Pinnwand",
+ "about": "Foto, Zettel und Abreißkalender an der Korkwand",
+ "purposes": ["familie","persoenlich"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {"photos":["ballons"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape","type":"shape","x":14,"y":14,"width":772,"height":452,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-2","type":"shape","x":34.9,"y":90.9,"width":268,"height":346,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0},"rotation":355},
+  {"id":"shape-3","type":"shape","x":29.4,"y":85.3,"width":268,"height":346,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":355},
+  {"id":"ohne-foto","type":"text","x":58.3,"y":186.2,"width":228,"height":100,"properties":{"text":"Hier erscheint dein Foto.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":355},
+  {"id":"foto","type":"image","x":42.4,"y":96.2,"width":244,"height":282,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":355},
+  {"id":"bildtext","type":"text","x":67.4,"y":381.2,"width":244,"height":44,"properties":{"text":"Unser bester Tag","fontSize":36,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"bildtext","ask":"Was steht unter dem Foto?","askMax":15},"rotation":355},
+  {"id":"shape-4","type":"shape","x":151,"y":63,"width":26,"height":26,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":13,"ry":13,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-5","type":"shape","x":156,"y":68,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
+  {"id":"shape-6","type":"shape","x":376.4,"y":34.3,"width":376,"height":160,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0},"rotation":3},
+  {"id":"shape-7","type":"shape","x":503.9,"y":29.9,"width":110,"height":30,"properties":{"fill":"#555555","stroke":"#555555","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":355},
+  {"id":"zettel","type":"text","x":391.3,"y":57.1,"width":344,"height":132,"properties":{"text":"Samstag bei Oma! Wer backt den Kuchen?","fontSize":42,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf dem großen Zettel?","askRows":2,"askMax":60},"rotation":3},
+  {"id":"shape-8","type":"shape","x":357.6,"y":229.3,"width":260,"height":206,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":3},
+  {"id":"liste","type":"text","x":370.1,"y":258,"width":238,"height":172,"properties":{"text":"☐ Turnbeutel\n☐ Pfand\n☐ Blumen gießen","fontSize":30,"verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"liste","ask":"Woran wollt ihr denken?","askRows":4,"askList":true,"askMax":60},"rotation":3},
+  {"id":"shape-9","type":"shape","x":471,"y":235,"width":22,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-10","type":"shape","x":630,"y":256,"width":138,"height":184,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0}},
+  {"id":"shape-11","type":"shape","x":630,"y":256,"width":138,"height":46,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"clock","type":"widget_clock","x":632,"y":258,"width":134,"height":42,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":26,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"}},
+  {"id":"clock-2","type":"widget_clock","x":632,"y":306,"width":134,"height":88,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":80,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":48,"fit":"shrink"}},
+  {"id":"clock-3","type":"widget_clock","x":632,"y":396,"width":134,"height":38,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":24,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}}
+ ]
+}

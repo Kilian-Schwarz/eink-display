@@ -1,0 +1,26 @@
+{
+ "name": "Straße zum Ziel",
+ "about": "Tage zählen, bis die Reise losgeht",
+ "purposes": ["anlass","familie"],
+ "family": "plakat",
+ "style": "modern",
+ "preview": {"at":"2027-06-14T09:41:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":0,"y":236,"width":800,"height":244,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#000000","stroke":"#000000"}}},
+  {"id":"shape-2","type":"shape","x":0,"y":236,"width":322,"height":244,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}}},
+  {"id":"shape-3","type":"shape","x":596,"y":236,"width":1100,"height":800,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":137.5},
+  {"id":"shape-4","type":"shape","x":1206.5,"y":-299.3,"width":900,"height":800,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":48},
+  {"id":"shape-5","type":"shape","x":605,"y":262.2,"width":24,"height":4,"rotation":97.1,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-6","type":"shape","x":601.5,"y":306.5,"width":40,"height":7,"rotation":98.5,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-7","type":"shape","x":594.4,"y":372.9,"width":57,"height":11,"rotation":99.1,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-8","type":"shape","x":583.4,"y":457.3,"width":35,"height":15,"rotation":100,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-9","type":"shape","x":0,"y":0,"width":800,"height":236,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-10","type":"shape","x":0,"y":234,"width":800,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-11","type":"shape","x":530,"y":44,"width":148,"height":148,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":74,"ry":74,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"was","type":"text","x":28,"y":26,"width":440,"height":50,"properties":{"text":"Unsere Abfahrt","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"was","ask":"Worauf wartet ihr?","askMax":24}},
+  {"id":"anlass","type":"widget_timer","x":28,"y":78,"width":480,"height":140,"properties":{"target":{"kind":"date"},"targetDate":"2027-07-07T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Unterwegs","slot":"anlass","ask":"Wann geht es los?","fontSize":116,"fontWeight":"bold","verticalAlign":"middle","minFontSize":60,"fit":"shrink"}},
+  {"id":"satz","type":"text","x":28,"y":266,"width":308,"height":190,"properties":{"text":"Fenster runter,\nMusik an.","fontSize":40,"fontWeight":"bold","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Was macht ihr als Erstes?","askMax":34,"onColor":{"color":"#FFFFFF"}}}
+ ]
+}

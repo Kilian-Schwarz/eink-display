@@ -1,0 +1,105 @@
+# Prüft und baut das Rust-Programm. Veröffentlicht und signiert nichts: Der
+# Signaturschlüssel liegt nicht bei GitHub, Releases entstehen mit
+# packaging/release/release.sh auf dem Mac.
+name: pruefen
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUST: 1.100.1
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy && rustup default "$RUST"
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings -A clippy::result_large_err -A clippy::type_complexity
+      - run: cargo test --locked --workspace
+      - run: find crates -name '*.test.mjs' -print0 | xargs -0 node --test
+      - name: shellcheck
+        run: |
+          shellcheck -s dash -e SC2015 packaging/eink-launch packaging/eink-rescue
+          shellcheck -S error packaging/*.sh packaging/release/*.sh packaging/test/*.sh
+      # Unit-Dateien gegen das echte systemd; die Programme fehlen hier.
+      - name: systemd-analyze verify
+        run: |
+          sudo install -d /usr/lib/eink
+          sudo install -m 755 packaging/eink-launch packaging/eink-rescue /usr/lib/eink/
+          sudo useradd --system eink
+          for g in spi gpio; do sudo groupadd -f "$g"; done
+          systemd-analyze verify packaging/systemd/eink.service packaging/systemd/eink-rescue.service packaging/systemd/eink-rescue.timer
+
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - run: cargo build --manifest-path packaging/test/updater/Cargo.toml
+      - name: Fehlertest der Updates
+        run: EINK_TESTUPDATER="$PWD/packaging/test/updater/target/debug/eink-testupdater" packaging/test/fehlertest.sh
+
+  cross:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: armv6, target: arm-unknown-linux-musleabihf, run: "qemu-arm -cpu arm1176" }
+          - { name: aarch64, target: aarch64-unknown-linux-musl, run: "qemu-aarch64 -cpu cortex-a53" }
+          - { name: x86_64, target: x86_64-unknown-linux-musl, run: "" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }} && rustup default "$RUST"
+      - run: python3 -m venv ~/zig && ~/zig/bin/pip install cargo-zigbuild==0.25.0 ziglang==0.16.0
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-user binutils-arm-linux-gnueabihf
+      - run: PATH="$HOME/zig/bin:$PATH" cargo zigbuild --locked --release -p eink-app --target ${{ matrix.target }}
+      - name: Architektur, statisch, Größe
+        run: python3 packaging/release/check_elf.py ${{ matrix.name }} target/${{ matrix.target }}/release/eink
+      # Zweite Meinung zum eigenen Prüfskript: v6, nicht v7.
+      - name: readelf
+        if: matrix.name == 'armv6'
+        run: |
+          arm-linux-gnueabihf-readelf -A target/${{ matrix.target }}/release/eink | tee /tmp/attr
+          grep -Eq 'Tag_CPU_arch: v6(K|KZ)?$' /tmp/attr
+      # Ein ARMv7-Befehl endet auf dem arm1176 mit „Illegal instruction“.
+      - name: Start wie auf dem Zero W
+        run: |
+          eink="${{ matrix.run }} target/${{ matrix.target }}/release/eink"
+          $eink --version
+          mkdir -p /tmp/data/designs
+          $eink check --data /tmp/data
+          EINK_PANEL=none EINK_ASSUME_CLOCK=1 EINK_ROOT=/tmp/opt $eink serve --data /tmp/data --port 5080 &
+          pid=$!
+          for _ in $(seq 60); do
+            curl -sf http://127.0.0.1:5080/health && break
+            kill -0 "$pid"
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:5080/health
+          sleep 20
+          kill -0 "$pid"
+          kill -TERM "$pid"
+          wait "$pid"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eink-${{ matrix.name }}-unsigniert
+          path: target/${{ matrix.target }}/release/eink
+          retention-days: 7

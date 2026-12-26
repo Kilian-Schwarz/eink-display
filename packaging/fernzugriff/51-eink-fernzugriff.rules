@@ -1,0 +1,22 @@
+// Nach /etc/polkit-1/rules.d/. Der Webdienst darf genau diese Aufträge starten
+// und eine wartende Verbindung abbrechen, sonst keine Dienste steuern.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units" || subject.user !== "eink") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var start = [
+        "status",
+        "netbird-install", "netbird-connect", "netbird-disconnect", "netbird-remove",
+        "tailscale-install", "tailscale-connect", "tailscale-disconnect", "tailscale-remove",
+        "wireguard-connect", "wireguard-disconnect", "wireguard-remove"
+    ];
+    var stop = ["netbird-connect", "tailscale-connect", "wireguard-connect"];
+    var verb = action.lookup("verb");
+    var jobs = verb === "start" ? start : verb === "stop" ? stop : [];
+    for (var i = 0; i < jobs.length; i++) {
+        if (action.lookup("unit") === "eink-fernzugriff@" + jobs[i] + ".service") {
+            return polkit.Result.YES;
+        }
+    }
+    return polkit.Result.NOT_HANDLED;
+});

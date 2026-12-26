@@ -1,0 +1,327 @@
+//! Gleichlauf: `/api/frames…` für die Oberfläche, `/api/peer/…` für andere
+//! Rahmen (Vertrag 11.8).
+
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use axum::extract::{Extension, Path, Query, Request, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::Router;
+use eink_core::{Keep, PairRequest, Pairing, PeerError};
+use serde::Deserialize;
+use serde_json::json;
+use tokio::sync::Semaphore;
+use tokio::time::timeout;
+
+use crate::api::Ctx;
+use crate::guard::Remote;
+use crate::http::{blocking, file, message, ok, read_body, reply, ApiError, ApiResult, Json};
+
+/// Eine einzelne Seite kann 2 MB haben, dazu kommt der Umschlag.
+const MAX_MESSAGE: usize = 3 << 20;
+const MAX_PAIR: usize = 8 << 10;
+const SENDER: &str = "x-eink-peer";
+const WINDOW: Duration = Duration::from_secs(60);
+/// Abgelehnte Umschläge je Minute und Adresse.
+const MAX_BAD: u32 = 20;
+/// Auskünfte und Kopplungsschritte je Minute und Adresse.
+const MAX_ASKED: u32 = 60;
+const MAX_ADDRESSES: usize = 256;
+
+pub fn routes() -> Router<Ctx> {
+    Router::new()
+        .route("/api/frames", get(frames))
+        .route("/api/frames/search", post(search))
+        .route("/api/frames/pair", post(pair).delete(cancel))
+        .route("/api/frames/pair/code", post(code))
+        .route("/api/frames/pair/keep", post(keep))
+        .route("/api/frames/{id}", delete(unpair))
+        .route("/api/frames/lost/{id}", delete(dismiss))
+        .route("/api/frames/lost/{id}/restore", post(restore))
+        .route("/api/peer/hello", get(hello))
+        .route("/api/peer/pair", post(on_pair))
+        .route("/api/peer/x", post(on_message))
+}
+
+/// Bremse für Anfragen, die niemand angemeldet hat.
+pub struct Gate {
+    /// Nachrichten, die gerade im Speicher liegen.
+    slots: Semaphore,
+    seen: Mutex<HashMap<IpAddr, Usage>>,
+}
+
+#[derive(Default)]
+struct Usage {
+    since: Duration,
+    asked: u32,
+    bad: u32,
+    reading: u32,
+}
+
+impl Gate {
+    pub fn new() -> Self {
+        Gate { slots: Semaphore::new(3), seen: Mutex::default() }
+    }
+
+    fn with<R>(&self, ip: IpAddr, mono: Duration, f: impl FnOnce(&mut Usage) -> R) -> R {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if seen.len() >= MAX_ADDRESSES && !seen.contains_key(&ip) {
+            seen.retain(|_, u| u.reading > 0 || mono.saturating_sub(u.since) < WINDOW);
+            if seen.len() >= MAX_ADDRESSES {
+                seen.retain(|_, u| u.reading > 0);
+            }
+        }
+        let u = seen.entry(ip).or_default();
+        if mono.saturating_sub(u.since) >= WINDOW {
+            (u.since, u.asked, u.bad) = (mono, 0, 0);
+        }
+        f(u)
+    }
+
+    fn ask(&self, ip: IpAddr, mono: Duration) -> ApiResult<()> {
+        let n = self.with(ip, mono, |u| {
+            u.asked += 1;
+            u.asked
+        });
+        if n > MAX_ASKED { Err(slow_down()) } else { Ok(()) }
+    }
+}
+
+fn slow_down() -> ApiError {
+    ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Zu viele Anfragen. Bitte warte kurz.")
+}
+
+/// Zählt laufende Übertragungen je Adresse, auch bei Abbruch.
+struct Reading<'a>(&'a Ctx, IpAddr);
+
+impl<'a> Reading<'a> {
+    fn start(ctx: &'a Ctx, ip: IpAddr) -> ApiResult<Self> {
+        let ok = ctx.gate.with(ip, ctx.app.clock.mono(), |u| {
+            let ok = u.bad < MAX_BAD && u.reading < 2;
+            u.reading += u32::from(ok);
+            ok
+        });
+        if ok { Ok(Reading(ctx, ip)) } else { Err(slow_down()) }
+    }
+}
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        self.0.gate.with(self.1, self.0.app.clock.mono(), |u| u.reading = u.reading.saturating_sub(1));
+    }
+}
+
+/// Für `/api/peer/…` anstelle von Host-Prüfung und Anmeldung: Rahmen schicken
+/// nie `Origin`, jeder Browser schon. Keine Webseite kann so Codes auslösen.
+pub fn admit(hotspot: bool, headers: &HeaderMap) -> Result<(), Response> {
+    if hotspot {
+        return Err(ApiError::old(StatusCode::NOT_FOUND, "not found").into_response());
+    }
+    if headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site") {
+        return Err(ApiError::old(StatusCode::FORBIDDEN, "not for browsers").into_response());
+    }
+    Ok(())
+}
+
+fn refused(e: PeerError) -> ApiError {
+    let new = ApiError::new;
+    match e {
+        PeerError::NotFound => new(StatusCode::NOT_FOUND, "not_found", "Dort wurde kein Rahmen gefunden."),
+        PeerError::Unreachable => new(
+            StatusCode::BAD_GATEWAY,
+            "unreachable",
+            "Der andere Rahmen antwortet nicht. Ist er eingeschaltet und im selben WLAN?",
+        ),
+        PeerError::WrongCode { left: 0 } => new(
+            StatusCode::BAD_REQUEST,
+            "wrong_code",
+            "Der Code war dreimal falsch. Bitte beginne noch einmal von vorn.",
+        )
+        .with("left", 0),
+        PeerError::WrongCode { left } => new(
+            StatusCode::BAD_REQUEST,
+            "wrong_code",
+            "Der Code stimmt nicht. Schau noch einmal auf das andere Display.",
+        )
+        .with("left", left),
+        PeerError::Expired => {
+            new(StatusCode::GONE, "expired", "Der Code gilt nicht mehr. Bitte beginne noch einmal von vorn.")
+        }
+        PeerError::TooMany => new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many",
+            "Der andere Rahmen zeigt gerade keinen weiteren Code. Starte ihn neu oder probiere es später noch einmal.",
+        ),
+        PeerError::Full => new(
+            StatusCode::LOCKED,
+            "full",
+            "Einer der Rahmen ist schon mit vier anderen verbunden. Trenne dort erst einen.",
+        ),
+        PeerError::NeedsUpdate => new(
+            StatusCode::CONFLICT,
+            "needs_update",
+            "Die beiden Rahmen haben verschiedene Programmversionen. Bitte aktualisiere erst beide.",
+        ),
+        PeerError::NoSpace => new(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "no_space",
+            "Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.",
+        ),
+        PeerError::Unknown => new(
+            StatusCode::BAD_GATEWAY,
+            "not_trusted",
+            "Der andere Rahmen konnte sich nicht ausweisen. Es wurde nichts geändert.",
+        ),
+        PeerError::Busy => new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "busy",
+            "Einer der Rahmen wird gerade schon verbunden. Bitte warte kurz.",
+        ),
+        PeerError::Io => ApiError::internal("Gleichlauf"),
+    }
+}
+
+async fn peers<T: Send + 'static>(
+    ctx: &Ctx,
+    f: impl FnOnce(&dyn eink_core::Peers) -> T + Send + 'static,
+) -> ApiResult<T> {
+    let peers = ctx.app.peers.clone();
+    blocking(move || f(&*peers)).await
+}
+
+// --- Oberfläche ---
+
+#[derive(Deserialize)]
+struct Ask {
+    #[serde(default)]
+    ask: String,
+}
+
+async fn frames(State(ctx): State<Ctx>, Query(q): Query<Ask>) -> ApiResult {
+    let ask = q.ask == "1";
+    let mut f = peers(&ctx, move |p| p.frames(ask)).await?;
+    // Unterlegene Fassungen können Zugangsdaten enthalten.
+    f.lost.iter_mut().for_each(|l| l.doc = None);
+    ok(&f)
+}
+
+async fn search(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&json!({ "found": peers(&ctx, |p| p.search()).await? }))
+}
+
+#[derive(Deserialize)]
+struct Address {
+    addr: String,
+}
+
+async fn pair(State(ctx): State<Ctx>, Json(body): Json<Address>) -> ApiResult {
+    ok(&peers(&ctx, move |p| p.pair(&body.addr)).await?.map_err(refused)?)
+}
+
+async fn cancel(State(ctx): State<Ctx>) -> ApiResult {
+    peers(&ctx, |p| p.pair_cancel()).await?;
+    message("Das Verbinden wurde abgebrochen.")
+}
+
+#[derive(Deserialize)]
+struct Code {
+    code: String,
+}
+
+async fn code(State(ctx): State<Ctx>, Json(body): Json<Code>) -> ApiResult {
+    ok(&peers(&ctx, move |p| p.pair_code(&body.code)).await?.map_err(refused)?)
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    keep: Keep,
+}
+
+async fn keep(State(ctx): State<Ctx>, Json(body): Json<Choice>) -> ApiResult {
+    let p: Pairing = peers(&ctx, move |p| p.pair_keep(body.keep)).await?.map_err(refused)?;
+    Ok(reply(StatusCode::ACCEPTED, &p))
+}
+
+async fn unpair(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
+    peers(&ctx, move |p| p.unpair(&id)).await?.map_err(refused)?;
+    message("Die Rahmen sind getrennt. Beide behalten alle Inhalte.")
+}
+
+fn no_version(e: PeerError) -> ApiError {
+    match e {
+        PeerError::NotFound => ApiError::missing("Diese Fassung gibt es nicht mehr."),
+        e => refused(e),
+    }
+}
+
+async fn restore(State(ctx): State<Ctx>, Path(id): Path<u32>) -> ApiResult {
+    peers(&ctx, move |p| p.restore_lost(id)).await?.map_err(no_version)?;
+    message("Deine Fassung gilt jetzt auf allen Rahmen.")
+}
+
+async fn dismiss(State(ctx): State<Ctx>, Path(id): Path<u32>) -> ApiResult {
+    peers(&ctx, move |p| p.dismiss_lost(id)).await?.map_err(no_version)?;
+    message("Erledigt.")
+}
+
+// --- Andere Rahmen ---
+
+async fn hello(State(ctx): State<Ctx>, Extension(Remote(ip)): Extension<Remote>) -> ApiResult {
+    ctx.gate.ask(ip, ctx.app.clock.mono())?;
+    let mut card = peers(&ctx, |p| p.hello()).await?;
+    card.addr.clear();
+    ok(&card)
+}
+
+async fn on_pair(
+    State(ctx): State<Ctx>,
+    Extension(Remote(ip)): Extension<Remote>,
+    request: Request,
+) -> ApiResult {
+    ctx.gate.ask(ip, ctx.app.clock.mono())?;
+    let bytes = read_body(request, MAX_PAIR).await?;
+    let body: PairRequest =
+        serde_json::from_slice(&bytes).map_err(|_| ApiError::invalid("invalid request body"))?;
+    match peers(&ctx, move |p| p.on_pair(body)).await? {
+        Ok(r) => ok(&r),
+        // Hier zählt der Status, den der andere Rahmen auswertet.
+        Err(PeerError::WrongCode { left }) => {
+            Err(ApiError::new(StatusCode::UNAUTHORIZED, "wrong_code", "wrong code").with("left", left))
+        }
+        Err(PeerError::Unknown) => Err(ApiError::invalid("invalid request")),
+        Err(e) => Err(refused(e)),
+    }
+}
+
+async fn on_message(
+    State(ctx): State<Ctx>,
+    Extension(Remote(ip)): Extension<Remote>,
+    request: Request,
+) -> ApiResult {
+    let _reading = Reading::start(&ctx, ip)?;
+    let unknown = || {
+        ctx.gate.with(ip, ctx.app.clock.mono(), |u| u.bad += 1);
+        ApiError::new(StatusCode::UNAUTHORIZED, "unknown_peer", "unknown peer")
+    };
+    let from = request.headers().get(SENDER).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    // Ohne bekannten Absender wird der Körper gar nicht erst gelesen.
+    if !ctx.app.peers.knows(&from) {
+        return Err(unknown());
+    }
+    let busy = || ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "busy");
+    let _slot = timeout(Duration::from_secs(10), ctx.gate.slots.acquire())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(busy)?;
+    let sealed = timeout(Duration::from_secs(30), read_body(request, MAX_MESSAGE)).await.map_err(|_| busy())??;
+    match peers(&ctx, move |p| p.on_message(&from, sealed)).await? {
+        Ok(bytes) => Ok(file("application/octet-stream", bytes)),
+        Err(PeerError::Unknown) => Err(unknown()),
+        Err(e) => Err(refused(e)),
+    }
+}

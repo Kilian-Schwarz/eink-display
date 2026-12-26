@@ -1,0 +1,25 @@
+{
+ "name": "Herbstfund",
+ "about": "Gesammelte Blätter mit Klebestreifen und Fundort",
+ "purposes": ["anlass","familie","persoenlich"],
+ "family": "persoenlich",
+ "style": "natur",
+ "preview": {"at":"2027-10-17T15:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"titel","type":"text","x":28,"y":14,"width":744,"height":80,"properties":{"text":"Was in den Jackentaschen war","fontSize":52,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":34,"fit":"shrink","slot":"titel","ask":"Überschrift","askMax":32,"onColor":{"color":"#FF0000"}}},
+  {"id":"shape","type":"shape","x":29.9,"y":154.1,"width":280,"height":300,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#000000"}},"rotation":356},
+  {"id":"text","type":"text","x":54.4,"y":174.5,"width":234,"height":223,"properties":{"text":"🍁","fontSize":180,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":180,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":356},
+  {"id":"fund-1","type":"text","x":56.5,"y":390.9,"width":260,"height":54,"properties":{"text":"am Spielplatz","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"fund-1","ask":"Wo lag das Blatt?","askMax":16,"onColor":{"color":"#000000"}},"rotation":356},
+  {"id":"shape-2","type":"shape","x":124.7,"y":133.5,"width":88,"height":26,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000"}},"rotation":356},
+  {"id":"shape-3","type":"shape","x":348.2,"y":141.3,"width":184,"height":232,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#000000"}},"rotation":3},
+  {"id":"text-2","type":"text","x":363.6,"y":164.2,"width":151,"height":144,"properties":{"text":"🌰","fontSize":116,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":116,"fit":"shrink","onColor":{"color":"#FFFFFF"}},"rotation":3},
+  {"id":"fund-2","type":"text","x":349.3,"y":311.6,"width":164,"height":54,"properties":{"text":"Schulweg","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"fund-2","ask":"Wo lag die Kastanie?","askMax":16,"onColor":{"color":"#FFFFFF"}},"rotation":3},
+  {"id":"shape-4","type":"shape","x":396.9,"y":129.9,"width":88,"height":26,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":3},
+  {"id":"shape-5","type":"shape","x":550.5,"y":171.6,"width":208,"height":280,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#000000"}},"rotation":356},
+  {"id":"text-3","type":"text","x":570.2,"y":192.3,"width":172,"height":164,"properties":{"text":"🍂","fontSize":132,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":132,"fit":"shrink","onColor":{"color":"#00FF00"}},"rotation":356},
+  {"id":"fund-3","type":"text","x":575.7,"y":388.4,"width":188,"height":54,"properties":{"text":"bei Oma","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"fund-3","ask":"Und die kleinen Blätter?","askMax":16,"onColor":{"color":"#000000"}},"rotation":356},
+  {"id":"shape-6","type":"shape","x":609.4,"y":153.4,"width":88,"height":26,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":356}
+ ]
+}

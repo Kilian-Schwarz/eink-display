@@ -1,0 +1,23 @@
+[package]
+name = "eink-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Page, data and point in time to panel frame"
+
+[dependencies]
+eink-core.workspace = true
+eink-image.workspace = true
+jiff.workspace = true
+log.workspace = true
+qrcodegen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Schon als Unterbau von swash dabei. swash richtet Striche nur waagerecht am
+# Raster aus, der 1-Bit-Modus ist nur hier erreichbar.
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
+swash.workspace = true
+tiny-skia.workspace = true
+
+[dev-dependencies]
+eink-core = { workspace = true, features = ["testing"] }

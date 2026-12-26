@@ -1,0 +1,95 @@
+.plan-seite { max-width: 46rem; min-width: 0; }
+.plan-leise { color: var(--tinte-leise); }
+.plan-reiter { display: flex; gap: var(--a4); max-width: 46rem; margin-bottom: var(--a24); border-bottom: 1px solid var(--linie); }
+.plan-reiter a { display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--a8); min-height: var(--ziel); padding: 0 var(--a12); border-bottom: 3px solid transparent; color: var(--tinte-leise); text-decoration: none; text-align: center; }
+.plan-reiter a[aria-current] { border-bottom-color: var(--messing); color: var(--tinte); font-weight: 700; }
+@media (min-width: 600px) { .plan-reiter a { flex: 0 0 auto; padding: 0 var(--a24); } }
+
+.plan-jetzt { gap: var(--a16); max-width: none; }
+.plan-jetzt > div:empty { display: none; }
+.plan-jetzt h2 { display: flex; align-items: center; gap: var(--a8); font-size: var(--t-mittel); }
+
+.plan-liste { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a16); }
+.plan-eintrag, .plan-teil { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a8); padding: var(--a12) var(--a16); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten-klein); }
+.plan-teil { border: 1px solid var(--linie); }
+.plan-eintrag__kopf { display: flex; align-items: center; gap: var(--a12); min-height: var(--ziel); color: var(--tinte); text-decoration: none; }
+.plan-eintrag__kopf > span:not(.plan-mini) { flex: 1; min-width: 0; }
+.plan-teil__kopf { display: flex; align-items: center; gap: var(--a12); }
+.plan-mini { display: grid; place-items: center; flex: none; width: 5rem; aspect-ratio: 5 / 3; overflow: hidden; border: 1px solid var(--linie); border-radius: var(--a4); color: var(--tinte-leise); }
+.plan-mini .diashow-mosaik { min-height: 0; }
+.plan-eintrag--aus .plan-mini { opacity: 0.5; }
+.plan-eintrag__kopf > span:not(.plan-mini) > * { display: block; }
+.plan-eintrag__kopf small { color: var(--tinte-leise); }
+.plan-eintrag__kopf:hover strong { text-decoration: underline; }
+.plan-eintrag--aus .plan-eintrag__kopf { color: var(--tinte-leise); }
+.plan-eintrag__tun { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a8) var(--a16); }
+.plan-eintrag__tun .umschalter label { justify-content: flex-start; gap: var(--a12); font-weight: 400; }
+.plan-eintrag__tun .umschalter input { order: -1; }
+.plan-hinweis { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--a8); color: var(--tinte-leise); }
+.plan-hinweis > span { flex: 1 1 14rem; min-width: 0; }
+.plan-hinweis .symbol { margin-top: 3px; }
+.plan-hinweis--treffen { padding: var(--a8) var(--a12); border-radius: var(--rund-klein); background: var(--info-flaeche); color: var(--tinte); }
+.plan-hinweis--treffen .knopf { margin-left: calc(18px + var(--a8)); }
+.plan-hinweis--warnung { color: var(--warnung); }
+
+.plan-vorschlaege { margin-top: var(--a16); }
+.plan-vorschlaege p { margin-bottom: var(--a8); color: var(--tinte-leise); }
+.plan-liste + .knopfreihe, .plan-leise + .knopfreihe, .plan-abfolgen + .knopfreihe { margin-top: var(--a16); }
+.plan-standard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a12) var(--a16); padding: var(--a12) var(--a16); border-radius: var(--rund); background: var(--flaeche); }
+.plan-standard p { flex: 1 1 12rem; min-width: 0; }
+.plan-standard p > * { display: block; }
+
+.plan-wahl { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a24); }
+.plan-gruppe h3 { margin-bottom: var(--a8); }
+.plan-gruppe > .knopf { margin-top: var(--a12); }
+.plan-wahl .zeile[aria-disabled="true"] { cursor: default; color: var(--tinte-leise); }
+.plan-neu .plan-wahl .zeilenliste, .plan-neu .plan-arten .plan-art { background: var(--flaeche); border-radius: var(--rund); }
+.plan-neu .plan-wahl .zeilenliste { padding: 0 var(--a16); }
+.plan-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 100%), 1fr)); gap: var(--a8); }
+.plan-foto { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a4); padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.plan-foto img { width: 100%; aspect-ratio: 5/3; object-fit: cover; border-radius: var(--rund-klein); background: var(--flaeche-tief); }
+.plan-foto span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-klein); }
+.plan-foto[aria-pressed="true"] img { outline: 3px solid var(--akzent); }
+
+.plan-schritte { display: flex; gap: var(--a8); margin-bottom: var(--a24); }
+.plan-schritte li { display: flex; flex: 1; align-items: center; gap: var(--a8); padding-bottom: var(--a8); border-bottom: 3px solid var(--linie); color: var(--tinte-leise); }
+.plan-schritte li[aria-current], .plan-schritte .plan-schritte--da { border-bottom-color: var(--akzent); color: var(--tinte); }
+.plan-schritte li[aria-current] { font-weight: 700; }
+.plan-frage { margin-bottom: var(--a16); }
+.plan-frage:focus { outline: none; }
+.plan-arten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--a12); }
+.plan-art { display: flex; align-items: center; gap: var(--a16); min-height: 4.5rem; padding: var(--a12) var(--a16); border: 1px solid var(--kontur); background: var(--flaeche); color: var(--tinte); text-align: left; cursor: pointer; }
+.plan-art:hover { background: var(--akzent-flaeche); }
+.plan-art span > * { display: block; }
+.plan-art small { color: var(--tinte-leise); }
+.plan-neu .karte + .knopfreihe { margin-top: var(--a24); }
+.plan-satz { font-size: var(--t-mittel); text-wrap: pretty; }
+.plan-abschluss { margin-top: var(--a24); }
+.plan-abschluss .knopf { min-height: 3.5rem; min-width: 14rem; }
+@media (max-width: 599px) { .plan-abschluss .knopf { width: 100%; } }
+.plan-loeschen { margin-top: var(--a48); }
+.plan-tagmonat .feld-paar { flex-wrap: nowrap; gap: var(--a8); }
+.plan-tagmonat .feld:first-child { flex: 0 0 6.5rem; }
+.plan-tagmonat .feld:last-child { flex: 1; min-width: 0; max-width: 14rem; }
+.plan-zeitraum { display: flex; flex-wrap: wrap; gap: var(--a16) var(--a32); }
+.plan-seite .aufklapper { margin-top: 0; border: 1px solid var(--linie); }
+.plan-was .feld__name + p { margin-bottom: var(--a8); }
+.plan-teile > .knopfreihe, .plan-teile .plan-liste + .knopfreihe { margin-top: var(--a12); }
+
+.plan-bild { width: 100%; max-width: 25rem; }
+
+.plan-tag { display: grid; gap: var(--a12); margin-bottom: var(--a24); }
+.plan-tag .knopfreihe { gap: var(--a8); }
+.plan-abschnitt { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a12); padding: var(--a12); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten-klein); }
+.plan-abschnitt__bild { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.plan-abschnitt__bild .plan-bild { max-width: none; }
+.plan-abschnitt__zeit { font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (min-width: 600px) { .plan-abschnitt { grid-template-columns: 16rem minmax(0, 1fr); align-items: start; gap: var(--a16); } }
+.plan-loeschen { padding-bottom: 7rem; }
+
+/* Frühere Pläne */
+.plan-verlauf { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a24); max-width: 46rem; }
+.plan-tag { margin: 0; }
+.plan-alt { display: grid; gap: var(--a4); min-width: 0; overflow-wrap: anywhere; }
+.plan-alt > span { color: var(--tinte-leise); }
+.plan-alt > .plan-alt__marke { justify-self: start; padding: 0 var(--a8); border-radius: var(--rund-klein); background: var(--akzent-flaeche); color: var(--tinte); font-size: var(--t-klein); }

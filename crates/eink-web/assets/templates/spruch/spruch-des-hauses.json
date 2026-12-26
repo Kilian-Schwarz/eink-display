@@ -1,0 +1,25 @@
+{
+ "name": "Spruch des Hauses",
+ "about": "Euer Satz in einem Haus mit Giebel",
+ "purposes": ["spruch","persoenlich","familie"],
+ "family": "persoenlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":52,"y":48,"width":88,"height":88,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":44,"ry":44,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-2","type":"shape","x":560,"y":60,"width":64,"height":150,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape-3","type":"shape","x":400,"y":4.7,"width":460,"height":460,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":45},
+  {"id":"shape-4","type":"shape","x":0,"y":330,"width":800,"height":150,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-5","type":"shape","x":400,"y":64.2,"width":424,"height":424,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":45},
+  {"id":"shape-6","type":"shape","x":0,"y":330,"width":116,"height":150,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-7","type":"shape","x":684,"y":330,"width":116,"height":150,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-8","type":"shape","x":116,"y":330,"width":568,"height":150,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"shape-9","type":"shape","x":208,"y":262,"width":384,"height":150,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"text","type":"text","x":346,"y":112,"width":109,"height":104,"properties":{"text":"♥","fontSize":84,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":84,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"spruch","type":"text","x":208,"y":242,"width":384,"height":160,"properties":{"text":"Hier wird laut gelacht, viel gekocht und niemand isst allein.","fontSize":42,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"spruch","ask":"Was gilt bei euch?","askRows":3,"askMax":80}},
+  {"id":"haus","type":"text","x":196,"y":414,"width":408,"height":56,"properties":{"text":"Lindenweg 7","fontSize":40,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"haus","ask":"Wie heißt euer Haus?","askMax":20,"onColor":{"color":"#FF0000"}}}
+ ]
+}

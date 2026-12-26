@@ -1,0 +1,14 @@
+[
+  {
+    "display_name": "Musterstadt, Musterkreis, Deutschland",
+    "lat": "50.0000",
+    "lon": "10.0000",
+    "name": "Musterstadt",
+    "type": "city",
+    "postcode": "00000",
+    "city": "Musterstadt",
+    "region": "Musterland",
+    "country": "Deutschland",
+    "label": "Musterstadt, Musterland, Deutschland"
+  }
+]

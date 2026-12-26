@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "timezone": "Europe/Berlin",
+  "place": {
+    "name": "Musterstadt",
+    "lat": 50.0,
+    "lon": 10.0
+  },
+  "holiday_state": "NI",
+  "panel_mode": "auto",
+  "gray_levels": [
+    38,
+    92,
+    150,
+    214
+  ],
+  "rotate180": false,
+  "fast_wifi": false,
+  "device_name": "wohnzimmer",
+  "auto_update": true,
+  "clock_quiet": true
+}

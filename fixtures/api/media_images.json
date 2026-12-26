@@ -1,0 +1,27 @@
+{
+  "images": [
+    {
+      "filename": "beispiel-1.jpg",
+      "original_name": "Ausflug.jpg",
+      "uploaded_at": "2027-02-10T17:00:00Z",
+      "size": 240123,
+      "width": 1600,
+      "height": 960,
+      "mime_type": "image/jpeg",
+      "has_thumb": true
+    },
+    {
+      "filename": "beispiel-2.png",
+      "original_name": "Zeichnung.png",
+      "uploaded_at": "2027-02-10T17:00:00Z",
+      "size": 240123,
+      "width": 900,
+      "height": 900,
+      "mime_type": "image/png",
+      "has_thumb": true
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "limit": 20
+}

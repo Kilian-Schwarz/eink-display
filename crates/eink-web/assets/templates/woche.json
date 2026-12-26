@@ -1,0 +1,20 @@
+{
+ "name": "Wochenkalender",
+ "about": "Alle Termine der nächsten sieben Tage",
+ "purposes": ["familie","buero"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"kalender","type":"widget_calendar","x":16,"y":12,"width":536,"height":458,"properties":{"layout":"agenda","icalUrl":"","title":"","maxEvents":9,"daysAhead":7,"showTime":true,"whenEmpty":"text","emptyText":"Hier stehen bald deine Termine.","slot":"kalender","fontSize":30,"minFontSize":24,"fit":"shrink","onColor":{"headerColor":"#00FF00","accentColor":"#00FF00"}}},
+  {"id":"spalte","type":"shape","x":568,"y":0,"width":232,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}}},
+  {"id":"wochentag","type":"widget_clock","x":576,"y":16,"width":216,"height":46,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":34,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink"}},
+  {"id":"tag","type":"widget_clock","x":576,"y":62,"width":216,"height":170,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":160,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":90,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"monat","type":"widget_clock","x":576,"y":232,"width":216,"height":46,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":34,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink"}},
+  {"id":"trenner","type":"shape","x":600,"y":296,"width":168,"height":3,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"titel-feiertag","type":"text","x":580,"y":312,"width":208,"height":36,"properties":{"text":"Nächster Feiertag","fontSize":24,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink"}},
+  {"id":"land","type":"widget_holidays","x":576,"y":350,"width":216,"height":118,"properties":{"layout":"next_countdown","state":"DE","slot":"land","fontSize":30,"fontWeight":"bold","textAlign":"center","color":"#FFFFFF","minFontSize":24,"fit":"shrink"}}
+ ]
+}

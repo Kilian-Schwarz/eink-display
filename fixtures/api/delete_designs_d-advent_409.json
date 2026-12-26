@@ -1,0 +1,11 @@
+{
+  "message": "Diese Seite ist eingeplant: „Advent“.",
+  "code": "in_use",
+  "used_by": [
+    {
+      "type": "entry",
+      "id": "e-advent",
+      "name": "Advent"
+    }
+  ]
+}

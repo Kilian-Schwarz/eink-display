@@ -1,0 +1,26 @@
+{
+ "name": "Gut zu wissen",
+ "about": "Vier Hinweise für Gäste einer Ferienwohnung",
+ "purposes": ["gaeste"],
+ "family": "klar",
+ "style": "schlicht",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":0,"y":0,"width":400,"height":240,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF"}}},
+  {"id":"text","type":"text","x":10,"y":40,"width":135,"height":129,"properties":{"text":"🔑","fontSize":104,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":104,"fit":"shrink"}},
+  {"id":"abreise","type":"text","x":160,"y":16,"width":226,"height":178,"properties":{"text":"Abreise bis 10 Uhr, Schlüssel in die Box","fontSize":34,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","slot":"abreise","ask":"Wie läuft die Abreise?","askRows":3,"askMax":45}},
+  {"id":"shape-2","type":"shape","x":400,"y":0,"width":400,"height":240,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}}},
+  {"id":"text-2","type":"text","x":410,"y":40,"width":135,"height":129,"properties":{"text":"🥐","fontSize":104,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":104,"fit":"shrink"}},
+  {"id":"essen","type":"text","x":560,"y":16,"width":226,"height":178,"properties":{"text":"Brötchen gibt es ab 7 Uhr nebenan","fontSize":34,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#000000","minFontSize":24,"fit":"shrink","slot":"essen","ask":"Wo gibt es Frühstück?","askRows":3,"askMax":45}},
+  {"id":"shape-3","type":"shape","x":0,"y":240,"width":400,"height":240,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}}},
+  {"id":"text-3","type":"text","x":10,"y":314,"width":135,"height":129,"properties":{"text":"🗑","fontSize":104,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":104,"fit":"shrink"}},
+  {"id":"muell","type":"text","x":160,"y":286,"width":226,"height":178,"properties":{"text":"Müll bitte trennen, Tonnen im Hof","fontSize":34,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#000000","minFontSize":24,"fit":"shrink","slot":"muell","ask":"Wohin mit dem Müll?","askRows":3,"askMax":45}},
+  {"id":"shape-4","type":"shape","x":400,"y":240,"width":400,"height":240,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF"}}},
+  {"id":"text-4","type":"text","x":410,"y":314,"width":135,"height":129,"properties":{"text":"📞","fontSize":104,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":104,"fit":"shrink"}},
+  {"id":"hilfe","type":"text","x":560,"y":286,"width":226,"height":178,"properties":{"text":"Etwas fehlt? 0151 0000000","fontSize":34,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","slot":"hilfe","ask":"Wen ruft man an?","askRows":3,"askMax":45}},
+  {"id":"shape-5","type":"shape","x":230,"y":206,"width":340,"height":68,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":5,"rx":34,"ry":34,"onColor":{"fill":"#FF0000","stroke":"#FFFFFF"}}},
+  {"id":"text-5","type":"text","x":246,"y":208,"width":308,"height":64,"properties":{"text":"Gut zu wissen","fontSize":40,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","onColor":{"color":"#FFFFFF"}}}
+ ]
+}

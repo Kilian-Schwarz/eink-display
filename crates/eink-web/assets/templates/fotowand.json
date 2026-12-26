@@ -1,0 +1,18 @@
+{
+ "name": "Fotowand",
+ "about": "Drei Fotos nebeneinander, die sich abwechseln",
+ "purposes": ["fotos"],
+ "family": "klar",
+ "style": "modern",
+ "preview": {"photos":["berge","meer","ballons"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"ohne-foto","type":"text","x":40,"y":120,"width":448,"height":240,"rotation":0,"zIndex":0,"locked":false,"visible":true,"groupId":null,"properties":{"text":"Hier erscheinen deine Fotos.\nÖffne die Oberfläche und tippe auf „Fotos hinzufügen“.","fontSize":28,"color":"#000000","textAlign":"center","verticalAlign":"middle","fit":"shrink","minFontSize":18}},
+  {"id":"rahmen-unten","type":"shape","x":536,"y":244,"width":264,"height":236,"rotation":0,"zIndex":0,"locked":false,"visible":true,"groupId":null,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"rahmen-oben","type":"shape","x":536,"y":0,"width":264,"height":236,"rotation":0,"zIndex":0,"locked":false,"visible":true,"groupId":null,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"foto-gross","type":"image","x":0,"y":0,"width":528,"height":480,"rotation":0,"zIndex":1,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"foto-oben","type":"image","x":536,"y":0,"width":264,"height":236,"rotation":0,"zIndex":2,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"foto-unten","type":"image","x":536,"y":244,"width":264,"height":236,"rotation":0,"zIndex":3,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}}
+ ]
+}

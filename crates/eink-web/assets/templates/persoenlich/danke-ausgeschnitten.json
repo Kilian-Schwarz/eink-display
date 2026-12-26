@@ -1,0 +1,24 @@
+{
+ "name": "Danke, ausgeschnitten",
+ "about": "Danke aus Zeitungsbuchstaben, darunter dein Grund",
+ "purposes": ["persoenlich","familie"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":30.4,"y":66.1,"width":132,"height":180,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#000000"}},"rotation":355},
+  {"id":"text","type":"text","x":30.1,"y":62.1,"width":132,"height":188,"properties":{"text":"D","fontSize":146,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":90,"fit":"shrink","onColor":{"color":"#FFFFFF"}},"rotation":355},
+  {"id":"shape-2","type":"shape","x":188.4,"y":29.6,"width":132,"height":180,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#000000"}},"rotation":4},
+  {"id":"text-2","type":"text","x":188.7,"y":25.6,"width":132,"height":188,"properties":{"text":"A","fontSize":146,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":90,"fit":"shrink","onColor":{"color":"#000000"}},"rotation":4},
+  {"id":"shape-3","type":"shape","x":322.4,"y":72.1,"width":132,"height":180,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#000000"}},"rotation":355},
+  {"id":"text-3","type":"text","x":322.1,"y":68.1,"width":132,"height":188,"properties":{"text":"N","fontSize":146,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":90,"fit":"shrink","onColor":{"color":"#000000"}},"rotation":355},
+  {"id":"shape-4","type":"shape","x":488.4,"y":33.6,"width":132,"height":180,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#000000"}},"rotation":4},
+  {"id":"text-4","type":"text","x":488.7,"y":29.6,"width":132,"height":188,"properties":{"text":"K","fontSize":104,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":90,"fit":"shrink","onColor":{"color":"#FFFFFF"}},"rotation":4},
+  {"id":"shape-5","type":"shape","x":622.4,"y":68.1,"width":132,"height":180,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#000000"}},"rotation":355},
+  {"id":"text-5","type":"text","x":622.1,"y":64.1,"width":132,"height":188,"properties":{"text":"E","fontSize":146,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":90,"fit":"shrink","onColor":{"color":"#FFFFFF"}},"rotation":355},
+  {"id":"grund","type":"text","x":60,"y":274,"width":680,"height":130,"properties":{"text":"fürs Kistenschleppen, fürs Zuhören und für die Suppe danach.","fontSize":48,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"grund","ask":"Wofür bedankst du dich?","askRows":3,"askMax":80}},
+  {"id":"von","type":"text","x":100,"y":412,"width":600,"height":48,"properties":{"text":"Deine Nachbarn aus dem Dritten","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"von","ask":"Von wem?","askMax":34,"onColor":{"color":"#FF0000"}}}
+ ]
+}

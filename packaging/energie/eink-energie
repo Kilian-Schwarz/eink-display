@@ -1,0 +1,162 @@
+#!/bin/sh
+# Sparsamer Betrieb eines E-Ink-Rahmens.
+#
+#   eink-energie                   zeigen, was wirkt (ändert nichts)
+#   eink-energie anwenden [teil…]  einschalten, ohne Angabe alle Teile
+#   eink-energie zurueck  [teil…]  genau das zurücknehmen
+#
+# Teile: karte (gesammelt schreiben), wlan (Dösen), dienste (Modem, Tasten,
+# Handbuchindex). SSH, Hotspot, Zeitabgleich, Updates und mDNS bleiben unberührt.
+# Das fertige Image bringt karte und wlan mit; dienste gibt es dort nicht.
+set -u
+R=${EINK_ROOT_DIR:-}
+HERE=$(cd "$(dirname "$0")" && pwd)
+STATE=$R/var/lib/eink-energie
+SYSCTL=$R/etc/sysctl.d/90-eink-energie.conf
+NM=$R/etc/NetworkManager/conf.d/90-eink-energie.conf
+UNITS="ModemManager.service triggerhappy.service triggerhappy.socket man-db.timer"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+first() { [ -r "$1" ] && head -n1 "$1" 2>/dev/null | tr -d '\0'; }
+line() { printf '%-9s %-26s %s\n' "$1" "$2" "$3"; }
+# Name, Istwert, gewünschter Wert, Erklärung bei Abweichung
+want() {
+    if [ -z "$2" ]; then line unbekannt "$1" "nicht lesbar"
+    elif [ "$2" = "$3" ]; then line gut "$1" "$2"
+    else line anders "$1" "$2, sparsam wäre $3${4:+ ($4)}"; fi
+}
+
+zeigen() {
+    line Gerät "" "$(first "$R/proc/device-tree/model"), Kernel $(first "$R/proc/sys/kernel/osrelease")"
+    up=$(cut -d. -f1 "$R/proc/uptime" 2>/dev/null)
+    awk -v up="${up:-0}" '/^cpu /{b=$2+$3+$4+$7+$8+$9; t=b+$5+$6; if (t>0) printf "%-9s %-26s %.1f %% seit dem Start (%.1f h)\n", (b/t<0.06 ? "gut" : "anders"), "Rechenzeit", 100*b/t, up/3600}
+        /^ctxt/{if (up>0) printf "%-9s %-26s %d je s seit dem Start\n", "Wert", "Kontextwechsel", $2/up}
+        /^intr/{if (up>0) printf "%-9s %-26s %d je s seit dem Start\n", "Wert", "Unterbrechungen", $2/up}' "$R/proc/stat" 2>/dev/null
+    gov=$(first "$R/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+    case $gov in
+    ondemand | schedutil) line gut Taktregler "$gov" ;;
+    '') line unbekannt Taktregler "nicht lesbar" ;;
+    *) line anders Taktregler "$gov, sparsam wäre ondemand" ;;
+    esac
+    want "Schreibpause Karte" "$(first "$R/proc/sys/vm/dirty_writeback_centisecs")" 6000 "Teil karte"
+    want "Schreibfrist Karte" "$(first "$R/proc/sys/vm/dirty_expire_centisecs")" 30000 "Teil karte"
+
+    for d in "$R"/sys/class/net/*; do
+        [ -d "$d/wireless" ] || [ -e "$d/phy80211" ] || continue
+        i=${d##*/}
+        if have iw; then
+            want "WLAN-Dösen $i" "$(iw dev "$i" get power_save 2>/dev/null | sed -n 's/.*: *//p')" on "Teil wlan, oder unter Gerät „Immer schnell erreichbar“"
+        else
+            line unbekannt "WLAN-Dösen $i" "iw fehlt; sonst: dmesg | grep 'power save'"
+        fi
+    done
+    for d in "$R"/sys/class/net/wt* "$R"/sys/class/net/wg* "$R"/sys/class/net/tailscale*; do
+        [ -e "$d" ] && line Hinweis Fernzugriff "${d##*/} ist an und braucht dauernd etwas Rechenzeit und Funk"
+    done
+
+    if ls "$R"/dev/dri/card* >/dev/null 2>&1; then
+        line anders Bildausgang "Grafiktreiber geladen; Zeile dtoverlay=vc4-kms-v3d in config.txt entfernen"
+    else
+        line gut Bildausgang "kein Grafiktreiber"
+    fi
+    for c in "$R"/boot/firmware/config.txt "$R"/boot/config.txt; do
+        [ -r "$c" ] || continue
+        grep -Eq '^dtoverlay=vc4-kms-v3d=' "$c" && line anders config.txt "„vc4-kms-v3d=off“ ist keine gültige Schreibweise, die Zeile ganz entfernen"
+        break
+    done
+    for l in ACT PWR; do
+        f=$R/sys/class/leds/$l
+        [ -d "$f" ] && want "Lampe $l" "$(sed -n 's/.*\[\(.*\)\].*/\1/p' "$f/trigger" 2>/dev/null)" none "erst nach der Einrichtung"
+    done
+    [ -d "$R/sys/class/bluetooth/hci0" ] && line anders Bluetooth "an; dtoverlay=disable-bt in config.txt"
+
+    swap=$(awk 'NR>1{print $1}' "$R/proc/swaps" 2>/dev/null)
+    case $swap in
+    '') line gut Auslagern "aus" ;;
+    /dev/zram*) line gut Auslagern "nur im Arbeitsspeicher" ;;
+    *) line anders Auslagern "$swap liegt auf der Karte" ;;
+    esac
+    if [ -z "$R" ] && have systemctl; then
+        for u in $UNITS; do
+            [ "$(systemctl is-active "$u" 2>/dev/null)" = active ] && line anders "$u" "läuft, wird nicht gebraucht (Teil dienste)"
+        done
+        for u in containerd docker; do
+            n=$(systemctl show -p NRestarts --value "$u" 2>/dev/null)
+            [ "${n:-0}" -gt 3 ] 2>/dev/null && line anders "$u" "$n Neustarts, stürzt dauernd ab"
+        done
+    fi
+    echo "Rechenzeit seit dem Start der Programme (s):"
+    for p in "$R"/proc/[0-9]*/stat; do
+        [ -r "$p" ] && sed 's/^\([0-9]*\) (\(.*\)) \(.*\)$/\2|\3/' "$p" 2>/dev/null
+    done | awk -F'|' '{split($2, f, " "); n=$1; gsub(/ /, "_", n); s[n]+=(f[12]+f[13])/100} END{for (n in s) if (s[n]>=1) printf "%8.0f  %s\n", s[n], n}' | sort -rn | head -n 10
+}
+
+need_root() { [ -n "$R" ] || [ "$(id -u)" = 0 ] || { echo "bitte mit sudo" >&2; exit 1; }; }
+# Im Test nur mit Attrappe.
+unit() { [ -n "$R" ] && [ -z "${EINK_SYSTEMCTL:-}" ] || "${EINK_SYSTEMCTL:-systemctl}" "$@"; }
+
+put() { # Quelle, Ziel
+    mkdir -p "${2%/*}" && cp "$HERE/$1" "$2.neu" && chmod 644 "$2.neu" && mv "$2.neu" "$2"
+}
+
+an() {
+    case $1 in
+    karte)
+        # Alte Werte für den Rückweg, aber nie die eigenen.
+        [ -e "$STATE/karte" ] || for k in dirty_writeback_centisecs dirty_expire_centisecs; do
+            echo "vm.$k=$(first "$R/proc/sys/vm/$k")"
+        done >"$STATE/karte"
+        put 90-eink-energie.sysctl.conf "$SYSCTL" || return 1
+        [ -n "$R" ] || sysctl -q -p "$SYSCTL"
+        ;;
+    wlan)
+        put 90-eink-energie.nm.conf "$NM" || return 1
+        : >"$STATE/wlan"
+        # Wirkt beim nächsten Verbinden; die laufende Verbindung bleibt stehen.
+        unit reload NetworkManager.service
+        ;;
+    dienste)
+        for u in $UNITS; do
+            # Nur, was an war, damit der Rückweg nichts Neues einschaltet.
+            [ "$(unit is-enabled "$u" 2>/dev/null)" = enabled ] || continue
+            unit disable --now "$u" && { grep -qxF "$u" "$STATE/dienste" 2>/dev/null || echo "$u" >>"$STATE/dienste"; }
+        done
+        [ -e "$STATE/dienste" ] || : >"$STATE/dienste"
+        ;;
+    esac
+}
+
+aus() {
+    [ -e "$STATE/$1" ] || { echo "$1: war nicht eingeschaltet"; return 0; }
+    case $1 in
+    karte)
+        rm -f "${SYSCTL:?}"
+        [ -n "$R" ] || sysctl -q -p "$STATE/karte"
+        ;;
+    wlan)
+        rm -f "${NM:?}"
+        unit reload NetworkManager.service
+        ;;
+    dienste) while read -r u; do unit enable --now "$u" </dev/null; done <"$STATE/dienste" ;;
+    esac
+    rm -f "${STATE:?}/${1:?}"
+}
+
+what=${1:-zeigen}
+[ $# -gt 0 ] && shift
+case $what in
+zeigen) zeigen ;;
+anwenden | zurueck)
+    [ $# -gt 0 ] || set -- karte wlan dienste
+    for t; do case $t in karte | wlan | dienste) ;; *) echo "unbekannt: $t" >&2; exit 2 ;; esac; done
+    need_root
+    mkdir -p "$STATE" || exit 1
+    rc=0
+    for t; do
+        if [ "$what" = anwenden ]; then an "$t"; else aus "$t"; fi || { echo "$t: gescheitert" >&2; rc=1; continue; }
+        echo "$t: $what"
+    done
+    exit $rc
+    ;;
+*) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

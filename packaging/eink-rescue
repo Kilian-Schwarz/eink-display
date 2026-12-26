@@ -1,0 +1,18 @@
+#!/bin/sh
+# Rettet einen Rahmen, dessen laufende Version keine Updates mehr findet.
+# Wöchentlich von eink-rescue.timer gestartet. Hat die laufende Version seit
+# drei Wochen keine Antwort vom Updateserver bekommen, sucht die Grundversion
+# selbst. Startwächter und Probe gelten dabei wie immer.
+ROOT=${EINK_ROOT:-/opt/eink}
+BASE=${EINK_BASE:-/usr/lib/eink/eink}
+DATA=${EINK_DATA_DIR:-/var/lib/eink}
+MINUTES=${EINK_RESCUE_MIN:-30240}
+export EINK_ROOT="$ROOT"
+
+grep -q '"auto_update": *false' "$DATA/eink.json" 2>/dev/null && exit 0
+[ -x "$BASE" ] && [ -d "$ROOT/versions" ] || exit 0
+[ ! -e "$ROOT/pending" ] || exit 0
+# `checked` schreibt das Programm nach jeder gelungenen Suche.
+[ -z "$(find "$ROOT/checked" -mmin "-$MINUTES" 2>/dev/null)" ] || exit 0
+echo "eink-rescue: seit Wochen keine Updatesuche, die Grundversion übernimmt" >&2
+exec "$BASE" update

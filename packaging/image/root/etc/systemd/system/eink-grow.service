@@ -1,0 +1,18 @@
+[Unit]
+Description=E-Ink-Bilderrahmen: ganze Karte nutzen
+DefaultDependencies=no
+After=systemd-remount-fs.service
+# Erst danach gilt der erste Start als erledigt und die Kennung wird gespeichert.
+Wants=first-boot-complete.target
+Before=first-boot-complete.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/eink/eink-grow
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=sysinit.target

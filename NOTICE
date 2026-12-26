@@ -1,0 +1,11 @@
+Required Notice: Copyright 2026 Kilian Schwarz
+
+E-Ink Display steht unter der PolyForm Noncommercial License 1.0.0 (Datei LICENSE).
+
+Fremde Teile behalten ihre eigene Lizenz:
+- Befehlsfolgen der Displays und die Wellenform GRAY4_DEMO nach dem Treiber von Waveshare (MIT)
+- Wellenform GRAY4_FACTORY von Seeed Studio (MIT), bezogen über cleishm/idfxx_epaper_uc8179 (Apache-2.0)
+- Symbole der Oberfläche: Lucide (ISC), siehe crates/eink-web/assets/js/core/icons.LICENSE.txt
+- Schriften: SIL Open Font License 1.1, siehe crates/eink-render/fonts/OFL.txt und crates/eink-web/assets/css/fonts/OFL.txt
+- Schlüssel der Paketquellen von NetBird und Tailscale in packaging/fernzugriff/schluessel
+- Rust-Pakete: alle Texte in crates/eink-web/assets/lizenzen.txt

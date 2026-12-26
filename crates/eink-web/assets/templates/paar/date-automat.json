@@ -1,0 +1,28 @@
+{
+ "name": "Date-Automat",
+ "about": "Jeden Tag ein neuer Vorschlag für den Abend zu zweit",
+ "purposes": ["paar","spruch"],
+ "family": "plakat",
+ "style": "retro",
+ "preview": {"at":"2027-05-14T17:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":640,"y":236,"width":58,"height":76,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8,"ry":8,"onColor":{"fill":"#000000","stroke":"#000000"}}},
+  {"id":"shape-2","type":"shape","x":681.3,"y":271.6,"width":180.5,"height":18,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":9,"ry":9,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":285.4221613187387},
+  {"id":"shape-3","type":"shape","x":702,"y":54,"width":76,"height":76,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":38,"ry":38,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape-4","type":"shape","x":719,"y":71,"width":18,"height":18,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":9,"ry":9}},
+  {"id":"shape-5","type":"shape","x":40,"y":16,"width":610,"height":448,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":44,"ry":44,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-6","type":"shape","x":78,"y":34,"width":534,"height":104,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":52,"ry":52,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"text","type":"text","x":100,"y":36,"width":490,"height":100,"properties":{"text":"Date-Abend","fontSize":84,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":60,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"shape-7","type":"shape","x":78,"y":156,"width":166,"height":146,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":14,"ry":14}},
+  {"id":"text-2","type":"text","x":88,"y":160,"width":146,"height":139,"properties":{"text":"♥","fontSize":112,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":112,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"shape-8","type":"shape","x":262,"y":156,"width":166,"height":146,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":14,"ry":14}},
+  {"id":"text-3","type":"text","x":272,"y":160,"width":146,"height":139,"properties":{"text":"♥","fontSize":112,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":112,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"shape-9","type":"shape","x":446,"y":156,"width":166,"height":146,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":14,"ry":14}},
+  {"id":"text-4","type":"text","x":456,"y":160,"width":146,"height":139,"properties":{"text":"♥","fontSize":112,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":112,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"shape-10","type":"shape","x":78,"y":320,"width":534,"height":122,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":14,"ry":14,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"vorschlag","type":"text","x":94,"y":326,"width":502,"height":110,"properties":{"text":"Picknick auf dem Teppich","fontSize":48,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Picknick auf dem Teppich","Spaziergang mit Pommes","Tanzen in der Küche","Erst Pizza, dann Karten","Handys aus, Kerze an"]}],"askDay":true,"slot":"vorschlag","ask":"Was könnte herauskommen?","askHint":"Je Zeile ein Vorschlag, jeden Tag kommt der nächste","askMax":40}}
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "name": "Zitat",
+ "about": "Ein Satz, der bleiben soll",
+ "purposes": ["spruch","schlicht"],
+ "family": "edel",
+ "style": "edel",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":20,"y":20,"width":760,"height":440,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0}},
+  {"id":"shape-2","type":"shape","x":28,"y":28,"width":744,"height":424,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":1,"rx":0,"ry":0}},
+  {"id":"text","type":"text","x":330,"y":6,"width":140,"height":150,"properties":{"text":"„","fontSize":190,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"bottom","minFontSize":190,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"spruch","type":"text","x":84,"y":172,"width":632,"height":176,"properties":{"text":"Man muss das Leben tanzen, solange die Musik spielt.","fontSize":50,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"spruch","ask":"Welcher Satz?","askRows":3,"askMax":110}},
+  {"id":"shape-3","type":"shape","x":360,"y":366,"width":80,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"von","type":"text","x":200,"y":380,"width":400,"height":48,"properties":{"text":"Oma Hedwig","fontSize":30,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"von","ask":"Von wem ist er?","askMax":28}}
+ ]
+}

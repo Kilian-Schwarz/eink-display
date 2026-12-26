@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.0.0-dev"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+
+# Einzige Stelle für Versionen. Crates verweisen mit `workspace = true` darauf.
+[workspace.dependencies]
+eink-core = { path = "crates/eink-core" }
+eink-image = { path = "crates/eink-image" }
+eink-panel = { path = "crates/eink-panel" }
+eink-render = { path = "crates/eink-render" }
+eink-sources = { path = "crates/eink-sources" }
+eink-schedule = { path = "crates/eink-schedule" }
+eink-device = { path = "crates/eink-device" }
+eink-sync = { path = "crates/eink-sync" }
+eink-web = { path = "crates/eink-web" }
+
+http-body = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "json", "multipart"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
+swash = "0.2"
+tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+png = "0.18"
+zune-jpeg = "0.5"
+jpeg-encoder = "0.6"
+qrcodegen = "1.8"
+bcrypt = "0.17"
+ring = "0.17"
+ed25519-compact = { version = "2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+libc = "0.2"
+flate2 = "1"
+log = "0.4"
+
+# Ohne Debug-Infos bleiben die Bauverzeichnisse klein.
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+# Kein panic=abort: Beim Abbau des Panel-Guards wird das Display stromlos geschaltet.

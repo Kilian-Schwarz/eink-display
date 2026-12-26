@@ -1,0 +1,42 @@
+[
+  {
+    "type": "waveshare_7in5_v2",
+    "name": "Waveshare 7.5\" V2 (Black/White)",
+    "width": 800,
+    "height": 480,
+    "colors": [
+      "#000000",
+      "#FFFFFF"
+    ],
+    "color_names": [
+      "Black",
+      "White"
+    ],
+    "driver": "epd7in5_V2",
+    "refresh_sec": 5
+  },
+  {
+    "type": "waveshare_7in3_e",
+    "name": "Waveshare 7.3\" E (6-Color Spectra 6)",
+    "width": 800,
+    "height": 480,
+    "colors": [
+      "#000000",
+      "#FFFFFF",
+      "#FF0000",
+      "#FFFF00",
+      "#00FF00",
+      "#0000FF"
+    ],
+    "color_names": [
+      "Black",
+      "White",
+      "Red",
+      "Yellow",
+      "Green",
+      "Blue"
+    ],
+    "driver": "epd7in3e",
+    "refresh_sec": 25
+  }
+]

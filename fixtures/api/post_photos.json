@@ -1,0 +1,35 @@
+{
+  "filename": "beispiel-1.jpg",
+  "meta": {
+    "filename": "beispiel-1.jpg",
+    "original_name": "Ausflug.jpg",
+    "uploaded_at": "2027-02-10T17:00:00Z",
+    "size": 240123,
+    "width": 1600,
+    "height": 960,
+    "mime_type": "image/jpeg",
+    "has_thumb": true
+  },
+  "extra": {
+    "focus": {
+      "x": 0.5,
+      "y": 0.25
+    },
+    "fit": "cover",
+    "hidden": false,
+    "adjust": {
+      "auto": true,
+      "brightness": 0,
+      "contrast": 0,
+      "sharpness": 0,
+      "lift": 50
+    },
+    "taken_at": "2026-08-02T12:30:00Z",
+    "caption": "Am See",
+    "rotate": 0
+  },
+  "warnings": [
+    "dark"
+  ],
+  "duplicate_of": null
+}

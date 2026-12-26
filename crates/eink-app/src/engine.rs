@@ -1,0 +1,1476 @@
+//! Der Ablauf hinter dem Bild: Plan auflösen, Daten holen lassen, rendern,
+//! entscheiden. [`Core`] kennt weder Fäden noch echte Zeit; `serve` treibt ihn
+//! an, Tests ebenso.
+
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use eink_core::ports::FrameDownload;
+use eink_core::*;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, Zoned};
+
+use crate::decide::{decide, Decision, WearNow, MANUAL_GAP};
+use crate::detect::swapped;
+use crate::feeds::{Cadence, Feeds};
+use crate::panel::{self, How};
+use crate::thumbs::{self, Prepared, Stamp, Thumbs};
+
+/// Fängt Sprünge der Uhr ab.
+pub const MAX_SLEEP: Duration = Duration::from_secs(15 * 60);
+/// So lange wartet ein Seitenwechsel auf seine Daten.
+const SOURCE_WAIT: Duration = Duration::from_secs(25);
+/// Mehrere Speicherungen kurz nacheinander ergeben ein Bild.
+const SETTLE: Duration = Duration::from_secs(20);
+/// So lange ruht die Arbeit an Vorschaubildern nach einer Änderung.
+const THUMB_SETTLE: Duration = Duration::from_millis(300);
+const UNSYNCED_POLL: Duration = Duration::from_secs(30);
+const WEAR_FLUSH: Duration = Duration::from_secs(6 * 3600);
+const RETRY: [Duration; 4] = [
+    Duration::from_secs(60),
+    Duration::from_secs(300),
+    Duration::from_secs(1800),
+    Duration::from_secs(3600),
+];
+/// Am Gerät gemessene Helligkeit der geladenen Graustufen (sRGB).
+pub const GRAY_LEVELS: [u8; 4] = [0, 75, 188, 255];
+/// Ruhezeit der Uhr, wenn keine allgemeine eingestellt ist.
+const CLOCK_QUIET: (&str, &str) = ("23:00", "06:00");
+
+pub enum Msg {
+    Render(RenderRequest, Reply<RenderReply>),
+    /// Bild des Plans für `eink client`.
+    Frame(Option<PanelMode>, Reply<FrameDownload>),
+    /// Text eines Elements für die Prüfung im Editor.
+    Text(String, Props, Reply<Option<String>>),
+    Show(Option<Override>),
+    /// Dasselbe samt Zeitpunkt, von hier oder vom anderen Rahmen.
+    Over { over: Option<Override>, set_at: Option<Timestamp>, manual: bool },
+    /// Gemeinsamer Versatz der Abrufe gekoppelter Rahmen.
+    Seed(u64),
+    Changed(Change),
+    /// Im Briefkasten liegen neue Daten.
+    Fetched,
+    /// Jemand wartet auf Vorschaubilder (`Shared::thumbs`).
+    Wanted,
+    PanelDone(Result<Refreshed, PanelError>),
+    Found { found: PanelFound, real: bool },
+    /// Einrichtung und Meldungen; `None` = zurück zum Plan.
+    Screen(Option<Screen>),
+    Stop,
+}
+
+impl Msg {
+    /// Darauf wartet ein Mensch: Ein halbes Vorschaubild wird dafür verworfen.
+    pub fn urgent(&self) -> bool {
+        matches!(self, Msg::Render(..) | Msg::Text(..) | Msg::Show(_) | Msg::Screen(_) | Msg::Stop)
+            || matches!(self, Msg::Over { manual: true, .. })
+    }
+}
+
+pub enum Job {
+    Fetch(Vec<SourceKey>),
+    Show { frame: Arc<Frame>, how: How, manual: bool },
+    Detect,
+}
+
+/// Der Zeitpunkt gehört dem Rahmen, der abgerufen hat; `None` = jetzt.
+pub type FetchResult = (SourceKey, Result<SourceData, FetchError>, Option<Timestamp>);
+
+/// Was andere Fäden ohne Umweg über die Engine lesen.
+pub struct Shared {
+    pub view: Mutex<View>,
+    /// Fertige Abrufe. Der `fetch`-Faden meldet sich erst nach dem ganzen
+    /// Stapel, eine hängende Quelle hält die übrigen trotzdem nicht auf.
+    pub mailbox: Mutex<Vec<FetchResult>>,
+    pub thumbs: Mutex<Thumbs>,
+    /// Dringende Nachrichten, die noch in der Leitung stecken.
+    pub waiting: AtomicU32,
+}
+
+pub struct View {
+    pub status: Status,
+    pub shown: Option<Arc<Frame>>,
+    pub found: PanelFound,
+    /// `Clock::mono`, ab dem ein automatischer Vollrefresh erlaubt ist.
+    pub full_allowed: Duration,
+    pub manual_allowed: Duration,
+    pub takes_s: u32,
+}
+
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Zeitpunkt, der auch vor dem Start des Programms liegen kann.
+#[derive(Clone, Copy)]
+struct Since {
+    mono: Duration,
+    before: Duration,
+}
+
+impl Since {
+    fn elapsed(self, mono: Duration) -> Duration {
+        mono.saturating_sub(self.mono) + self.before
+    }
+}
+
+struct Setup {
+    model: eink_panel::Model,
+    record: PanelRecord,
+    real: bool,
+}
+
+struct Busy {
+    frame: Arc<Frame>,
+    page: Option<Resolved>,
+    save: bool,
+}
+
+struct Preview {
+    req: RenderRequest,
+    reply: Reply<RenderReply>,
+    deadline: Option<Duration>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Quiet {
+    /// Eingestellte Ruhezeit: nichts geschieht von selbst.
+    all: bool,
+    /// Uhren zeigen keine Uhrzeit.
+    clocks: bool,
+}
+
+pub struct Core {
+    store: Store,
+    clock: Arc<dyn Clock>,
+    shared: Arc<Shared>,
+    pub jobs: Vec<Job>,
+    feeds: Feeds,
+    seed: u64,
+
+    setup: Option<Setup>,
+    screen: Option<Screen>,
+    state: State,
+    wear: Wear,
+    wear_unsaved: bool,
+    wear_saved: Duration,
+
+    /// Bild am Panel; `known` = in diesem Prozess gezeigt.
+    shown: Option<Arc<Frame>>,
+    known: bool,
+    /// Das gespeicherte Bild könnte eine alte Uhrzeit enthalten.
+    crashed: bool,
+    page: Option<Resolved>,
+    since: Option<Timestamp>,
+    last_full: Option<Since>,
+    last_partial: Option<Since>,
+    last_partial_at: Option<Timestamp>,
+    partials: u32,
+    /// Am Panel steht etwas anderes als in `last_frame.bin`.
+    unsaved: bool,
+    /// Beim Start fehlten womöglich Zählungen.
+    lossy: bool,
+
+    target: Option<(Option<Resolved>, Quiet, bool)>,
+    keys: Vec<SourceKey>,
+    dirty: bool,
+    manual: bool,
+    /// Ruhezeit und Pause: das eine Bild zu Beginn ist erledigt.
+    rested: bool,
+    has_live: bool,
+    valid: Option<Validity>,
+    change_at: Option<Duration>,
+    hold_until: Option<Duration>,
+    wait_until: Option<Duration>,
+    next: Option<(Timestamp, Option<Resolved>)>,
+    busy: Option<Busy>,
+    failures: u32,
+    error: Option<String>,
+    previews: VecDeque<Preview>,
+    texts: Vec<TextWish>,
+    client_night: Option<FrameDownload>,
+    stopping: bool,
+
+    prepared: Prepared,
+    /// Seiten, deren Vorschaubild noch zu prüfen ist.
+    thumb_todo: VecDeque<String>,
+    thumb_day: u32,
+    thumbs_at: Duration,
+    /// Letzte Vorschau des Editors, klein: Wird sie gespeichert, ist das
+    /// Vorschaubild schon fertig.
+    last_small: Option<(Stamp, Vec<u8>)>,
+}
+
+impl Core {
+    pub fn new(store: Store, clock: Arc<dyn Clock>, seed: u64) -> Self {
+        let state = store.state();
+        let wear = store.wear();
+        let lossy = !wear.clean || wear.before > 0;
+        let mono = clock.mono();
+        let shown = store.last_frame().map(Arc::new);
+        let shared = Arc::new(Shared {
+            view: Mutex::new(View {
+                status: empty_status(&wear),
+                shown: shown.clone(),
+                found: PanelFound::Checking,
+                full_allowed: Duration::ZERO,
+                manual_allowed: Duration::ZERO,
+                takes_s: 5,
+            }),
+            mailbox: Mutex::new(Vec::new()),
+            thumbs: Mutex::new(Thumbs::open(&store.dir().join("cache"))),
+            waiting: AtomicU32::new(0),
+        });
+        // Ohne gestellte Uhr ist der Abstand unbekannt, dann gilt er als neu.
+        let last_full = state.last_full.map(|t| Since {
+            mono,
+            before: Duration::try_from(clock.now().duration_since(t)).unwrap_or_default(),
+        });
+        Core {
+            feeds: Feeds::new(store.clone()),
+            prepared: Prepared::open(&store.dir().join("cache")),
+            crashed: !wear.clean,
+            store,
+            clock,
+            shared,
+            jobs: Vec::new(),
+            seed,
+            setup: None,
+            screen: None,
+            since: state.last_full,
+            state,
+            wear,
+            wear_unsaved: false,
+            wear_saved: mono,
+            shown,
+            known: false,
+            page: None,
+            last_full,
+            last_partial: None,
+            last_partial_at: None,
+            partials: 0,
+            unsaved: false,
+            lossy,
+            target: None,
+            keys: Vec::new(),
+            dirty: true,
+            manual: false,
+            rested: false,
+            has_live: true,
+            valid: None,
+            change_at: None,
+            hold_until: None,
+            wait_until: None,
+            next: None,
+            busy: None,
+            failures: 0,
+            error: None,
+            previews: VecDeque::new(),
+            texts: Vec::new(),
+            client_night: None,
+            stopping: false,
+            thumb_todo: VecDeque::new(),
+            thumb_day: 0,
+            thumbs_at: Duration::ZERO,
+            last_small: None,
+        }
+    }
+
+    pub fn shared(&self) -> Arc<Shared> {
+        self.shared.clone()
+    }
+
+    pub fn wear(&self) -> &Wear {
+        &self.wear
+    }
+
+    /// Fertig, sobald kein Bild mehr läuft.
+    pub fn stopped(&self) -> bool {
+        self.stopping && self.busy.is_none()
+    }
+
+    /// Letzte Schreibvorgänge vor dem Ende.
+    pub fn shutdown(&mut self) {
+        if let (true, Some(f)) = (self.unsaved && self.known, self.shown.clone()) {
+            self.save_state(Some(&f));
+        }
+        self.save_wear(true);
+    }
+
+    pub fn handle(&mut self, msg: Msg) {
+        let mono = self.clock.mono();
+        if msg.urgent() {
+            // Nur dieser Faden zieht ab, also bleibt es bis dahin über null.
+            if self.shared.waiting.load(Ordering::SeqCst) > 0 {
+                self.shared.waiting.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        match msg {
+            Msg::Render(req, reply) => {
+                self.previews.retain(|p| p.req.client_id != req.client_id);
+                self.previews.push_back(Preview { req, reply, deadline: None });
+            }
+            Msg::Text(kind, props, reply) => {
+                let until = self.clock.mono() + SOURCE_WAIT;
+                self.texts.push(TextWish { page: self.text_page(&kind, props), kind, reply, until });
+            }
+            Msg::Frame(mode, reply) => {
+                if let Some(f) = self.client_frame(mode) {
+                    reply.send(f);
+                }
+            }
+            Msg::Show(ov) => {
+                let at = ov.as_ref().map(|_| self.clock.now());
+                self.set_over(ov, at, true);
+            }
+            Msg::Over { over, set_at, manual } => self.set_over(over, set_at, manual),
+            Msg::Seed(seed) => {
+                self.seed = seed;
+                self.dirty = true;
+            }
+            Msg::Changed(what) => {
+                self.thumbs_changed(&what);
+                self.thumbs_at = mono + THUMB_SETTLE;
+                if matches!(what, Change::Hass | Change::All) {
+                    self.feeds.forget_hass();
+                }
+                let choice = self.store.prefs().panel_type.display_type();
+                if let (Some(want), Some(s)) = (choice, &self.setup) {
+                    if s.real && want != s.record.display_type {
+                        self.jobs.push(Job::Detect);
+                    }
+                }
+                self.next = None;
+                self.change_at = Some(mono + SETTLE);
+            }
+            Msg::Fetched => {
+                self.dirty |= self.collect();
+                // Seiten, die ohne ihre Daten gezeichnet wurden, sind jetzt überholt.
+                self.queue_thumbs();
+            }
+            Msg::Wanted => {}
+            Msg::PanelDone(r) => self.panel_done(r),
+            Msg::Found { found, real } => self.found(found, real),
+            Msg::Screen(s) => {
+                // Ein Handgriff am Gerät, das Display soll gleich antworten.
+                // Auch beim Wegnehmen: Sonst bliebe etwa ein Kopplungscode bis zu 180 s stehen.
+                self.manual |= s.is_some() || self.screen.is_some();
+                self.screen = s;
+                self.dirty = true;
+            }
+            Msg::Stop => self.stopping = true,
+        }
+    }
+
+    fn set_over(&mut self, over: Option<Override>, set_at: Option<Timestamp>, manual: bool) {
+        self.state.over_set_at = set_at;
+        self.state.over = over;
+        self.save_state(None);
+        self.manual |= manual;
+        self.dirty = true;
+        self.next = None;
+        self.rested = false;
+    }
+
+    fn tz(&self) -> TimeZone {
+        crate::timezone(&self.store.prefs().timezone)
+    }
+
+    fn collect(&mut self) -> bool {
+        let done = std::mem::take(&mut *lock(&self.shared.mailbox));
+        let (now, mono) = (self.clock.now(), self.clock.mono());
+        let mut mine = false;
+        for (key, r, at) in done {
+            mine |= self.keys.contains(&key);
+            self.feeds.done(key, r, at, now, mono);
+        }
+        mine
+    }
+
+    fn found(&mut self, found: PanelFound, real: bool) {
+        self.setup = None;
+        if let PanelFound::Ready(record) = &found {
+            let old = self.store.panel_record();
+            if real {
+                if swapped(old.as_ref(), record) {
+                    log::warn!("anderes Display erkannt, Zähler beginnen neu");
+                    self.new_panel();
+                }
+                let same = old.is_some_and(|o| PanelRecord { checked: record.checked, ..o } == *record);
+                if !same {
+                    // Davor kann ein Testbild gelaufen sein.
+                    self.known = false;
+                    self.crashed = true;
+                    warn(self.store.set_panel_record(record));
+                }
+                if self.store.raw_settings().display_type != record.display_type {
+                    let kind = record.display_type.clone();
+                    warn(self.store.edit_settings(|s| s.display_type = kind));
+                }
+            }
+            self.setup = panel::model(&record.display_type)
+                .map(|model| Setup { model, record: record.clone(), real });
+            self.failures = 0;
+            self.wait_until = None;
+            self.dirty = true;
+        }
+        self.error = match &found {
+            PanelFound::NoHardware => Some("Kein Display gefunden, Kabel prüfen".into()),
+            PanelFound::Unsupported { name } => Some(format!("Display {name} wird nicht unterstützt")),
+            PanelFound::Confirm { .. } | PanelFound::Choose { .. } => {
+                Some("Bitte das angeschlossene Display auswählen".into())
+            }
+            PanelFound::Ready(_) | PanelFound::Checking => None,
+        };
+        lock(&self.shared.view).found = found;
+    }
+
+    /// Display getauscht: Was über das alte bekannt war, gilt nicht mehr.
+    fn new_panel(&mut self) {
+        if self.wear.totals != Counts::default() {
+            let name = format!("wear-{}.json", self.clock.now().as_second());
+            if let Ok(old) = serde_json::to_vec(&self.wear) {
+                warn(std::fs::write(self.store.dir().join(name), old));
+            }
+        }
+        self.wear = Wear::default();
+        self.wear_unsaved = true;
+        self.shown = None;
+        self.known = false;
+        self.last_full = None;
+        self.partials = 0;
+        self.state.frame = None;
+        self.state.last_full = None;
+        self.save_state(None);
+        self.save_wear(false);
+    }
+
+    fn panel_done(&mut self, r: Result<Refreshed, PanelError>) {
+        let Some(job) = self.busy.take() else { return };
+        let (now, mono) = (self.clock.now(), self.clock.mono());
+        let here = Some(Since { mono, before: Duration::ZERO });
+        let refreshed = match r {
+            Ok(r) => r,
+            Err(PanelError::TooSoon(wait)) => {
+                self.wait_until = Some(mono + wait.max(Duration::from_secs(1)));
+                return;
+            }
+            Err(e) => {
+                let wait = RETRY[(self.failures as usize).min(RETRY.len() - 1)];
+                log::error!("{e}, neuer Versuch in {} min", wait.as_secs() / 60);
+                self.failures += 1;
+                self.error = Some(e.to_string());
+                self.shown = None;
+                self.known = false;
+                self.wait_until = Some(mono + wait);
+                return;
+            }
+        };
+        self.failures = 0;
+        self.error = None;
+        self.known = true;
+        self.crashed = false;
+        if self.page != job.page || self.since.is_none() {
+            self.since = Some(now);
+        }
+        self.page = job.page;
+        self.shown = Some(job.frame.clone());
+        lock(&self.shared.view).shown = Some(job.frame.clone());
+        // Ab jetzt gilt das Ende als unsauber, bis `shutdown` alles sichert.
+        if self.wear.clean {
+            self.save_wear(false);
+        }
+        let wears = self.setup.as_ref().is_some_and(|s| s.real);
+        let zoned = now.to_zoned(self.tz());
+        let mut count = |kind, n| {
+            if wears {
+                self.wear.record(kind, n, &zoned);
+                self.wear_unsaved = true;
+            }
+        };
+        self.unsaved = !(job.save && refreshed == Refreshed::Full);
+        match refreshed {
+            Refreshed::Partial(n) => {
+                count(RefreshKind::Partial, n);
+                self.partials += n;
+                self.last_partial = here;
+                self.last_partial_at = Some(now);
+            }
+            Refreshed::Full => {
+                count(
+                    if job.frame.mode == PanelMode::Gray4 { RefreshKind::Gray } else { RefreshKind::Full },
+                    1,
+                );
+                self.partials = 0;
+                self.last_full = here;
+                self.state.last_full = Some(now);
+                self.state.mode = Some(job.frame.mode);
+                // Das Auffrischen der Uhr schont die Karte: Das Bild kommt erst
+                // beim Beenden wieder in die Datei.
+                if job.save {
+                    self.state.frame = Some(job.frame.hash().to_string());
+                    self.save_state(Some(&job.frame));
+                    self.save_wear(false);
+                    let at = now.to_string();
+                    warn(self.store.edit_settings(|s| s.last_client_refresh = at));
+                } else {
+                    self.save_state(None);
+                }
+            }
+        }
+    }
+
+    fn save_state(&mut self, frame: Option<&Frame>) {
+        if let Some(f) = frame {
+            self.state.frame = Some(f.hash().to_string());
+        }
+        warn(self.store.set_state(&self.state, frame));
+    }
+
+    fn save_wear(&mut self, clean: bool) {
+        if self.wear_unsaved || self.wear.clean != clean {
+            self.wear.clean = clean;
+            warn(self.store.set_wear(&self.wear));
+            self.wear_unsaved = false;
+        }
+        self.wear_saved = self.clock.mono();
+    }
+
+    /// Profil des eigenen Panels, bei anderem Modus das des Gegenstücks.
+    fn profile(&self, wanted: Option<PanelMode>) -> PanelProfile {
+        let (prefs, settings) = (self.store.prefs(), self.store.settings());
+        let loaded = self
+            .setup
+            .as_ref()
+            .is_some_and(|s| s.record.gray4 == Some(Gray4Source::Registers));
+        let color = match &self.setup {
+            Some(s) => s.model == eink_panel::Model::Epd7in3e,
+            None => settings.display().base_mode() == PanelMode::Color6,
+        };
+        let own = match prefs.panel_mode {
+            _ if color => PanelMode::Color6,
+            PanelChoice::Mono => PanelMode::Mono,
+            PanelChoice::Gray4 => PanelMode::Gray4,
+            PanelChoice::Auto if loaded => PanelMode::Gray4,
+            PanelChoice::Auto => PanelMode::Mono,
+        };
+        PanelProfile {
+            gray_levels: prefs.gray_levels.or(Some(GRAY_LEVELS)),
+            rotate180: prefs.rotate180,
+            atkinson: settings.dither_algorithm == "atkinson",
+            ..PanelProfile::new(wanted.unwrap_or(own))
+        }
+    }
+
+    fn quiet(&self, z: &Zoned) -> Quiet {
+        let s = self.store.settings();
+        if !s.sleep_start.is_empty() && !s.sleep_end.is_empty() {
+            let all = eink_schedule::in_quiet(&s.sleep_start, &s.sleep_end, z);
+            return Quiet { all, clocks: all };
+        }
+        let clocks = self.store.prefs().clock_quiet
+            && eink_schedule::in_quiet(CLOCK_QUIET.0, CLOCK_QUIET.1, z);
+        Quiet { all: false, clocks }
+    }
+
+    /// "Jetzt anzeigen" mit festem Ende, solange es gilt.
+    fn active_override(&self, plan: &Plan, active: Option<&str>, z: &Zoned) -> Option<Override> {
+        let mut ov = self.state.over.clone()?;
+        let until = ov.until.or_else(|| {
+            let set = self.state.over_set_at?.to_zoned(z.time_zone().clone());
+            Some(eink_schedule::override_until(plan, &set, active, &self.store))
+        })?;
+        ov.until = Some(until);
+        (z.timestamp() < until).then_some(ov)
+    }
+
+    fn page_of(&self, target: &Target) -> Page {
+        match target {
+            Target::Design(id) => match self.store.design(id) {
+                Ok(d) => Page::Design(at_place(d, &self.store.prefs().place)),
+                Err(_) => Page::Builtin,
+            },
+            Target::Photo(name) => Page::Photo(name.clone()),
+            Target::Builtin => Page::Builtin,
+        }
+    }
+
+    fn cadence(&self) -> Cadence {
+        Cadence::new(&self.store.settings(), self.seed)
+    }
+
+    /// Erledigt alles, was jetzt ansteht, und sagt, wie lange geschlafen
+    /// werden darf. Aufträge stehen danach in `jobs`.
+    pub fn turn(&mut self) -> Duration {
+        let mine = self.collect();
+        self.dirty |= mine;
+        let sleep = if self.stopping { MAX_SLEEP } else { self.panel_turn() };
+        let sleep = sleep.min(self.preview_turn()).min(self.text_turn());
+        let sleep = if self.stopping { sleep } else { sleep.min(self.thumb_turn()) };
+        self.publish();
+        sleep.min(MAX_SLEEP)
+    }
+
+    fn panel_turn(&mut self) -> Duration {
+        let mono = self.clock.mono();
+        if self.busy.is_some() {
+            return MAX_SLEEP;
+        }
+        let synced = self.clock.synced();
+        if !synced && !self.manual && self.screen.is_none() {
+            return UNSYNCED_POLL;
+        }
+        let z = self.clock.now().to_zoned(self.tz());
+        let now = z.timestamp();
+        let until = |t: Timestamp| Duration::try_from(t.duration_since(now)).unwrap_or_default();
+
+        if let Some(at) = self.change_at {
+            if mono < at && !self.manual {
+                return at - mono;
+            }
+            self.change_at = None;
+            self.dirty = true;
+            self.rested = false;
+        }
+
+        // Was soll gezeigt werden?
+        let (plan, _) = self.store.plan();
+        let active = self.store.active_id();
+        let ov = self.active_override(&plan, active.as_deref(), &z);
+        let paused = ov.as_ref().is_some_and(|o| matches!(o.show, OverrideShow::Hold { hold: true }));
+        let resolved = if self.screen.is_some() {
+            None
+        } else if let (true, Some(page)) = (paused, &self.page) {
+            Some(page.clone())
+        } else {
+            Some(eink_schedule::resolve(&plan, ov.as_ref(), &z, active.as_deref(), &self.store))
+        };
+        let next_stale = self.next.as_ref().is_none_or(|(at, _)| *at <= now);
+        if next_stale {
+            let at = eink_schedule::next_change(&plan, ov.as_ref(), &z, active.as_deref(), &self.store, 48);
+            self.next = Some(match at {
+                Some(at) => {
+                    let later = at.to_zoned(z.time_zone().clone());
+                    let ov = ov.as_ref().filter(|o| o.until.is_some_and(|u| at < u));
+                    (at, Some(eink_schedule::resolve(&plan, ov, &later, active.as_deref(), &self.store)))
+                }
+                None => (now + jiff::SignedDuration::from_hours(24), None),
+            });
+        }
+
+        let quiet = self.quiet(&z);
+        let still = (quiet.all || paused) && self.screen.is_none();
+        let quiet = Quiet { all: quiet.all, clocks: quiet.clocks || paused };
+        let target = (resolved.clone(), quiet, paused);
+        let before = self.target.take();
+        let new_page = before.as_ref().is_none_or(|(p, ..)| {
+            p.as_ref().map(|r| &r.target) != resolved.as_ref().map(|r| &r.target)
+        });
+        if before.as_ref().is_some_and(|(_, q, p)| (*q, *p) != (quiet, paused)) {
+            self.dirty = true;
+            self.rested = false;
+        }
+        self.dirty |= new_page;
+        self.target = Some(target);
+
+        let page = match (&self.screen, &resolved) {
+            (Some(s), _) => Page::Screen(s.clone()),
+            (None, Some(r)) => self.page_of(&r.target),
+            (None, None) => Page::Builtin,
+        };
+        self.keys = eink_render::sources_of(&page, &self.store);
+        self.feeds.touch(&self.keys);
+
+        // Schlaf bis zum Ende der Ruhezeit bzw. Pause; nur ein Mensch weckt.
+        let edge = self.quiet_edge(&z);
+        let mut sleep = until(edge);
+        if let Some((at, _)) = &self.next {
+            if !quiet.all {
+                sleep = sleep.min(until(*at));
+            }
+        }
+        if self.wear_unsaved {
+            let left = WEAR_FLUSH.saturating_sub(mono.saturating_sub(self.wear_saved));
+            if left.is_zero() {
+                self.save_wear(false);
+            } else {
+                sleep = sleep.min(left);
+            }
+        }
+        if self.setup.is_none() {
+            return sleep;
+        }
+        if still && !self.manual && (self.rested || !(self.has_live || self.shown.is_none())) {
+            self.dirty = false;
+            return sleep;
+        }
+
+        let cadence = self.cadence();
+        if !still || self.manual {
+            let due = self.feeds.start_due(&self.keys, &cadence, &z, mono);
+            if !due.is_empty() {
+                self.hold_until = Some(mono + SOURCE_WAIT);
+                self.jobs.push(Job::Fetch(due));
+            }
+            if let Some(at) = self.feeds.next_due(&self.keys, &cadence, &z, mono) {
+                sleep = sleep.min(until(at));
+            }
+        }
+
+        // Auslöser durch Zeitablauf.
+        if self.valid.is_some_and(|v| v.at <= now) {
+            self.dirty = true;
+        }
+        let care = self.limits().max_untouched;
+        let rest = self.last_full.map(|t| care.saturating_sub(t.elapsed(mono)));
+        match rest {
+            Some(left) if left.is_zero() => self.dirty |= self.wait_until.is_none(),
+            Some(left) => sleep = sleep.min(left),
+            None => {}
+        }
+
+        if let Some(at) = self.wait_until {
+            // Nach einem Fehler des Panels zählt nur die Wartezeit, außer ein
+            // Mensch fragt.
+            if mono < at && (self.failures > 0 || !self.dirty) && !self.manual_retry() {
+                let sleep = sleep.min(at - mono);
+                // Ein Takt der Uhr weckt nicht, solange das Panel streikt.
+                return if self.failures > 0 { sleep } else { self.sleep_valid(sleep, still, now) };
+            }
+            self.dirty = true;
+            self.wait_until = None;
+        }
+        if !self.dirty {
+            return self.sleep_valid(sleep, still, now);
+        }
+
+        // Ein Seitenwechsel wartet kurz auf seine Daten, sonst flackert das
+        // Panel zweimal. Die Uhr wartet nicht.
+        let need = new_page || self.page.as_ref().map(|p| &p.target) != resolved.as_ref().map(|r| &r.target);
+        if let Some(at) = self.hold_until {
+            let missing = self.feeds.loading(&self.keys);
+            if need && self.feeds.in_flight(&self.keys) && mono < at && (missing || !self.manual) {
+                return sleep.min(at - mono);
+            }
+            self.hold_until = self.hold_until.filter(|_| self.feeds.in_flight(&self.keys));
+        }
+
+        let profile = self.profile(None);
+        let new = eink_render::render(&RenderInput {
+            page: &page,
+            at: &z,
+            clock_ok: synced,
+            quiet: quiet.clocks,
+            panel: &profile,
+            sources: &self.feeds,
+            media: &Media { keep: true, ..Media::new(&self.store, &self.prepared) },
+        });
+        self.valid = new.valid_until.filter(|v| v.at > now);
+        let color_clock = profile.mode == PanelMode::Color6 && ticks_on_color(&page);
+        self.has_live = !new.live.is_empty() || color_clock;
+        self.dirty = false;
+        let decision = self.decide(&new, &z, mono);
+        match decision {
+            Decision::Nothing => {
+                if self.shown.is_some() && resolved.is_some() && self.page != resolved {
+                    self.page = resolved;
+                    self.since = self.since.or(Some(now));
+                }
+                self.manual = false;
+                self.rested = true;
+            }
+            Decision::Wait(d) => {
+                self.wait_until = Some(mono + d);
+                sleep = sleep.min(d);
+            }
+            Decision::Partial(_) | Decision::Full(_) => {
+                let (how, save) = match decision {
+                    Decision::Partial(rects) => (How::Partial(rects), false),
+                    Decision::Full(why) => {
+                        log::info!("neues Bild: {why:?}");
+                        (How::Full, why != FullReason::PartialLimit && !color_clock)
+                    }
+                    _ => unreachable!(),
+                };
+                let frame = Arc::new(new.frame);
+                self.jobs.push(Job::Show { frame: frame.clone(), how, manual: self.manual });
+                self.busy = Some(Busy { frame, page: resolved, save });
+                self.manual = false;
+                self.rested = true;
+                return MAX_SLEEP;
+            }
+        }
+        self.sleep_valid(sleep, still, now)
+    }
+
+    /// Ein Mensch drückt nach einem Fehler auf "Jetzt anzeigen": einmal sofort.
+    fn manual_retry(&self) -> bool {
+        self.failures > 0 && self.manual
+    }
+
+    fn sleep_valid(&self, sleep: Duration, still: bool, now: Timestamp) -> Duration {
+        match self.valid {
+            Some(v) if !still => {
+                sleep.min(Duration::try_from(v.at.duration_since(now)).unwrap_or_default())
+            }
+            _ => sleep,
+        }
+    }
+
+    fn limits(&self) -> PanelLimits {
+        let model = self.setup.as_ref().map_or(eink_panel::Model::Epd7in5V2, |s| s.model);
+        panel::limits(model, self.profile(None).mode)
+    }
+
+    fn decide(&self, new: &Rendered, z: &Zoned, mono: Duration) -> Decision {
+        let limits = self.limits();
+        let mut wear = WearNow {
+            partials_since_full: self.partials,
+            since_full: self.last_full.map(|t| t.elapsed(mono)),
+            since_partial: self.last_partial.map(|t| t.elapsed(mono)),
+        };
+        // Nach einem Absturz kann statt des gespeicherten Bilds eine spätere
+        // Uhrzeit am Panel stehen.
+        let shown = self.shown.as_deref().filter(|_| self.known || !(self.crashed && self.has_live));
+        // Fester Rhythmus für den Vollrefresh: bei 5 Minuten zur vollen Stunde.
+        // Kurz nach einem frischen Bild fällt er aus, sonst blitzt das Panel
+        // schon nach der ersten Uhrzeit wieder ganz auf.
+        if let Some(max) = limits.max_partials.filter(|m| self.partials * 2 >= *m) {
+            if self.valid.is_some_and(|v| v.weight == Weight::Tick && on_beat(z, v.at, max)) {
+                wear.partials_since_full = max;
+            }
+        }
+        let d = decide(shown, new, &wear, &limits, self.manual);
+        if matches!(d, Decision::Partial(_)) && !self.known {
+            return decide(None, new, &wear, &limits, self.manual);
+        }
+        d
+    }
+
+    /// Nächster Beginn oder nächstes Ende einer Ruhezeit.
+    fn quiet_edge(&self, z: &Zoned) -> Timestamp {
+        let s = self.store.settings();
+        let set = !s.sleep_start.is_empty() && !s.sleep_end.is_empty();
+        let edges = if set {
+            [s.sleep_start.as_str(), s.sleep_end.as_str()]
+        } else if self.store.prefs().clock_quiet && self.has_live {
+            [CLOCK_QUIET.0, CLOCK_QUIET.1]
+        } else {
+            return Timestamp::MAX;
+        };
+        edges
+            .iter()
+            .filter_map(|t| next_time(t, z))
+            .min()
+            .unwrap_or(Timestamp::MAX)
+    }
+
+    fn preview_turn(&mut self) -> Duration {
+        let mono = self.clock.mono();
+        let mut sleep = MAX_SLEEP;
+        self.previews.retain(|p| !p.reply.is_abandoned());
+        for i in 0..self.previews.len() {
+            let (page, resolved, z) = self.preview_page(&self.previews[i].req);
+            let keys = eink_render::sources_of(&page, &self.store);
+            self.feeds.touch(&keys);
+            let started = {
+                let c = self.cadence();
+                let now = self.clock.now().to_zoned(self.tz());
+                self.feeds.start_due(&keys, &c, &now, mono)
+            };
+            if !started.is_empty() {
+                self.jobs.push(Job::Fetch(started));
+            }
+            let p = &mut self.previews[i];
+            if p.req.wait_sources && self.feeds.in_flight(&keys) {
+                let at = *p.deadline.get_or_insert(mono + SOURCE_WAIT);
+                if mono < at {
+                    sleep = sleep.min(at - mono);
+                    continue;
+                }
+            }
+            let Some(p) = self.previews.remove(i) else { break };
+            let profile = self.profile(p.req.mode);
+            let plan = matches!(p.req.page, PageRef::PlanAt);
+            let edited = match &p.req.page {
+                PageRef::Photo { name, extra: Some(e) } => Some((name.as_str(), e)),
+                _ => None,
+            };
+            let out = eink_render::render(&RenderInput {
+                page: &page,
+                at: &z,
+                clock_ok: p.req.at.is_some() || self.clock.synced(),
+                quiet: plan && self.quiet(&z).clocks,
+                panel: &profile,
+                sources: &self.feeds,
+                media: &Media {
+                    photo: edited,
+                    // Jede Zwischengröße beim Ziehen zu behalten kostete die Karte.
+                    keep: matches!(p.req.page, PageRef::Design(_)) || plan,
+                    ..Media::new(&self.store, &self.prepared)
+                },
+            });
+            if let (PageRef::Inline(_), Page::Design(d)) = (&p.req.page, &page) {
+                let key = self.thumb_key(d, &profile, &keys);
+                let day = if changes(&out) { day_of(&z) } else { 0 };
+                self.last_small = Some((Stamp { key, day }, out.frame.to_small_png()));
+            }
+            p.reply.send(RenderReply {
+                frame: out.frame,
+                boxes: out.boxes,
+                resolved,
+                loading: self.feeds.loading(&keys),
+            });
+            // Zwischen zwei Vorschauen kommt das Panel wieder dran.
+            return if self.previews.is_empty() { sleep } else { Duration::ZERO };
+        }
+        sleep
+    }
+
+    /// Seite aus dem einen Element, damit Ort und Quellen wie sonst gelten.
+    fn text_page(&self, kind: &str, props: Props) -> Option<Arc<Design>> {
+        let d = serde_json::from_value(serde_json::json!({
+            "name": "", "version": 2,
+            "elements": [{ "id": "e", "type": kind, "x": 0, "y": 0, "width": 800, "height": 480,
+                "rotation": 0, "zIndex": 1, "locked": false, "visible": true, "properties": props }],
+        }));
+        Some(at_place(Arc::new(d.ok()?), &self.store.prefs().place))
+    }
+
+    /// Beantwortet Textwünsche, sobald ihre Quellen da sind.
+    fn text_turn(&mut self) -> Duration {
+        let mut sleep = MAX_SLEEP;
+        if self.texts.is_empty() {
+            return sleep;
+        }
+        let (mono, cadence) = (self.clock.mono(), self.cadence());
+        let z = self.clock.now().to_zoned(self.tz());
+        for wish in std::mem::take(&mut self.texts) {
+            let Some(d) = wish.page.clone() else {
+                wish.reply.send(None);
+                continue;
+            };
+            let page = Page::Design(d.clone());
+            let keys = eink_render::sources_of(&page, &self.store);
+            self.feeds.touch(&keys);
+            let due = self.feeds.start_due(&keys, &cadence, &z, mono);
+            if !due.is_empty() {
+                self.jobs.push(Job::Fetch(due));
+            }
+            if self.feeds.in_flight(&keys) && self.feeds.loading(&keys) && mono < wish.until {
+                sleep = sleep.min(wish.until - mono);
+                self.texts.push(wish);
+                continue;
+            }
+            let profile = self.profile(None);
+            let input = RenderInput {
+                page: &page,
+                at: &z,
+                clock_ok: self.clock.synced(),
+                quiet: false,
+                panel: &profile,
+                sources: &self.feeds,
+                media: &Media::new(&self.store, &self.prepared),
+            };
+            let text = d.elements.first().and_then(|e| eink_render::widget_text(&wish.kind, &e.properties, &input));
+            wish.reply.send(text);
+        }
+        sleep
+    }
+
+    fn preview_page(&self, req: &RenderRequest) -> (Page, Option<Resolved>, Zoned) {
+        let z = req.at.unwrap_or_else(|| self.clock.now()).to_zoned(self.tz());
+        match &req.page {
+            PageRef::Inline(d) => {
+                let d = at_place(Arc::new(d.clone()), &self.store.prefs().place);
+                (Page::Design(d), None, z)
+            }
+            PageRef::Design(id) => (self.page_of(&Target::Design(id.clone())), None, z),
+            PageRef::Photo { name, .. } => (Page::Photo(name.clone()), None, z),
+            PageRef::PlanAt => {
+                let r = self.resolve_at(&z);
+                (self.page_of(&r.target), Some(r), z)
+            }
+        }
+    }
+
+    fn thumbs_changed(&mut self, what: &Change) {
+        match what {
+            Change::Plan => {}
+            Change::Design(id) if self.store.design_exists(id) => {
+                self.thumb_todo.push_front(format!("design:{id}"));
+            }
+            _ => self.queue_thumbs(),
+        }
+    }
+
+    /// Alle Seiten prüfen, solche ganz ohne Bild zuerst.
+    fn queue_thumbs(&mut self) {
+        let ids: Vec<String> = self.store.designs().into_iter().map(|d| d.id).collect();
+        let mut t = lock(&self.shared.thumbs);
+        t.retain_designs(&ids);
+        let (none, some): (Vec<_>, Vec<_>) = ids
+            .iter()
+            .map(|id| format!("design:{id}"))
+            .partition(|p| t.stamp(p).is_none());
+        self.thumb_todo = none.into_iter().chain(some).collect();
+    }
+
+    /// Alles, wovon das Bild einer Seite abhängt, außer Tag und Datenstand.
+    fn thumb_key(&self, d: &Design, profile: &PanelProfile, keys: &[SourceKey]) -> u64 {
+        let mut photos = String::new();
+        let all = MediaView::album(&self.store, ALBUM_ALL);
+        for v in d.elements.iter().flat_map(|e| e.properties.values()) {
+            if let Some(k) = v.as_str().and_then(|s| all.iter().find(|k| k.name == s)) {
+                photos += &format!("{k:?}{:?}", self.store.photo(&k.name));
+            }
+            if let Some(id) = v.get("album").and_then(|a| a.as_str()) {
+                for k in MediaView::album(&self.store, id) {
+                    photos += &format!("{k:?}{:?}", self.store.photo(&k.name));
+                }
+            }
+        }
+        let missing = keys.iter().any(|k| self.feeds.get(k).is_none());
+        let body = serde_json::to_vec(&(&d.canvas, &d.elements)).unwrap_or_default();
+        self.photo_key(&photos, profile, &body, missing)
+    }
+
+    fn photo_key(&self, photos: &str, profile: &PanelProfile, body: &[u8], missing: bool) -> u64 {
+        let how = format!("{} {profile:?} {missing}", thumbs::build());
+        thumbs::fnv(&[how.as_bytes(), photos.as_bytes(), body])
+    }
+
+    /// Seite zu einem Namen aus `Shared::thumbs`; `None` = gibt es nicht mehr.
+    fn thumb_page(&self, name: &str) -> Option<Page> {
+        match name.split_once(':') {
+            Some(("design", id)) => {
+                self.store.design_exists(id).then(|| self.page_of(&Target::Design(id.into())))
+            }
+            Some(("photo", n)) => {
+                let there = self.store.image_path(n).is_ok_and(|p| p.is_file());
+                there.then(|| Page::Photo(n.into()))
+            }
+            Some(("version", v)) => {
+                let (id, ts) = v.split_once('/')?;
+                let old = self.store.snapshot(id, ts).ok()?.design;
+                Some(Page::Design(at_place(Arc::new(old), &self.store.prefs().place)))
+            }
+            _ => (name == "builtin").then_some(Page::Builtin),
+        }
+    }
+
+    /// Höchstens ein Vorschaubild, und nur, wenn sonst nichts ansteht.
+    fn thumb_turn(&mut self) -> Duration {
+        let mono = self.clock.mono();
+        let z = self.clock.now().to_zoned(self.tz());
+        let synced = self.clock.synced();
+        let ready = lock(&self.shared.view).found != PanelFound::Checking;
+        if !ready || self.busy.is_some() || !self.previews.is_empty() {
+            return MAX_SLEEP;
+        }
+        if mono < self.thumbs_at {
+            return self.thumbs_at - mono;
+        }
+        let today = day_of(&z);
+        if self.thumb_day == 0 || (synced && self.thumb_day != today) {
+            self.thumb_day = if synced { today } else { 1 };
+            lock(&self.shared.thumbs).doubt(None);
+            self.queue_thumbs();
+        }
+        loop {
+            // Erst, was gerade jemand ansieht.
+            let wanted = lock(&self.shared.thumbs).next_wanted();
+            let asked = wanted.is_some();
+            let Some(name) = wanted.or_else(|| self.thumb_todo.pop_front()) else {
+                return MAX_SLEEP;
+            };
+            let Some(page) = self.thumb_page(&name) else {
+                lock(&self.shared.thumbs).remove(&name);
+                continue;
+            };
+            let old = lock(&self.shared.thumbs).stamp(&name);
+            // Ohne gestellte Uhr wäre gleich alles noch einmal fällig.
+            if !synced && old.is_some() {
+                continue;
+            }
+            let profile = self.profile(None);
+            let keys = eink_render::sources_of(&page, &self.store);
+            self.feeds.touch(&keys);
+            // Fehlende Daten holen, aber nie auf sie warten.
+            let missing: Vec<_> =
+                keys.iter().filter(|k| self.feeds.get(k).is_none()).cloned().collect();
+            if !missing.is_empty() && (asked || old.is_none()) {
+                let cadence = self.cadence();
+                let due = self.feeds.start_due(&missing, &cadence, &z, mono);
+                if !due.is_empty() {
+                    self.jobs.push(Job::Fetch(due));
+                }
+            }
+            let key = match &page {
+                Page::Design(d) => self.thumb_key(d, &profile, &keys),
+                Page::Photo(n) => {
+                    let all = MediaView::album(&self.store, ALBUM_ALL);
+                    let known = all.iter().find(|k| &k.name == n);
+                    let photo = format!("{known:?}{:?}", self.store.photo(n));
+                    self.photo_key(&photo, &profile, n.as_bytes(), false)
+                }
+                _ => self.photo_key("", &profile, b"builtin", false),
+            };
+            if old.is_some_and(|s| s.matches(key, today)) {
+                lock(&self.shared.thumbs).set_fresh(&name, true);
+                continue;
+            }
+            if let Some((stamp, png)) = self.last_small.as_ref().filter(|(s, _)| s.matches(key, today)) {
+                lock(&self.shared.thumbs).store(&name, *stamp, png);
+                continue;
+            }
+            let media = Media {
+                keep: true,
+                waiting: Some(&self.shared.waiting),
+                ..Media::new(&self.store, &self.prepared)
+            };
+            let out = eink_render::render(&RenderInput {
+                page: &page,
+                at: &z,
+                clock_ok: synced,
+                quiet: false,
+                panel: &profile,
+                sources: &self.feeds,
+                media: &media,
+            });
+            if media.stopped.get() {
+                self.thumb_todo.push_front(name);
+                return Duration::ZERO;
+            }
+            let day = if changes(&out) { today } else { 0 };
+            let png = out.frame.to_small_png();
+            lock(&self.shared.thumbs).store(&name, Stamp { key, day }, &png);
+            return Duration::ZERO;
+        }
+    }
+
+    fn resolve_at(&self, z: &Zoned) -> Resolved {
+        let (plan, _) = self.store.plan();
+        let active = self.store.active_id();
+        let ov = self.active_override(&plan, active.as_deref(), z);
+        eink_schedule::resolve(&plan, ov.as_ref(), z, active.as_deref(), &self.store)
+    }
+
+    fn client_frame(&mut self, mode: Option<PanelMode>) -> Option<FrameDownload> {
+        let z = self.clock.now().to_zoned(self.tz());
+        let quiet = self.quiet(&z);
+        let profile = self.profile(mode);
+        // In der Ruhezeit bleibt das Bild vom Anfang stehen.
+        if let Some(f) = self.client_night.as_ref().filter(|f| quiet.all && f.mode == profile.mode) {
+            return Some(f.clone());
+        }
+        let page = self.page_of(&self.resolve_at(&z).target);
+        let keys = eink_render::sources_of(&page, &self.store);
+        self.feeds.touch(&keys);
+        let out = eink_render::render(&RenderInput {
+            page: &page,
+            at: &z,
+            clock_ok: self.clock.synced(),
+            quiet: quiet.clocks,
+            panel: &profile,
+            sources: &self.feeds,
+            media: &Media { keep: true, ..Media::new(&self.store, &self.prepared) },
+        });
+        let next = [
+            out.valid_until.map(|v| v.at),
+            self.next.as_ref().map(|n| n.0),
+            Some(self.quiet_edge(&z)),
+        ];
+        let next = next.into_iter().flatten().min().unwrap_or(Timestamp::MAX);
+        let f = FrameDownload {
+            hash: out.frame.hash(),
+            mode: out.frame.mode,
+            bytes: panel::pack(&out.frame),
+            live: out.live,
+            next_s: next.duration_since(z.timestamp()).as_secs().clamp(60, 900) as u32,
+        };
+        self.client_night = quiet.all.then(|| f.clone());
+        Some(f)
+    }
+
+    fn publish(&mut self) {
+        let limits = self.limits();
+        let mode = self.profile(None).mode;
+        let (now, mono) = (self.clock.now(), self.clock.mono());
+        let tz = self.tz();
+        let left = |gap: Duration| {
+            self.last_full.map_or(Duration::ZERO, |t| gap.saturating_sub(t.elapsed(mono)))
+        };
+        let shown = self.shown.as_ref().zip(self.page.as_ref()).map(|(f, p)| ShownPage {
+            hash: f.hash(),
+            page: p.target.clone(),
+            reason: p.reason.clone(),
+            since: self.since.unwrap_or(now),
+        });
+        let next = self.next.as_ref().and_then(|(at, r)| {
+            let r = r.as_ref()?;
+            Some(NextPage { at: *at, page: r.target.clone(), reason: r.reason.clone() })
+        });
+        let forecast = forecast(&self.wear, &limits, now.to_zoned(tz.clone()).date());
+        let mut v = lock(&self.shared.view);
+        v.full_allowed = mono + left(limits.min_full_gap);
+        v.manual_allowed = mono + left(MANUAL_GAP);
+        v.takes_s = match mode {
+            PanelMode::Mono => 5,
+            PanelMode::Gray4 => 7,
+            PanelMode::Color6 => 30,
+        };
+        v.status = Status {
+            shown,
+            next,
+            // Abgelaufenes bleibt in der Datei, gehört aber nicht in die Anzeige.
+            override_: self
+                .state
+                .over
+                .clone()
+                .filter(|o| o.until.is_none_or(|u| now < u) && self.override_visible(now)),
+            panel: PanelStatus {
+                mode,
+                state: if self.busy.is_some() {
+                    PanelState::Refreshing
+                } else if self.error.is_some() {
+                    PanelState::Error
+                } else {
+                    PanelState::Idle
+                },
+                last_full: self.state.last_full,
+                last_partial: self.last_partial_at,
+                error: self.error.clone(),
+                next_full_allowed_s: 0,
+            },
+            wear: WearStatus {
+                full: self.wear.before + self.wear.totals.whole(),
+                partial: self.wear.totals.partial,
+                at_least: self.lossy,
+                forecast,
+            },
+            clock: ClockStatus {
+                synced: self.clock.synced(),
+                time: now,
+                timezone: tz.iana_name().unwrap_or("UTC").into(),
+            },
+            sources: self.feeds.status(&self.keys),
+            ..empty_status(&self.wear)
+        };
+    }
+
+    /// Ohne Ende gilt "Jetzt anzeigen" höchstens 24 h.
+    fn override_visible(&self, now: Timestamp) -> bool {
+        let Some(over) = &self.state.over else { return false };
+        if over.until.is_some() {
+            return true;
+        }
+        let z = now.to_zoned(self.tz());
+        self.active_override(&self.store.plan().0, self.store.active_id().as_deref(), &z).is_some()
+    }
+}
+
+/// Bilder aus dem Bestand samt aufbereiteter Fotos auf der Karte.
+struct Media<'a> {
+    store: &'a Store,
+    prepared: &'a Prepared,
+    /// Foto mit ungespeicherten Reglern.
+    photo: Option<(&'a str, &'a PhotoExtra)>,
+    /// Neu Aufbereitetes auf die Karte legen.
+    keep: bool,
+    /// Größer 0: Jemand wartet. Dann gibt es keine Fotos mehr, der Rest ist
+    /// schnell gezeichnet und wird verworfen.
+    waiting: Option<&'a AtomicU32>,
+    stopped: Cell<bool>,
+}
+
+impl<'a> Media<'a> {
+    fn new(store: &'a Store, prepared: &'a Prepared) -> Self {
+        Media { store, prepared, photo: None, keep: false, waiting: None, stopped: Cell::new(false) }
+    }
+
+    fn stop(&self) -> bool {
+        if self.waiting.is_some_and(|w| w.load(Ordering::SeqCst) > 0) {
+            self.stopped.set(true);
+        }
+        self.stopped.get()
+    }
+}
+
+impl MediaView for Media<'_> {
+    fn image(&self, name: &str) -> Option<Arc<Decoded>> {
+        if self.stop() {
+            return None;
+        }
+        let image = self.store.image(name)?;
+        // Nach dem Dekodieren kommt das Aufbereiten, noch einmal so lang.
+        (!self.stop()).then_some(image)
+    }
+    fn photo(&self, name: &str) -> PhotoExtra {
+        match self.photo {
+            Some((n, e)) if n == name => e.clone(),
+            _ => self.store.photo(name),
+        }
+    }
+    fn font(&self, name: &str) -> Option<Arc<Vec<u8>>> {
+        self.store.font(name)
+    }
+    fn album(&self, id: &str) -> Vec<PhotoKey> {
+        MediaView::album(self.store, id)
+    }
+    fn prepared(&self, key: &str) -> Option<Vec<u8>> {
+        self.prepared.get(key)
+    }
+    fn keep_prepared(&self, key: &str, data: &[u8]) {
+        if self.keep && self.photo.is_none() {
+            self.prepared.put(key, data);
+        }
+    }
+}
+
+fn day_of(z: &Zoned) -> u32 {
+    (i32::from(z.year()) * 10_000 + i32::from(z.month()) * 100 + i32::from(z.day())) as u32
+}
+
+/// Sieht dieselbe Seite morgen anders aus?
+fn changes(r: &Rendered) -> bool {
+    r.valid_until.is_some() || !r.used.is_empty()
+}
+
+/// Elemente mit `usePlace` folgen dem Ort des Rahmens. Ohne Ort bleiben ihre
+/// alten Koordinaten weg, statt das Wetter von woanders zu zeigen.
+struct TextWish {
+    kind: String,
+    page: Option<Arc<Design>>,
+    reply: Reply<Option<String>>,
+    until: Duration,
+}
+
+/// Zeigt die Seite auf Farbe eine Uhrzeit (Entscheidung 25)? Dann ruht sie
+/// nachts wie jede Uhr, obwohl sie keine Teilaktualisierung kennt.
+fn ticks_on_color(page: &Page) -> bool {
+    let Page::Design(d) = page else { return false };
+    d.elements.iter().any(|e| {
+        e.kind == "widget_clock"
+            && e.is_visible()
+            && e.properties.get("colorTickMinutes").and_then(|v| v.as_i64()).is_some_and(|t| t > 0)
+    })
+}
+
+fn at_place(d: Arc<Design>, place: &Option<Place>) -> Arc<Design> {
+    let follows = |e: &Element| e.properties.get("usePlace").and_then(|v| v.as_bool()) == Some(true);
+    if !d.elements.iter().any(follows) {
+        return d;
+    }
+    let mut d = Arc::unwrap_or_clone(d);
+    for e in d.elements.iter_mut().filter(|e| follows(e)) {
+        for key in ["latitude", "longitude", "locationName"] {
+            e.properties.remove(key);
+        }
+        if let Some(p) = place {
+            e.properties.insert("latitude".into(), p.lat.into());
+            e.properties.insert("longitude".into(), p.lon.into());
+            e.properties.insert("locationName".into(), p.name.clone().into());
+        }
+    }
+    Arc::new(d)
+}
+
+/// Liegt `z` auf dem Rhythmus der Vollrefreshs? `next` ist der nächste Takt.
+fn on_beat(z: &Zoned, next: Timestamp, max_partials: u32) -> bool {
+    let second = z.timestamp().as_second();
+    let tick = (next.as_second() - second.div_euclid(60) * 60) / 60;
+    if !(1..=720).contains(&tick) {
+        return false;
+    }
+    // Größter Abstand, der in den Tag passt und ohne eine Teilaktualisierung zu viel auskommt.
+    let cycle = (1..=i64::from(max_partials) + 1)
+        .rev()
+        .map(|n| n * tick)
+        .find(|c| 1440 % c == 0)
+        .unwrap_or(tick);
+    let minute = i64::from(z.hour()) * 60 + i64::from(z.minute());
+    minute % cycle == 0
+}
+
+/// Nächster Zeitpunkt nach `z` mit der Uhrzeit `HH:MM`.
+fn next_time(hhmm: &str, z: &Zoned) -> Option<Timestamp> {
+    let (h, m) = hhmm.split_once(':')?;
+    let t = jiff::civil::Time::new(h.parse().ok()?, m.parse().ok()?, 0, 0).ok()?;
+    let today = z.date().to_datetime(t).to_zoned(z.time_zone().clone()).ok()?;
+    if today > *z {
+        return Some(today.timestamp());
+    }
+    let next = z.date().tomorrow().ok()?.to_datetime(t);
+    Some(next.to_zoned(z.time_zone().clone()).ok()?.timestamp())
+}
+
+fn warn<T, E: std::fmt::Debug>(r: Result<T, E>) {
+    if let Err(e) = r {
+        log::error!("Speichern fehlgeschlagen: {e:?}");
+    }
+}
+
+fn empty_status(wear: &Wear) -> Status {
+    Status {
+        shown: None,
+        next: None,
+        override_: None,
+        panel: PanelStatus {
+            mode: PanelMode::Mono,
+            state: PanelState::Idle,
+            last_full: None,
+            last_partial: None,
+            error: None,
+            next_full_allowed_s: 0,
+        },
+        wear: WearStatus {
+            full: wear.before + wear.totals.whole(),
+            partial: wear.totals.partial,
+            at_least: !wear.clean || wear.before > 0,
+            forecast: WearForecast {
+                used_percent: None,
+                age_percent: None,
+                per_day_full: 0.0,
+                per_day_partial: 0.0,
+                years_left: None,
+                limited_by: None,
+                level: WearLevel::Ok,
+            },
+        },
+        clock: ClockStatus { synced: false, time: Timestamp::UNIX_EPOCH, timezone: String::new() },
+        sources: Vec::new(),
+        net: NetStatus { mode: NetMode::Unmanaged, ssid: None, ip: None, signal: None, name: String::new() },
+        storage: StorageStatus { free_mb: 0 },
+        version: env!("CARGO_PKG_VERSION").into(),
+        uptime_s: 0,
+        rss_kb: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weather_follows_the_place_of_the_frame() {
+        let d: Design = serde_json::from_value(serde_json::json!({
+            "id":"d","name":"x","version":2,"canvas":{"width":800,"height":480,"background":"#FFFFFF"},"elements":[
+            {"id":"a","type":"widget_weather","x":0,"y":0,"width":9,"height":9,"rotation":0,"zIndex":1,"locked":false,
+             "visible":true,"properties":{"usePlace":true,"latitude":1.0,"longitude":2.0}},
+            {"id":"b","type":"widget_weather","x":0,"y":0,"width":9,"height":9,"rotation":0,"zIndex":2,"locked":false,
+             "visible":true,"properties":{"latitude":1.0,"longitude":2.0}}
+        ]}))
+        .unwrap();
+        let place = Place { name: "Musterstadt".into(), lat: 50.0, lon: 10.0 };
+        let lat = |d: &Design, i: usize| d.elements[i].properties.get("latitude").and_then(|v| v.as_f64());
+        let with = at_place(Arc::new(d.clone()), &Some(place));
+        assert_eq!((lat(&with, 0), lat(&with, 1)), (Some(50.0), Some(1.0)));
+        let without = at_place(Arc::new(d), &None);
+        assert_eq!((lat(&without, 0), lat(&without, 1)), (None, Some(1.0)));
+    }
+}

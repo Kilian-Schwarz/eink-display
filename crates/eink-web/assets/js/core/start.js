@@ -1,0 +1,188 @@
+// Startseite: Was hängt jetzt im Rahmen, warum, und was kommt als Nächstes.
+import { api, connection, errorText, isAborted, url } from './api.js';
+import { h, fill, icon } from './dom.js';
+import { dayTime, time, day, shorten } from './format.js';
+import * as way from './way.js';
+import { panelView } from './panel.js';
+import { pageImage } from './thumbs.js';
+import { onStatus, refreshStatus, setStatus, showNow } from './status.js';
+import { button, buttonRow, load, notice, openDialog, problem, section, skeleton } from './ui.js';
+
+/** Name einer Zielseite: { design: id } | { photo: name } | "builtin". label kommt vom Rahmen, falls vorhanden. */
+/** Was der gezeigten Standardseite noch fehlt, sonst bliebe ihre Fläche ohne Erklärung leer. */
+async function todo(designs, signal) {
+  const active = designs?.find((d) => d.active);
+  const [photos, page, prefs] = await Promise.all([
+    api.get('/api/photos?limit=1', { signal }),
+    active && api.get(url`/api/designs/${active.id}`, { signal }),
+    api.get('/api/prefs', { signal }),
+  ]);
+  const elements = (page?.elements || []).filter((e) => e.visible !== false);
+  const where = active && `Die Seite „${shorten(active.name, 40)}“`;
+  const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
+  return [
+    !photos.total && notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }),
+    elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl) && hint('Kein Kalender verbunden', `${where} zeigt noch keine Termine.`, 'Kalender verbinden', `#seiten/${encodeURIComponent(active.id)}`),
+    !prefs.place && elements.some((e) => e.type === 'widget_weather' || e.type === 'widget_forecast') && hint('Kein Ort festgelegt', `${where} braucht deinen Ort für das Wetter.`, 'Ort festlegen', '#geraet'),
+  ].filter(Boolean);
+}
+
+/** Wohin der Knopf unter dem Displaybild führt: in die gezeigte Seite oder zum gezeigten Foto. Das eingebaute Datumsbild hat keinen Editor. */
+export function editTarget(page, designs) {
+  if (page === 'builtin') return { label: 'Eigene Seite anlegen', icon: 'plus', href: '#seiten/neu' };
+  if (page?.photo) return { label: 'Dieses Foto bearbeiten', icon: 'pencil', href: `#fotos/bild/${encodeURIComponent(page.photo)}` };
+  // Eine gelöschte Seite kann noch auf dem Rahmen stehen.
+  if (page?.design && (!designs || designs.some((d) => d.id === page.design))) return { label: 'Diese Seite bearbeiten', icon: 'pencil', href: `#seiten/${encodeURIComponent(page.design)}` };
+  return null;
+}
+
+export function pageTitle(page, designs, label) {
+  if (page?.design) return designs?.find((d) => d.id === page.design)?.name || label || 'Eine Seite';
+  if (page?.photo) return label ? `Foto „${shorten(label.replace(/\.\w{3,4}$/, ''), 40)}“` : 'Ein Foto';
+  return 'Das heutige Datum';
+}
+/** Grund in einem Satz, ohne Fachwort. */
+export function reasonText(reason, { plan, override } = {}) {
+  const name = plan?.entries?.find((e) => e.id === reason?.entry)?.name;
+  const until = override?.until ? ` bis ${dayTime(override.until)}` : '';
+  switch (reason?.kind) {
+    case 'override': return override?.show?.hold ? `Angehalten${until}` : `Von dir ausgesucht${until}`;
+    case 'occasion': return name ? `Anlass „${name}“` : 'Ein Anlass aus deinem Plan';
+    case 'weekly': return name ? `Wochenplan „${name}“` : 'Aus deinem Wochenplan';
+    case 'default': return 'Deine Standardseite, solange nichts anderes geplant ist';
+    default: return 'Noch nichts eingerichtet';
+  }
+}
+
+function warnings(status) {
+  const list = [];
+  if (status.panel.state === 'error') list.push(notice({ kind: 'warning', title: 'Das Display meldet einen Fehler', text: 'Der Rahmen versucht es von selbst weiter. Hilft das nicht, zieh kurz den Netzstecker und steck ihn wieder ein.' }));
+  if (!status.clock.synced) list.push(notice({ kind: 'info', title: 'Der Rahmen kennt die Uhrzeit noch nicht', text: 'Er holt sie sich aus dem Internet. Bis dahin bleibt das alte Bild stehen.' }));
+  const failing = status.sources.filter((s) => s.failing_since);
+  if (failing.length) list.push(notice({ kind: 'warning', title: `${failing.map((s) => s.key_label).join(', ')}: keine neuen Daten`, text: `Seit ${dayTime(failing[0].failing_since)}. Der Rahmen zeigt den letzten Stand.`, actions: button({ label: 'Seiten ansehen', small: true, href: '#seiten' }) }));
+  if (status.storage.free_mb < 200) list.push(notice({ kind: 'warning', title: 'Der Speicher ist fast voll', text: 'Leere den Papierkorb, damit neue Fotos Platz haben.', actions: button({ label: 'Zum Papierkorb', small: true, href: '#fotos/papierkorb' }) }));
+  return list;
+}
+
+export async function mount(root, ctx) {
+  const { signal } = ctx;
+  let designs = null;
+  let plan = null;
+  let shownHash = null;
+  let held = false;
+  let waiting = false; // erster Ladeversuch ist an der Verbindung gescheitert
+  ctx.setHeader({ title: 'Jetzt auf dem Rahmen' });
+
+  const panel = panelView({ alt: 'Aktuelles Bild auf dem Rahmen' });
+  const panelProblem = h('div');
+  const sign = h('div', { class: 'schild' });
+  const progressLine = h('div', { class: 'schild__verlauf' });
+  const alerts = h('div', { class: 'stapel' });
+  const missing = h('div', { class: 'stapel' });
+  const next = h('div', { class: 'naechstes' });
+  const add = button({ label: 'Fotos hinzufügen', icon: 'image-plus', kind: 'main', href: '#fotos/hinzufuegen' });
+  const other = button({ label: 'Etwas anderes zeigen', icon: 'shuffle', onClick: () => { choose(); } });
+  const hold = button({ label: 'Bild anhalten', icon: 'pause', busy: 'Einen Moment', onClick: () => change(held ? null : { show: { hold: true } }) });
+
+  hold.hidden = true; // bis bekannt ist, was gezeigt wird
+  const later = section({ title: 'Als Nächstes', children: next });
+  later.hidden = true;
+
+  const change = async (override) => {
+    const ok = await showNow(override, (s) => {
+      fill(progressLine, notice({ kind: s.phase === 'error' ? 'error' : s.phase === 'done' ? 'success' : 'info', text: s.text }));
+    }, { signal });
+    if (ok) await upcoming();
+  };
+
+  const describe = (status) => {
+    const { shown, override } = status;
+    held = !!override;
+    hold.setLabel(override ? 'Weiter nach Plan' : 'Bild anhalten');
+    hold.querySelector('svg').replaceWith(icon(override ? 'play' : 'pause', { size: 20 }));
+    fill(alerts, warnings(status));
+    hold.hidden = !shown;
+    later.hidden = !shown;
+    if (!shown) { fill(sign, h('h2', null, 'Noch kein Bild'), h('p', null, 'Füge Fotos hinzu oder lege eine Seite an, dann zeigt der Rahmen sie.')); return; }
+    const edit = editTarget(shown.page, designs);
+    fill(sign, h('h2', null, pageTitle(shown.page, designs, shown.label)), h('p', null, reasonText(shown.reason, { plan, override })), h('p', { class: 'schild__zeit' }, `Zu sehen seit ${dayTime(shown.since)}`),
+      edit && button(edit));
+    if (shown.hash !== shownHash) {
+      shownHash = shown.hash;
+      panel.show('/api/shown.png', { signal, alt: `Auf dem Rahmen: ${pageTitle(shown.page, designs, shown.label)}` }).then(() => fill(panelProblem), (error) => {
+        shownHash = null;
+        if (!isAborted(error)) fill(panelProblem, problem(error, { title: 'Das Bild lässt sich nicht laden', retry: () => refreshStatus({ signal }) }));
+      });
+    }
+  };
+
+  const upcoming = () => load(next, async (s) => {
+    const now = new Date();
+    const answer = await api.get(`/api/plan/timeline?from=${encodeURIComponent(now.toISOString())}&days=7`, { signal: s });
+    return answer.segments.filter((x) => new Date(x.from) > now).slice(0, 4);
+  }, {
+    signal,
+    placeholder: () => skeleton('zeilen', 3),
+    empty: (list) => !list.length && h('div', { class: 'stapel' }, h('p', null, 'In den nächsten 7 Tagen ist kein Wechsel geplant. Dieses Bild bleibt stehen.'), buttonRow(button({ label: 'Etwas planen', icon: 'calendar-plus', href: '#plan' }))),
+    render: (list) => {
+      const preview = pageImage(list[0].target, { alt: 'Vorschau des nächsten Bilds', signal });
+      const caption = h('div', { class: 'naechstes__text' }, h('strong', null, dayTime(list[0].from)), h('span', null, pageTitle(list[0].target, designs, list[0].label)), h('small', null, reasonText(list[0].reason, { plan })));
+      return [
+        h('a', { class: 'naechstes__bild', href: '#plan' }, preview, caption),
+        h('ol', { class: 'naechstes__liste' }, list.slice(1).map((x) => h('li', null, h('time', { datetime: x.from }, day(x.from) === 'heute' ? `${time(x.from)} Uhr` : dayTime(x.from)), h('span', null, pageTitle(x.target, designs, x.label))))),
+      ];
+    },
+  });
+
+  const choose = async () => {
+    const [{ contentPicker }, { loadData }] = [await import('../plan/pick.js'), await import('../plan/store.js')];
+    openDialog({
+      title: 'Was soll der Rahmen zeigen?', wide: true,
+      text: 'Das Bild bleibt, bis dein Plan den nächsten Wechsel vorsieht.',
+      body: (d) => {
+        const area = h('div');
+        load(area, loadData, { signal, placeholder: () => skeleton('kacheln', 6), render: (data) => contentPicker(data, { ask: false, now: true, back: { slot: 'start', label: 'Jetzt anzeigen', park: () => d.close() }, onPick: (show) => { d.close(); change({ show }); } }) });
+        return area;
+      },
+    });
+  };
+  const slides = button({ label: 'Neue Diashow', icon: 'images', busy: 'Einen Moment', onClick: async () => { const { launchSlideshow } = await import('../diashow/launch.js'); await launchSlideshow({ say: (node) => fill(progressLine, node) }); } });
+
+  root.append(h('div', { class: 'start' },
+    alerts,
+    missing,
+    h('div', { class: 'start__jetzt' }, h('div', { class: 'start__bild' }, panel, panelProblem), h('div', { class: 'start__schild' }, sign, progressLine, h('div', { class: 'start__knoepfe' }, add, slides, other, hold))),
+    later));
+
+  const stop = onStatus((status) => { if (!signal.aborted) describe(status); });
+  signal.addEventListener('abort', stop);
+  const begin = async () => {
+    fill(panelProblem);
+    // Namen sind Zugabe: Fehlen sie, zeigt die Seite trotzdem das Bild.
+    const [status, d, p] = await Promise.allSettled([api.get('/api/status', { signal }), api.get('/api/designs', { signal }), api.get('/api/plan', { signal })]);
+    if (signal.aborted) return;
+    if (d.status === 'fulfilled') designs = d.value.designs;
+    if (p.status === 'fulfilled') plan = p.value.plan;
+    if (status.status === 'rejected') {
+      // Bei Funkstille steht der Knopf schon oben in der Störungsmeldung.
+      if (connection.lost) fill(sign, h('h2', null, 'Kein Bild vom Rahmen'), h('p', null, 'Es erscheint, sobald der Rahmen wieder antwortet.'));
+      else fill(sign, problem(status.reason, { retry: begin }));
+      waiting = true;
+      return;
+    }
+    waiting = false;
+    setStatus(status.value);
+    const made = way.take('start');
+    if (made) change({ show: made.show });
+    todo(designs, signal).then((list) => fill(missing, list), () => {}); // nur Hinweise, ohne sie geht alles
+    await upcoming();
+  };
+  const reconnected = () => { if (waiting && !connection.lost) begin(); };
+  connection.addEventListener('change', reconnected);
+  fill(sign, skeleton('zeilen', 2));
+  panel.show('/api/shown.png', { signal }).catch(() => {}); // schon einmal, der Zustand kommt gleich
+  await begin();
+  const back = () => { if (!document.hidden) refreshStatus({ signal }).catch(() => {}); };
+  document.addEventListener('visibilitychange', back);
+  return { unmount: () => { document.removeEventListener('visibilitychange', back); connection.removeEventListener('change', reconnected); } };
+}

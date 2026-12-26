@@ -1,0 +1,288 @@
+//! Feste Seiten: einzelnes Foto, großes Datum, Einrichtung und Hinweise.
+
+use eink_core::{BoxState, RenderInput, Screen, SourceData, SourceKey};
+
+use crate::canvas::{Area, Canvas, Rgb, BLACK, WHITE};
+use crate::font::Fonts;
+use crate::german as de;
+use crate::holidays;
+use crate::icon::Icon;
+use crate::layout::{bold, icon, text, Align, Block, Fit, Kind, Row, Setter, Style, VAlign};
+use crate::page::{day_change, spec, Result};
+use crate::paint::{qr, Pen, Pivot, Tints};
+use crate::photo::Pictures;
+
+/// Fläche mit Maßen wie auf 800x480, umgerechnet auf das Panel.
+struct Sheet<'c, 'f, 'm> {
+    canvas: &'c mut Canvas,
+    fonts: &'f mut Fonts<'m>,
+    k: f32,
+    dx: i32,
+    dy: i32,
+}
+
+impl Sheet<'_, '_, '_> {
+    fn area(&self, a: (i32, i32, i32, i32)) -> Area {
+        let s = |v: i32| (v as f32 * self.k).round() as i32;
+        Area { x: self.dx + s(a.0), y: self.dy + s(a.1), w: s(a.2), h: s(a.3) }
+    }
+
+    /// Setzt Zeilen in eine Box, verkleinert bei Bedarf bis 14 Pixel.
+    fn put(
+        &mut self,
+        rows: Vec<Row>,
+        at: (i32, i32, i32, i32),
+        size: i32,
+        align: Align,
+        valign: VAlign,
+        color: Rgb,
+    ) {
+        let a = self.area(at);
+        let size = ((size as f32 * self.k).round() as u32).max(8);
+        let hard = self.canvas.hard_edges();
+        let style =
+            Style { family: String::new(), bold: false, italic: false, align, valign };
+        let mut setter = Setter { fonts: self.fonts, hard, style, least: u32::MAX, rough: false };
+        let block = Block::rows(rows);
+        let floor = 14.min(size);
+        let (placed, ..) = setter.fit(&block, (a.w, a.h), size, floor, Fit::Shrink, false);
+        let dy = setter.offset(&placed, a.h);
+        let pivot = Pivot::new(a.x, a.y, 0.0);
+        Pen { canvas: self.canvas, fonts: self.fonts, pivot, color, hard, strike: false, tints: Tints::default() }
+            .draw(&placed, 0, dy);
+    }
+
+    fn qr(&mut self, content: &str, at: (i32, i32, i32)) {
+        let a = self.area((at.0, at.1, at.2, at.2));
+        if qr(self.canvas, content, a.x, a.y, a.w).is_none() {
+            log::warn!("QR-Code zu lang");
+        }
+    }
+}
+
+fn sheet<'c, 'f, 'm>(canvas: &'c mut Canvas, fonts: &'f mut Fonts<'m>) -> Sheet<'c, 'f, 'm> {
+    let (w, h) = canvas.size();
+    let k = (w as f32 / 800.0).min(h as f32 / 480.0);
+    let (dx, dy) = ((w as f32 - 800.0 * k) / 2.0, (h as f32 - 480.0 * k) / 2.0);
+    Sheet { canvas, fonts, k, dx: dx as i32, dy: dy as i32 }
+}
+
+pub fn photo(name: &str, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Result) {
+    let mut canvas = Canvas::new(input.panel, WHITE);
+    let mut out = Result::default();
+    let (w, h) = canvas.size();
+    let extra = input.media.photo(name);
+    let pictures = Pictures::new(input.media, input.panel);
+    let none = serde_json::Map::new();
+    let found =
+        pictures.draw(&mut canvas, name, Pivot::new(0, 0, 0.0), (w, h), &spec(&none, &extra));
+    out.boxes.push(eink_core::ElementBox {
+        id: name.into(),
+        x: 0,
+        y: 0,
+        w,
+        h,
+        font_size: None,
+        state: if found { BoxState::Ok } else { BoxState::MissingImage },
+        fitted: None,
+    });
+    if !found {
+        let mut s = sheet(&mut canvas, fonts);
+        let rows = vec![
+            Row::line(vec![bold("Foto nicht gefunden")]),
+            Row::line(vec![text(name).scaled(0.6)]).gap(0.3).max_lines(1),
+        ];
+        s.put(rows, (60, 60, 680, 360), 44, Align::Center, VAlign::Middle, BLACK);
+        return (canvas, out);
+    }
+    let caption = extra.caption.trim();
+    if !caption.is_empty() {
+        label(&mut canvas, fonts, caption);
+    }
+    (canvas, out)
+}
+
+/// Bildunterschrift als weißes Schild unten links.
+fn label(canvas: &mut Canvas, fonts: &mut Fonts<'_>, caption: &str) {
+    let (w, h) = canvas.size();
+    let k = (w as f32 / 800.0).min(h as f32 / 480.0);
+    let s = |v: f32| (v * k).round() as i32;
+    let hard = canvas.hard_edges();
+    let style = Style {
+        family: String::new(),
+        bold: true,
+        italic: false,
+        align: Align::Left,
+        valign: VAlign::Middle,
+    };
+    let block = Block::rows(vec![Row::line(vec![text(caption)]).max_lines(2)]);
+    let mut setter = Setter { fonts, hard, style, least: u32::MAX, rough: false };
+    let room = (w - 2 * s(40.0), h / 4);
+    let size = s(24.0).max(12) as u32;
+    let (placed, ..) = setter.fit(&block, room, size, size * 2 / 3, Fit::Shrink, false);
+    let (px, py) = (s(16.0), s(12.0));
+    let area = Area {
+        x: s(24.0),
+        y: h - s(24.0) - placed.ink.h - 2 * py,
+        w: placed.ink.w + 2 * px,
+        h: placed.ink.h + 2 * py,
+    };
+    canvas.fill_pure(area, WHITE);
+    let pivot = Pivot::new(area.x, area.y, 0.0);
+    Pen { canvas, fonts, pivot, color: BLACK, hard, strike: false, tints: Tints::default() }.draw(
+        &placed,
+        px - placed.ink.x,
+        py - placed.ink.y,
+    );
+}
+
+/// Großes Datum. Ohne gültige Uhr nur, wie der Rahmen zu erreichen ist.
+pub fn builtin(input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Result) {
+    let mut canvas = Canvas::new(input.panel, WHITE);
+    let mut out = Result::default();
+    let mut s = sheet(&mut canvas, fonts);
+    let mid = (Align::Center, VAlign::Middle);
+    if !input.clock_ok {
+        out.used.push(SourceKey::System);
+        let host = match input.sources.get(&SourceKey::System).map(|f| f.data.clone()) {
+            Some(SourceData::System(i)) if !i.hostname.is_empty() => Some(i.hostname),
+            _ => None,
+        };
+        let mut rows = vec![Row::line(vec![bold("Einen Moment bitte")])];
+        rows.push(Row::line(vec![text("Der Rahmen wartet auf die Uhrzeit.").scaled(0.5)]).gap(0.2));
+        if let Some(h) = host {
+            let at = format!("http://{}.local", h.trim_end_matches(".local"));
+            rows.push(Row::line(vec![bold(at).scaled(0.5)]).gap(0.5));
+        }
+        s.put(rows, (40, 60, 720, 360), 60, mid.0, mid.1, BLACK);
+        return (canvas, out);
+    }
+    let day = input.at.date();
+    let line = |t: &str| vec![Row::line(vec![text(t)])];
+    s.put(line(de::weekday(day)), (40, 34, 720, 70), 56, mid.0, mid.1, BLACK);
+    let number = vec![Row::line(vec![bold(day.day().to_string())])];
+    s.put(number, (40, 112, 720, 230), 290, mid.0, mid.1, BLACK);
+    let below = format!("{} {}", de::month(day), day.year());
+    s.put(line(&below), (40, 358, 720, 60), 48, mid.0, mid.1, BLACK);
+    if let Some((d, name)) = holidays::upcoming(day, "DE", 1).first() {
+        if *d == day {
+            let name = vec![Row::line(vec![bold(*name)])];
+            s.put(name, (40, 424, 720, 36), 26, mid.0, mid.1, BLACK);
+        }
+    }
+    if let Some(at) = day_change(input.at) {
+        out.content(at);
+    }
+    (canvas, out)
+}
+
+pub fn screen(which: &Screen, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> Canvas {
+    let mut canvas = Canvas::new(input.panel, WHITE);
+    let mut s = sheet(&mut canvas, fonts);
+    match which {
+        Screen::Hotspot { ssid, password, url, problem } => {
+            hotspot(&mut s, ssid, password, url, problem.as_deref());
+        }
+        Screen::Connected { url_ip, url_name } => connected(&mut s, url_ip, url_name),
+        Screen::Notice { title, lines, qr } => notice(&mut s, title, lines, qr.as_deref()),
+    }
+    canvas
+}
+
+fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, problem: Option<&str>) {
+    let (left, mid) = (Align::Left, VAlign::Middle);
+    let mut top = 0;
+    if let Some(p) = problem {
+        let band = s.area((0, 0, 800, 72));
+        let band = Area { x: 0, w: s.canvas.size().0, ..band };
+        s.canvas.fill_pure(band, BLACK);
+        let row = Row::line(vec![icon(Icon::Warning, 1.3), text("\u{a0} "), bold(p)]);
+        s.put(vec![row.max_lines(2)], (32, 6, 736, 60), 26, left, mid, WHITE);
+        top = 52;
+    }
+    let title = vec![Row::line(vec![bold("Rahmen mit dem WLAN verbinden")])];
+    s.put(title, (32, top + 24, 736, 48), 36, left, mid, BLACK);
+    let join = wifi_code(ssid, password);
+    let side = if problem.is_some() { 176 } else { 206 };
+    let steps = [
+        (32, "1", "Handy verbinden", join.as_str()),
+        (424, "2", "Einrichtung öffnen", url),
+    ];
+    for (x, number, head, code) in steps {
+        let badge = s.area((x, top + 90, 40, 40));
+        s.canvas.fill_pure(badge, BLACK);
+        let row = vec![Row::line(vec![bold(number)])];
+        s.put(row, (x, top + 90, 40, 40), 28, Align::Center, mid, WHITE);
+        let row = vec![Row::line(vec![bold(head)])];
+        s.put(row, (x + 54, top + 90, 290, 40), 27, left, mid, BLACK);
+        s.qr(code, (x, top + 158, side));
+    }
+    let y = top + 158 + side + 20;
+    let mut rows = vec![Row::line(vec![text("WLAN: "), bold(ssid)]).max_lines(1)];
+    if !password.is_empty() {
+        rows.push(Row::line(vec![text("Passwort: "), bold(password)]).max_lines(1));
+    }
+    s.put(rows, (32, y, 360, 472 - y), 24, left, VAlign::Top, BLACK);
+    let rows = vec![
+        Row::line(vec![text("Öffnet sich meist von selbst, sonst:")]).max_lines(1),
+        Row::line(vec![bold(url)]).max_lines(2),
+    ];
+    s.put(rows, (424, y, 352, 472 - y), 22, left, VAlign::Top, BLACK);
+}
+
+/// Inhalt, den Handykameras als WLAN erkennen.
+pub fn wifi_code(ssid: &str, password: &str) -> String {
+    let safe = |v: &str| {
+        let mut out = String::new();
+        for c in v.chars() {
+            if matches!(c, '\\' | ';' | ',' | ':' | '"') {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out
+    };
+    if password.is_empty() {
+        format!("WIFI:T:nopass;S:{};;", safe(ssid))
+    } else {
+        format!("WIFI:T:WPA;S:{};P:{};;", safe(ssid), safe(password))
+    }
+}
+
+fn connected(s: &mut Sheet<'_, '_, '_>, url_ip: &str, url_name: &str) {
+    let rows = vec![
+        Row::line(vec![icon(Icon::Check, 1.0), text("\u{a0}"), bold("Verbunden")]),
+        Row::line(vec![text("Jetzt am Handy oder Computer Fotos hinzufügen:").scaled(0.44)])
+            .gap(0.4),
+        Row::line(vec![bold(url_name).scaled(0.5)]).gap(0.35),
+        Row::line(vec![text("oder ").scaled(0.44), bold(url_ip).scaled(0.44)]).gap(0.1),
+    ];
+    s.put(rows, (40, 60, 400, 360), 58, Align::Left, VAlign::Middle, BLACK);
+    // Die Adresse mit IP geht auch auf Geräten, die .local nicht auflösen.
+    s.qr(url_ip, (500, 110, 260));
+}
+
+fn notice(s: &mut Sheet<'_, '_, '_>, title: &str, lines: &[String], code: Option<&str>) {
+    let width = if code.is_some() { 410 } else { 720 };
+    let align = if code.is_some() { Align::Left } else { Align::Center };
+    // Kurze Titel wie ein Kopplungscode füllen die Breite, lange bleiben Titel.
+    let short = title.chars().count() <= 12;
+    let head = if lines.is_empty() { 400 } else if short { 210 } else { 150 };
+    let size = if short { 170 } else { 54 };
+    // Ein Code in Gruppen bleibt in einer Zeile.
+    let title = if short { title.replace(' ', "\u{a0}") } else { title.to_string() };
+    let valign = if lines.is_empty() { VAlign::Middle } else { VAlign::Bottom };
+    s.put(vec![Row::line(vec![bold(title)])], (40, 40, width, head), size, align, valign, BLACK);
+    if !lines.is_empty() {
+        let mut rows = vec![];
+        if code.is_none() {
+            rows.push(Row::of(Kind::Rule));
+        }
+        rows.extend(lines.iter().map(|l| Row::line(vec![text(l.as_str())]).gap(0.3)));
+        let y = 40 + head + 22;
+        s.put(rows, (40, y, width, 450 - y), 30, align, VAlign::Top, BLACK);
+    }
+    if let Some(code) = code {
+        s.qr(code, (500, 110, 260));
+    }
+}

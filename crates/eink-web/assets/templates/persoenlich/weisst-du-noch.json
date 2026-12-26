@@ -1,0 +1,27 @@
+{
+ "name": "Weißt du noch?",
+ "about": "Ein Foto, mit dickem Stift umrandet und beschriftet",
+ "purposes": ["persoenlich","paar","fotos"],
+ "family": "persoenlich",
+ "style": "handgemacht",
+ "preview": {"photos":["berge"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":303.8,"y":147.9,"width":444,"height":314,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":356},
+  {"id":"shape-2","type":"shape","x":337.9,"y":129.4,"width":412,"height":292,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":3},
+  {"id":"ohne-foto","type":"text","x":358.3,"y":236.6,"width":360,"height":80,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":3},
+  {"id":"foto","type":"image","x":356.8,"y":150.4,"width":372,"height":252,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":3},
+  {"id":"shape-3","type":"shape","x":319.8,"y":129.5,"width":440.1,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":1.9583733239900312},
+  {"id":"shape-4","type":"shape","x":751.3,"y":133.2,"width":322.1,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":94.06749968374021},
+  {"id":"shape-5","type":"shape","x":754.2,"y":442.6,"width":444.1,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":181.96775530843433},
+  {"id":"shape-6","type":"shape","x":320.7,"y":438.8,"width":324,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":273.7073193685443},
+  {"id":"text","type":"text","x":24,"y":10,"width":620,"height":104,"properties":{"text":"Weißt du noch?","fontSize":78,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":48,"fit":"shrink","onColor":{"color":"#FF0000"}}},
+  {"id":"erinnerung","type":"text","x":28,"y":124,"width":262,"height":188,"properties":{"text":"Zwei Stunden verlaufen und genau richtig angekommen.","fontSize":38,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"erinnerung","ask":"Woran erinnerst du dich?","askRows":4,"askMax":70}},
+  {"id":"shape-7","type":"shape","x":70.9,"y":337.7,"width":86.2,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":21.801409486351815},
+  {"id":"shape-8","type":"shape","x":149.5,"y":369.5,"width":144.7,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":348.8453402610717},
+  {"id":"shape-9","type":"shape","x":291,"y":346.3,"width":26,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":202.61986494804043},
+  {"id":"shape-10","type":"shape","x":293.9,"y":345.7,"width":26.9,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":131.98721249581666},
+  {"id":"wann","type":"text","x":28,"y":384,"width":262,"height":80,"properties":{"text":"Juli, kurz vor dem Gewitter","fontSize":32,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"wann","ask":"Wann war das?","askMax":28}}
+ ]
+}

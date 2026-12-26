@@ -1,0 +1,30 @@
+{
+ "name": "Derselbe Mond",
+ "about": "Tage zählen, bis ihr euch wiederseht",
+ "purposes": ["persoenlich","paar"],
+ "family": "persoenlich",
+ "style": "natur",
+ "preview": {"at":"2027-05-14T21:40:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":46,"y":24,"width":380,"height":380,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":190,"ry":190,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape-2","type":"shape","x":162,"y":42,"width":32,"height":32,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":16,"ry":16,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-3","type":"shape","x":285,"y":51,"width":22,"height":22,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-4","type":"shape","x":342,"y":86,"width":28,"height":28,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":14,"ry":14,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-5","type":"shape","x":69,"y":257,"width":22,"height":22,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-6","type":"shape","x":273,"y":355,"width":34,"height":34,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":17,"ry":17,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"shape-7","type":"shape","x":175,"y":361,"width":22,"height":22,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF8000","stroke":"#FF8000"}}},
+  {"id":"anlass","type":"widget_timer","x":66,"y":86,"width":340,"height":208,"properties":{"target":{"kind":"date"},"targetDate":"2027-06-06T00:00:00","layout":"custom","customTemplate":"Noch\n%days% Tage,","afterEnd":"text","finishedText":"Endlich!","slot":"anlass","ask":"Wann seht ihr euch?","fontSize":84,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink"}},
+  {"id":"dann","type":"text","x":86,"y":298,"width":300,"height":52,"properties":{"text":"und ich bin bei dir","fontSize":36,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"dann","ask":"Und dann?","askMax":22}},
+  {"id":"text","type":"text","x":470,"y":26,"width":57,"height":55,"properties":{"text":"⭐","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
+  {"id":"text-2","type":"text","x":700,"y":60,"width":78,"height":74,"properties":{"text":"⭐","fontSize":60,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink"}},
+  {"id":"text-3","type":"text","x":596,"y":18,"width":39,"height":37,"properties":{"text":"⭐","fontSize":30,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink"}},
+  {"id":"gruss","type":"text","x":466,"y":140,"width":310,"height":210,"properties":{"text":"Schau hoch, ich sehe ihn auch.","fontSize":60,"fontFamily":"Eink Schmuck","verticalAlign":"middle","color":"#FFFFFF","minFontSize":36,"fit":"shrink","slot":"gruss","ask":"Dein Gruß in die Ferne","askMax":38}},
+  {"id":"shape-8","type":"shape","x":420,"y":420,"width":560,"height":200,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":280,"ry":100}},
+  {"id":"shape-9","type":"shape","x":-160,"y":436,"width":520,"height":160,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":260,"ry":80}},
+  {"id":"text-4","type":"text","x":640,"y":360,"width":78,"height":74,"properties":{"text":"🏠","fontSize":60,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink"}},
+  {"id":"text-5","type":"text","x":40,"y":392,"width":57,"height":55,"properties":{"text":"🏠","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink"}}
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "name": "Essens-Orakel",
+ "about": "Was essen wir? Die Kugel weiß jeden Tag Rat",
+ "purposes": ["paar","kueche","familie"],
+ "family": "plakat",
+ "style": "verspielt",
+ "preview": {"at":"2027-05-14T17:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
+  {"id":"shape","type":"shape","x":96,"y":432,"width":296,"height":48,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":14,"ry":14,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-2","type":"shape","x":134,"y":392,"width":220,"height":50,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":6,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"shape-3","type":"shape","x":44,"y":12,"width":400,"height":400,"properties":{"fill":"#000000","stroke":"#FFFFFF","strokeWidth":6,"rx":200,"ry":200,"onColor":{"fill":"#0000FF","stroke":"#FFFF00"}}},
+  {"id":"shape-4","type":"shape","x":88.4,"y":110.9,"width":74,"height":24,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":37,"ry":12},"rotation":316},
+  {"id":"text","type":"text","x":312,"y":318,"width":60,"height":57,"properties":{"text":"✨","fontSize":46,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":46,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"text-2","type":"text","x":220,"y":24,"width":60,"height":57,"properties":{"text":"🌙","fontSize":46,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":46,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
+  {"id":"antwort","type":"text","x":84,"y":104,"width":320,"height":204,"properties":{"text":"Nudeln. Gehen immer.","fontSize":62,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Nudeln. Gehen immer.","Reste, aber mit Ei drauf","Pizza. Frag nicht.","Suppe und viel Brot","Heute Pfannkuchen"]}],"askDay":true,"slot":"antwort","ask":"Was könnte die Kugel sagen?","askHint":"Je Zeile eine Antwort, jeden Tag kommt die nächste","askMax":36}},
+  {"id":"text-3","type":"text","x":486,"y":50,"width":298,"height":260,"properties":{"text":"Was essen wir heute?","fontSize":70,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":50,"fit":"shrink"}},
+  {"id":"satz","type":"text","x":490,"y":330,"width":290,"height":120,"properties":{"text":"„Mir egal“ gilt nicht als Antwort.","fontSize":42,"fontFamily":"Eink Handschrift","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Welche Regel gilt bei euch?","askRows":3,"askMax":46,"onColor":{"color":"#FF0000"}}}
+ ]
+}

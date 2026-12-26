@@ -1,0 +1,31 @@
+{
+ "name": "Unser Wörterbuch",
+ "about": "Ein Wort, das nur ihr zwei versteht, mit Erklärung",
+ "purposes": ["paar","spruch","persoenlich"],
+ "family": "edel",
+ "style": "edel",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
+  {"id":"shape","type":"shape","x":740,"y":0,"width":60,"height":80,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0}},
+  {"id":"text","type":"text","x":744,"y":12,"width":54,"height":56,"properties":{"text":"A","fontSize":36,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-2","type":"shape","x":740,"y":80,"width":60,"height":80,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0}},
+  {"id":"text-2","type":"text","x":744,"y":92,"width":54,"height":56,"properties":{"text":"F","fontSize":36,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-3","type":"shape","x":740,"y":160,"width":60,"height":80,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0}},
+  {"id":"text-3","type":"text","x":744,"y":172,"width":54,"height":56,"properties":{"text":"K","fontSize":36,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-4","type":"shape","x":740,"y":240,"width":60,"height":80,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0}},
+  {"id":"text-4","type":"text","x":744,"y":252,"width":54,"height":56,"properties":{"text":"P","fontSize":36,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"shape-5","type":"shape","x":712,"y":320,"width":88,"height":80,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
+  {"id":"text-5","type":"text","x":727,"y":333,"width":57,"height":55,"properties":{"text":"♥","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink"}},
+  {"id":"shape-6","type":"shape","x":740,"y":400,"width":60,"height":80,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0}},
+  {"id":"text-6","type":"text","x":744,"y":412,"width":54,"height":56,"properties":{"text":"Z","fontSize":36,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
+  {"id":"text-7","type":"text","x":40,"y":24,"width":640,"height":40,"properties":{"text":"Wörterbuch für zwei","fontSize":28,"fontFamily":"Times New Roman","fontStyle":"italic","minFontSize":20,"fit":"shrink"}},
+  {"id":"shape-7","type":"shape","x":40,"y":68,"width":640,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
+  {"id":"wort","type":"text","x":36,"y":80,"width":650,"height":130,"properties":{"text":"tellerblind","fontSize":112,"fontFamily":"Times New Roman","fontWeight":"bold","verticalAlign":"middle","minFontSize":50,"fit":"shrink","slot":"wort","ask":"Welches Wort versteht nur ihr?","askMax":18,"onColor":{"color":"#FF0000"}}},
+  {"id":"text-8","type":"text","x":40,"y":210,"width":640,"height":42,"properties":{"text":"nur bei uns gebräuchlich","fontSize":30,"fontFamily":"Times New Roman","fontStyle":"italic","minFontSize":20,"fit":"shrink"}},
+  {"id":"bedeutung","type":"text","x":40,"y":264,"width":640,"height":104,"properties":{"text":"Zustand, in dem man volle Spülmaschinen einfach nicht sieht.","fontSize":40,"fontFamily":"Times New Roman","minFontSize":26,"fit":"shrink","slot":"bedeutung","ask":"Was bedeutet es?","askRows":2,"askMax":84}},
+  {"id":"beispiel","type":"text","x":40,"y":380,"width":640,"height":80,"properties":{"text":"„Tut mir leid, ich bin heute völlig tellerblind.“","fontSize":34,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"beispiel","ask":"Wie benutzt man es?","askRows":2,"askMax":70}}
+ ]
+}

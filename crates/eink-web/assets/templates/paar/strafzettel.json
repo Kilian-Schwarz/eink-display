@@ -1,0 +1,25 @@
+{
+ "name": "Strafzettel",
+ "about": "Jeden Tag ein Kompliment, amtlich festgestellt",
+ "purposes": ["paar","spruch","persoenlich"],
+ "family": "plakat",
+ "style": "retro",
+ "preview": {"at":"2027-05-14T09:00:00"},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"grund","type":"shape","x":0,"y":0,"width":800,"height":480,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
+  {"id":"shape","type":"shape","x":75.3,"y":58.8,"width":604,"height":408,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":356},
+  {"id":"shape-2","type":"shape","x":64.6,"y":49.6,"width":604,"height":408,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0},"rotation":356},
+  {"id":"shape-3","type":"shape","x":64.6,"y":49.6,"width":604,"height":84,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":356},
+  {"id":"text","type":"text","x":92.9,"y":51.6,"width":440,"height":78,"properties":{"text":"STRAFZETTEL","fontSize":60,"fontFamily":"Courier New","fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink"},"rotation":356},
+  {"id":"text-2","type":"text","x":101.4,"y":145.2,"width":300,"height":40,"properties":{"text":"Tatbestand:","fontSize":30,"fontFamily":"Courier New","minFontSize":20,"fit":"shrink"},"rotation":356},
+  {"id":"tat","type":"text","x":104.1,"y":183.1,"width":500,"height":132,"properties":{"text":"Unerlaubt gut ausgesehen","fontSize":56,"fontFamily":"Courier New","fontWeight":"bold","verticalAlign":"middle","minFontSize":32,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Unerlaubt gut ausgesehen","Zu laut gelacht, ansteckend","Zuhören in besonders schwerem Fall","Kaffee ans Bett gebracht","Den Flur mit guter Laune blockiert"]}],"askDay":true,"slot":"tat","ask":"Was wird festgestellt?","askHint":"Je Zeile ein Kompliment, jeden Tag kommt das nächste","askMax":44},"rotation":356},
+  {"id":"shape-4","type":"shape","x":114,"y":324.8,"width":544,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":356},
+  {"id":"text-3","type":"text","x":114.8,"y":336.8,"width":300,"height":40,"properties":{"text":"Strafe:","fontSize":30,"fontFamily":"Courier New","minFontSize":20,"fit":"shrink"},"rotation":356},
+  {"id":"strafe","type":"text","x":117.5,"y":374.7,"width":548,"height":66,"properties":{"text":"1 Kuss, sofort fällig","fontSize":42,"fontFamily":"Courier New","fontWeight":"bold","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"strafe","ask":"Welche Strafe gibt es?","askMax":24,"onColor":{"color":"#FF0000"}},"rotation":356},
+  {"id":"shape-5","type":"shape","x":790.8,"y":507.6,"width":551.9,"height":34,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":17,"ry":17},"rotation":243.52781062088744},
+  {"id":"shape-6","type":"shape","x":797,"y":504.5,"width":551.9,"height":20,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":10,"ry":10},"rotation":243.52781062088744},
+  {"id":"shape-7","type":"shape","x":788.3,"y":479.4,"width":226.4,"height":40,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":20,"ry":20,"onColor":{"fill":"#000000","stroke":"#000000"}},"rotation":242.0764102848616}
+ ]
+}

@@ -1,0 +1,7 @@
+[Unit]
+Description=E-Ink-Bilderrahmen: neuer Name im Netz
+
+[Service]
+Type=oneshot
+# avahi liest den Namen nur beim Start.
+ExecStart=/usr/bin/systemctl try-restart avahi-daemon.service

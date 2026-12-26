@@ -1,0 +1,9 @@
+[Unit]
+Description=E-Ink-Bilderrahmen: WLAN und Name sofort auf die Karte schreiben
+
+[Path]
+PathChanged=/etc/NetworkManager/system-connections
+PathChanged=/etc/hostname
+
+[Install]
+WantedBy=multi-user.target

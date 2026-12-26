@@ -1,0 +1,27 @@
+{
+ "name": "Riesenherz",
+ "about": "Dein Satz auf einem großen, schiefen Herzen",
+ "purposes": ["persoenlich","paar"],
+ "family": "persoenlich",
+ "style": "verspielt",
+ "preview": {},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"shape","type":"shape","x":247,"y":84.4,"width":280,"height":280,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":36},
+  {"id":"shape-2","type":"shape","x":4.6,"y":81.3,"width":280,"height":280,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":140,"ry":140,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":351},
+  {"id":"shape-3","type":"shape","x":200.1,"y":50.4,"width":280,"height":280,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":140,"ry":140,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":351},
+  {"id":"shape-4","type":"shape","x":230.6,"y":69.7,"width":284,"height":284,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":36},
+  {"id":"shape-5","type":"shape","x":-15.3,"y":66.5,"width":284,"height":284,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":142,"ry":142,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":351},
+  {"id":"shape-6","type":"shape","x":183,"y":35.1,"width":284,"height":284,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":142,"ry":142,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":351},
+  {"id":"shape-7","type":"shape","x":233,"y":83,"width":262,"height":262,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":36},
+  {"id":"shape-8","type":"shape","x":6.1,"y":80.1,"width":262,"height":262,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":131,"ry":131},"rotation":351},
+  {"id":"shape-9","type":"shape","x":189.1,"y":51.1,"width":262,"height":262,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":131,"ry":131},"rotation":351},
+  {"id":"shape-10","type":"shape","x":233.9,"y":88.6,"width":254,"height":254,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":36},
+  {"id":"shape-11","type":"shape","x":14,"y":85.8,"width":254,"height":254,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":127,"ry":127,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":351},
+  {"id":"shape-12","type":"shape","x":191.3,"y":57.7,"width":254,"height":254,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":127,"ry":127,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":351},
+  {"id":"gruss","type":"text","x":74.3,"y":131.8,"width":330,"height":200,"properties":{"text":"Ich hab dich lieb","fontSize":78,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink","slot":"gruss","ask":"Was steht auf dem Herzen?","askMax":24},"rotation":351},
+  {"id":"name","type":"text","x":540,"y":150,"width":236,"height":70,"properties":{"text":"Für Jule","fontSize":52,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"name","ask":"Für wen ist es?","askMax":12,"onColor":{"color":"#FF0000"}}},
+  {"id":"satz","type":"text","x":540,"y":226,"width":236,"height":150,"properties":{"text":"Einfach so, weil Dienstag ist.","fontSize":38,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und warum?","askRows":3,"askMax":40}}
+ ]
+}
