@@ -8,7 +8,8 @@ import pathlib
 import struct
 import sys
 
-LIMIT = 24 << 20
+# Der PC-Bau ist größer als die für den Pi und läuft nie auf einem Rahmen.
+LIMIT = {"armv6": 24 << 20, "aarch64": 24 << 20, "x86_64": 28 << 20}
 MACHINE = {"armv6": 40, "aarch64": 183, "x86_64": 62}
 # Tag_CPU_arch: 6 = v6, 7 = v6KZ, 8 = v6T2 (kennt der Zero W nicht), 9 = v6K, 10 = v7
 V6 = {6: "v6", 7: "v6KZ", 9: "v6K"}
@@ -61,7 +62,7 @@ def check(target, path, keys):
     b = path.read_bytes()
     if b[:4] != b"\x7fELF":
         return "kein ELF-Programm"
-    if len(b) > LIMIT:
+    if len(b) > LIMIT[target]:
         return f"zu groß: {len(b)} Bytes"
     wide = b[4] == 2
     if struct.unpack_from("<H", b, 18)[0] != MACHINE[target]:
