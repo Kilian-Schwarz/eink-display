@@ -238,6 +238,9 @@ def rootfs(fs, args, disk, check, work):
     check("WirelessEnabled=true" in text("/var/lib/NetworkManager/NetworkManager.state"), "Funk ist an")
     check(not [p for p in all_ if p.startswith("/etc/modprobe.d/rfkill")], "keine Funksperre")
     check("address=/#/10.42.0.1" in text("/etc/NetworkManager/dnsmasq-shared.d/eink.conf"), "Hotspot leitet alle Namen um")
+    shared = text("/etc/NetworkManager/dnsmasq-shared.d/eink.conf").splitlines()
+    check("dhcp-optsfile=/run/eink/hotspot-dhcp" in shared and "dhcp-vendorclass=set:android,android-dhcp" in shared, "eigener Hotspot: Handys behalten ihre mobilen Daten")
+    check("RuntimeDirectoryMode=0711" in text("/etc/systemd/system/eink.service"), "dnsmasq kommt an hotspot-dhcp")
     check("Mechanism=zram" in text("/etc/rpi/swap.conf.d/50-eink.conf"), "keine Auslagerungsdatei")
     absent = [p for p in NEEDED if not tree.resolve(p)]
     check(not absent, "benötigte Programme und Dateien", absent)

@@ -1,10 +1,13 @@
 //! Suche, Wartezeit und Einspielen mit gestellter Uhr und gespieltem Server.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use eink_app::own::Own;
 use eink_app::update::Updates;
+use eink_core::ports::DevicePort;
 use eink_core::testing::FakeClock;
 use eink_core::{Clock, Store, UpdateInfo};
 use eink_device::Updater;
@@ -44,6 +47,7 @@ struct Rig {
     clock: Arc<FakeClock>,
     server: Arc<Mutex<Server>>,
     updates: Arc<Updates>,
+    net: Arc<Net>,
 }
 
 impl Drop for Rig {
@@ -62,6 +66,16 @@ fn info(version: &str) -> UpdateInfo {
     }
 }
 
+/// Gerät, dessen Betriebsart der Test umstellt.
+#[derive(Default)]
+struct Net(AtomicBool);
+
+impl DevicePort for Net {
+    fn own_hotspot(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 fn rig(name: &str, enabled: bool) -> Rig {
     let dir = std::env::temp_dir().join(format!("eink-updates-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -70,9 +84,10 @@ fn rig(name: &str, enabled: bool) -> Rig {
     let store = Store::open(&dir.join("data")).unwrap();
     let clock = Arc::new(FakeClock::at("2027-03-01T10:00:00Z"));
     let server = Arc::new(Mutex::new(Server { offer: Some(info("99.0.0")), ..Server::default() }));
+    let net = Arc::new(Net::default());
     let s = server.clone();
-    let updates = Updates::with(root, store.clone(), clock.clone(), 0, enabled, Box::new(move |root, _, _| Box::new(Fake(s.clone(), root.into()))));
-    Rig { dir, store, clock, server, updates }
+    let updates = Updates::with(root, store.clone(), clock.clone(), 0, enabled, Box::new(move |root, _, _| Box::new(Fake(s.clone(), root.into()))), Own::of(net.clone()));
+    Rig { dir, store, clock, server, updates, net }
 }
 
 impl Rig {
@@ -154,4 +169,21 @@ fn without_a_key_nothing_is_asked() {
     let s = r.updates.check().unwrap();
     assert!(!s.enabled && s.auto && s.available.is_none());
     assert_eq!(r.server.lock().unwrap().checks, 0);
+}
+
+#[test]
+fn with_its_own_hotspot_nothing_is_asked_until_it_is_back() {
+    let r = rig("hotspot", true);
+    r.net.0.store(true, Ordering::SeqCst);
+    r.days(5);
+    assert_eq!(r.updates.check().unwrap_err().code, "offline");
+    assert_eq!(r.server.lock().unwrap().checks, 0);
+    r.net.0.store(false, Ordering::SeqCst);
+    r.days(2);
+    assert_eq!(r.server.lock().unwrap().checks, 2);
+    r.net.0.store(true, Ordering::SeqCst);
+    assert_eq!(r.updates.install().unwrap_err().code, "offline");
+    r.days(3);
+    let s = r.server.lock().unwrap();
+    assert_eq!((s.checks, s.installed.len()), (2, 0));
 }

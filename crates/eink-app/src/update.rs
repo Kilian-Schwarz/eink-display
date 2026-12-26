@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use eink_core::ports::{DevicePort, InstalledVersion, PortError, RestoreReport, SetupProgress, UpdateStatus};
+use eink_core::ports::{DevicePort, HotspotConfig, HotspotStatus, InstalledVersion, PortError, RestoreReport, SetupProgress, UpdateStatus};
 use eink_core::{Clock, Credentials, NetStatus, Store, UpdateChannel, UpdateInfo};
 use eink_device::update::{newer, valid_version, write_file, Config, Fetch, SignedUpdater, Step, PUBLIC_KEY};
 use eink_device::Updater;
@@ -15,6 +15,7 @@ use ureq::tls::TlsConfig;
 use ureq::Agent;
 
 use crate::engine::lock;
+use crate::own::{refused, Own};
 use crate::rollout::{self, Seen};
 
 /// So viele eingespielte Versionen bleiben in der Liste.
@@ -129,6 +130,7 @@ pub struct Updates {
     /// Ein Schlüssel ist eingebaut.
     enabled: bool,
     make: Make,
+    own: Own,
     /// Suche und Einspielen nie zugleich.
     job: Mutex<()>,
     view: Mutex<View>,
@@ -139,14 +141,14 @@ fn mtime(path: &Path) -> Option<Timestamp> {
 }
 
 impl Updates {
-    pub fn system(store: Store, clock: Arc<dyn Clock>, seed: u64) -> Arc<Self> {
+    pub fn system(store: Store, clock: Arc<dyn Clock>, seed: u64, own: Own) -> Arc<Self> {
         let make: Make = Box::new(|root, channel, progress| Box::new(signed(root, channel, progress, Box::new(restart_soon))));
-        Self::with(root(), store, clock, seed, PUBLIC_KEY.is_some(), make)
+        Self::with(root(), store, clock, seed, PUBLIC_KEY.is_some(), make, own)
     }
 
     /// Mit eigenem Updater, für Tests.
-    pub fn with(root: PathBuf, store: Store, clock: Arc<dyn Clock>, seed: u64, enabled: bool, make: Make) -> Arc<Self> {
-        Arc::new(Updates { root, store, clock, seed, enabled, make, job: Mutex::default(), view: Mutex::default() })
+    pub fn with(root: PathBuf, store: Store, clock: Arc<dyn Clock>, seed: u64, enabled: bool, make: Make, own: Own) -> Arc<Self> {
+        Arc::new(Updates { root, store, clock, seed, enabled, make, own, job: Mutex::default(), view: Mutex::default() })
     }
 
     fn updater(self: &Arc<Self>) -> Box<dyn Updater> {
@@ -248,6 +250,9 @@ impl Updates {
         let busy = || PortError::new(409, "busy", "Der Rahmen ist gerade mit einem Update beschäftigt.");
         let _job = self.job.try_lock().map_err(|_| busy())?;
         if self.enabled {
+            if self.own.offline() {
+                return Err(refused());
+            }
             self.look().map_err(|e| PortError::new(502, "update_failed", e))?;
         }
         let mut v = lock(&self.view);
@@ -272,6 +277,9 @@ impl Updates {
     pub fn install(self: &Arc<Self>) -> Result<(), PortError> {
         if !self.enabled || self.status().available.is_none() {
             return Err(PortError::new(409, "no_update", "Es gibt keine neue Version."));
+        }
+        if self.own.offline() {
+            return Err(refused());
         }
         drop(self.job.try_lock().map_err(|_| PortError::new(409, "busy", "Das Update läuft schon."))?);
         {
@@ -319,7 +327,7 @@ impl Updates {
     /// `last` ist der letzte Blick auf der Uhr, die nie zurückspringt.
     pub fn step(self: &Arc<Self>, last: &mut Option<Duration>) -> Duration {
         const HOUR: Duration = Duration::from_secs(3600);
-        if !self.clock.synced() {
+        if !self.clock.synced() || self.own.offline() {
             return HOUR;
         }
         let (slot, tz) = self.night();
@@ -392,6 +400,30 @@ impl DevicePort for WithUpdates {
     }
     fn open_hotspot(&self) -> Result<(), PortError> {
         self.device.open_hotspot()
+    }
+    fn own_hotspot(&self) -> bool {
+        self.device.own_hotspot()
+    }
+    fn hotspot_status(&self) -> Result<HotspotStatus, PortError> {
+        self.device.hotspot_status()
+    }
+    fn set_hotspot(&self, wanted: HotspotConfig) -> Result<(), PortError> {
+        self.device.set_hotspot(wanted)
+    }
+    fn leave_hotspot(&self) -> Result<(), PortError> {
+        self.device.leave_hotspot()
+    }
+    fn show_hotspot(&self) -> Result<(), PortError> {
+        self.device.show_hotspot()
+    }
+    fn hotspot_used(&self) {
+        self.device.hotspot_used();
+    }
+    fn clock_changed(&self) {
+        self.device.clock_changed();
+    }
+    fn take_reset_code(&self, code: &str) -> Result<(), PortError> {
+        self.device.take_reset_code(code)
     }
     fn reboot(&self) -> Result<(), PortError> {
         self.device.reboot()

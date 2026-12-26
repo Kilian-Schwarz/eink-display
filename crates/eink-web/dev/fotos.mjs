@@ -17,7 +17,7 @@ const find = (name) => photos.find((p) => p.filename === name);
 function toTrash(name) {
   const p = find(name);
   if (!p) return false;
-  trash.push({ name, deleted_at: new Date().toISOString(), extra: { rotate: p.rotate, focus: p.focus, fit: p.fit, hidden: p.hidden, adjust: p.adjust, taken_at: p.taken_at, caption: p.caption }, albums: albums.filter((a) => a.photos.includes(name)).map((a) => a.id), photo: p });
+  trash.push({ name, deleted_at: new Date().toISOString(), extra: { rotate: p.rotate, focus: p.focus, fit: p.fit, hidden: p.hidden, adjust: p.adjust, taken_at: p.taken_at, title: p.title, caption: p.caption }, albums: albums.filter((a) => a.photos.includes(name)).map((a) => a.id), photo: p });
   photos = photos.filter((x) => x !== p);
   for (const a of albums) a.photos = a.photos.filter((x) => x !== name);
   return true;
@@ -52,7 +52,7 @@ async function upload(data) {
   if ([...files.values()].some((f) => f.buffer.equals(buffer))) warnings.push('duplicate');
   files.set(filename, { buffer, type: mime });
   const meta = { filename, original_name: file.name, uploaded_at: new Date().toISOString(), size: buffer.length, width, height, mime_type: mime, has_thumb: true };
-  const extra = { rotate: 0, focus: null, fit: 'cover', hidden: false, adjust: null, taken_at: form.get('taken_at') || null, caption: '' };
+  const extra = { rotate: 0, focus: null, fit: 'cover', hidden: false, adjust: null, taken_at: form.get('taken_at') || null, title: '', caption: '' };
   photos.unshift({ ...meta, ...extra });
   albums.find((a) => a.id === form.get('album'))?.photos.push(filename);
   return { filename, meta, extra, warnings };
@@ -86,7 +86,7 @@ export async function fotos(method, path, query, data, mode, initial) {
       const album = albums.find((a) => a.id === query.get('album'));
       const needle = (query.get('search') || '').toLowerCase();
       const list = mode === 'leer' ? [] : photos.filter((p) => (!album || album.photos.includes(p.filename)) && (query.get('hidden') !== 'true' || p.hidden)
-        && [p.filename, p.original_name, p.caption].some((t) => t.toLowerCase().includes(needle)));
+        && [p.filename, p.original_name, p.title || '', p.caption].some((t) => t.toLowerCase().includes(needle)));
       const page = Number(query.get('page') || 1); const limit = Math.min(500, Number(query.get('limit') || 20));
       return { photos: list.slice((page - 1) * limit, page * limit).map(view), total: list.length, page, limit };
     }

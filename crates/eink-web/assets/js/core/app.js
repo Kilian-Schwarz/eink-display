@@ -1,10 +1,11 @@
 // Rahmen der Oberfläche: Menü, Kopfzeile, Bereiche laden, Störungsanzeige.
 import { h, fill, icon, loadCss } from './dom.js';
-import { connection } from './api.js';
+import { connection, isAway, reach } from './api.js';
 import { createDraft, unsavedFor } from './draft.js';
 import { setTimezone } from './format.js';
 import { startRouter, navigate, link } from './router.js';
 import { watchSession } from './session.js';
+import { lendClock, offerCard } from './offline.js';
 import { onStatus, refreshStatus } from './status.js';
 import { guardImages } from './thumbs.js';
 import { askUnsaved, button, closeAllDialogs, emptyState, notice, problem, spinner } from './ui.js';
@@ -84,8 +85,11 @@ async function show(route) {
 connection.addEventListener('change', () => {
   fill($('stoerung'), connection.lost && notice({
     kind: 'warning', title: 'Keine Verbindung zum Rahmen',
-    text: 'Prüfe, ob er Strom hat und dein Gerät im selben WLAN ist. Was du siehst, kann veraltet sein.',
-    actions: button({ label: 'Erneut versuchen', icon: 'refresh-cw', busy: 'Wird geprüft', onClick: () => refreshStatus().catch(() => {}) }),
+    text: reach.away
+      ? 'Lade die Seite neu. Bleibt es so, ist dein Internet weg oder der Rahmen zu Hause ausgeschaltet oder ohne WLAN.'
+      : 'Prüfe, ob er Strom hat und dein Gerät im selben WLAN ist. Was du siehst, kann veraltet sein.',
+    actions: [reach.away && button({ label: 'Seite neu laden', icon: 'refresh-cw', onClick: () => location.reload() }),
+      button({ label: 'Erneut versuchen', icon: reach.away ? undefined : 'refresh-cw', busy: 'Wird geprüft', onClick: () => refreshStatus().catch(() => {}) })],
   }));
 });
 onStatus((status) => {
@@ -98,7 +102,10 @@ document.querySelector('.sprung').addEventListener('click', (event) => { event.p
 addEventListener('unhandledrejection', (event) => { if (event.reason?.kind === 'aborted') event.preventDefault(); });
 
 guardImages();
+lendClock();
+offerCard();
 watchSession();
+isAway().catch(() => {});
 startRouter({
   onRoute: show,
   mayLeave: (route) => { const drafts = unsavedFor(route.full); return drafts.length ? askUnsaved(drafts) : true; },

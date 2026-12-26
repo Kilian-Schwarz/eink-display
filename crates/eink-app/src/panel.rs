@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use eink_core::settings::{DISPLAY_7IN3_E, DISPLAY_7IN5_V2};
 use eink_core::{Frame, Look, PanelError, PanelLimits, PanelMode, Rect, Refreshed};
-use eink_panel::{Mode, Model, Options, Panel, Refresh, Transport, Trigger, Window};
+use eink_panel::{Mode, Model, Options, Panel, Phase, Refresh, Ticker, Transport, Trigger, Window};
 
 /// Umsetzungen: [`Epd`] (hält ein `eink_panel::Panel` für die Laufzeit, Strom
 /// nur während des Auftrags), [`PngFile`] (Entwicklung), [`NoPanel`] (Server
@@ -13,6 +13,10 @@ use eink_panel::{Mode, Model, Options, Panel, Refresh, Transport, Trigger, Windo
 pub trait PanelPort: Send {
     fn show(&mut self, frame: &Frame, how: How, manual: bool) -> Result<Refreshed, PanelError>;
     fn limits(&self, mode: PanelMode) -> PanelLimits;
+    /// Lässt die Uhr laufen, bis `ticker` aufhört. Davor steht ein Bild.
+    fn ticks(&mut self, _ticker: &mut dyn Ticker) -> Result<(), PanelError> {
+        Err(PanelError::Hardware("Sekunden sind an diesem Display nicht möglich".into()))
+    }
     /// Ob Refreshs ein Display abnutzen und gezählt werden.
     fn wears(&self) -> bool {
         true
@@ -96,6 +100,10 @@ pub fn unpack(m: PanelMode, width: u32, height: u32, bytes: &[u8]) -> Option<Fra
     (!pixels.contains(&255)).then_some(Frame { width, height, mode: m, pixels })
 }
 
+/// Teilaktualisierungen zwischen zwei Vollbildern, wenn die Uhr jede Minute
+/// wechselt: eine Viertelstunde.
+pub const MINUTE_PARTIALS: u32 = 14;
+
 /// Das echte Display.
 pub struct Epd<T: Transport> {
     panel: Panel<T>,
@@ -105,6 +113,8 @@ impl<T: Transport> Epd<T> {
     pub fn new(mut panel: Panel<T>) -> Self {
         let over_gray = panel.model().limits(Mode::Gray4).partial_over_gray;
         panel.set_partial_over_gray(over_gray);
+        // Den Rhythmus gibt die Engine vor; hier nur die äußerste Grenze.
+        panel.set_max_partials(MINUTE_PARTIALS);
         Epd { panel }
     }
 
@@ -147,6 +157,10 @@ impl<T: Transport + Send> PanelPort for Epd<T> {
         }
     }
 
+    fn ticks(&mut self, ticker: &mut dyn Ticker) -> Result<(), PanelError> {
+        self.panel.run_ticks(ticker).map(drop).map_err(failed)
+    }
+
     fn limits(&self, m: PanelMode) -> PanelLimits {
         limits(self.panel.model(), m)
     }
@@ -159,6 +173,7 @@ pub struct PngFile {
     count: u32,
     /// `EINK_PNG_MS`: so lange dauert ein gespieltes Bild.
     takes: Duration,
+    last: Option<Frame>,
 }
 
 impl PngFile {
@@ -166,7 +181,7 @@ impl PngFile {
         let dir = dir.into();
         std::fs::create_dir_all(&dir)?;
         let ms = std::env::var("EINK_PNG_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-        Ok(PngFile { dir, model, count: 0, takes: Duration::from_millis(ms) })
+        Ok(PngFile { dir, model, count: 0, takes: Duration::from_millis(ms), last: None })
     }
 }
 
@@ -185,7 +200,30 @@ impl PanelPort for PngFile {
         std::thread::sleep(self.takes);
         // Erst jetzt steht das Bild.
         write("panel.png")?;
+        self.last = Some(frame.clone());
         Ok(done)
+    }
+
+    /// Nur `panel.png`; eine Datei je Sekunde füllte den Ordner.
+    fn ticks(&mut self, ticker: &mut dyn Ticker) -> Result<(), PanelError> {
+        let frame = self.last.as_mut().ok_or_else(|| PanelError::Hardware("noch kein Bild".into()))?;
+        let white = if frame.mode == PanelMode::Gray4 { 3 } else { 1 };
+        while let Some(tick) = ticker.next() {
+            if !ticker.wait(Phase::Power) || !ticker.wait(Phase::Drive) {
+                continue;
+            }
+            std::thread::sleep(self.takes.min(Duration::from_millis(400)));
+            let w = tick.window;
+            let bits = tick.black.iter().flat_map(|b| (0..8).rev().map(move |i| b >> i & 1 == 1));
+            let places = (w.y0..w.y1).flat_map(|y| (w.x0..w.x1).map(move |x| y * 800 + x));
+            for (at, black) in places.zip(bits) {
+                frame.pixels[at] = if black { 0 } else { white };
+            }
+            std::fs::write(self.dir.join("panel.png"), frame.to_png(Look::Panel))
+                .map_err(|e| PanelError::Hardware(e.to_string()))?;
+            ticker.shown(&tick);
+        }
+        Ok(())
     }
 
     fn limits(&self, m: PanelMode) -> PanelLimits {
@@ -232,7 +270,6 @@ mod tests {
     #[test]
     fn epd_partial_over_gray_and_power_off() {
         let mut epd = Epd::new(Panel::with_transport(Model::Epd7in5V2, Recorder::default()));
-        epd.panel.set_partial_over_gray(true);
         let gray = Frame::filled(800, 480, PanelMode::Gray4, 3);
         assert_eq!(epd.show(&gray, How::Full, false), Ok(Refreshed::Full));
         let mut next = gray.clone();

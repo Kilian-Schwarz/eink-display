@@ -111,7 +111,7 @@ mod tests {
     const LIVE: Rect = Rect { x: 80, y: 80, w: 160, h: 80 };
 
     fn limits() -> PanelLimits {
-        PanelLimits { partial_over_gray: true, ..crate::panel::limits(eink_panel::Model::Epd7in5V2, PanelMode::Mono) }
+        crate::panel::limits(eink_panel::Model::Epd7in5V2, PanelMode::Gray4)
     }
 
     fn base(mode: PanelMode) -> Frame {
@@ -125,7 +125,7 @@ mod tests {
                 frame.pixels[(y * 800 + x) as usize] = level;
             }
         }
-        Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live: vec![LIVE] }
+        Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live: vec![LIVE], cells: vec![] }
     }
 
     fn after(secs: u64) -> WearNow {

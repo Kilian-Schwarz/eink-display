@@ -329,6 +329,7 @@ impl Pen<'_, '_, '_> {
                     stamp(&b, area.x + dx, area.y + dy, area.h as u32);
                 }
                 Mark::Rule(a) => stamp(&block(a.w, a.h), a.x + dx, a.y + dy, 14),
+                Mark::Cell { .. } => {}
             }
         }
     }

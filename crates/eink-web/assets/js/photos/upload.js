@@ -1,5 +1,5 @@
 // Warteschlange zum Hochladen: ein Bild nach dem anderen. Sie lebt weiter, auch wenn man den Bereich wechselt.
-import { api, errorText, isAborted, url } from '../core/api.js';
+import { api, errorText, isAborted, url, reach } from '../core/api.js';
 import { h, fill, icon, announce } from '../core/dom.js';
 import { plural, shorten } from '../core/format.js';
 import { button, buttonRow, disclosure, notice, progress } from '../core/ui.js';
@@ -74,7 +74,7 @@ async function run() {
       item.error = error.kind ? errorText(error) : error.message;
       if (error.kind === 'session') paused = 'Du bist nicht angemeldet.';
       misses = error.kind === 'offline' || error.kind === 'timeout' ? misses + 1 : 0;
-      if (misses >= 3) paused = 'Der Rahmen antwortet nicht. Prüfe Strom und WLAN.';
+      if (misses >= 3) paused = reach.away ? 'Der Rahmen antwortet nicht. Prüfe dein Internet. Hilft das nicht, lade die Seite neu und wähle die Fotos noch einmal.' : 'Der Rahmen antwortet nicht. Prüfe Strom und WLAN.';
     }
     emit();
   }

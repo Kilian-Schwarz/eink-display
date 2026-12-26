@@ -128,6 +128,7 @@ impl Rig {
                     self.core.handle(Msg::PanelDone(r));
                     self.wakes += 1;
                 }
+                Job::Ticks(_) | Job::Halt => unreachable!("nur in seconds.rs"),
                 Job::Detect => {}
             }
         }
@@ -212,7 +213,6 @@ fn data_page_stays_under_six_wakeups_an_hour() {
 }
 
 #[test]
-#[ignore = "Teilbilder über Graustufen sind aus, bis es eine eigene Wellenform gibt"]
 fn clock_ticks_partially_with_full_refresh_once_an_hour() {
     let mut r = Rig::new("2027-03-01T10:07:00+01:00", clock_design());
     r.run(Duration::from_secs(2 * 3600));
@@ -228,7 +228,6 @@ fn clock_ticks_partially_with_full_refresh_once_an_hour() {
 }
 
 #[test]
-#[ignore = "Teilbilder über Graustufen sind aus, bis es eine eigene Wellenform gibt"]
 fn a_fresh_picture_is_not_refreshed_again_at_the_next_hour() {
     let mut r = Rig::new("2027-03-01T10:50:00+01:00", clock_design());
     r.run(Duration::from_secs(50 * 60));
@@ -649,4 +648,150 @@ fn a_greeting_refreshes_only_at_its_edges_and_never_at_night() {
     let at: Vec<_> = r.fulls().iter().map(|t| t.to_string()).collect();
     println!("{at:?}");
     assert_eq!(at.len(), 9, "{at:?}");
+}
+
+// Eigener Hotspot ohne Internet
+
+#[derive(Default)]
+struct Net(std::sync::atomic::AtomicBool);
+
+impl ports::DevicePort for Net {
+    fn own_hotspot(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+impl Rig {
+    /// Derselbe Bestand nach dem Einstecken, im eigenen Hotspot oder im WLAN.
+    fn plugged_in(mut self, net: &Arc<Net>) -> Rig {
+        let dir = std::mem::take(&mut self.dir);
+        let mut r = Self::on(dir.clone(), Store::open(&dir).unwrap(), self.clock.clone());
+        r.core = Core::new(r.store.clone(), r.clock.clone(), 120).with_own(eink_app::own::Own::of(net.clone()));
+        r.core.handle(Msg::Found { found: PanelFound::Ready(record("a")), real: true });
+        r
+    }
+
+    fn page(&self) -> Option<ShownPage> {
+        lock(&self.core.shared().view).status.shown.clone()
+    }
+}
+
+fn own() -> Arc<Net> {
+    let n = Arc::new(Net::default());
+    n.0.store(true, Ordering::SeqCst);
+    n
+}
+
+fn entry(id: &str, design: &str, when: serde_json::Value) -> Entry {
+    serde_json::from_value(json!({
+        "id": id, "name": id, "enabled": true, "show": {"type": "design", "id": design}, "when": when
+    }))
+    .unwrap()
+}
+
+#[test]
+fn without_a_time_the_own_hotspot_shows_only_what_always_holds() {
+    let r = Rig::new("2027-01-04T10:00:00+01:00", clock_design());
+    let other = r.store.create_design("Montag", text("Montag"), Canvas::default(), r.clock.now()).unwrap();
+    let (mut plan, rev) = r.store.plan();
+    plan.entries = vec![
+        entry("tag", &other.id, json!({"dates": {"from": "2027-01-01", "to": "2027-01-31"}})),
+        entry("mo", &other.id, json!({"weekdays": ["mo"]})),
+        entry("zeit", &other.id, json!({"time": {"from": "00:00", "to": "23:59"}})),
+    ];
+    r.store.set_plan(plan, &rev).unwrap();
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("09:00".into(), "11:00".into())).unwrap();
+    r.clock.set_synced(false);
+    let mut r = r.plugged_in(&own());
+    r.run(Duration::from_secs(3600));
+    assert_eq!(r.shown.len(), 1, "eine Seite, keine Uhr, keine Ruhezeit: {:?}", r.shown);
+    assert_eq!(r.page().unwrap().reason, Reason::Default);
+    // Das Handy stellt die Uhr: Der Montag gilt, und zwar gleich.
+    r.clock.set_from_phone("2027-03-01T15:00:00Z".parse().unwrap()).unwrap();
+    r.core.handle(Msg::Changed(Change::Settings));
+    r.run(Duration::from_secs(10));
+    assert_eq!(r.shown.len(), 2, "{:?}", r.shown);
+    assert!(matches!(r.page().unwrap().reason, Reason::Weekly { .. }));
+}
+
+#[test]
+fn the_slideshow_goes_on_without_a_time() {
+    let r = Rig::new("2027-01-04T10:00:00+01:00", text("A"));
+    let a = r.store.active_id().unwrap();
+    let b = r.store.create_design("B", text("B"), Canvas::default(), r.clock.now()).unwrap();
+    let (mut plan, rev) = r.store.plan();
+    plan.playlists = vec![serde_json::from_value(json!({
+        "id": "p", "name": "P", "every_minutes": 60, "order": "listed",
+        "items": [{"type": "design", "id": a}, {"type": "design", "id": b.id}]
+    })).unwrap()];
+    plan.default = Some(Show::Playlist { id: "p".into() });
+    r.store.set_plan(plan, &rev).unwrap();
+    r.clock.set_synced(false);
+    let mut r = r.plugged_in(&own());
+    r.hours(6);
+    assert!((6..=7).contains(&r.shown.len()), "{:?}", r.shown);
+}
+
+#[test]
+fn the_own_hotspot_fetches_nothing_and_catches_up_later() {
+    let mut r = Rig::new("2027-03-01T10:10:00+01:00", news());
+    r.run(Duration::from_secs(60));
+    assert_eq!(r.fetched.len(), 1);
+    let net = own();
+    let mut r = r.plugged_in(&net);
+    r.hours(12);
+    let (reply, _rx) = Reply::channel();
+    let id = r.store.active_id().unwrap();
+    r.core.handle(Msg::Render(
+        RenderRequest { client_id: "x".into(), page: PageRef::Design(id), at: None, mode: None, wait_sources: true },
+        reply,
+    ));
+    r.run(Duration::from_secs(60));
+    assert_eq!(r.fetched, Vec::<String>::new());
+    let status = lock(&r.core.shared().view).status.sources.clone();
+    assert_eq!(status[0].error, Some(FetchError::Offline), "der alte Wert zeigt sein Alter");
+    assert!(status[0].fetched_at.is_some());
+    net.0.store(false, Ordering::SeqCst);
+    r.core.handle(Msg::Screen(None));
+    r.run(Duration::from_secs(60));
+    assert_eq!(r.fetched.len(), 1, "zurück im WLAN gleich wieder");
+    assert_eq!(lock(&r.core.shared().view).status.sources[0].error, None);
+}
+
+#[test]
+fn setting_the_clock_moves_what_the_old_one_stamped() {
+    let r = Rig::new("2027-01-04T10:00:00+01:00", text("A"));
+    r.clock.set_synced(false);
+    let mut r = r.plugged_in(&own());
+    r.run(Duration::from_secs(600));
+    let until = r.clock.now() + jiff::SignedDuration::from_hours(3);
+    r.show(OverrideShow::Hold { hold: true }, Some(until));
+    r.run(Duration::from_secs(60));
+    let before = lock(&r.core.shared().view).status.panel.last_full.unwrap();
+    let old = r.clock.now();
+    let new: jiff::Timestamp = "2027-03-01T15:00:00Z".parse().unwrap();
+    r.clock.set_from_phone(new).unwrap();
+    r.run(Duration::from_secs(5));
+    let s = lock(&r.core.shared().view).status.clone();
+    let by = new.duration_since(old);
+    assert_eq!(s.override_.unwrap().until, Some(until + by), "noch drei Stunden, nicht abgelaufen");
+    assert!(s.panel.last_full.unwrap() >= before + by);
+    assert!(s.shown.unwrap().since >= "2027-03-01T14:00:00Z".parse().unwrap());
+}
+
+#[test]
+fn an_override_from_before_the_power_cut_waits_for_the_time() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("A"));
+    r.run(Duration::from_secs(300));
+    let until = r.clock.now() + jiff::SignedDuration::from_hours(5);
+    r.show(OverrideShow::Hold { hold: true }, Some(until));
+    r.run(Duration::from_secs(60));
+    r.clock.advance(Duration::from_secs(60));
+    r.clock.set_synced(false);
+    let mut r = r.plugged_in(&own());
+    r.run(Duration::from_secs(60));
+    assert!(lock(&r.core.shared().view).status.override_.is_none());
+    r.clock.set_from_phone(r.clock.now()).unwrap();
+    r.run(Duration::from_secs(60));
+    assert!(lock(&r.core.shared().view).status.override_.is_some());
 }

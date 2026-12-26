@@ -177,6 +177,13 @@ fn pages() -> Vec<(&'static str, Page)> {
             url_ip: "http://192.168.178.42".into(),
             url_name: "http://bilderrahmen.local".into(),
         })),
+        ("hotspot-eigen", Page::Screen(own("Bilderrahmen-7F3A", "sonne-4821", None, None))),
+        ("hotspot-eigen-meldung", Page::Screen(own("Bilderrahmen-7F3A", "sonne-4821", None,
+            Some("Der neue Hotspot wurde nicht benutzt, es gilt wieder der alte.")))),
+        ("hotspot-eigen-lang", Page::Screen(own(LONG_NAME, LONG_PASSWORD, None, None))),
+        ("hotspot-code", Page::Screen(own("Bilderrahmen-7F3A", "sonne-4821", Some("482 193"), None))),
+        ("hotspot-code-lang", Page::Screen(own(LONG_NAME, LONG_PASSWORD, Some("482 193"),
+            Some("Der Hotspot startet nicht, neuer Versuch in einer Minute.")))),
         ("kopplung", notice("4827 1935",
             &["Diesen Code am anderen Rahmen eingeben.", "Er gilt 10 Minuten."], None)),
         ("hinweis", notice("Update wird eingespielt",
@@ -187,12 +194,29 @@ fn pages() -> Vec<(&'static str, Page)> {
     ]
 }
 
+/// 32 Byte mit Umlaut und 63 Zeichen samt allen, die im WLAN-Code maskiert werden.
+const LONG_NAME: &str = "Küche; Flur, Büro: Rahmen Ä12";
+const LONG_PASSWORD: &str = r#"Muster\Wort;mit,allen:Zeichen"und-noch-viel-mehr-Text-012345678"#;
+
+fn own(ssid: &str, password: &str, code: Option<&str>, problem: Option<&str>) -> Screen {
+    Screen::Hotspot {
+        ssid: ssid.into(),
+        password: password.into(),
+        url: "http://10.42.0.1".into(),
+        problem: problem.map(Into::into),
+        own: true,
+        code: code.map(Into::into),
+    }
+}
+
 fn hotspot(problem: Option<&str>) -> Screen {
     Screen::Hotspot {
         ssid: "Bilderrahmen-7F3A".into(),
         password: "sonne-4821".into(),
         url: "http://10.42.0.1".into(),
         problem: problem.map(Into::into),
+        own: false,
+        code: None,
     }
 }
 

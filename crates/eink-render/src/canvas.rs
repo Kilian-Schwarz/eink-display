@@ -1,6 +1,6 @@
 //! Zeichenfläche: Farbe und Maske je Pixel, am Ende Panelstufen.
 
-use eink_core::{Frame, PanelMode, PanelProfile, Rect};
+use eink_core::{Cell, Frame, PanelMode, PanelProfile, Rect};
 use eink_image::{
     quantize_gray, quantize_rgb, Dither, GrayImage, Panel, RgbImage, GRAPHIC, PATTERN,
 };
@@ -86,6 +86,7 @@ pub struct Canvas {
     clip: Area,
     pictures: Vec<Area>,
     live: Vec<Area>,
+    cells: Vec<(Area, u8)>,
     photos: u8,
     light_gray: u8,
 }
@@ -105,6 +106,7 @@ impl Canvas {
             clip: Area { x: 0, y: 0, w, h },
             pictures: Vec::new(),
             live: Vec::new(),
+            cells: Vec::new(),
             photos: 0,
             light_gray: gray_levels(panel)[2],
         };
@@ -313,6 +315,11 @@ impl Canvas {
         self.live.push(a);
     }
 
+    /// Platz einer Ziffer der Uhr.
+    pub fn add_cell(&mut self, a: Area, unit: u8) {
+        self.cells.push((a.intersect(self.clip), unit));
+    }
+
     /// Nächste freie Fotonummer für die Maske.
     pub fn photo_number(&mut self) -> u8 {
         self.photos = if self.photos >= 254 { 1 } else { self.photos + 1 };
@@ -368,7 +375,7 @@ impl Canvas {
         }
     }
 
-    pub fn finish(mut self, panel: &PanelProfile) -> (Frame, Vec<Rect>) {
+    pub fn finish(mut self, panel: &PanelProfile) -> (Frame, Vec<Rect>, Vec<Cell>) {
         let (w, h) = (self.w as usize, self.h as usize);
         self.dot_grays();
         let dither = if panel.atkinson { Dither::Atkinson } else { Dither::Auto };
@@ -404,19 +411,18 @@ impl Canvas {
             }
             PanelMode::Mono => {}
         }
-        let mut live: Vec<Rect> = self
-            .live
-            .iter()
-            .map(|a| Rect { x: a.x as u32, y: a.y as u32, w: a.w as u32, h: a.h as u32 })
-            .collect();
+        let rect = |a: &Area| Rect { x: a.x as u32, y: a.y as u32, w: a.w as u32, h: a.h as u32 };
+        let mut live: Vec<Rect> = self.live.iter().map(rect).collect();
+        let mut cells: Vec<Cell> =
+            self.cells.iter().map(|(a, unit)| Cell { rect: rect(a), unit: *unit }).collect();
         if panel.rotate180 {
             pixels.reverse();
-            for r in &mut live {
+            for r in live.iter_mut().chain(cells.iter_mut().map(|c| &mut c.rect)) {
                 r.x = w as u32 - r.x - r.w;
                 r.y = h as u32 - r.y - r.h;
             }
         }
-        (Frame { width: w as u32, height: h as u32, mode: panel.mode, pixels }, live)
+        (Frame { width: w as u32, height: h as u32, mode: panel.mode, pixels }, live, cells)
     }
 }
 
@@ -436,7 +442,7 @@ pub fn image_panel(panel: &PanelProfile) -> Panel {
 }
 
 /// Am epd7in5_V2 mit geladener Wellenform gemessen, als sRGB-Grauwerte.
-const MEASURED_GRAY: [u8; 4] = [0, 75, 188, 255];
+const MEASURED_GRAY: [u8; 4] = [0, 40, 146, 255];
 
 fn gray_levels(panel: &PanelProfile) -> [u8; 4] {
     panel.gray_levels.filter(|l| Panel::gray(l).is_ok()).unwrap_or(MEASURED_GRAY)

@@ -5,6 +5,7 @@ import { dayTime, time, day, shorten } from './format.js';
 import * as way from './way.js';
 import { panelView } from './panel.js';
 import { pageImage } from './thumbs.js';
+import { clockHint } from './seconds.js';
 import { onStatus, refreshStatus, setStatus, showNow } from './status.js';
 import { button, buttonRow, load, notice, openDialog, problem, section, skeleton } from './ui.js';
 
@@ -78,6 +79,7 @@ export async function mount(root, ctx) {
   const sign = h('div', { class: 'schild' });
   const progressLine = h('div', { class: 'schild__verlauf' });
   const alerts = h('div', { class: 'stapel' });
+  const ticking = clockHint({ signal });
   const missing = h('div', { class: 'stapel' });
   const next = h('div', { class: 'naechstes' });
   const add = button({ label: 'Fotos hinzufügen', icon: 'image-plus', kind: 'main', href: '#fotos/hinzufuegen' });
@@ -101,6 +103,7 @@ export async function mount(root, ctx) {
     hold.setLabel(override ? 'Weiter nach Plan' : 'Bild anhalten');
     hold.querySelector('svg').replaceWith(icon(override ? 'play' : 'pause', { size: 20 }));
     fill(alerts, warnings(status));
+    ticking.update(status);
     hold.hidden = !shown;
     later.hidden = !shown;
     if (!shown) { fill(sign, h('h2', null, 'Noch kein Bild'), h('p', null, 'Füge Fotos hinzu oder lege eine Seite an, dann zeigt der Rahmen sie.')); return; }
@@ -150,6 +153,7 @@ export async function mount(root, ctx) {
 
   root.append(h('div', { class: 'start' },
     alerts,
+    ticking,
     missing,
     h('div', { class: 'start__jetzt' }, h('div', { class: 'start__bild' }, panel, panelProblem), h('div', { class: 'start__schild' }, sign, progressLine, h('div', { class: 'start__knoepfe' }, add, slides, other, hold))),
     later));

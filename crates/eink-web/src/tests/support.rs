@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eink_device::remote::fake::FakeHelper;
-use eink_core::ports::{FakeDevice, FakeDisplay, FakeLookup};
+use eink_core::ports::{FakeDisplay, FakeLookup};
+
+use super::device::TestDevice;
 use eink_core::testing::{FakeClock, FakeEngine};
 use eink_core::{Frame, Look, PanelMode, Store};
 use serde_json::{json, Value};
@@ -32,6 +34,8 @@ pub struct Setup {
     pub password: bool,
     /// Bestand aus den Fixtures anlegen.
     pub seed: bool,
+    /// 0: irgendein freier.
+    pub port: u16,
 }
 
 impl Default for Setup {
@@ -40,6 +44,7 @@ impl Default for Setup {
             config: Config { bcrypt_cost: 4, ..Config::default() },
             password: true,
             seed: true,
+            port: 0,
         }
     }
 }
@@ -48,9 +53,10 @@ pub struct Server {
     pub addr: SocketAddr,
     pub store: Store,
     pub engine: Arc<FakeEngine>,
-    pub device: Arc<FakeDevice>,
+    pub device: Arc<TestDevice>,
     pub remote: FakeHelper,
     pub clock: Arc<FakeClock>,
+    pub router: axum::Router,
     pub dir: PathBuf,
     pub cookie: String,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -131,7 +137,7 @@ impl Server {
             store.set_auth_hash(&bcrypt::hash(PASSWORD, 4).unwrap(), false).unwrap();
         }
         let engine = Arc::new(FakeEngine::new());
-        let device = Arc::new(FakeDevice::default());
+        let device = Arc::new(TestDevice::default());
         let clock = Arc::new(FakeClock::at("2027-03-01T08:00:00Z"));
         let remote = FakeHelper::new();
         let state = AppState {
@@ -143,9 +149,12 @@ impl Server {
             lookup: Arc::new(FakeLookup),
             display: Arc::new(FakeDisplay::default()),
             remote: Arc::new(eink_device::Remote::new(Box::new(remote.clone()))),
+            zentrale: Arc::new(eink_core::FakeZentrale::default()),
             peers: Arc::new(eink_core::FakePeers::default()),
         };
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let router = crate::router(state);
+        let inner = router.clone();
+        let listener = std::net::TcpListener::bind(("127.0.0.1", setup.port)).unwrap();
         listener.set_nonblocking(true).unwrap();
         let addr = listener.local_addr().unwrap();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -154,14 +163,13 @@ impl Server {
                 tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
             runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                let router = crate::router(state);
                 // Ohne sanftes Ende: Offene Testverbindungen sollen nicht warten lassen.
-                let server = tokio::spawn(crate::serve(listener, router, std::future::pending()));
+                let server = tokio::spawn(crate::serve(listener, inner, std::future::pending()));
                 let _ = stopped.await;
                 server.abort();
             });
         });
-        Server { addr, store, engine, device, remote, clock, dir, cookie: String::new(), stop: Some(stop) }
+        Server { addr, store, engine, device, remote, clock, dir, router, cookie: String::new(), stop: Some(stop) }
     }
 
     /// Mit Passwort und angemeldeter Sitzung.

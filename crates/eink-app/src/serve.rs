@@ -17,11 +17,13 @@ use serde_json::Value;
 use crate::backup::{Backups, Unmanaged};
 use crate::engine::{lock, Core, Job, Msg, Shared};
 use crate::line::{self, Answer, Ask, PanelJob};
+use crate::own::Own;
 use crate::oldport::{self, OLD_PORT};
 use crate::panel::{self, NoPanel, PanelPort, PngFile};
 use crate::update::{Updates, WithUpdates};
 use crate::watchdog::{self, Beat};
 use crate::peers::Sync;
+use crate::zentrale::{self, Zentrale};
 
 /// Längstes Bild (Farbe) samt Reserve; `TimeoutStopSec` liegt darüber.
 const STOP_WAIT: Duration = Duration::from_secs(50);
@@ -83,7 +85,11 @@ pub struct Handle {
     upkeep: OnceLock<Arc<dyn eink_core::ports::UpkeepPort>>,
     managed: OnceLock<(eink_device::Device, Mutex<(String, bool)>)>,
     hostname: String,
+    own: Own,
     sync: OnceLock<Arc<Sync>>,
+    /// Für den Anstoß, wenn das WLAN wieder da ist.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    zentrale: Arc<Zentrale>,
 }
 
 impl Handle {
@@ -145,6 +151,12 @@ impl Engine for Handle {
         self.send(Msg::Render(req, reply));
     }
 
+    fn seconds(&self, wish: Option<SecondsWish>) -> Result<ClockTicks, PortError> {
+        let (reply, rx) = Reply::channel();
+        self.send(Msg::Seconds(wish, reply));
+        rx.wait(Duration::from_secs(60)).ok_or_else(PortError::unavailable)?
+    }
+
     fn show_now(&self, ov: Option<Override>) -> ShowAck {
         if let Some(Override { show: OverrideShow::Show(s), .. }) = &ov {
             if !self.exists(s) {
@@ -178,6 +190,10 @@ impl Engine for Handle {
         }
         // Sofort, sonst hielte die Liste ein altes Bild für das neue.
         lock(&self.shared.thumbs).doubt_change(&what);
+        // Zeitzone oder Uhrzeit können neu sein, danach richten sich die Hotspot-Zeiten.
+        if let (Change::Settings | Change::All, Some(d)) = (&what, self.device.get()) {
+            d.clock_changed();
+        }
         self.send(Msg::Changed(what));
         if let Some(s) = self.sync.get() {
             s.changed();
@@ -231,6 +247,9 @@ impl Engine for Handle {
 
 impl LookupPort for Handle {
     fn search_places(&self, query: &str) -> Vec<Value> {
+        if self.own.offline() {
+            return Vec::new();
+        }
         self.places.search(query)
     }
 
@@ -241,6 +260,9 @@ impl LookupPort for Handle {
     }
 
     fn hass_entities(&self, kind: &str) -> Result<Vec<HassEntity>, PortError> {
+        if self.own.offline() {
+            return Err(crate::own::refused());
+        }
         self.hass.list(kind)
     }
 
@@ -249,6 +271,15 @@ impl LookupPort for Handle {
         self.send(Msg::Frame(mode, reply));
         rx.wait(Duration::from_secs(60)).ok_or_else(PortError::unavailable)
     }
+}
+
+/// Minute des Tages am Ort des Rahmens, solange die Zeit bekannt ist.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn wall(clock: &dyn Clock, store: &Store) -> Option<u16> {
+    clock.synced().then(|| {
+        let z = clock.now().to_zoned(crate::timezone(&store.prefs().timezone));
+        z.hour() as u16 * 60 + z.minute() as u16
+    })
 }
 
 /// Wünsche der Einrichtung an das Display.
@@ -265,6 +296,7 @@ impl eink_device::Host for Host {
         if let Some(s) = self.0.sync.get() {
             s.contact();
         }
+        self.0.zentrale.kick();
     }
     fn use_template(&self, name: &str) {
         let h = &self.0;
@@ -354,6 +386,8 @@ fn engine_loop(mut core: Core, rx: Receiver<Msg>, fetch: Sender<Vec<SourceKey>>,
                 Job::Show { frame, how, manual } => {
                     panel.send(PanelJob::Show(frame, how, manual)).is_ok()
                 }
+                Job::Ticks(plan) => panel.send(PanelJob::Ticks(plan)).is_ok(),
+                Job::Halt => panel.send(PanelJob::Halt).is_ok(),
                 Job::Detect => panel.send(PanelJob::Ask(Ask::Detect, None)).is_ok(),
             };
         }
@@ -399,6 +433,8 @@ fn virtual_loop(mut port: impl PanelPort, record: PanelRecord, rx: Receiver<Pane
     while let Ok(job) = rx.recv() {
         let m = match job {
             PanelJob::Show(f, how, manual) => Msg::PanelDone(port.show(&f, how, manual)),
+            // Ohne echtes Display bietet die Engine keine Sekunden an.
+            PanelJob::Ticks(_) | PanelJob::Halt => continue,
             PanelJob::Ask(_, reply) => {
                 if let Some(reply) = reply {
                     let _ = reply.send(Ok(PanelFound::Ready(record.clone())));
@@ -469,7 +505,8 @@ pub fn run(mut o: Options) -> Result<(), String> {
     };
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
 
-    let core = Core::new(store.clone(), clock.clone(), seed(&hostname));
+    let own = Own::pending();
+    let core = Core::new(store.clone(), clock.clone(), seed(&hostname)).with_own(own.clone());
     let shared = core.shared();
     let (tx, rx) = mpsc::channel();
     let (fetch_tx, fetch_rx) = mpsc::channel();
@@ -505,12 +542,13 @@ pub fn run(mut o: Options) -> Result<(), String> {
         }
     }
     let fetcher = Box::new(HttpFetcher::new(store.clone()));
-    let sync = Sync::new(store.clone(), clock.clone(), tx.clone(), shared.clone(), fetcher, o.port, seed(&hostname));
+    let sync = Sync::new(store.clone(), clock.clone(), tx.clone(), shared.clone(), fetcher, o.port, seed(&hostname), own.clone());
     let (s, sh, t) = (sync.clone(), shared.clone(), tx.clone());
     spawn("fetch", Box::new(move || fetch_loop(fetch_rx, s, sh, t)))?;
     let (p, b) = (panel_tx.clone(), beat_engine.clone());
     let engine = spawn("engine", Box::new(move || engine_loop(core, rx, fetch_tx, p, b)))?;
 
+    let zentrale = Zentrale::new(&o.data, zentrale::beat(&std::env::var("EINK_ZENTRALE_TAKT").unwrap_or_default()));
     let handle = Arc::new(Handle {
         tx,
         panel: panel_tx,
@@ -523,10 +561,12 @@ pub fn run(mut o: Options) -> Result<(), String> {
         managed: OnceLock::new(),
         upkeep: OnceLock::new(),
         hostname: hostname.clone(),
+        own: own.clone(),
         sync: OnceLock::new(),
+        zentrale: zentrale.clone(),
     });
     let _ = handle.sync.set(sync.clone());
-    let updates = std::env::var_os("EINK_ROOT").map(|_| Updates::system(store.clone(), clock.clone(), seed(&hostname)));
+    let updates = std::env::var_os("EINK_ROOT").map(|_| Updates::system(store.clone(), clock.clone(), seed(&hostname), own.clone()));
     if let Some(u) = updates.clone() {
         spawn("update", Box::new(move || u.run()))?;
     }
@@ -534,9 +574,13 @@ pub fn run(mut o: Options) -> Result<(), String> {
     let device = device(&o, &config, &store, &handle, hostname, beat_device.clone())?;
     let device: Arc<dyn DevicePort> = Arc::new(WithUpdates { device, updates });
     let _ = handle.device.set(device.clone());
+    own.set(device.clone());
+    // Bis hierher hat niemand etwas abgerufen, jetzt darf es losgehen.
+    handle.send(Msg::Wanted);
+    sync.contact();
     let h = handle.clone();
     let (upkeep, worker) =
-        crate::upkeep::Upkeep::new(store.clone(), Box::new(move || h.changed(Change::Photos)));
+        crate::upkeep::Upkeep::new(store.clone(), clock.clone(), own.clone(), Box::new(move || h.changed(Change::Photos)));
     let _ = handle.upkeep.set(Arc::new(upkeep));
     spawn("pflege", Box::new(move || worker.run()))?;
 
@@ -549,7 +593,8 @@ pub fn run(mut o: Options) -> Result<(), String> {
         device,
         lookup: handle.clone(),
         display: handle.clone(),
-        remote: remote(),
+        remote: Arc::new(crate::own::Remote { inner: remote(), own }),
+        zentrale: zentrale.clone(),
         peers: sync,
     };
     let web = spawn("web", Box::new(move || {
@@ -561,7 +606,9 @@ pub fn run(mut o: Options) -> Result<(), String> {
             rt.block_on(async {
                 let listener = tokio::net::TcpListener::from_std(listener)?;
                 let stop = async { drop(stop_rx.await) };
-                eink_web::serve(listener, eink_web::router(state), stop).await
+                let router = eink_web::router(state);
+                tokio::spawn(zentrale.run(router.clone()));
+                eink_web::serve(listener, router, stop).await
             })
         });
         if let Err(e) = served {
@@ -675,6 +722,7 @@ fn device(o: &Options, config: &Config, store: &Store, handle: &Arc<Handle>, hos
     let rescue = identity.note_start(&eink_device::identity::boot_id());
     let runtime = std::env::var_os("RUNTIME_DIRECTORY").map_or_else(|| "/run/eink".into(), PathBuf::from);
     let net = NmCli::new("wlan0", &runtime).map_err(text)?;
+    let (clock, zone) = (handle.clock.clone(), store.clone());
     let (device, mut runner) = Device::new(
         Box::new(net),
         Box::new(LinuxSystem::new(&o.data, None)),
@@ -688,6 +736,7 @@ fn device(o: &Options, config: &Config, store: &Store, handle: &Arc<Handle>, hos
             rescue,
             hostname,
             grace: Duration::from_secs(3),
+            wall: Arc::new(move || wall(&*clock, &zone)),
         },
     );
     runner.beat = Box::new(move |works| if works { beat.busy(DEVICE_BUSY) } else { beat.idle() });

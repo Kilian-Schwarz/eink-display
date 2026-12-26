@@ -18,7 +18,7 @@ fn first_run() -> Rig {
 #[test]
 fn first_start_to_first_picture() {
     let mut r = first_run();
-    let Seen::Show(Screen::Hotspot { ssid, password, url, problem: None }) = r.last() else {
+    let Seen::Show(Screen::Hotspot { ssid, password, url, problem: None, own: false, code: None }) = r.last() else {
         panic!("{:?}", r.last())
     };
     assert!(ssid.starts_with("Bilderrahmen-") && password.len() == 10);
@@ -298,7 +298,10 @@ fn plug_trick_opens_the_hotspot() {
     net.world().learn(HOME, PW);
     let mut r = Rig::new(net, true, true);
     assert!(r.device.hotspot_active());
-    r.drive(min(15));
+    // Solange der Code gilt, bleibt der Hotspot; danach kehrt er zurück.
+    r.drive(min(14));
+    assert!(r.device.hotspot_active());
+    r.drive(min(17));
     assert!(r.runner.machine().online(), "ungenutzt kehrt er zurück");
 }
 

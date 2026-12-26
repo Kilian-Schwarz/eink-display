@@ -29,7 +29,7 @@ impl PanelMode {
         match (self, look) {
             (PanelMode::Mono, _) => &[0, 0, 0, 255, 255, 255],
             // Am epd7in5_V2 mit geladener Wellenform gemessen.
-            (PanelMode::Gray4, Look::Panel) => &[0, 0, 0, 75, 75, 75, 188, 188, 188, 255, 255, 255],
+            (PanelMode::Gray4, Look::Panel) => &[0, 0, 0, 40, 40, 40, 146, 146, 146, 255, 255, 255],
             (PanelMode::Gray4, Look::Nominal) => &[0, 0, 0, 85, 85, 85, 170, 170, 170, 255, 255, 255],
             (PanelMode::Color6, Look::Nominal) => &[
                 0, 0, 0, 255, 255, 255, 255, 255, 0, 255, 0, 0, 0, 0, 255, 0, 255, 0,

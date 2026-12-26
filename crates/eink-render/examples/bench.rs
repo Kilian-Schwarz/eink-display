@@ -109,7 +109,7 @@ fn main() {
     let d = photos.image("a.jpg").unwrap();
     let src = RgbImage::from_raw(d.width as usize, d.height as usize, d.rgb.clone()).unwrap();
     drop(d);
-    let gray4 = Panel::gray(&[0, 75, 188, 255]).unwrap();
+    let gray4 = Panel::gray(&[0, 40, 146, 255]).unwrap();
     for (name, panel) in [("S/W", Panel::mono()), ("Grau", gray4)] {
         let adjust = Adjust::default();
         measure(&format!("Foto aufbereiten {name}"), || {

@@ -1,0 +1,21 @@
+{
+  "tick_s": 1,
+  "design": "design_1700000000000",
+  "seconds": true,
+  "possible": true,
+  "per_day": 204,
+  "days_left": 4900,
+  "extra_wh_day": 0.1,
+  "rated": 1000000,
+  "left": 999000,
+  "fastest_s": 1,
+  "plain": false,
+  "options": [
+    {
+      "step": 60,
+      "per_day": 1020,
+      "days_left": 979,
+      "extra_wh_day": 0.5
+    }
+  ]
+}

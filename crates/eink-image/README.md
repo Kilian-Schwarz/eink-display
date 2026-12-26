@@ -64,14 +64,21 @@ single photo pixel, unless the text is drawn on top of the photo.
 - Flatten transparent images onto their background before calling `prepare_*`.
 - Use `resize` for icons and logos that are not photos.
 - `prepare_*` depends on the panel: black/white needs brighter midtones and more local contrast
-  than four grays. Do not reuse a prepared photo for another panel type.
+  than four grays, because its dots look darker than their share of white. Do not reuse a prepared
+  photo for another panel type.
+- The automatic mode measures the subject (middle first, skies and plain backdrops hardly count) and
+  lifts it to `SUBJECT_LOW` in `src/photo.rs`. Drawings, codes and screenshots stay as they are.
 
 ## Panel calibration
 
 `Panel::gray(&levels)` takes the measured look of each level as an sRGB gray value, dark to light.
 Only the relation counts: the darkest level is treated as black and the lightest as white, in the
 dither as well as in the preview. `with_dot_gain` (1.0..=3.0) corrects panels whose dots look larger
-than their area; without a measurement leave it at 1.0.
+than their area; without a measurement leave it at 1.0. `prepare_*` already makes up for the dots of
+black/white panels, so do not set it on top of that.
+
+The epd7in5_V2 with the loaded waveform shows 0, 40, 146, 255: its light gray looks like 44 % white
+dots, its dark gray like 7 %. Text and graphics keep the thresholds of 0, 75, 188, 255.
 
 ## Development
 

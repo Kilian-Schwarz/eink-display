@@ -33,6 +33,7 @@ use designs::Designs;
 pub use designs::{DesignCard, DesignPatch, GonePage, HistorySnapshot};
 pub use diary::{Diary, DiaryEvent};
 use doc::Doc;
+pub use fs::{write_atomic, SECRET};
 pub use pages::{PageBook, PageFolder};
 pub use photos::{Added, PhotoUses, TempUpload};
 pub use space::{Share, Storage, StorageLevel};

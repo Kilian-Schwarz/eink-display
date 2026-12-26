@@ -392,7 +392,7 @@ fn fakes_behave() {
 #[test]
 fn gray_preview_uses_the_measured_levels() {
     let frame = Frame { width: 4, height: 1, mode: PanelMode::Gray4, pixels: vec![0, 1, 2, 3] };
-    for (look, want) in [(Look::Panel, [0, 75, 188, 255]), (Look::Nominal, [0, 85, 170, 255])] {
+    for (look, want) in [(Look::Panel, [0, 40, 146, 255]), (Look::Nominal, [0, 85, 170, 255])] {
         let png = frame.to_png(look);
         let seen: Vec<u8> =
             decode_image(&png).unwrap().rgb.chunks(3).map(|p| p[0]).collect();

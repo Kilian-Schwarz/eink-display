@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::engine::{lock, Msg, Shared};
+use crate::own::Own;
 
 /// So frisch müssen Daten sein, damit sie für beide Rahmen genügen.
 const OWN_FRESH: SignedDuration = SignedDuration::from_secs(30);
@@ -42,10 +43,14 @@ struct Over {
 struct Hub {
     fetcher: Mutex<Box<dyn Fetcher>>,
     recent: Mutex<HashMap<SourceKey, Fetched>>,
+    own: Own,
 }
 
 impl Hub {
     fn get(&self, key: &SourceKey, fresh_since: Timestamp, clock: &dyn Clock) -> Result<Fetched, FetchError> {
+        if self.own.offline() && *key != SourceKey::System {
+            return Err(FetchError::Offline);
+        }
         let ready = || lock(&self.recent).get(key).filter(|f| f.fetched_at >= fresh_since).cloned();
         if let Some(f) = ready() {
             return Ok(f);
@@ -99,6 +104,7 @@ struct Thread {
 impl Sync {
     /// Vor der Weboberfläche aufrufen: holt Unterbrochenes nach. `seed`:
     /// Versatz der Abrufe ohne Partner.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: Store,
         clock: Arc<dyn Clock>,
@@ -107,13 +113,14 @@ impl Sync {
         fetcher: Box<dyn Fetcher>,
         port: u16,
         seed: u64,
+        own: Own,
     ) -> Arc<Sync> {
         let state = store.state();
         let set = |name| std::env::var_os(name).is_some_and(|v: std::ffi::OsString| !v.is_empty());
         let host = Arc::new(AppHost {
             id: own_id(&store),
             over: Mutex::new(Over { over: state.over, set_at: state.over_set_at }),
-            hub: Hub { fetcher: Mutex::new(fetcher), recent: Mutex::default() },
+            hub: Hub { fetcher: Mutex::new(fetcher), recent: Mutex::default(), own },
             own_hass: set("EINK_HASS_URL") && set("EINK_HASS_TOKEN"),
             owner: OnceLock::new(),
             store,
@@ -138,12 +145,20 @@ impl Sync {
         sync
     }
 
+    fn own(&self) -> &Own {
+        &self.host.hub.own
+    }
+
     fn node(&self) -> &Node {
         self.node.get().expect("wird in new gesetzt")
     }
 
     /// Weckt den Faden oder startet ihn.
     fn wake(self: &Arc<Self>) {
+        // `contact` holt es nach, sobald der Rahmen wieder im WLAN ist.
+        if self.own().offline() {
+            return;
+        }
         let mut t = lock(&self.thread);
         t.asked = true;
         if t.running {
@@ -165,6 +180,12 @@ impl Sync {
             std::thread::sleep(Duration::from_millis(10));
         }
         loop {
+            if self.own().offline() {
+                let mut t = lock(&self.thread);
+                t.running = false;
+                self.signal.notify_all();
+                return;
+            }
             lock(&self.thread).asked = false;
             let sleep = self.node().work(&mut link, &mut finder);
             self.follow_seed();
@@ -216,7 +237,7 @@ impl Sync {
     /// Holt Quellen: beim Partner mit der kleineren Kennung, sonst selbst.
     pub fn fetch(&self, keys: &[SourceKey], mut done: impl FnMut(SourceKey, Result<Fetched, FetchError>)) {
         let clock = &*self.host.clock;
-        let shared = if self.node().smallest().is_some_and(|id| id < self.host.id) {
+        let shared = if !self.own().offline() && self.node().smallest().is_some_and(|id| id < self.host.id) {
             self.node().ask_sources(keys, clock.now() - PEER_FRESH, &mut HttpLink::new())
         } else {
             Vec::new()
@@ -312,8 +333,9 @@ impl Host for AppHost {
         Some(match page {
             Target::Design(id) => self.store.design(&id).ok()?.name.clone(),
             Target::Photo(name) => {
-                let caption = self.store.photos().photos.remove(&name).unwrap_or_default().caption;
-                if caption.is_empty() { "Ein Foto".into() } else { caption }
+                let extra = self.store.photos().photos.remove(&name).unwrap_or_default();
+                let names = [extra.title, extra.caption];
+                names.into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| "Ein Foto".into())
             }
             Target::Builtin => "Datum".into(),
         })
@@ -494,6 +516,9 @@ impl Peers for Sync {
     }
 
     fn search(&self) -> Vec<FrameCard> {
+        if self.own().offline() {
+            return Vec::new();
+        }
         let cards = self.node().search(&mut HttpLink::new(), &mut Network);
         *lock(&self.found) = cards.iter().map(|c| c.addr.clone()).collect();
         cards
@@ -692,4 +717,50 @@ fn search(max: Duration) -> std::io::Result<Vec<SocketAddr>> {
         }
     }
     Ok(found)
+}
+
+#[cfg(test)]
+mod own_hotspot {
+    use std::sync::atomic::{AtomicBool, AtomicU32};
+
+    use super::*;
+
+    struct Net(AtomicBool);
+    impl ports::DevicePort for Net {
+        fn own_hotspot(&self) -> bool {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+
+    struct Count(Arc<AtomicU32>);
+    impl Fetcher for Count {
+        fn fetch(&mut self, _: &SourceKey, _: Timestamp) -> Result<SourceData, FetchError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(SourceData::None)
+        }
+    }
+
+    #[test]
+    fn no_source_is_asked_before_and_in_the_own_hotspot() {
+        let n = Arc::new(AtomicU32::new(0));
+        let own = Own::pending();
+        let hub = Hub { fetcher: Mutex::new(Box::new(Count(n.clone()))), recent: Mutex::default(), own: own.clone() };
+        let clock = SystemClock::new();
+        let url = || "https://beispiel.invalid/x".to_string();
+        let keys = [
+            SourceKey::weather(50.0, 10.0).unwrap(),
+            SourceKey::Calendar { url: url() },
+            SourceKey::News { url: url() },
+            SourceKey::Json { url: url() },
+            SourceKey::Hass { entity: "sensor.x".into() },
+        ];
+        let ask = || keys.iter().filter(|k| hub.get(k, clock.now(), &clock).is_ok()).count();
+        assert_eq!(ask(), 0, "Betrieb noch unbekannt");
+        let net = Arc::new(Net(AtomicBool::new(true)));
+        own.set(net.clone());
+        assert_eq!((ask(), n.load(Ordering::SeqCst)), (0, 0));
+        assert!(hub.get(&SourceKey::System, clock.now(), &clock).is_ok(), "das Gerät selbst geht");
+        net.0.store(false, Ordering::SeqCst);
+        assert_eq!((ask(), n.load(Ordering::SeqCst)), (5, 6));
+    }
 }

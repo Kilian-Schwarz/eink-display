@@ -29,7 +29,9 @@ OOMPolicy=continue
 
 # Absturzzähler, Passwortdateien für nmcli. Muss Neustarts des Dienstes überleben.
 RuntimeDirectory=eink
-RuntimeDirectoryMode=0700
+# Durchgehen ja, auflisten nein: dnsmasq liest daraus hotspot-dhcp. Alles
+# Geheime darin hat 0600.
+RuntimeDirectoryMode=0711
 RuntimeDirectoryPreserve=yes
 
 # Port 80 ohne root. Umgebungsrechte vertragen sich mit NoNewPrivileges;

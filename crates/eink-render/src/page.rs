@@ -12,7 +12,7 @@ use crate::arrange;
 use crate::canvas::{luma, parse_color, Area, Canvas, Rgb, BLACK, WHITE};
 use crate::daytime;
 use crate::font::Fonts;
-use crate::layout::{Align, Block, Fit, Outcome, Role, Setter, Style, VAlign};
+use crate::layout::{Align, Block, Fit, Mark, Outcome, Role, Setter, Style, VAlign};
 use crate::paint::{qr_field, shape, Pen, Pivot, ShapeSpec, Tints};
 use crate::photo::{Pictures, Scale, Sort, Spec};
 use crate::widgets::{default_size, fill, keys, midnight, Context};
@@ -400,7 +400,17 @@ fn words(
         if live {
             canvas.add_live(pivot.bounds(area), if color == WHITE { BLACK } else { WHITE });
         }
-        if let Some(at) = next_tick(input.at, every) {
+        let cells = placed.marks.iter().filter_map(|m| match m {
+            Mark::Cell { area, unit } => Some((*area, *unit)),
+            _ => None,
+        });
+        let mut running = false;
+        for (a, unit) in cells {
+            running = true;
+            canvas.add_cell(pivot.bounds(Area { x: a.x + pad.0, y: a.y + dy, ..a }), unit);
+        }
+        // Mit Sekunden setzt der Aufrufer die Ziffern selbst weiter.
+        if let Some(at) = next_tick(input.at, every).filter(|_| !running) {
             out.until.push(Validity { at, weight: Weight::Tick });
         }
     }

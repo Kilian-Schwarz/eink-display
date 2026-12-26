@@ -1,0 +1,17 @@
+{
+  "own": true,
+  "config": {
+    "ssid": "Bilderrahmen",
+    "password": "sonne-regal-4827",
+    "times": {
+      "kind": "daily",
+      "from": 1020,
+      "to": 1260
+    }
+  },
+  "trial_s": null,
+  "home_known": true,
+  "problem": null,
+  "sending": true,
+  "home_failed": false
+}

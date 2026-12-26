@@ -32,8 +32,11 @@ pub struct Limits {
     /// Largest part of the panel in a partial refresh. No limit is stated;
     /// Waveshare's example program refreshes the whole panel this way.
     pub max_partial_area: Option<f32>,
-    /// Partial refresh on a panel that shows 4 gray. No source covers it,
-    /// so it is off.
+    /// Partial refresh on a panel that shows 4 gray. No source covers it. On
+    /// for the 7.5 inch panel: gray drawn with `GRAY4_FACTORY`
+    /// stayed unchanged outside of the window over 5 partial refreshes on a
+    /// panel from before 2023-10 (`panel_test gray4-then-partial`), as long as
+    /// unchanged pixels get no voltage. `PARTIAL_OVER_GRAY` guarantees that.
     pub partial_over_gray: bool,
     /// Rated number of refreshes: "1000000times or 5years" \[1\], also \[2\].
     pub rated_full: Option<u64>,
@@ -51,7 +54,7 @@ pub const LIMITS_7IN5_V2: Limits = Limits {
     max_partials: Some(DEFAULT_MAX_PARTIALS),
     min_partial_gap: Some(Duration::ZERO),
     max_partial_area: Some(1.0),
-    partial_over_gray: false,
+    partial_over_gray: true,
     rated_full: Some(1_000_000),
     rated_partial: None,
     rated_years: Some(5),

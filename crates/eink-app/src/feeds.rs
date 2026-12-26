@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eink_core::{FetchError, Fetched, Settings, SourceData, SourceKey, SourceStatus, SourceView, Store};
-use jiff::{Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, Zoned};
 
 const RETRY: [Duration; 3] =
     [Duration::from_secs(120), Duration::from_secs(600), Duration::from_secs(1800)];
@@ -27,11 +27,19 @@ struct Slot {
 pub struct Feeds {
     store: Store,
     slots: HashMap<SourceKey, Slot>,
+    /// Eigener Hotspot: nur das Gerät selbst wird gefragt.
+    offline: bool,
 }
 
 impl SourceView for Feeds {
     fn get(&self, key: &SourceKey) -> Option<Arc<Fetched>> {
-        self.slots.get(key)?.data.clone()
+        let data = self.slots.get(key)?.data.clone()?;
+        if !self.offline || *key == SourceKey::System || data.error.is_some() {
+            return Some(data);
+        }
+        // Wie eine gestörte Quelle: Der Wert bekommt sein Alter dazu, bis er verfällt.
+        let since = Some(data.fetched_at);
+        Some(Arc::new(Fetched { failing_since: since, error: Some(FetchError::Offline), ..(*data).clone() }))
     }
 }
 
@@ -66,7 +74,40 @@ impl Cadence {
 
 impl Feeds {
     pub fn new(store: Store) -> Self {
-        Feeds { store, slots: HashMap::new() }
+        Feeds { store, slots: HashMap::new(), offline: false }
+    }
+
+    /// Wechselt der Betrieb? Zurück am Netz ist alles sofort fällig.
+    pub fn set_offline(&mut self, offline: bool) -> bool {
+        if self.offline == offline {
+            return false;
+        }
+        self.offline = offline;
+        if !offline {
+            for (_, s) in self.slots.iter_mut().filter(|(k, _)| **k != SourceKey::System) {
+                (s.retry_at, s.tried_at, s.failures) = (None, None, 0);
+            }
+        }
+        true
+    }
+
+    /// Die Uhr ist um `by` gesprungen: Zeitpunkte ab `from` stammen noch von der alten.
+    pub fn shift(&mut self, from: Timestamp, by: SignedDuration) {
+        for s in self.slots.values_mut() {
+            shift(&mut s.tried_at, from, by);
+            if let Some(d) = &mut s.data {
+                let mut new = (**d).clone();
+                let mut at = Some(new.fetched_at);
+                shift(&mut at, from, by);
+                new.fetched_at = at.unwrap_or(new.fetched_at);
+                shift(&mut new.failing_since, from, by);
+                *d = Arc::new(new);
+            }
+        }
+    }
+
+    fn blocked(&self, key: &SourceKey) -> bool {
+        self.offline && *key != SourceKey::System
     }
 
     /// Lädt gespeicherte Stände nach und wirft Überzähliges weg.
@@ -100,6 +141,7 @@ impl Feeds {
 
     pub fn next_due(&self, keys: &[SourceKey], c: &Cadence, now: &Zoned, mono: Duration) -> Option<Timestamp> {
         keys.iter()
+            .filter(|k| !self.blocked(k))
             .filter(|k| !self.slots.get(k).is_some_and(|s| s.in_flight))
             .map(|k| self.due(k, c, now, mono))
             .min()
@@ -109,6 +151,7 @@ impl Feeds {
     pub fn start_due(&mut self, keys: &[SourceKey], c: &Cadence, now: &Zoned, mono: Duration) -> Vec<SourceKey> {
         let due: Vec<_> = keys
             .iter()
+            .filter(|k| !self.blocked(k))
             .filter(|k| !self.slots.get(k).is_some_and(|s| s.in_flight))
             .filter(|k| self.due(k, c, now, mono) <= now.timestamp())
             .cloned()
@@ -188,6 +231,13 @@ impl Feeds {
                 }
             })
             .collect()
+    }
+}
+
+/// Rechnet einen Zeitpunkt um, den die alte Uhr vergeben hat.
+pub fn shift(t: &mut Option<Timestamp>, from: Timestamp, by: SignedDuration) {
+    if let Some(v) = t.filter(|v| *v >= from) {
+        *t = Some(v.saturating_add(by).unwrap_or(v));
     }
 }
 

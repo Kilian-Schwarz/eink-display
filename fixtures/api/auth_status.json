@@ -1,4 +1,6 @@
 {
   "password_set": true,
-  "authenticated": true
+  "authenticated": true,
+  "hotspot": false,
+  "away": false
 }

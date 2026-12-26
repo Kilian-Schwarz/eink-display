@@ -1,7 +1,7 @@
 //! Photo preparation: scaling, automatic tone curve, local contrast, sharpening.
 
 use crate::resize::{gray_of, resize_linear};
-use crate::tables::{Encode, FULL};
+use crate::tables::{linear_to_srgb, srgb_to_linear, Encode, FULL};
 use crate::{Error, GrayImage, Panel, RgbImage, RgbView};
 
 /// User-facing photo settings. `Adjust::default()` is the automatic mode.
@@ -121,12 +121,20 @@ fn fixed(v: f32) -> i32 {
 
 /// Largest stretch of the tonal range; more would only amplify noise.
 const MAX_STRETCH: f32 = 2.6;
-/// Midtones between these limits count as well exposed and stay untouched.
-/// With only black and white, dark areas consist of a few scattered dots that
-/// cannot carry any detail, so the lower limit is higher there.
-const MID_LOW: f32 = 0.42;
-const MID_LOW_MONO: f32 = 0.60;
-const MID_HIGH: f32 = 0.72;
+/// The brightest parts are stretched up to here. Going all the way to white
+/// would burn out skies and bright faces.
+const HIGHLIGHT: f32 = 0.96;
+/// Brightness the subject should reach at least (the one number to turn if
+/// photos look too dark or too bright on the panel), and the one above which
+/// the whole photo counts as very bright.
+const SUBJECT_LOW: f32 = 0.63;
+const SUBJECT_HIGH: f32 = 0.75;
+/// Dots of black and white look darker on the panel than their share of white:
+/// 50 % white dots reach about 35 % of the paper white on the epd7in5_V2
+/// (Yule-Nielsen factor, measured on a photographed test chart, 1.3 to 1.8).
+/// With four grays the measured levels already contain it.
+const DOT_GAIN: f32 = 1.0;
+const DOT_GAIN_MONO: f32 = 1.5;
 
 /// Local contrast: gain for detail, and the contrast (as variance) up to which
 /// a structure counts as detail.
@@ -136,17 +144,87 @@ struct Local {
     eps: f32,
 }
 
-const LOCAL: Local = Local { detail: 1.4, eps: 0.02 };
+const LOCAL: Local = Local { detail: 1.35, eps: 0.02 };
 /// Black-and-white dither swallows far more detail, faces need the extra help.
-const LOCAL_MONO: Local = Local { detail: 1.7, eps: 0.035 };
+const LOCAL_MONO: Local = Local { detail: 1.6, eps: 0.035 };
 
+/// Side of the cells in which a photo is measured, in pixels.
+const STEP: usize = 4;
+
+/// Mean and variance per cell, 1.0 is white.
+struct Cells {
+    w: usize,
+    h: usize,
+    mean: Vec<f32>,
+    var: Vec<f32>,
+}
+
+impl Cells {
+    fn new(plane: &[i16], w: usize, h: usize) -> Self {
+        let (sw, sh) = (w.div_ceil(STEP), h.div_ceil(STEP));
+        let mut mean = Vec::with_capacity(sw * sh);
+        let mut var = Vec::with_capacity(sw * sh);
+        for sy in 0..sh {
+            for sx in 0..sw {
+                let (mut s, mut q, mut n) = (0i32, 0i32, 0i32);
+                for y in sy * STEP..((sy + 1) * STEP).min(h) {
+                    for &v in &plane[y * w + sx * STEP..y * w + ((sx + 1) * STEP).min(w)] {
+                        let v = i32::from(v);
+                        s += v;
+                        q += (v >> 2) * (v >> 2); // 16 of them stay below 2^31
+                        n += 1;
+                    }
+                }
+                let one = FULL as f32;
+                let m = s as f32 / (n as f32 * one);
+                mean.push(m);
+                var.push((q as f32 * 16.0 / (n as f32 * one * one) - m * m).max(0.0));
+            }
+        }
+        Cells { w: sw, h: sh, mean, var }
+    }
+}
+
+/// Smooth step from 0 at `a` to 1 at `b`.
+fn step(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// What the automatic mode does to a photo.
 struct Tone {
     black: f32,
     stretch: f32,
+    /// Below 1 lifts the subject.
     gamma: f32,
+    /// Tones well below stay black, so that lifting does not wash out hair and
+    /// dark clothes.
+    toe: f32,
+    dot_gain: f32,
+    /// 0..=1, how much the shadows consist of noise.
+    noise: f32,
+    /// 0..=1, 0 for drawings, codes and screenshots, which stay as they are.
+    strength: f32,
 }
 
-fn analyse(plane: &[i16], lift: u8, mid_low: f32) -> Tone {
+impl Tone {
+    /// Strictly rising, so dark areas never end up brighter than light ones.
+    fn curve(&self, x: f32) -> f32 {
+        let x = x.clamp(0.0, 1.0);
+        let shadow = x * x / (x * x + self.toe * self.toe);
+        let lifted = if self.gamma < 1.0 {
+            // Towards the highlights back to the identity, otherwise bright
+            // faces wash out.
+            x + shadow * (1.0 - 0.7 * x * x) * (x.powf(self.gamma) - x)
+        } else {
+            x.powf(self.gamma)
+        };
+        let dots = linear_to_srgb(srgb_to_linear(lifted).powf(1.0 / self.dot_gain));
+        lifted + shadow * (dots - lifted)
+    }
+}
+
+fn analyse(plane: &[i16], cells: &Cells, lift: u8, dot_gain: f32) -> Tone {
     const BINS: usize = 1024;
     let mut hist = [0u32; BINS];
     for &v in plane {
@@ -163,40 +241,133 @@ fn analyse(plane: &[i16], lift: u8, mid_low: f32) -> Tone {
         }
         1.0
     };
-    let (low, high) = (percentile(0.005), percentile(0.995));
-    let range = (high - low).clamp(1.0 / MAX_STRETCH, 1.0);
-    // If the stretch is limited, keep the image centered in its own range.
-    let black = ((low + high - range) / 2.0).clamp(0.0, 1.0 - range);
-    let stretch = 1.0 / range;
+    let strength = 1.0 - drawing(&hist, plane.len(), cells);
+    let noise = shadow_noise(cells);
 
-    let sum: i64 = plane.iter().map(|&v| i64::from(v)).sum();
-    let mean = sum as f32 / plane.len() as f32 / FULL as f32;
-    let key = ((0.6 * percentile(0.5) + 0.4 * mean - black) * stretch).clamp(0.02, 0.98);
-    let target = key.clamp(mid_low, MID_HIGH);
-    // Going the full way would turn night into day; 0.8 keeps some mood.
-    let gamma = (target.ln() / key.ln()).powf(0.8 * f32::from(lift.min(100)) / 50.0);
-    Tone { black, stretch, gamma: gamma.clamp(0.35, 1.8) }
+    let (low, mut high) = (percentile(0.005), percentile(0.995));
+    // Small but bright lights: a night, not an underexposed photo.
+    let lights = percentile(0.999);
+    high += (lights - high) * step(0.6, 0.85, lights) * (1.0 - step(0.25, 0.5, high));
+    let white = high.max(HIGHLIGHT);
+    // Noise is stretched along, so it sets a limit of its own.
+    let most = (0.03 / noise.max(0.001)).clamp(1.3, MAX_STRETCH);
+    let mut stretch = (white / (high - low).max(0.01)).clamp(1.0, most);
+    // If the stretch is limited, keep the image centered in its own range.
+    let mut black = ((low + high - white / stretch) / 2.0).clamp(0.0, 1.0 - 1.0 / stretch);
+    // A subject against the light needs its darkest tones, a deeper black would
+    // only take away what the curve then has to bring back.
+    let (key, bright) = subject(cells, black, stretch);
+    black *= step(0.08, 0.3, key).max(1.0 - step(0.25, 0.5, bright));
+    stretch = stretch.min((white / (high - black).max(0.01)).max(1.0));
+    stretch = 1.0 + (stretch - 1.0) * strength;
+    black *= strength;
+
+    let (key, bright) = subject(cells, black, stretch);
+    let key = key.clamp(0.03, 0.97);
+    let target = key.clamp(SUBJECT_LOW, SUBJECT_HIGH);
+    // Not all the way: 0.9 keeps some of the mood.
+    let gamma = (target.ln() / key.ln()).powf(0.9 * f32::from(lift.min(100)) / 50.0);
+    Tone {
+        black,
+        stretch,
+        gamma: 1.0 + (gamma.clamp(0.5, 1.15) - 1.0) * strength,
+        // Against a bright background even near black can be the subject.
+        toe: (0.16 * (1.0 - step(0.25, 0.5, bright))).max(0.02),
+        dot_gain: 1.0 + (dot_gain - 1.0) * strength,
+        noise: step(0.012, 0.03, noise * stretch),
+        strength,
+    }
+}
+
+/// 0..=1, whether this is a drawing, code or screenshot saved as a photo: two
+/// tones cover most of it and the rest is hard edges instead of texture.
+fn drawing(hist: &[u32; 1024], pixels: usize, cells: &Cells) -> f32 {
+    let active = cells.var.iter().filter(|&&v| v > 3e-5).count();
+    if active * 50 < cells.var.len() {
+        return 0.0;
+    }
+    let hard = cells.var.iter().filter(|&&v| v > 1e-2).count() as f32 / active as f32;
+    let mut coarse: Vec<u32> = hist.chunks(16).map(|c| c.iter().sum()).collect();
+    let mut tones = 0;
+    for _ in 0..2 {
+        let around = |i: usize| i.saturating_sub(1)..(i + 2).min(64);
+        let sum = |i: usize| coarse[around(i)].iter().sum::<u32>();
+        let top = (0..64).max_by_key(|&i| sum(i)).unwrap_or(0);
+        tones += sum(top);
+        coarse[around(top)].fill(0);
+    }
+    step(0.35, 0.5, hard) * step(0.5, 0.65, tones as f32 / pixels as f32)
+}
+
+/// Standard deviation in the calmest of the dark cells.
+fn shadow_noise(cells: &Cells) -> f32 {
+    let dark = cells.mean.iter().zip(&cells.var).filter(|(&m, _)| m < 0.35);
+    let mut var: Vec<f32> = dark.map(|(_, &v)| v).collect();
+    if var.len() * 30 < cells.var.len() {
+        return 0.0;
+    }
+    let at = var.len() / 5;
+    var.select_nth_unstable_by(at, f32::total_cmp).1.sqrt()
+}
+
+/// Brightness of the subject after stretching, and the share of bright cells.
+///
+/// The middle counts more than the corners. Skies and white or black backdrops
+/// hardly count, they would hide a face in the shade.
+fn subject(cells: &Cells, black: f32, stretch: f32) -> (f32, f32) {
+    let level = |m: f32| ((m - black) * stretch).clamp(0.0, 1.0);
+    let bright = cells.mean.iter().filter(|&&m| level(m) > 0.75).count();
+    let bright = bright as f32 / cells.mean.len() as f32;
+    // Black hair, clothes and night skies are meant to be dark, unless the
+    // scene is so bright that they are probably backlit.
+    let dark_weight = 0.15 + 0.85 * step(0.25, 0.5, bright);
+    let (mut sum, mut total) = (0.0, 0.0);
+    let rows = cells.mean.chunks_exact(cells.w).zip(cells.var.chunks_exact(cells.w));
+    for (y, (means, vars)) in rows.enumerate() {
+        let dy = (y as f32 + 0.5) / cells.h as f32 - 0.5;
+        for (x, (&m, &var)) in means.iter().zip(vars).enumerate() {
+            let dx = (x as f32 + 0.5) / cells.w as f32 - 0.5;
+            let m = level(m);
+            let mut weight = (1.15 - 1.76 * (dx * dx + dy * dy)).clamp(0.3, 1.0);
+            weight *= 1.0 - 0.9 * step(0.62, 0.9, m);
+            weight *= dark_weight + (1.0 - dark_weight) * step(0.06, 0.2, m);
+            if var < 2e-5 {
+                weight *= (1.0 - step(0.9, 0.96, m)) * step(0.02, 0.06, m);
+            }
+            sum += weight * m;
+            total += weight;
+        }
+    }
+    // Nothing but backdrop: leave it alone.
+    (if total > 0.0 { sum / total } else { 0.6 }, bright)
 }
 
 fn enhance(plane: &mut [i16], w: usize, h: usize, adjust: &Adjust, panel: &Panel) {
+    let mut crisp = 1.0;
     if adjust.auto {
-        let (mid_low, local) =
-            if panel.len() == 2 { (MID_LOW_MONO, LOCAL_MONO) } else { (MID_LOW, LOCAL) };
-        let tone = analyse(plane, adjust.lift, mid_low);
-        let (black, stretch) = (fixed(tone.black), (tone.stretch * 4096.0) as i32);
-        for v in plane.iter_mut() {
-            *v = short(((i32::from(*v) - black) * stretch) >> 12);
+        let (dot_gain, local) =
+            if panel.len() == 2 { (DOT_GAIN_MONO, LOCAL_MONO) } else { (DOT_GAIN, LOCAL) };
+        let cells = Cells::new(plane, w, h);
+        let tone = analyse(plane, &cells, adjust.lift, dot_gain);
+        if tone.strength > 0.0 {
+            let (black, stretch) = (fixed(tone.black), (tone.stretch * 4096.0) as i32);
+            for v in plane.iter_mut() {
+                *v = short(((i32::from(*v) - black) * stretch) >> 12);
+            }
+            local_tone(plane, w, cells, &tone, local);
         }
-        local_tone(plane, w, h, tone.gamma, local);
+        crisp = tone.strength * (1.0 - 0.6 * tone.noise);
     }
     if adjust.brightness != 0 || adjust.contrast != 0 {
         manual_curve(plane, adjust);
     }
     let sharpness = f32::from(adjust.sharpness.clamp(-100, 100)) / 100.0;
+    // Up to twice as weak, but only 1.6 times as strong: beyond, grain wins.
+    let factor = 1.0 + sharpness * if sharpness > 0.0 { 0.6 } else { 1.0 };
     let amount = match (adjust.auto, panel.len()) {
-        (false, _) => sharpness.max(0.0) * 1.5,
-        (true, 2) => 1.1 * (1.0 + sharpness),
-        (true, _) => 0.45 * (1.0 + sharpness),
+        (false, _) => sharpness.max(0.0) * 1.2,
+        (true, 2) => 1.1 * crisp * factor,
+        (true, _) => 0.45 * crisp * factor,
     };
     if amount > 0.0 {
         sharpen(plane, w, h, amount);
@@ -204,20 +375,22 @@ fn enhance(plane: &mut [i16], w: usize, h: usize, adjust: &Adjust, panel: &Panel
 }
 
 fn manual_curve(plane: &mut [i16], adjust: &Adjust) {
-    let gamma = (-f32::from(adjust.brightness.clamp(-100, 100)) / 100.0).exp2();
-    let slope = (f32::from(adjust.contrast.clamp(-100, 100)) / 100.0).exp2();
+    // The ends of the sliders must still give a usable picture.
+    const REACH: f32 = 0.7;
+    let gamma = (-REACH * f32::from(adjust.brightness.clamp(-100, 100)) / 100.0).exp2();
+    let slope = (REACH * f32::from(adjust.contrast.clamp(-100, 100)) / 100.0).exp2();
     let curve = Curve::new(FULL, |x| {
-            let x = x.powf(gamma);
-            // Symmetric S-curve: keeps black, middle and white in place.
-            let half = |t: f32| 0.5 * (2.0 * t).powf(slope);
-            if slope < 1.0 {
-                0.5 + (x - 0.5) * slope
-            } else if x < 0.5 {
-                half(x)
-            } else {
-                1.0 - half(1.0 - x)
-            }
-        });
+        let x = x.powf(gamma);
+        // Symmetric S-curve: keeps black, middle and white in place.
+        let half = |t: f32| 0.5 * (2.0 * t).powf(slope);
+        if slope < 1.0 {
+            0.5 + (x - 0.5) * slope
+        } else if x < 0.5 {
+            half(x)
+        } else {
+            1.0 - half(1.0 - x)
+        }
+    });
     plane.iter_mut().for_each(|v| *v = curve.get(i32::from(*v)) as i16);
 }
 
@@ -247,44 +420,26 @@ fn short(v: i32) -> i16 {
 /// Applies the midtone curve to an edge-preserving base layer (fast guided
 /// filter) and puts the fine detail back at least at its original strength,
 /// so that a lifted background does not flatten faces and fabric.
-fn local_tone(plane: &mut [i16], w: usize, h: usize, gamma: f32, local: Local) {
-    const STEP: usize = 4;
-    const HIGHLIGHTS: f32 = 0.7;
-
-    // Lifting is aimed at shadows and midtones. Towards the highlights the
-    // curve returns to the identity, otherwise bright faces wash out.
-    let tone = |x: f32| {
-        let keep = if gamma < 1.0 { HIGHLIGHTS * x * x } else { 0.0 };
-        x.powf(gamma) * (1.0 - keep) + x * keep
-    };
-    let curve = Curve::new(FULL, tone);
+fn local_tone(plane: &mut [i16], w: usize, cells: Cells, tone: &Tone, local: Local) {
+    let curve = Curve::new(FULL, |x| tone.curve(x));
     // Detail follows the slope of the curve, within limits: never weaker than
-    // the original, never so strong that shadow noise takes over.
+    // the original, never so strong that grain takes over. Noisy shadows are
+    // the exception, there it is held back.
     const GAIN: i32 = 1 << 12;
     let gain = Curve::new(GAIN, |x| {
         let x = x.clamp(0.01, 0.99);
-        local.detail * ((tone(x + 0.01) - tone(x - 0.01)) / 0.02).clamp(1.0, 2.2)
+        let slope = ((tone.curve(x + 0.01) - tone.curve(x - 0.01)) / 0.02).clamp(1.0, 2.0);
+        let noise = tone.noise * (1.0 - step(0.25, 0.5, x));
+        let detail = 1.0 + (slope * local.detail - 1.0) * tone.strength;
+        detail * (1.0 - noise) + 0.7 * noise
     });
 
-    let (sw, sh) = (w.div_ceil(STEP), h.div_ceil(STEP));
-    let mut mean = vec![0f32; sw * sh];
-    let mut square = vec![0f32; sw * sh];
-    for sy in 0..sh {
-        for sx in 0..sw {
-            let (mut s, mut q, mut n) = (0i32, 0i32, 0i32);
-            for y in sy * STEP..((sy + 1) * STEP).min(h) {
-                for &v in &plane[y * w + sx * STEP..y * w + ((sx + 1) * STEP).min(w)] {
-                    let v = i32::from(v);
-                    s += v;
-                    q += (v >> 2) * (v >> 2); // 16 of them stay below 2^31
-                    n += 1;
-                }
-            }
-            let one = FULL as f32;
-            mean[sy * sw + sx] = s as f32 / (n as f32 * one);
-            square[sy * sw + sx] = q as f32 * 16.0 / (n as f32 * one * one);
-        }
-    }
+    // The stretch is linear, so the cells can follow without a second pass.
+    let Cells { w: sw, h: sh, mean, var } = cells;
+    let h = plane.len() / w;
+    let mean: Vec<f32> = mean.iter().map(|m| (m - tone.black) * tone.stretch).collect();
+    let square = var.iter().zip(&mean).map(|(v, m)| v * tone.stretch * tone.stretch + m * m);
+    let (mut square, mut mean): (Vec<f32>, _) = (square.collect(), mean);
     let radius = (w.min(h) / (STEP * 18)).max(1);
     let mut scratch = vec![0f32; sw * sh];
     box_blur(&mut mean, &mut scratch, sw, sh, radius);
@@ -321,7 +476,10 @@ fn local_tone(plane: &mut [i16], w: usize, h: usize, gamma: f32, local: Local) {
             let b = (l.1 * 8 + (r.1 - l.1) * fx) >> 6;
             let value = i32::from(*v);
             let base = ((a * value) >> 14) + b;
-            *v = soft_clip(curve.get(base) + (((value - base) * gain.get(base)) >> 12)) as i16;
+            let new = curve.get(base) + (((value - base) * gain.get(base)) >> 12);
+            // Light areas must not glow where they touch dark ones.
+            let most = curve.get(value) + FULL / 200 + (FULL - value.min(FULL)) / 8;
+            *v = soft_clip(new.min(most)) as i16;
         }
     }
 }

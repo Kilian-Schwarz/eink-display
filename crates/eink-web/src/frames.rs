@@ -270,7 +270,7 @@ async fn dismiss(State(ctx): State<Ctx>, Path(id): Path<u32>) -> ApiResult {
 
 // --- Andere Rahmen ---
 
-async fn hello(State(ctx): State<Ctx>, Extension(Remote(ip)): Extension<Remote>) -> ApiResult {
+async fn hello(State(ctx): State<Ctx>, Extension(Remote { ip, .. }): Extension<Remote>) -> ApiResult {
     ctx.gate.ask(ip, ctx.app.clock.mono())?;
     let mut card = peers(&ctx, |p| p.hello()).await?;
     card.addr.clear();
@@ -279,7 +279,7 @@ async fn hello(State(ctx): State<Ctx>, Extension(Remote(ip)): Extension<Remote>)
 
 async fn on_pair(
     State(ctx): State<Ctx>,
-    Extension(Remote(ip)): Extension<Remote>,
+    Extension(Remote { ip, .. }): Extension<Remote>,
     request: Request,
 ) -> ApiResult {
     ctx.gate.ask(ip, ctx.app.clock.mono())?;
@@ -299,7 +299,7 @@ async fn on_pair(
 
 async fn on_message(
     State(ctx): State<Ctx>,
-    Extension(Remote(ip)): Extension<Remote>,
+    Extension(Remote { ip, .. }): Extension<Remote>,
     request: Request,
 ) -> ApiResult {
     let _reading = Reading::start(&ctx, ip)?;

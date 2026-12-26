@@ -40,7 +40,7 @@ const EMPTY = [
 const AGE = (def) => ({ key: 'maxAgeHours', kind: 'number', label: 'Alte Daten höchstens so lange zeigen', def, min: 1, max: 336, unit: 'Stunden', more: true });
 
 const TICK = [
-  { key: 'tickMinutes', kind: 'select', number: true, label: 'Die Uhr geht weiter', def: 5, options: [{ value: '1', label: 'jede Minute' }, { value: '5', label: 'alle 5 Minuten' }, { value: '10', label: 'alle 10 Minuten' }, { value: '0', label: 'nur, wenn sich das Bild ohnehin ändert' }], when: (p, type) => showsTime(type, p) },
+  { key: 'tickMinutes', kind: 'tick', number: true, label: 'Die Uhr geht weiter', def: 5, options: [{ value: '1', label: 'jede Minute' }, { value: '5', label: 'alle 5 Minuten' }, { value: '10', label: 'alle 10 Minuten' }, { value: '0', label: 'nur, wenn sich das Bild ohnehin ändert' }], when: (p, type) => showsTime(type, p) },
   { key: 'colorTickMinutes', kind: 'select', number: true, label: 'Auf einem Farbdisplay', def: 0, options: [{ value: '0', label: 'Datum statt Uhrzeit' }, { value: '60', label: 'Uhrzeit, jede Stunde neu' }, { value: '30', label: 'Uhrzeit, alle 30 Minuten neu' }, { value: '15', label: 'Uhrzeit, alle 15 Minuten neu' }], hint: 'Ein Farbdisplay flackert bei jedem Wechsel gut 20 Sekunden und nutzt sich dabei ab. Schwarz-Weiß ist davon nicht betroffen.', when: (p, type) => showsTime(type, p), more: true },
   { key: 'whenQuiet', kind: 'choice', label: 'In der Ruhezeit', def: (type) => (type === 'widget_clock' ? 'date' : 'hide'), options: [{ value: 'date', label: 'Datum zeigen' }, { value: 'hide', label: 'Ausblenden' }], when: (p, type) => showsTime(type, p), more: true },
 ];

@@ -28,9 +28,9 @@ pub use limits::{Limits, LIMITS_7IN3E, LIMITS_7IN5_V2};
 pub use linux::LinuxTransport;
 pub use otp::{read_controller, ControllerInfo, Format, Waveforms};
 pub use pack::{pack_color6, pack_gray4, pack_mono};
-pub use panel::{NeedsFull, Options, Panel, Refresh, Source, Trigger};
+pub use panel::{NeedsFull, Options, Panel, Phase, Refresh, Source, Tick, Ticker, Trigger};
 pub use transport::{Recorder, Transport};
-pub use waveform::{Lut, Waveform, GRAY4_DEMO, GRAY4_FACTORY};
+pub use waveform::{Lut, Waveform, GRAY4_DEMO, GRAY4_FACTORY, OVER_GRAY, PARTIAL_OVER_GRAY};
 
 /// Width of both supported panels in pixels.
 pub const WIDTH: usize = 800;

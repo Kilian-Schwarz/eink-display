@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Response};
 
 use crate::api::Ctx;
 use crate::assets;
+use crate::away::{self, Via};
 use crate::http::{blocking, ApiError};
 use crate::server::Peer;
 
@@ -19,21 +20,42 @@ const LOCAL_SUFFIXES: [&str; 6] =
 
 /// Wer anfragt, für die Ratenbegrenzung. `X-Forwarded-For` zählt nicht.
 #[derive(Clone, Copy)]
-pub struct Remote(pub IpAddr);
+pub struct Remote {
+    pub ip: IpAddr,
+    /// Kommt über die Zentrale, siehe `away`.
+    pub away: bool,
+}
 
-/// Die Anfrage läuft über den Hotspot des Rahmens.
+/// Die Anfrage läuft über den Hotspot des Rahmens, gleich in welcher Betriebsart.
+#[derive(Clone, Copy)]
+pub struct AtHotspot(pub bool);
+
+/// Die Anfrage läuft über den Hotspot, und der dient gerade der Einrichtung.
 #[derive(Clone, Copy)]
 pub struct OnHotspot(pub bool);
 
 pub async fn guard(State(ctx): State<Ctx>, mut request: Request, next: Next) -> Response {
     let peer = request.extensions().get::<ConnectInfo<Peer>>().map(|c| c.0.clone());
     let _busy = peer.as_ref().map(|p| p.conn.busy());
-    request.extensions_mut().insert(Remote(
-        peer.as_ref().map_or(IpAddr::from([0, 0, 0, 0]), |p| p.remote.ip().to_canonical()),
-    ));
+    let path = request.uri().path().to_string();
+    if let Some(via) = request.extensions().get::<Via>().cloned() {
+        request.extensions_mut().insert(Remote { ip: via.sender.to_canonical(), away: true });
+        request.extensions_mut().insert(AtHotspot(false));
+        request.extensions_mut().insert(OnHotspot(false));
+        let mut response = match away::check(&ctx, &via, &request) {
+            Ok(()) => next.run(request).await,
+            Err(refused) => refused,
+        };
+        harden(&path, &mut response);
+        away::seal(&path, &mut response);
+        return response;
+    }
+    request.extensions_mut().insert(Remote {
+        ip: peer.as_ref().map_or(IpAddr::from([0, 0, 0, 0]), |p| p.remote.ip().to_canonical()),
+        away: false,
+    });
     let cors = cors_origin(&ctx, request.headers());
     let preflight = request.method() == Method::OPTIONS;
-    let path = request.uri().path().to_string();
 
     learn_vpn_name(&ctx, peer.as_ref(), request.headers()).await;
 
@@ -64,6 +86,13 @@ pub async fn guard(State(ctx): State<Ctx>, mut request: Request, next: Next) -> 
             );
         }
     }
+    harden(&path, &mut response);
+    response
+}
+
+/// Köpfe, die jede Antwort bekommt.
+fn harden(path: &str, response: &mut Response) {
+    let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
@@ -73,7 +102,6 @@ pub async fn guard(State(ctx): State<Ctx>, mut request: Request, next: Next) -> 
     if path.starts_with("/api/") || path == "/settings" {
         headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
     }
-    response
 }
 
 fn host_of(headers: &HeaderMap) -> &str {
@@ -113,7 +141,11 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     let hotspot = app.device.hotspot_active();
     let at_hotspot =
         hotspot && peer.is_some_and(|p| p.local.ip().to_canonical() == config.hotspot_ip);
-    request.extensions_mut().insert(OnHotspot(at_hotspot));
+    // Dauerbetrieb ohne Heim-WLAN, auch auf Probe: normale Oberfläche mit
+    // Anmeldung, nichts von der Einrichtung.
+    let own = hotspot && app.device.own_hotspot();
+    request.extensions_mut().insert(AtHotspot(at_hotspot));
+    request.extensions_mut().insert(OnHotspot(at_hotspot && !own));
 
     let method = request.method().clone();
     let get = method == Method::GET || method == Method::HEAD;
@@ -133,7 +165,11 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     // Rahmen gibt, nur für Anfragen, die auch über das VPN kommen.
     let vpn_name = || app.remote.knows_host(without_port(host)) && over_vpn(ctx, peer);
     if !config.cloud && !local_host(host, &config.allowed_hosts) && !vpn_name() {
-        return Err(if hotspot {
+        return Err(if own {
+            // Ohne Umleitung: Sonst hält das Handy den Rahmen für ein Anmelde-WLAN
+            // und öffnet ein Fenster, statt nebenher mobile Daten zu nutzen.
+            StatusCode::NOT_FOUND.into_response()
+        } else if hotspot {
             // Auch die Anmeldefenster der Telefone landen so auf der Seite.
             let to = format!("http://{}/", config.hotspot_ip);
             (StatusCode::FOUND, [(header::LOCATION, to)]).into_response()
@@ -146,9 +182,10 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
         matches!(path, "/health" | "/login" | "/favicon.ico" | "/api/auth/status" | "/api/setup/status")
             || path.starts_with("/static/")
     } else {
-        method == Method::POST && matches!(path, "/api/auth/login" | "/api/auth/setup")
+        method == Method::POST && matches!(path, "/api/auth/login" | "/api/auth/setup" | "/api/auth/reset")
     };
     let setup_on_hotspot = at_hotspot
+        && !own
         && (path.starts_with("/api/setup/") || (get && matches!(path, "/" | "/setup")));
     // 6. Der Client ohne Bildschirm: nur diese Endpunkte, nur mit Token.
     let client = matches!(
@@ -174,10 +211,11 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
         .into_response());
     }
 
+    let signed_in = || ctx.sessions.check(headers, app.clock.now(), app.clock.synced(), false);
     let open = public
         || setup_on_hotspot
         || (no_password && !config.manage_device)
-        || ctx.sessions.check(headers, app.clock.now());
+        || signed_in();
     if !open {
         return Err(if get && matches!(path, "/" | "/designer" | "/media") {
             (StatusCode::FOUND, [(header::LOCATION, "/login")]).into_response()
@@ -192,7 +230,22 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
         return Err(ApiError::old(StatusCode::FORBIDDEN, "cross-origin request rejected")
             .into_response());
     }
+    // Nach der Herkunftsprüfung: Eine fremde Seite hält den Hotspot nicht offen.
+    if at_hotspot && !public && !(get && asked_by_itself(path)) && signed_in() {
+        app.device.hotspot_used();
+    }
     Ok(())
+}
+
+/// Was ein offenes Fenster ohne Zutun abfragt. Zählte das als Benutzung,
+/// schaltete der Funk nie ab.
+fn asked_by_itself(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/status" | "/api/refresh_status" | "/api/remote" | "/api/panel" | "/api/frames"
+            | "/api/device/hotspot" | "/api/device/storage" | "/api/device/update"
+            | "/api/thumbs" | "/api/shown.png" | "/preview" | "/settings"
+    ) || path.starts_with("/api/setup/")
 }
 
 fn same_origin(headers: &HeaderMap, host: &str, listed: &[String]) -> bool {

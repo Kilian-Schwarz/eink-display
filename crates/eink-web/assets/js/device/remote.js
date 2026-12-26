@@ -1,9 +1,9 @@
 // "Von unterwegs erreichbar": VPN einrichten, Adresse zeigen, trennen, entfernen.
 // Fragt den Rahmen erst, wenn der Abschnitt offen ist.
-import { h, fill, uid } from '../core/dom.js';
+import { h, fill } from '../core/dom.js';
 import { api, isAborted } from '../core/api.js';
 import { choiceField, filePicker, form, passwordField, switchField, textField } from '../core/fields.js';
-import { button, buttonRow, confirmDialog, notice, problem, spinner } from '../core/ui.js';
+import { button, buttonRow, confirmDialog, copyRow, notice, problem, spinner } from '../core/ui.js';
 import { date } from '../core/format.js';
 
 const PROVIDERS = {
@@ -32,17 +32,6 @@ const BUSY = ['working', 'login', 'connecting'];
 const port = () => (location.port && location.port !== '80' ? `:${location.port}` : '');
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
 
-/** Kopiert auch über http, wo es keine Zwischenablage gibt. */
-function copyRow(label, text) {
-  const id = uid('fern');
-  const input = h('input', { id, class: 'eingabe', readonly: true, value: text, on: { focus: () => input.select() } });
-  const told = h('p', { class: 'feld__hinweis', role: 'status' });
-  const go = button({ label: 'Kopieren', icon: 'copy', onClick: () => {
-    input.focus(); input.select();
-    told.textContent = document.execCommand('copy') ? 'Kopiert.' : 'Das ging nicht. Der Text ist markiert, kopiere ihn von Hand.';
-  } });
-  return h('div', { class: 'feld' }, h('label', { class: 'feld__name', for: id }, label), h('div', { class: 'eingabe-reihe' }, input, go), told);
-}
 const qr = (what, alt) => h('img', { class: 'device-qr', src: `/api/remote/qr/${what}?${Date.now()}`, alt, width: '176', height: '176' });
 
 function about() {

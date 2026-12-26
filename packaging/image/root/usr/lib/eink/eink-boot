@@ -8,6 +8,30 @@ LEDS=${EINK_LEDS:-/sys/class/leds}
 
 log() { echo "eink-boot: $*" >&2; }
 
+# Ein Wert aus device.json (je Zeile eine Angabe, nur \" und \\ sind maskiert).
+value() { sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$DATA/device.json" 2>/dev/null | head -n 1 | sed 's/\\\(["\\]\)/\1/g'; }
+
+# Läuft der Rahmen mit eigenem Hotspot, kommt man auch mit neuem Passwort nur
+# über dessen WLAN hinein. Zeigt das Display nichts, steht es hier.
+access() {
+    grep -q '^ *"own_hotspot": true' "$DATA/device.json" 2>/dev/null || return 0
+    {
+        printf 'Zugang zum E-Ink Display\r\n\r\n'
+        printf 'WLAN: %s\r\nPasswort: %s\r\n' "$(value hotspot_name)" "$(value hotspot_password)"
+        printf 'Adresse: http://10.42.0.1\r\n\r\n'
+        printf 'Handy mit diesem WLAN verbinden, die Adresse im Browser öffnen und ein\r\n'
+        printf 'neues Passwort für den Rahmen festlegen.\r\n\r\n'
+        printf 'Der Rahmen löscht diese Datei, wenn er das nächste Mal startet.\r\n'
+    } >"$BOOT/zugang.txt"
+}
+
+if [ -e "$BOOT/zugang.txt" ]; then
+    mount -o remount,rw "$BOOT" 2>/dev/null
+    rm -f "$BOOT/zugang.txt"
+    sync
+    mount -o remount,ro "$BOOT" 2>/dev/null
+fi
+
 # Passwort vergessen: Nur das Passwort wird gelöscht. Windows hängt gern ein
 # zweites .txt an.
 for f in "$BOOT"/[Zz][Uu][Rr]*[Cc][Kk][Ss][Ee][Tt][Zz][Ee][Nn]*; do
@@ -16,6 +40,7 @@ for f in "$BOOT"/[Zz][Uu][Rr]*[Cc][Kk][Ss][Ee][Tt][Zz][Ee][Nn]*; do
     # Erst die Datei weg, sonst verlöre der Rahmen bei jedem Start sein Passwort.
     if rm -f "$f" && [ ! -e "$f" ]; then
         rm -f "$DATA/auth.json"
+        access
         log "Passwort des Rahmens zurückgesetzt"
     else
         log "Datei zum Zurücksetzen lässt sich nicht löschen, Passwort bleibt"

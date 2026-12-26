@@ -236,7 +236,7 @@ fn sign_in_survives_a_restart_but_not_a_new_password() {
     let mut headers = HeaderMap::new();
     headers.insert("cookie", s.cookie.parse().unwrap());
     let now = eink_core::Clock::now(&*s.clock);
-    let restart = || Sessions::new(s.store.clone()).check(&headers, now);
+    let restart = || Sessions::new(s.store.clone()).check(&headers, now, true, false);
     assert!(restart());
 
     let path = s.store.dir().join("sessions.json");
@@ -277,7 +277,7 @@ fn setup_sets_the_first_password_once() {
     assert_eq!(results.iter().filter(|&&r| r == 200).count(), 1, "{results:?}");
     assert_eq!(results.iter().filter(|&&r| r == 403).count(), 2, "{results:?}");
     let status = s.send(Request::new("GET", "/api/auth/status")).json();
-    assert_eq!(status, json!({ "password_set": true, "authenticated": false }));
+    assert_eq!(status, json!({ "password_set": true, "authenticated": false, "hotspot": false, "away": false }));
 }
 
 #[test]

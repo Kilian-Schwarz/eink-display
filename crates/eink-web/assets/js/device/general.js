@@ -1,6 +1,7 @@
 // Häufiges: Ruhezeit, Name, Ort, WLAN. Alles in einem Entwurf mit einer Speicherleiste.
+import { isOffline, offlineNote } from '../core/offline.js';
 import { h, fill } from '../core/dom.js';
-import { api, ApiError, query } from '../core/api.js';
+import { api, ApiError, query, reach } from '../core/api.js';
 import { selectField, switchField, textField, timeRangeField } from '../core/fields.js';
 import { button, card, confirmDialog, notice, row, section, spinner } from '../core/ui.js';
 import { netName, signal } from './text.js';
@@ -55,7 +56,7 @@ export function sleepSection(draft) {
 
 export function placeSection(draft, signalAbort) {
   const address = h('p', { class: 'feld__hinweis' });
-  const showAddress = () => { const n = netName(name.value); address.textContent = n ? `Im Browser erreichbar unter http://${n}.local` : ''; };
+  const showAddress = () => { const n = netName(name.value); address.textContent = n ? `${reach.away ? 'Zu Hause' : 'Im Browser'} erreichbar unter http://${n}.local` : ''; };
   const name = textField({ label: 'Name des Rahmens', hint: 'Zum Beispiel Küche. Umlaute und Leerzeichen werden ersetzt.', value: draft.value.device_name, onChange: (v) => { draft.set({ device_name: v }); showAddress(); } });
   name.append(address);
   showAddress();
@@ -76,8 +77,8 @@ export function placeSection(draft, signalAbort) {
   };
   const go = button({ label: 'Ort suchen', icon: 'search', busy: 'Wird gesucht', onClick: () => search().catch((e) => { fill(results); throw e; }) });
   q.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
-  const box = h('div', { class: 'stapel', hidden: true }, q, h('div', { class: 'knopfreihe' }, go), results);
-  const change = button({ label: draft.value.place ? 'Ort ändern' : 'Ort wählen', icon: 'map-pin', onClick: () => { box.hidden = !box.hidden; if (!box.hidden) q.input.focus(); } });
+  const box = h('div', { class: 'stapel', hidden: true }, isOffline() ? offlineNote('Die Ortssuche fragt im Internet nach.') : [q, h('div', { class: 'knopfreihe' }, go), results]);
+  const change = button({ label: draft.value.place ? 'Ort ändern' : 'Ort wählen', icon: 'map-pin', onClick: () => { box.hidden = !box.hidden; if (!box.hidden && !isOffline()) q.input.focus(); } });
   showPlace();
   const state = selectField({ label: 'Bundesland (für Feiertage)', options: STATES.map(([value, label]) => ({ value, label })), value: draft.value.holiday_state, onChange: (v) => draft.set({ holiday_state: v }) });
   const zones = ZONES.some(([v]) => v === draft.value.timezone) ? ZONES : [...ZONES, [draft.value.timezone, draft.value.timezone]];

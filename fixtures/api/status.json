@@ -45,7 +45,19 @@
   "clock": {
     "synced": true,
     "time": "2027-03-01T08:00:00Z",
-    "timezone": "Europe/Berlin"
+    "timezone": "Europe/Berlin",
+    "tick_s": 300,
+    "design": "design_1700000000000",
+    "seconds": false,
+    "possible": true,
+    "per_day": 204,
+    "days_left": 4900,
+    "extra_wh_day": 0.1,
+    "rated": 1000000,
+    "left": 999000,
+    "fastest_s": 1,
+    "plain": false,
+    "options": [{ "step": 60, "per_day": 1020, "days_left": 979, "extra_wh_day": 0.5 }]
   },
   "sources": [
     {
@@ -81,5 +93,6 @@
   },
   "version": "2.0.0",
   "uptime_s": 86400,
-  "rss_kb": 18000
+  "rss_kb": 18000,
+  "offline": false
 }

@@ -77,3 +77,10 @@
 .device-lost:first-child { padding-top: 0; border-top: 0; }
 .device-lost:last-child { padding-bottom: 0; }
 .device-rahmen .laden__kreis { flex: none; }
+.device-zugang { display: grid; gap: var(--a16); align-items: center; }
+.device-qr { display: block; width: min(100%, 13rem); height: auto; margin: 0 auto; }
+.device-zugang dd { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 40rem) { .device-zugang { grid-template-columns: 13rem minmax(0, 1fr); } }
+.device-teil .stapel > .aufklapper { margin-top: 0; }
+.device-teil .feld > .knopfreihe { margin-top: var(--a8); }
+.device > .meldung { margin-top: var(--a32); }

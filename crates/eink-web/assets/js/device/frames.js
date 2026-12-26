@@ -1,7 +1,7 @@
 // "Zweiter Rahmen": finden, mit dem Code vom anderen Display verbinden, Stand zeigen, trennen.
 // Fragt nur im Takt, solange etwas läuft (Code, Übernehmen, Übertragen) und die Seite sichtbar ist.
 import { h, fill, icon } from '../core/dom.js';
-import { api, errorText, isAborted, url } from '../core/api.js';
+import { api, errorText, isAborted, reach, url } from '../core/api.js';
 import { choiceField, form, textField } from '../core/fields.js';
 import { button, buttonRow, card, confirmDialog, notice, problem, progress, row, section, spinner } from '../core/ui.js';
 import { dayTime, plural, time } from '../core/format.js';
@@ -284,12 +284,13 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
 
   function peerCard(p) {
     const s = standOf(p);
-    const href = homepage(p.card.addr);
+    // Die Adresse gilt nur im Heimnetz; verbinden und trennen geht auch nur dort.
+    const href = !reach.away && homepage(p.card.addr);
     const open = href && button({ label: 'Öffnen', icon: 'monitor', href });
     if (open) { open.target = '_blank'; open.rel = 'noopener noreferrer'; open.setAttribute('aria-label', `${p.card.name} öffnen, in neuem Fenster`); }
     const off = button({ label: s.gone ? 'Entfernen' : 'Trennen', kind: 'quiet', onClick: () => { unpair(p, s.gone); } });
     off.setAttribute('aria-label', `${p.card.name} ${s.gone ? 'entfernen' : 'trennen'}`);
-    const actions = buttonRow(s.action, open, off);
+    const actions = buttonRow(reach.away && s.gone ? null : s.action, open, !reach.away && off);
     [...actions.children].forEach((b, i) => { b.dataset.fokus = `${p.card.id}-${i}`; });
     return card(
       h('div', null, h('h3', { class: 'device-rahmen__name' }, p.card.name), h('p', { class: 'feld__hinweis' }, kindOf(p.card.panel))),
@@ -319,7 +320,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
 
   function homeStep() {
     const { peers, lost } = state;
-    const add = (label) => { const b = button({ label, icon: 'plus', onClick: () => { search(); } }); b.dataset.fokus = 'neu'; return buttonRow(b); };
+    const add = (label) => { if (reach.away) return null; const b = button({ label, icon: 'plus', onClick: () => { search(); } }); b.dataset.fokus = 'neu'; return buttonRow(b); };
     if (!peers.length) return [lost.length > 0 && lostCard(lost), card(
       h('p', null, 'Zwei Rahmen können immer dasselbe zeigen. Du stellst sie dann an einem von beiden ein, der andere macht mit. Einer in Schwarz-Weiß und einer in Farbe geht auch.'),
       add('Weiteren Rahmen verbinden'))];
@@ -336,7 +337,8 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     if (state.error) { fill(area, problem(state.error, { title: 'Der Stand lässt sich gerade nicht laden', retry: () => refresh() })); return; }
     onPeers?.(state.peers.length ? both(state.peers) : null);
     // Eigene Schritte gehen vor; danach zählt, was der Rahmen vom Verbinden weiß.
-    const now = view.step === 'home' && state.pairing ? state.pairing : view;
+    // Unterwegs gibt es die Schritte zum Verbinden nicht.
+    const now = view.step === 'home' && state.pairing && !reach.away ? state.pairing : view;
     const { step } = now;
     const key = JSON.stringify(step === 'home' ? [state.peers, state.lost] : step === 'joining' ? [step, now.total > 0] : now);
     if (key !== shown && !document.querySelector('dialog[open]')) {

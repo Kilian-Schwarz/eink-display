@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as unterwegs from './unterwegs.mjs';
+import * as zentrale from './zentrale.mjs';
+export { zentrale };
 
 let state;
 function reset() {
@@ -51,6 +53,7 @@ const notManaged = [409, { code: 'not_managed', message: 'Diese Funktion gibt es
 export async function device(method, path, data, fixture) {
   const key = `${method} ${path}`;
   if (path.startsWith('/api/remote')) return unterwegs.answer(method, path, data);
+  if (path === '/api/zentrale' || path === '/api/zentrale/off') return zentrale.answer(method, path, data);
   if (path.startsWith('/api/device/') && !state.managed && !['/api/device/backup', '/api/device/energy'].includes(path)) return notManaged;
   if (key === 'GET /api/device/energy') return energy();
   if (key === 'PATCH /api/device/energy') {
@@ -89,12 +92,13 @@ const hash = (html, tag) => `'sha256-${createHash('sha256').update(html.split(`<
 export async function setup(req, res, url, body, assets, json) {
   if (url.pathname === '/dev/geraet') {
     if (url.searchParams.has('unterwegs')) unterwegs.set(url.searchParams);
+    zentrale.set(url.searchParams);
     if (url.searchParams.get('reset')) { reset(); panel = null; }
     for (const k of ['panel', 'wear']) if (url.searchParams.get(k)) { state[k] = url.searchParams.get(k); panel = null; }
     if (url.searchParams.get('managed')) state.managed = url.searchParams.get('managed') === '1';
     if (url.searchParams.get('strom')) state.strom = url.searchParams.get('strom');
     for (const k of ['password', 'problem']) if (url.searchParams.has(k)) state.setup[k] = url.searchParams.get(k) || null;
-    json(res, 200, { panel: state.panel, wear: state.wear, managed: state.managed, log: state.log });
+    json(res, 200, { panel: state.panel, wear: state.wear, managed: state.managed, log: state.log, away: zentrale.away, zentrale: zentrale.log });
     return true;
   }
   if (url.pathname === '/setup') {

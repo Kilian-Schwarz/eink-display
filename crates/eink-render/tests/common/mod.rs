@@ -282,6 +282,7 @@ impl Scene {
             at: &self.at,
             clock_ok: self.clock_ok,
             quiet: self.quiet,
+            seconds: None,
             panel: &self.panel,
             sources: &self.sources,
             media,

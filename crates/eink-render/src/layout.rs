@@ -28,6 +28,36 @@ pub enum Piece {
     Bar(f32, f32),
     /// Nur zum Messen: der breiteste dieser Texte, als ein Wort.
     Widest(&'static [&'static str]),
+    /// Stelle der Uhr und Ziffer, so breit wie die breiteste Ziffer.
+    Digit(u8, u8),
+}
+
+/// Ziffern in Zellen stehen als eigene Zeichen im Text; [`Setter::words`] macht
+/// daraus [`Piece::Digit`]. So geht die Uhrzeit durch alle Anordnungen.
+const DIGITS: u32 = 0xF_0000;
+
+pub fn digit_char(unit: u8, digit: u8) -> char {
+    char::from_u32(DIGITS + u32::from(unit) * 10 + u32::from(digit)).unwrap_or('0')
+}
+
+fn as_digit(c: char) -> Option<(u8, u8)> {
+    let n = u32::from(c).checked_sub(DIGITS).filter(|n| *n < 60)?;
+    Some(((n / 10) as u8, (n % 10) as u8))
+}
+
+/// Text ohne Leerzeichen, Ziffern in Zellen herausgelöst.
+fn split_digits(bit: &str, span: &Span, out: &mut Vec<Span>) {
+    let mut rest = bit;
+    while let Some((at, c, d)) = rest.char_indices().find_map(|(i, c)| Some((i, c, as_digit(c)?))) {
+        if at > 0 {
+            out.push(Span { piece: Piece::Text(rest[..at].into()), ..span.clone() });
+        }
+        out.push(Span { piece: Piece::Digit(d.0, d.1), ..span.clone() });
+        rest = &rest[at + c.len_utf8()..];
+    }
+    if !rest.is_empty() {
+        out.push(Span { piece: Piece::Text(rest.into()), ..span.clone() });
+    }
 }
 
 /// Stück einer Zeile. `scale` ist relativ zur Schriftgröße des Elements.
@@ -256,6 +286,8 @@ pub enum Mark {
     Icon { x: i32, y: i32, size: u32, icon: Icon },
     Bar { area: Area, ratio: f32 },
     Rule(Area),
+    /// Hier steht eine Ziffer der Uhr, welche auch immer. Wird nicht gemalt.
+    Cell { area: Area, unit: u8 },
 }
 
 /// Gesetzter Inhalt, Ursprung links oben in der Box.
@@ -323,6 +355,8 @@ enum What {
     Run(FaceId, u32, Run),
     Icon(Icon, u32),
     Bar(f32, u32, i32),
+    /// Lage gegenüber Zeilenanfang und Grundlinie.
+    Cell(Area, u8),
 }
 
 #[derive(Default)]
@@ -390,6 +424,28 @@ impl Setter<'_, '_> {
         best
     }
 
+    /// Breite der Zelle, Versatz und Lauf der Ziffer, gemeinsame Fläche aller zehn.
+    fn digit(&mut self, face: FaceId, size: u32, digit: u8) -> (i32, i32, Run, Area) {
+        const ALL: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+        let runs = ALL.map(|t| self.run(face, size, t));
+        let width = runs.iter().map(|r| r.width).max().unwrap_or(0);
+        let mut ink = Area::default();
+        for run in &runs {
+            let shift = (width - run.width) / 2;
+            for &(face, id, dx) in &run.glyphs {
+                let b = self.fonts.glyph(face, size, id, self.hard);
+                let at = Area { x: shift + dx + b.left, y: b.top, w: b.width as i32, h: b.height as i32 };
+                ink = ink.union(at);
+            }
+        }
+        if self.rough {
+            let (up, down) = self.fonts.heights(face);
+            ink = Area { x: 0, y: -em(size, up), w: width, h: em(size, up) + em(size, down) };
+        }
+        let run = runs.into_iter().nth(usize::from(digit.min(9))).unwrap_or_default();
+        (width, (width - run.width) / 2, run, ink)
+    }
+
     fn word(&mut self, source: Vec<Span>, space: i32, size: u32) -> Word {
         let mut w = Word { space, ..Default::default() };
         for span in &source {
@@ -408,6 +464,14 @@ impl Setter<'_, '_> {
                     let run = self.widest(face, s, all);
                     let width = run.width;
                     w.parts.push(Part { x: w.width, what: What::Run(face, s, run) });
+                    w.width += width;
+                    w.size = w.size.max(s);
+                }
+                Piece::Digit(unit, digit) => {
+                    let face = self.face(span.bold);
+                    let (width, shift, run, ink) = self.digit(face, s, *digit);
+                    w.parts.push(Part { x: w.width, what: What::Cell(ink, *unit) });
+                    w.parts.push(Part { x: w.width + shift, what: What::Run(face, s, run) });
                     w.width += width;
                     w.size = w.size.max(s);
                 }
@@ -448,7 +512,7 @@ impl Setter<'_, '_> {
                     space += self.run(face, px(size, span.scale), " ").width;
                 }
                 if !bit.is_empty() {
-                    open.push(Span { piece: Piece::Text(bit.into()), ..span.clone() });
+                    split_digits(bit, span, &mut open);
                 }
             }
         }
@@ -946,7 +1010,9 @@ impl Setter<'_, '_> {
                     let s = *size as i32;
                     p.ink = p.ink.union(Area { x: *x, y: *y, w: s, h: s });
                 }
-                Mark::Bar { area, .. } | Mark::Rule(area) => p.ink = p.ink.union(*area),
+                Mark::Bar { area, .. } | Mark::Rule(area) | Mark::Cell { area, .. } => {
+                    p.ink = p.ink.union(*area);
+                }
             }
         }
         if p.cap_top == i32::MAX {
@@ -1188,7 +1254,7 @@ impl Mark {
     fn shift(&mut self, dx: i32, dy: i32) {
         let (x, y) = match self {
             Mark::Glyphs { x, y, .. } | Mark::Icon { x, y, .. } => (x, y),
-            Mark::Bar { area, .. } | Mark::Rule(area) => (&mut area.x, &mut area.y),
+            Mark::Bar { area, .. } | Mark::Rule(area) | Mark::Cell { area, .. } => (&mut area.x, &mut area.y),
         };
         *x += dx;
         *y += dy;
@@ -1198,7 +1264,7 @@ impl Mark {
         match self {
             Mark::Glyphs { y, .. } => *y,
             Mark::Icon { y, size, .. } => y + *size as i32,
-            Mark::Bar { area, .. } | Mark::Rule(area) => area.y + area.h,
+            Mark::Bar { area, .. } | Mark::Rule(area) | Mark::Cell { area, .. } => area.y + area.h,
         }
     }
 }
@@ -1253,6 +1319,7 @@ impl Placed {
                     let middle = base - em(tall, 0.36);
                     Mark::Icon { x, y: middle - s as i32 / 2, size: s, icon }
                 }
+                What::Cell(a, unit) => Mark::Cell { area: Area { x: x + a.x, y: base + a.y, ..a }, unit },
                 What::Bar(ratio, s, w) => {
                     let area = bar_area(x, base - em(s, 0.95), w, s);
                     self.ink = self.ink.union(area);

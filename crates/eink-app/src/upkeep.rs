@@ -309,7 +309,7 @@ impl UpkeepPort for Upkeep {
 
 impl Upkeep {
     /// Der Faden dazu ist [`Worker::run`]. `changed` läuft nach jedem Tausch.
-    pub fn new(store: Store, changed: Box<dyn Fn() + Send>) -> (Upkeep, Worker) {
+    pub fn new(store: Store, clock: Arc<dyn eink_core::Clock>, own: crate::own::Own, changed: Box<dyn Fn() + Send>) -> (Upkeep, Worker) {
         let (tx, rx) = std::sync::mpsc::channel();
         let state = std::fs::read(state_path(store.dir()))
             .ok()
@@ -320,7 +320,7 @@ impl Upkeep {
             let _ = tx.send(Order::Start(state.apply));
         }
         let (state, stop) = (Arc::new(Mutex::new(state)), Arc::new(Mutex::new(false)));
-        let meter = Arc::new(Meter::new(store.clone()));
+        let meter = Arc::new(Meter::new(store.clone(), clock, own));
         let worker = Worker { meter: meter.clone(), store, rx, state: state.clone(), stop: stop.clone(), changed };
         (Upkeep { state, stop, tx: Mutex::new(tx), meter }, worker)
     }

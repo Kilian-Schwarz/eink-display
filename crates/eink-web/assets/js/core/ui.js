@@ -371,6 +371,18 @@ export function section({ title, text, actions, children }) {
 export const card = (...children) => h('div', { class: 'karte' }, children);
 /** Eine Gruppe "Erweitert" am Seitenende, summary zählt den Inhalt auf. Nie ineinander schachteln. */
 export const disclosure = ({ title = 'Erweitert', summary, children }) => h('details', { class: 'aufklapper' }, h('summary', null, icon('chevron-right', { size: 20 }), h('span', null, h('strong', null, title), summary && h('small', null, summary))), h('div', { class: 'aufklapper__inhalt' }, children));
+/** Kopiert auch über http, wo es keine Zwischenablage gibt. */
+export function copyRow(label, text) {
+  const id = uid('kopie');
+  const input = h('input', { id, class: 'eingabe', readonly: true, value: text, on: { focus: () => input.select() } });
+  const told = h('p', { class: 'feld__hinweis', role: 'status' });
+  const go = button({ label: 'Kopieren', icon: 'copy', onClick: () => {
+    input.focus(); input.select();
+    told.textContent = document.execCommand('copy') ? 'Kopiert.' : 'Das ging nicht. Der Text ist markiert, kopiere ihn von Hand.';
+  } });
+  return h('div', { class: 'feld' }, h('label', { class: 'feld__name', for: id }, label), h('div', { class: 'eingabe-reihe' }, input, go), told);
+}
+
 /** Zeile: Text links, Element rechts (end). Mit href oder onClick ist sie als Ganzes klickbar, dann kein Knopf in end. */
 export function row({ title, text, icon: symbol, end, href, onClick }) {
   const tag = href ? 'a' : onClick ? 'button' : 'div';

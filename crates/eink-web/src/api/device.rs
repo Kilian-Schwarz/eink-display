@@ -8,7 +8,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
-use eink_core::ports::{DevicePort, PortError};
+use eink_core::ports::{DevicePort, HotspotConfig, PortError};
 use eink_core::{Change, ConnectError, Credentials, Place, Settings};
 use http_body::{Body as HttpBody, Frame};
 use serde::Deserialize;
@@ -69,7 +69,7 @@ pub async fn setup_status(State(ctx): State<Ctx>) -> ApiResult {
 }
 
 /// Ruft den Dienst abseits des Web-Fadens auf.
-async fn call<T: Send + 'static>(
+pub(super) async fn call<T: Send + 'static>(
     ctx: &Ctx,
     f: impl FnOnce(&dyn DevicePort) -> Result<T, PortError> + Send + 'static,
 ) -> ApiResult<T> {
@@ -86,10 +86,14 @@ pub async fn setup_state(State(ctx): State<Ctx>) -> ApiResult {
         ConnectError::Other(e) if e == "wpa3_only" => "wpa3_only",
         ConnectError::Other(e) if e == "needs_user" => "needs_user",
         ConnectError::Other(e) if e == "wep_only" => "wep_only",
+        ConnectError::Other(e) if e == "home_unreachable" => "home_unreachable",
         // Die Meldung des Systems ist nichts für die Einrichtungsseite.
         ConnectError::Timeout | ConnectError::Other(_) => "timeout",
     });
+    // Warum der eigene Hotspot nach der Probe zurückgenommen wurde.
+    let hotspot_problem = call(&ctx, |d| d.hotspot_status()).await.ok().and_then(|s| s.problem);
     ok(&json!({
+        "hotspot_problem": hotspot_problem,
         "state": p.state,
         "networks": p.networks,
         "problem": problem,
@@ -101,7 +105,11 @@ pub async fn setup_state(State(ctx): State<Ctx>) -> ApiResult {
 /// Körper von `POST /api/setup/finish`.
 #[derive(Deserialize)]
 pub struct Finish {
-    wifi: Credentials,
+    #[serde(default)]
+    wifi: Option<Credentials>,
+    /// Statt `wifi`: dauerhaft nur mit eigenem Hotspot, ohne Internet.
+    #[serde(default)]
+    hotspot: Option<HotspotConfig>,
     #[serde(default)]
     password: Option<String>,
     #[serde(default)]
@@ -114,6 +122,11 @@ pub struct Finish {
     name: String,
     #[serde(default)]
     holiday_state: Option<String>,
+}
+
+enum Target {
+    Home(Credentials),
+    Own(HotspotConfig),
 }
 
 /// `finish` und `rescan` nur vom Hotspot aus.
@@ -135,14 +148,23 @@ pub async fn setup_finish(
     Json(mut body): Json<Finish>,
 ) -> ApiResult {
     need_hotspot(on)?;
-    let ssid = &body.wifi.ssid;
-    let wifi_password = body.wifi.password.as_deref().unwrap_or("");
-    if ssid.is_empty() || ssid.len() > 32 || ssid.contains('\0') {
-        return Err(ApiError::invalid("Bitte wähle ein WLAN."));
-    }
-    if !wifi_password.is_empty() && !(8..=64).contains(&wifi_password.len()) {
-        return Err(ApiError::invalid("Ein WLAN-Passwort hat 8 bis 63 Zeichen."));
-    }
+    let to = match (body.wifi.take(), body.hotspot.take()) {
+        (_, Some(own)) => {
+            super::hotspot::valid(&own).map_err(ApiError::invalid)?;
+            Target::Own(own)
+        }
+        (Some(wifi), None) => {
+            let password = wifi.password.as_deref().unwrap_or("");
+            if wifi.ssid.is_empty() || wifi.ssid.len() > 32 || wifi.ssid.contains('\0') {
+                return Err(ApiError::invalid("Bitte wähle ein WLAN."));
+            }
+            if !password.is_empty() && !(8..=64).contains(&password.len()) {
+                return Err(ApiError::invalid("Ein WLAN-Passwort hat 8 bis 63 Zeichen."));
+            }
+            Target::Home(wifi)
+        }
+        (None, None) => return Err(ApiError::invalid("Bitte wähle ein WLAN.")),
+    };
     let mut prefs = ctx.app.store.prefs();
     if !body.timezone.is_empty() {
         prefs.timezone.clone_from(&body.timezone);
@@ -179,8 +201,16 @@ pub async fn setup_finish(
     })
     .await?;
     ctx.changed(Change::Settings);
-    call(&ctx, move |d| d.connect(body.wifi, body.template)).await?;
-    accepted("Der Rahmen verbindet sich jetzt mit deinem WLAN.")
+    match to {
+        Target::Home(wifi) => {
+            call(&ctx, move |d| d.connect(wifi, body.template)).await?;
+            accepted("Der Rahmen verbindet sich jetzt mit deinem WLAN.")
+        }
+        Target::Own(own) => {
+            call(&ctx, move |d| d.set_hotspot(own)).await?;
+            accepted("Der Rahmen öffnet jetzt seinen eigenen Hotspot.")
+        }
+    }
 }
 
 pub async fn setup_rescan(State(ctx): State<Ctx>, Extension(on): Extension<OnHotspot>) -> ApiResult {
@@ -189,7 +219,7 @@ pub async fn setup_rescan(State(ctx): State<Ctx>, Extension(on): Extension<OnHot
     accepted("Der Rahmen sucht neu. Sein WLAN ist etwa 15 Sekunden weg.")
 }
 
-fn managed(ctx: &Ctx) -> ApiResult<()> {
+pub(super) fn managed(ctx: &Ctx) -> ApiResult<()> {
     if ctx.app.config.manage_device {
         Ok(())
     } else {

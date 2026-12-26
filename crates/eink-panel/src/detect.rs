@@ -8,8 +8,8 @@
 //! 1. Reset, then BUSY only. High means idle on the UC81xx family and on the
 //!    7.3 inch color panels, low means idle on SSD16xx (7.5 inch HD). If the
 //!    line does not stay high, nothing is sent at all.
-//! 2. `0x70`, twice. A revision register on UC8179, JD79665 and, by the
-//!    register lists of GxEPD2 and Pimoroni, on the 7.3 inch color panels.
+//! 2. `0x70`, twice. A revision register on UC8179, JD79665 and, by
+//!    Pimoroni's register list, on the 7.3 inch color panels.
 //! 3. `0xA2` only after the UC8179 has identified itself. There it reads the
 //!    waveform memory; on the JD79665 the same number configures programming.
 //! 4. Deep sleep (`0x07`, the same on all of them), then power off.

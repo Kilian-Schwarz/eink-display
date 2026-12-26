@@ -255,6 +255,19 @@ pub fn forecast(w: &Wear, l: &PanelLimits, today: Date) -> WearForecast {
     }
 }
 
+/// Tage bis zum Nennwert bei diesem Tempo. `None`, wenn keiner belegt ist.
+pub fn days_left(w: &Wear, l: &PanelLimits, full: f64, partial: f64) -> Option<f64> {
+    let now = used((w.before + w.totals.whole()) as f64, w.totals.partial as f64, l)?;
+    let day = used(full, partial, l).filter(|d| *d > 0.0)?;
+    Some((1.0 - now).max(0.0) / day)
+}
+
+/// Aktualisierungen, die vom Nennwert noch übrig sind.
+pub fn cycles_left(w: &Wear, l: &PanelLimits) -> Option<u64> {
+    let now = used((w.before + w.totals.whole()) as f64, w.totals.partial as f64, l)?;
+    Some(((1.0 - now).max(0.0) * l.rated_full? as f64).round() as u64)
+}
+
 /// Verbrauchter Anteil, 1 = Nennwert. Ohne eigenen Nennwert zählt ein
 /// Teilrefresh wie ein voller.
 fn used(full: f64, partial: f64, l: &PanelLimits) -> Option<f64> {

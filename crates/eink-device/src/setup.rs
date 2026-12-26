@@ -4,10 +4,16 @@
 //! Zwei Zusagen halten die Tests fest: Der Rahmen ist nach spätestens
 //! [`OUTAGE`] (plus laufendem Versuch) wieder erreichbar, im WLAN oder über
 //! den Hotspot. Und er zeichnet dabei nur wenige Bilder.
+//!
+//! Im eigenen Betrieb gibt es kein Heim-WLAN: Der Rahmen sendet selbst und
+//! versucht bekannte Netze nie von allein. Außerhalb der gewählten Zeiten ruht
+//! der Funk ([`Radio::Rest`]); Einstecken hilft dann immer. Eine Umstellung gilt
+//! erst, wenn sich jemand über den neuen Hotspot angemeldet hat ([`Trial`]).
 
 use std::net::IpAddr;
 use std::time::Duration;
 
+use eink_core::ports::{HotspotConfig, HotspotTimes};
 use eink_core::{ConnectError, Credentials, NetEvent, Screen, Why, Wifi};
 
 const fn secs(s: u64) -> Duration {
@@ -49,6 +55,29 @@ const POLL_CLIENTS: Duration = secs(60);
 /// So oft darf der Hotspot nicht starten, bis das Display es sagt.
 const DEFECT_AFTER: u32 = 3;
 
+/// Nach dem Einstecken sendet der eigene Hotspot in jedem Fall so lange.
+pub const PLUGGED: Duration = mins(30);
+/// So lange hat man Zeit, sich über den neuen Hotspot anzumelden.
+pub const TRIAL: Duration = mins(10);
+/// So oft darf der neue Hotspot nicht starten.
+const TRIAL_FAILURES: u32 = 3;
+/// Name und Passwort auf Wunsch zeigen.
+const SHOWN: Duration = mins(10);
+/// Hinweis beim zweiten kurzen Start, danach wieder das Bild.
+pub const HINT: Duration = mins(2);
+/// So lange gilt der Code nach dreimaligem Einstecken.
+pub const CODE_VALID: Duration = mins(15);
+/// In der Ruhe nachsehen, ob sich die Uhrzeit verschoben hat (Sommerzeit).
+const REST_CHECK: Duration = mins(10);
+const DAY: u16 = 24 * 60;
+
+/// Warum eine Umstellung zurückgenommen wurde.
+pub const UNUSED_TRIAL: &str = "unused";
+pub const START_FAILED: &str = "start_failed";
+pub const STORAGE: &str = "storage";
+
+/// Das frühere WLAN war beim Rückweg nicht erreichbar.
+pub const HOME_GONE: &str = "home_unreachable";
 /// `ConnectError::Other` mit einem dieser Werte bekommt einen eigenen Text.
 pub const WPA3_ONLY: &str = "wpa3_only";
 pub const NEEDS_USER: &str = "needs_user";
@@ -78,6 +107,8 @@ impl Facts {
             password: self.password.clone(),
             url: format!("http://{}{}", crate::HOTSPOT_IP, self.port()),
             problem,
+            own: false,
+            code: None,
         }
     }
 
@@ -113,6 +144,8 @@ pub enum Input {
         ready: bool,
         /// Der Mensch hat den Hotspot mit dem Stecker angefordert.
         rescue: bool,
+        /// Zweiter kurzer Start hintereinander: Einer fehlt noch.
+        hint: bool,
         /// Zuletzt gezeigte Adresse.
         address: Option<IpAddr>,
     },
@@ -129,6 +162,20 @@ pub enum Input {
     HotspotClients(u32),
     /// Jemand benutzt die Seite.
     Activity,
+    /// Minute des Tages; `None`: Uhrzeit unbekannt.
+    Wall(Option<u16>),
+    /// Dauerbetrieb mit eigenem Hotspot beginnen oder ändern.
+    SetOwn(HotspotConfig),
+    /// Zurück ins frühere WLAN, ohne neues Passwort.
+    Leave,
+    /// Name und Passwort auf das Display.
+    ShowHotspot,
+    /// Jemand hat sich über den Hotspot mit dem Passwort des Rahmens angemeldet.
+    Used,
+    /// Der Code gilt nicht mehr: benutzt (`true`) oder zu oft falsch.
+    CodeGone(bool),
+    /// Antwort auf `SaveOwn` und `SaveHome`.
+    Saved(bool),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,6 +193,12 @@ pub enum Action {
     ResumePlan,
     /// Adresse merken, damit ein Wechsel nach einem Neustart auffällt.
     SaveAddress(IpAddr),
+    /// Betriebsart speichern. Antwort: `Saved`.
+    SaveOwn(HotspotConfig),
+    SaveHome,
+    /// Bekannte WLANs stilllegen (`true`) oder wieder freigeben.
+    Park(bool),
+    RadioOff,
     /// Tatsächlichen Zustand mit dem erwarteten vergleichen.
     Check,
     /// Steht genau einmal am Ende jeder Antwort.
@@ -160,6 +213,8 @@ enum Radio {
     Trying,
     /// Start gescheitert, wartet auf den nächsten Versuch.
     Down,
+    /// Gewollte Ruhe außerhalb der Zeiten.
+    Rest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,10 +231,12 @@ enum Phase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Shown {
     Plan,
-    Hotspot(Option<String>),
+    Hotspot(Screen),
     Address(IpAddr),
     Notice,
     Defect,
+    /// „Noch einmal einstecken“, bis zu diesem Zeitpunkt.
+    Hint(Duration),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -187,6 +244,24 @@ enum Came {
     New,
     AfterFailedChange,
     Back,
+}
+
+/// Neuer Hotspot auf Probe. Steht nur im Speicher: Nach einem Stromausfall
+/// gilt der alte Zustand.
+#[derive(Clone, Debug)]
+struct Trial {
+    wanted: HotspotConfig,
+    until: Duration,
+    /// Hat schon gesendet, die Frist läuft.
+    sent: bool,
+}
+
+/// Was nach dem Speichern der Betriebsart geschieht.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Saving {
+    Trial,
+    Times(HotspotTimes),
+    Home(IpAddr),
 }
 
 #[derive(Clone, Debug)]
@@ -221,6 +296,24 @@ pub struct Machine {
     address_shown: Option<Duration>,
     announce: bool,
     check_at: Duration,
+    /// Dauerbetrieb nur mit eigenem Hotspot, gespeichert.
+    own: bool,
+    /// Name des Hotspots ab der nächsten Einrichtung.
+    next_ssid: Option<String>,
+    times: HotspotTimes,
+    trial: Option<Trial>,
+    saving: Option<Saving>,
+    /// Einrichtung für ein neues WLAN aus dem eigenen Betrieb: Beginn.
+    detour: Option<Duration>,
+    /// Warum die letzte Umstellung zurückgenommen wurde.
+    rejected: Option<&'static str>,
+    /// Bis dahin sendet der eigene Hotspot unabhängig von den Zeiten.
+    hold_until: Duration,
+    /// Bis dahin steht er auf dem Display.
+    show_until: Duration,
+    code: Option<(String, Duration)>,
+    /// Minute des Tages und wann sie galt.
+    wall: Option<(u16, Duration)>,
 }
 
 pub fn step(mut m: Machine, input: Input, mono: Duration) -> (Machine, Vec<Action>) {
@@ -262,7 +355,80 @@ impl Machine {
             address_shown: None,
             announce: false,
             check_at: Duration::ZERO,
+            own: false,
+            next_ssid: None,
+            times: HotspotTimes::default(),
+            trial: None,
+            saving: None,
+            detour: None,
+            rejected: None,
+            hold_until: Duration::ZERO,
+            show_until: Duration::ZERO,
+            code: None,
+            wall: None,
         }
+    }
+
+    /// Betriebsart, wie sie gespeichert ist. Vor `Started` zu rufen.
+    pub fn with_mode(mut self, own: bool, times: HotspotTimes) -> Self {
+        (self.own, self.times) = (own, times);
+        self
+    }
+
+    /// Code für ein neues Passwort des Rahmens, gilt ab `now`.
+    pub fn with_code(mut self, code: Option<String>, now: Duration) -> Self {
+        self.code = code.map(|c| (c, now + CODE_VALID));
+        self
+    }
+
+    pub fn with_wall(mut self, at: Option<u16>, now: Duration) -> Self {
+        self.wall = at.map(|m| (m % DAY, now));
+        self
+    }
+
+    /// Dauerbetrieb gilt (gespeichert).
+    pub fn own(&self) -> bool {
+        self.own
+    }
+
+    /// Der Hotspot, der sendet oder senden soll, ist der eigene, nicht der zur
+    /// Einrichtung. Auch auf Probe.
+    pub fn own_mode(&self) -> bool {
+        (self.own || self.trial.is_some()) && self.detour.is_none()
+    }
+
+    /// Was der Hotspot senden soll; auf Probe schon das Neue.
+    pub fn hotspot(&self) -> HotspotConfig {
+        match &self.trial {
+            Some(t) => t.wanted.clone(),
+            None => HotspotConfig {
+                ssid: self.facts.ssid.clone(),
+                password: self.facts.password.clone(),
+                times: self.times,
+            },
+        }
+    }
+
+    pub fn trial_until(&self) -> Option<Duration> {
+        self.trial.as_ref().map(|t| t.until)
+    }
+
+    pub fn rejected(&self) -> Option<&'static str> {
+        self.rejected
+    }
+
+    /// Eine Anmeldung ändert jetzt etwas: Probe bestätigt oder Passwort gesetzt.
+    pub fn awaits_login(&self) -> bool {
+        self.hotspot_up() && (self.trial.is_some() || (self.own && !self.ready))
+    }
+
+    pub fn known(&self) -> bool {
+        self.known
+    }
+
+    /// Eine Änderung nur der Zeiten braucht keine Probe.
+    pub fn needs_trial(&self, c: &HotspotConfig) -> bool {
+        !self.own || self.trial.is_some() || c.ssid != self.facts.ssid || c.password != self.facts.password
     }
 
     pub fn state(&self) -> SetupState {
@@ -300,13 +466,68 @@ impl Machine {
         self.address
     }
 
-    pub fn rename(&mut self, name: String) {
+    /// Neuer Netzwerkname. Der Hotspot heißt erst bei der nächsten Einrichtung
+    /// `ssid`: Mittendrin fände das Handy ihn nicht wieder.
+    pub fn rename(&mut self, name: String, ssid: String) {
         self.facts.name = name;
+        self.next_ssid = Some(ssid);
     }
 
-    /// Ohne Passwort des Rahmens wäre er im Heimnetz gesperrt.
+    /// Ohne Passwort des Rahmens wäre er im Heimnetz gesperrt. Im eigenen
+    /// Betrieb und auf Probe geht er nie von selbst.
     fn can_retry(&self) -> bool {
-        self.ready && self.known
+        self.ready && self.known && !self.own && self.trial.is_none()
+    }
+
+    /// Minute des Tages jetzt, aus der letzten Angabe fortgeschrieben.
+    fn minute(&self, now: Duration) -> Option<u16> {
+        let (at, since) = self.wall?;
+        let passed = now.saturating_sub(since).as_secs() / 60;
+        Some(((u64::from(at) + passed) % u64::from(DAY)) as u16)
+    }
+
+    /// Bis wann der eigene Hotspot senden soll; `None`: ohne Ende. Liegt es
+    /// nicht in der Zukunft, ist Ruhe.
+    fn sends_until(&self, now: Duration) -> Option<Duration> {
+        if !self.own || self.trial.is_some() || self.detour.is_some() || !self.ready || self.saving.is_some() {
+            return None;
+        }
+        let window = match self.times {
+            HotspotTimes::Always => return None,
+            HotspotTimes::AfterPower => Duration::ZERO,
+            HotspotTimes::Daily { from, to } => {
+                // Ohne Uhrzeit durchgehend, sonst brächte sie nie jemand mit.
+                let at = self.minute(now)?;
+                if in_window(from, to, at) {
+                    now + ahead(at, to)
+                } else {
+                    Duration::ZERO
+                }
+            }
+        };
+        let present = self.active_at.map_or(Duration::ZERO, |t| t + PRESENT);
+        let code = self.code.as_ref().map_or(Duration::ZERO, |c| c.1);
+        Some(window.max(present).max(code).max(self.hold_until).max(self.show_until))
+    }
+
+    fn rests(&self, now: Duration) -> bool {
+        self.sends_until(now).is_some_and(|t| t <= now)
+    }
+
+    /// Der Hotspot soll jetzt auf dem Display stehen. Im eigenen Betrieb bleibt
+    /// sonst das Bild.
+    fn wants_screen(&self, now: Duration) -> bool {
+        !self.own || self.trial.is_some() || self.detour.is_some() || !self.ready || now < self.show_until
+    }
+
+    fn hotspot_screen(&self) -> Screen {
+        let mut screen = self.facts.hotspot(self.trouble());
+        let c = self.hotspot();
+        if let Screen::Hotspot { ssid, password, own, code, .. } = &mut screen {
+            (*ssid, *password, *own) = (c.ssid, c.password, self.own_mode());
+            *code = self.code.as_ref().map(|c| c.0.clone());
+        }
+        screen
     }
 
     fn enter(&mut self, phase: Phase, now: Duration) {
@@ -318,9 +539,18 @@ impl Machine {
 
     fn handle(&mut self, input: Input, now: Duration, out: &mut Vec<Action>) {
         match (input, self.phase) {
-            (Input::Started { known, ready, rescue, address }, _) => {
+            (Input::Started { known, ready, rescue, hint, address }, _) => {
                 (self.known, self.ready, self.address) = (known, ready, address);
-                if !known || !ready {
+                if self.own {
+                    self.hold_until = now + PLUGGED;
+                    if rescue {
+                        self.show_until = now + CODE_VALID;
+                    } else if hint && ready {
+                        self.show(once_more(), Shown::Hint(now + HINT), now, out);
+                    }
+                    out.push(Action::Park(true));
+                    self.open(Why::UserRequest, now, out);
+                } else if !known || !ready {
                     self.open(Why::FirstRun, now, out);
                 } else if rescue {
                     self.open(Why::UserRequest, now, out);
@@ -347,6 +577,57 @@ impl Machine {
             (Input::Net(NetEvent::LinkUp), Phase::Online)
             | (Input::Net(NetEvent::LinkDown), Phase::Hotspot(Radio::Up)) => out.push(Action::Check),
 
+            (Input::Wall(at), _) => *self = self.clone().with_wall(at, now),
+            (Input::CodeGone(used), _) => {
+                self.code = None;
+                if used {
+                    self.show_until = Duration::ZERO;
+                }
+            }
+            (Input::Saved(ok), _) => self.saved(ok, now, out),
+            (Input::ShowHotspot, Phase::Hotspot(_)) if self.own && self.trial.is_none() => {
+                self.problem = None;
+                self.rejected = None;
+                self.shows = 0;
+                self.show_until = self.show_until.max(now + SHOWN);
+            }
+            // Mitten im Verbinden ist der nächste Schritt noch offen.
+            (Input::SetOwn(_), Phase::Connecting | Phase::Returning) => {}
+            (Input::SetOwn(c), _) if self.saving.is_none() => {
+                self.rejected = None;
+                if self.needs_trial(&c) {
+                    self.trial = Some(Trial { wanted: c, until: now + TRIAL, sent: false });
+                    self.detour = None;
+                    out.push(Action::StopHotspot);
+                    self.open(Why::UserRequest, now, out);
+                } else if c.times != self.times {
+                    self.saving = Some(Saving::Times(self.times));
+                    self.asked = now;
+                    self.times = c.times;
+                    out.push(Action::SaveOwn(c));
+                }
+            }
+            (Input::Used, Phase::Hotspot(radio)) => {
+                self.touch(now);
+                self.ready = true;
+                if let Some(t) = self.trial.as_ref().filter(|_| radio == Radio::Up && self.saving.is_none()) {
+                    out.push(Action::SaveOwn(t.wanted.clone()));
+                    self.saving = Some(Saving::Trial);
+                    self.asked = now;
+                }
+            }
+            (Input::Leave, Phase::Hotspot(_)) if self.own && self.known && self.saving.is_none() => {
+                self.leaving(String::new(), Phase::Returning, now, out);
+                out.push(Action::RetryKnown);
+            }
+            (Input::OpenHotspot, Phase::Hotspot(_)) if self.own && self.trial.is_none() => {
+                if self.detour.is_none() && self.saving.is_none() {
+                    self.detour = Some(now);
+                    out.push(Action::StopHotspot);
+                    self.open(Why::UserRequest, now, out);
+                }
+            }
+
             (Input::OpenHotspot, Phase::Boot | Phase::Lost | Phase::Online) => {
                 self.open(Why::UserRequest, now, out);
             }
@@ -354,12 +635,25 @@ impl Machine {
                 self.why = Why::UserRequest;
             }
 
-            (Input::Connect(c), Phase::Hotspot(_)) => {
-                self.ssid = c.ssid.clone();
-                self.problem = None;
-                self.enter(Phase::Connecting, now);
-                out.push(Action::StopHotspot);
+            (Input::Connect(c), Phase::Hotspot(_)) if self.saving.is_none() => {
+                self.leaving(c.ssid.clone(), Phase::Connecting, now, out);
                 out.push(Action::Connect(c));
+            }
+            (Input::ConnectResult(Ok(ip)) | Input::KnownResult(Some(ip)), Phase::Connecting | Phase::Returning)
+                if self.own =>
+            {
+                // Erst jetzt gilt die neue Betriebsart; vorher käme er nach einem
+                // Stromausfall mit eigenem Hotspot wieder.
+                if self.saving.is_none() {
+                    self.known = true;
+                    self.saving = Some(Saving::Home(ip));
+                    self.asked = now;
+                    out.push(Action::SaveHome);
+                }
+            }
+            (Input::KnownResult(None), Phase::Returning) if self.own => {
+                self.problem = Some(ConnectError::Other(HOME_GONE.into()));
+                self.back_to_own(now, out);
             }
             (Input::ConnectResult(Ok(ip)), Phase::Connecting) => {
                 (self.known, self.ready) = (true, true);
@@ -368,7 +662,8 @@ impl Machine {
             (Input::ConnectResult(Err(e)), Phase::Connecting) => self.refused(e, now, out),
 
             (Input::KnownResult(Some(ip)), Phase::Returning) => {
-                self.arrive(ip, Came::AfterFailedChange, now, out);
+                let came = if self.problem.is_some() { Came::AfterFailedChange } else { Came::Back };
+                self.arrive(ip, came, now, out);
             }
             (Input::KnownResult(None), Phase::Returning) => self.restart(now, out),
             (Input::KnownResult(Some(ip)), Phase::Boot | Phase::Lost | Phase::Hotspot(Radio::Trying)) => {
@@ -397,6 +692,9 @@ impl Machine {
             (Input::HotspotResult(true), Phase::Hotspot(Radio::Starting)) => {
                 self.phase = Phase::Hotspot(Radio::Up);
                 self.failures = 0;
+                if let Some(t) = self.trial.as_mut().filter(|t| !t.sent) {
+                    (t.sent, t.until) = (true, now + TRIAL);
+                }
                 self.check_at = now + CHECK_HOTSPOT;
                 self.retry_at = now
                     + match (self.why, self.retries) {
@@ -422,6 +720,78 @@ impl Machine {
         }
     }
 
+    /// Hotspot aus, um ein WLAN zu versuchen. Eine Probe ist damit hinfällig.
+    fn leaving(&mut self, ssid: String, phase: Phase, now: Duration, out: &mut Vec<Action>) {
+        self.ssid = ssid;
+        self.problem = None;
+        self.rejected = None;
+        self.trial = None;
+        self.enter(phase, now);
+        out.push(Action::StopHotspot);
+    }
+
+    fn saved(&mut self, ok: bool, now: Duration, out: &mut Vec<Action>) {
+        match self.saving.take() {
+            Some(Saving::Trial) if ok => {
+                let Some(t) = self.trial.take() else { return };
+                self.own = true;
+                self.times = t.wanted.times;
+                (self.facts.ssid, self.facts.password) = (t.wanted.ssid, t.wanted.password);
+                self.next_ssid = None;
+                // Wer gerade umgestellt hat, soll nicht gleich vor der Tür stehen.
+                self.hold_until = now + PLUGGED;
+                self.show_until = Duration::ZERO;
+                out.push(Action::Park(true));
+            }
+            Some(Saving::Trial) => self.revoke(STORAGE, now, out),
+            Some(Saving::Times(old)) if !ok => {
+                self.times = old;
+                self.rejected = Some(STORAGE);
+            }
+            Some(Saving::Home(ip)) if ok => {
+                self.own = false;
+                self.ready = true;
+                self.detour = None;
+                self.show_until = Duration::ZERO;
+                out.push(Action::Park(false));
+                self.arrive(ip, Came::New, now, out);
+            }
+            Some(Saving::Home(_)) => {
+                self.rejected = Some(STORAGE);
+                // Das eben gelernte WLAN verbindet sich sonst von selbst.
+                out.push(Action::Park(true));
+                self.back_to_own(now, out);
+            }
+            _ => {}
+        }
+    }
+
+    /// Umstellung zurücknehmen: Es gilt der Zustand davor.
+    fn revoke(&mut self, why: &'static str, now: Duration, out: &mut Vec<Action>) {
+        self.trial = None;
+        self.saving = None;
+        self.rejected = Some(why);
+        self.problem = None;
+        out.push(Action::StopHotspot);
+        if self.own {
+            self.back_to_own(now, out);
+        } else if self.can_retry() {
+            self.open_state(Why::WifiLost);
+            self.enter(Phase::Returning, now);
+            out.push(Action::RetryKnown);
+        } else {
+            self.open(Why::FirstRun, now, out);
+        }
+    }
+
+    /// Eigener Hotspot nach einem Versuch wieder da, lang genug zum Nachsehen.
+    fn back_to_own(&mut self, now: Duration, out: &mut Vec<Action>) {
+        self.detour = None;
+        self.hold_until = self.hold_until.max(now + PLUGGED);
+        self.open_state(Why::UserRequest);
+        self.restart(now, out);
+    }
+
     fn touch(&mut self, now: Duration) {
         self.active_at = Some(now);
         self.busy_since.get_or_insert(now);
@@ -429,13 +799,20 @@ impl Machine {
 
     /// Neue Einrichtung über den Hotspot.
     fn open(&mut self, why: Why, now: Duration, out: &mut Vec<Action>) {
-        self.why = why;
         self.problem = None;
+        if !self.own && self.trial.is_none() {
+            self.facts.ssid = self.next_ssid.take().unwrap_or(std::mem::take(&mut self.facts.ssid));
+        }
+        self.open_state(why);
+        self.restart(now, out);
+    }
+
+    fn open_state(&mut self, why: Why) {
+        self.why = why;
         self.shows = 0;
         self.retries = 0;
         self.failures = 0;
         self.active_at = None;
-        self.restart(now, out);
     }
 
     /// Hotspot wieder starten; die Gelegenheit zum Suchen gleich nutzen.
@@ -449,7 +826,14 @@ impl Machine {
     fn refused(&mut self, e: ConnectError, now: Duration, out: &mut Vec<Action>) {
         self.problem = Some(e);
         self.active_at = Some(now);
-        if self.why == Why::UserRequest && self.can_retry() {
+        if self.own {
+            // In der Einrichtung bleiben: Der nächste Versuch folgt meist gleich.
+            self.hold_until = self.hold_until.max(now + PLUGGED);
+            if self.detour.is_some() {
+                self.detour = Some(now);
+            }
+            self.restart(now, out);
+        } else if self.why == Why::UserRequest && self.can_retry() {
             self.enter(Phase::Returning, now);
             out.push(Action::RetryKnown);
         } else {
@@ -513,9 +897,15 @@ impl Machine {
 
     /// Frühester Zeitpunkt für das fällige Hotspot-Bild; `None` = steht schon da.
     fn hotspot_show_at(&self) -> Option<Duration> {
-        let text = self.trouble();
-        if matches!(&self.shown, Shown::Hotspot(t) if *t == text) {
-            return None;
+        let want = self.hotspot_screen();
+        if let Shown::Hotspot(there) = &self.shown {
+            if *there == want {
+                return None;
+            }
+            // Falsche Zugangsdaten sofort ersetzen.
+            if access(there) != access(&want) {
+                return Some(Duration::ZERO);
+            }
         }
         let mut at = Duration::ZERO;
         if self.shows >= FREE_SHOWS {
@@ -535,11 +925,22 @@ impl Machine {
         let begun = self.busy_since.unwrap_or(now);
         let present = self.active_at.map_or(Duration::ZERO, |t| (t + PRESENT).min(begun + HOLD_ACTIVE));
         let joined = if self.clients > 0 { begun + HOLD_IDLE } else { Duration::ZERO };
-        Some(self.retry_at.max(present).max(joined))
+        // „Passwort vergessen“ geht nur über den Hotspot.
+        let code = self.code.as_ref().map_or(Duration::ZERO, |c| c.1);
+        Some(self.retry_at.max(present).max(joined).max(code))
     }
 
     /// Alles, was die Uhr auslöst.
     fn due(&mut self, now: Duration, out: &mut Vec<Action>) {
+        if self.code.as_ref().is_some_and(|c| now >= c.1) {
+            self.code = None;
+        }
+        if self.saving.is_some() && now >= self.asked + STUCK {
+            self.saved(false, now, out);
+        }
+        if matches!(self.phase, Phase::Hotspot(_)) && self.saving.is_none() {
+            self.due_own(now, out);
+        }
         let stuck = now >= self.asked + STUCK;
         match self.phase {
             Phase::Boot | Phase::Lost => {
@@ -558,7 +959,7 @@ impl Machine {
                 }
             }
             Phase::Connecting if stuck => self.refused(ConnectError::Timeout, now, out),
-            Phase::Returning if stuck => self.restart(now, out),
+            Phase::Returning if stuck => self.handle(Input::KnownResult(None), now, out),
             Phase::Hotspot(Radio::Starting) if stuck => {
                 self.handle(Input::HotspotResult(false), now, out);
             }
@@ -600,6 +1001,54 @@ impl Machine {
         }
     }
 
+    /// Fristen des eigenen Betriebs: Probe, Ruhe, Bild auf dem Display.
+    fn due_own(&mut self, now: Duration, out: &mut Vec<Action>) {
+        if let Some(t) = &self.trial {
+            let late = now >= t.until;
+            match self.phase {
+                Phase::Hotspot(Radio::Down) if late || self.failures >= TRIAL_FAILURES => {
+                    return self.revoke(START_FAILED, now, out);
+                }
+                Phase::Hotspot(Radio::Up) if late => return self.revoke(UNUSED_TRIAL, now, out),
+                _ => {}
+            }
+        }
+        if let Some(end) = self.detour_until() {
+            if now >= end && self.phase != Phase::Hotspot(Radio::Starting) {
+                self.problem = None;
+                out.push(Action::StopHotspot);
+                self.back_to_own(now, out);
+            }
+        }
+        match self.phase {
+            Phase::Hotspot(Radio::Rest) if !self.rests(now) => self.restart(now, out),
+            Phase::Hotspot(Radio::Up | Radio::Down) if self.rests(now) => {
+                self.enter(Phase::Hotspot(Radio::Rest), now);
+                self.active_at = None;
+                self.failures = 0;
+                out.extend([Action::StopHotspot, Action::RadioOff]);
+            }
+            _ => {}
+        }
+        // Ein Defekt-Hinweis bleibt, bis der Hotspot wieder sendet oder ruht.
+        let done = match self.shown {
+            Shown::Plan => false,
+            Shown::Hint(until) => now >= until,
+            Shown::Defect => matches!(self.phase, Phase::Hotspot(Radio::Up | Radio::Rest)),
+            _ => true,
+        };
+        if done && !self.wants_screen(now) {
+            self.resume(out);
+        }
+    }
+
+    /// Ende der Einrichtung aus dem eigenen Betrieb, wenn niemand sie nutzt.
+    fn detour_until(&self) -> Option<Duration> {
+        let begun = self.detour?;
+        let present = self.active_at.map_or(Duration::ZERO, |t| (t + PRESENT).min(begun + HOLD_ACTIVE));
+        Some((begun + UNUSED).max(present))
+    }
+
     fn due_hotspot(&mut self, now: Duration, out: &mut Vec<Action>) {
         let recent = self.active_at.is_some_and(|t| now < t + PRESENT);
         if self.clients > 0 || recent {
@@ -615,13 +1064,13 @@ impl Machine {
             out.extend([Action::StopHotspot, Action::RetryKnown]);
             return;
         }
-        if self.hotspot_show_at().is_some_and(|at| now >= at) {
-            let text = self.trouble();
+        if self.wants_screen(now) && self.hotspot_show_at().is_some_and(|at| now >= at) {
             self.shows += 1;
             if self.why == Why::WifiLost {
                 self.lost_shown = Some(now);
             }
-            self.show(self.facts.hotspot(text.clone()), Shown::Hotspot(text), now, out);
+            let screen = self.hotspot_screen();
+            self.show(screen.clone(), Shown::Hotspot(screen), now, out);
         }
         if now >= self.check_at {
             self.check_at = now + CHECK_HOTSPOT;
@@ -642,19 +1091,36 @@ impl Machine {
             Phase::Connecting | Phase::Returning => stuck,
             Phase::Hotspot(Radio::Starting | Radio::Trying) => stuck,
             Phase::Hotspot(Radio::Down) => self.retry_at,
+            Phase::Hotspot(Radio::Rest) => {
+                let check = now + REST_CHECK;
+                match (self.times, self.minute(now)) {
+                    (HotspotTimes::Daily { from, .. }, Some(at)) => check.min(now + ahead(at, from)),
+                    _ => check,
+                }
+            }
             Phase::Hotspot(Radio::Up) => {
                 let mut at = self.check_at;
                 if let Some(t) = self.leave_at(now) {
                     // Zwischendurch nachsehen, ob noch jemand da ist.
                     at = at.min(if t > self.retry_at { t.min(now + POLL_CLIENTS) } else { t });
                 }
-                if let Some(t) = self.hotspot_show_at() {
-                    at = at.min(t);
+                if self.wants_screen(now) {
+                    at = self.hotspot_show_at().map_or(at, |t| at.min(t));
                 }
-                at
+                if self.own && now < self.show_until {
+                    at = at.min(self.show_until);
+                }
+                let ends = [self.trial_until(), self.detour_until(), self.sends_until(now)];
+                let code = self.code.as_ref().map(|c| c.1);
+                ends.into_iter().chain([code]).flatten().fold(at, Duration::min)
             }
             Phase::Online if self.announce => self.check_at.min(self.last_show + NOTICE_MIN),
             Phase::Online => self.check_at,
+        };
+        let own = if self.saving.is_some() { own.min(stuck) } else { own };
+        let own = match self.shown {
+            Shown::Hint(until) if matches!(self.phase, Phase::Hotspot(_)) => own.min(until),
+            _ => own,
         };
         match self.resume_at {
             Some(at) if self.phase_shows_plan() => own.min(at),
@@ -666,6 +1132,9 @@ impl Machine {
     fn trouble(&self) -> Option<String> {
         match (&self.problem, self.why) {
             (Some(e), _) => Some(explain(e, &self.ssid)),
+            (None, Why::FirstRun) if self.rejected.is_some() && !self.own && self.trial.is_none() => {
+                Some("Die Umstellung hat nicht geklappt. Es gelten wieder dieser Name und dieses Passwort.".into())
+            }
             (None, Why::WifiLost) => {
                 Some("WLAN nicht erreichbar. Kommt es zurück, verbindet sich der Rahmen von selbst.".into())
             }
@@ -684,6 +1153,28 @@ impl Machine {
             qr: Some(self.facts.url(ip)),
         }
     }
+}
+
+fn access(s: &Screen) -> Option<(&str, &str)> {
+    match s {
+        Screen::Hotspot { ssid, password, .. } => Some((ssid, password)),
+        _ => None,
+    }
+}
+
+/// Fenster von `from` bis `to`, auch über Mitternacht. Gleiche Werte: immer.
+fn in_window(from: u16, to: u16, at: u16) -> bool {
+    if from < to {
+        (from..to).contains(&at)
+    } else {
+        at >= from || at < to
+    }
+}
+
+/// Zeit von Minute `at` bis zur nächsten Minute `to`.
+fn ahead(at: u16, to: u16) -> Duration {
+    let left = (DAY + to % DAY - at % DAY) % DAY;
+    mins(u64::from(if left == 0 { DAY } else { left }))
 }
 
 /// Was passiert ist und was hilft.
@@ -710,9 +1201,26 @@ pub fn explain(e: &ConnectError, ssid: &str) -> String {
         ConnectError::Other(k) if k == WEP_ONLY => {
             format!("„{ssid}“ nutzt das veraltete WEP. Bitte im Router WPA2 einschalten.")
         }
+        ConnectError::Other(k) if k == HOME_GONE => {
+            "Das frühere WLAN ist nicht erreichbar. Rahmen näher an den Router stellen.".into()
+        }
         ConnectError::Other(_) => {
             format!("Verbindung mit „{ssid}“ hat nicht geklappt. Bitte noch einmal versuchen.")
         }
+    }
+}
+
+/// Beim zweiten kurzen Start im eigenen Betrieb. Wer das Passwort sucht, soll
+/// den dritten finden; nach einem Stromausfall ist nichts zu tun.
+fn once_more() -> Screen {
+    Screen::Notice {
+        title: "Passwort vergessen?".into(),
+        lines: vec![
+            "Zieh den Stecker jetzt noch einmal und steck ihn wieder ein.".into(),
+            "Etwa 2 Minuten später stehen hier Name und Passwort für das WLAN.".into(),
+            "Sonst nichts tun: In 2 Minuten kommt dein Bild zurück.".into(),
+        ],
+        qr: None,
     }
 }
 

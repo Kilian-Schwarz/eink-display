@@ -6,7 +6,7 @@ import { button, notice } from '../core/ui.js';
 // ?r= ändert die Adresse mit der Drehung, damit kein altes Vorschaubild stehen bleibt.
 export const thumb = (name, rotate) => url`/api/media/images/thumb/${name}` + (rotate === undefined ? '' : `?r=${rotate}`);
 export const original = (name) => url`/image/${name}`;
-export const titleOf = (photo) => photo.caption || (photo.original_name || photo.filename).replace(/\.[^.]*$/, '');
+export const titleOf = (photo) => photo.title || photo.caption || (photo.original_name || photo.filename).replace(/\.[^.]*$/, '');
 
 /** Knopf "Jetzt anzeigen" mit dem ehrlichen Verlauf darunter. before() läuft vorher und darf abbrechen. */
 export function showControl({ override, signal, before, label = 'Jetzt anzeigen', kind = 'main' }) {

@@ -135,6 +135,7 @@ export function energyBody({ signal, hass }) {
         h('h3', null, 'Verlauf'),
         report.since ? history(report) : h('p', null, 'Die Aufzeichnung beginnt gerade. Morgen stehen hier die ersten Werte.'),
         report.parts && h('h3', null, 'Wofür der Strom draufgeht (geschätzt)'),
+        report.own_hotspot && h('p', { class: 'feld__hinweis' }, 'Geschätzt für den Betrieb im WLAN. Mit eigenem Hotspot ist der Verbrauch nicht gemessen: Dauernd sendend dürfte er etwas höher liegen, mit Zeitfenster niedriger.'),
         report.parts && h('dl', { class: 'device-zahlen' }, line('Pi und WLAN, auch wenn nichts passiert', watts(report.parts.idle)), line('Verlust im Netzteil', watts(report.parts.supply)), line('Rechnen', watts(report.parts.cpu)), report.parts.wifi > 0 && line('WLAN ohne Pause', watts(report.parts.wifi)), line('Display', watts(report.parts.panel))),
         (report.known || report.tips.length > 0) && h('h3', null, 'Sparen'), tips(report),
         h('h3', null, 'Strompreis und Messwert'), price(report, again), own(report, again),

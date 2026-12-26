@@ -11,15 +11,18 @@ pub mod feeds;
 pub mod line;
 pub mod logbook;
 pub mod oldport;
+pub mod own;
 pub mod panel;
 pub mod peers;
 pub mod rollout;
+pub mod seconds;
 pub mod serve;
 pub mod templates;
 pub mod thumbs;
 pub mod update;
 pub mod upkeep;
 pub mod watchdog;
+pub mod zentrale;
 
 pub use decide::{decide, Decision, WearNow};
 pub use panel::{How, PanelPort};

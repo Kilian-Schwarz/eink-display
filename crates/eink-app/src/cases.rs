@@ -304,6 +304,7 @@ impl Case {
                     at,
                     clock_ok: self.clock_ok.unwrap_or(true),
                     quiet: self.quiet,
+                    seconds: None,
                     panel: &PanelProfile {
                         gray_levels: Some(GRAY_LEVELS),
                         ..PanelProfile::new(mode)

@@ -35,11 +35,12 @@ const KEPT: &str = "before-restore";
 pub const WARNING: &str = "Enthält alle Fotos und Seiten. Auf Seiten mit WLAN-Code oder Kalender stehen auch das WLAN-Passwort und die Kalenderadresse. Gib diese Datei nicht weiter.";
 
 /// Was eine Sicherung nicht enthält, für die Oberfläche.
-pub const NOT_INCLUDED: [&str; 5] = [
+pub const NOT_INCLUDED: [&str; 6] = [
     "Passwort des Rahmens",
     "WLAN-Zugang des Rahmens selbst",
     "Zugang zu Home Assistant",
     "Kopplung mit anderen Rahmen",
+    "Verbindung zur Zentrale",
     "Verschleißzähler und erkanntes Display",
 ];
 

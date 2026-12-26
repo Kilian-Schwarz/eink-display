@@ -259,7 +259,10 @@ fn settled(levels: &[i32], v: i32) -> i32 {
     }
     let gap = (levels[low + 1] - levels[low]) as f32;
     let share = (v - levels[low]) as f32 / gap;
-    let share = if share < 0.5 { settle(share, DARK) } else { 1.0 - settle(1.0 - share, LIGHT) };
+    // A dark gray close to black: what counts is the light, not the share.
+    let none = DARK.0.max(if low == 0 { 0.00085 * ONE as f32 / gap } else { 0.0 });
+    let dark = (none, none * DARK.1 / DARK.0);
+    let share = if share < 0.5 { settle(share, dark) } else { 1.0 - settle(1.0 - share, LIGHT) };
     levels[low] + (share * gap + 0.5) as i32
 }
 

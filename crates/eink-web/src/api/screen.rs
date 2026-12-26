@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use axum::extract::{Query, State};
+use axum::extract::{Extension, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use eink_core::{
     Catalog, Design, Look, Override, OverrideShow, PageRef, PanelMode, RenderReply, RenderRequest,
@@ -14,6 +14,7 @@ use tokio::time::timeout;
 
 use super::{png, Ctx};
 use crate::auth::base64;
+use crate::guard::Remote;
 use crate::http::{blocking, cached, file, ok, ApiError, ApiResult, Json};
 
 const RENDER_WAIT: Duration = Duration::from_secs(30);
@@ -105,7 +106,7 @@ pub async fn render(State(ctx): State<Ctx>, Json(body): Json<Render>) -> ApiResu
 }
 
 /// Status der Engine, ergänzt um Namen der Seiten und Meldungen der Ablage.
-pub async fn status(State(ctx): State<Ctx>) -> ApiResult {
+pub async fn status(State(ctx): State<Ctx>, Extension(from): Extension<Remote>) -> ApiResult {
     let status = ctx.app.engine.status();
     let mut out = serde_json::to_value(&status).map_err(ApiError::internal)?;
     let pages = [
@@ -117,7 +118,13 @@ pub async fn status(State(ctx): State<Ctx>) -> ApiResult {
             out[key]["label"] = json!(label(&ctx, &page));
         }
     }
+    // Das WLAN zu Hause geht unterwegs niemanden etwas an.
+    if from.away {
+        (out["net"]["ssid"], out["net"]["ip"]) = (json!(null), json!(null));
+    }
     out["problems"] = json!(ctx.app.store.problems());
+    // Nur mit eigenem Hotspot, also ohne Internet.
+    out["offline"] = json!(ctx.app.device.own_hotspot());
     ok(&out)
 }
 

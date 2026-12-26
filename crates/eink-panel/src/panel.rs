@@ -81,6 +81,33 @@ impl fmt::Display for NeedsFull {
     }
 }
 
+/// One step of [`Panel::run_ticks`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tick {
+    pub window: Window,
+    /// New content of the window, row by row, one bit per pixel, 1 = black.
+    pub black: Vec<u8>,
+}
+
+/// What [`Panel::run_ticks`] is about to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// Data is transferred, next the high voltages are switched on.
+    Power,
+    /// Everything is ready, next the image changes.
+    Drive,
+}
+
+/// Decides about content and time of each step.
+pub trait Ticker {
+    /// The next step, `None` ends the run. May block.
+    fn next(&mut self) -> Option<Tick>;
+    /// Block until it is time. `false` drops this step.
+    fn wait(&mut self, phase: Phase) -> bool;
+    /// The step is visible, and the high voltages are off again.
+    fn shown(&mut self, tick: &Tick);
+}
+
 /// Cuts the power when dropped, unless the normal path already did.
 struct PowerGuard<'a, T: Transport> {
     transport: &'a mut T,
@@ -151,6 +178,28 @@ fn has_gray(levels: &[u8], w: Window) -> bool {
     })
 }
 
+/// Content of a window of a 2 bit image without gray, 1 = black.
+fn read_black(levels: &[u8], w: Window) -> Vec<u8> {
+    let half = |b: u8| (0..4).fold(0, |v, i| v << 1 | (b >> (7 - 2 * i) & 1));
+    (w.y0..w.y1)
+        .flat_map(|y| levels[y * ROW + w.x0 / 4..y * ROW + w.x1 / 4].chunks(2))
+        .map(|two| !(half(two[0]) << 4 | half(two[1])))
+        .collect()
+}
+
+/// The reverse of [`read_black`].
+fn write_black(levels: &mut [u8], w: Window, black: &[u8]) {
+    let double = |n: u8| (0..4).fold(0, |v, i| (v << 2) | ((n >> (3 - i) & 1) * 3));
+    let mut from = black.iter();
+    for y in w.y0..w.y1 {
+        let row = &mut levels[y * ROW + w.x0 / 4..y * ROW + w.x1 / 4];
+        for (two, b) in row.chunks_mut(2).zip(&mut from) {
+            two[0] = double(!b >> 4);
+            two[1] = double(!b & 15);
+        }
+    }
+}
+
 fn check_pixels(mode: Mode, pixels: &[u8]) -> Result<()> {
     if pixels.len() != PIXELS {
         return Err(Error::BadFrame(format!(
@@ -176,6 +225,7 @@ pub struct Panel<T: Transport> {
     partial_over_gray: bool,
     source: Source,
     gray_waveform: Waveform,
+    over_gray_waveform: Waveform,
     /// Whether the panel has its own 4 gray waveform, once read.
     own_gray: Option<bool>,
     /// The last full refresh used the 4 gray waveform.
@@ -203,6 +253,7 @@ impl<T: Transport> Panel<T> {
             partial_over_gray: crate::LIMITS_7IN5_V2.partial_over_gray,
             source: Source::Auto,
             gray_waveform: crate::GRAY4_FACTORY,
+            over_gray_waveform: crate::PARTIAL_OVER_GRAY,
             own_gray: None,
             gray_frame: false,
             shown: None,
@@ -235,6 +286,12 @@ impl<T: Transport> Panel<T> {
     /// by default.
     pub fn set_gray_waveform(&mut self, waveform: Waveform) {
         self.gray_waveform = waveform;
+    }
+
+    /// Replace the waveform of partial refreshes over gray,
+    /// [`crate::PARTIAL_OVER_GRAY`] by default.
+    pub fn set_over_gray_waveform(&mut self, waveform: Waveform) {
+        self.over_gray_waveform = waveform;
     }
 
     /// The register waveform for 4 gray, or `None` to use the panel's memory.
@@ -470,11 +527,20 @@ impl<T: Transport> Panel<T> {
         // Gray outside of a window counts as black or white, the same in both
         // images, so it is "unchanged" for the controller.
         let bits: Vec<_> = steps.iter().map(|s| gray4_planes(s).1).collect();
+        let over_gray = self.over_gray_waveform;
+        let registers = match self.source {
+            Source::Auto => self.gray_frame,
+            other => other == Source::Registers,
+        };
         // Unknown until the refresh has succeeded.
         self.shown = None;
         session(&mut self.transport, |t| {
             let mut epd = Epd7in5V2(t);
-            epd.init_part()?;
+            if registers {
+                epd.init_registers(&over_gray)?;
+            } else {
+                epd.init_part()?;
+            }
             for (pair, w) in bits.windows(2).zip(&joined) {
                 epd.refresh_window(&pair[0], &pair[1], *w)?;
             }
@@ -483,6 +549,68 @@ impl<T: Transport> Panel<T> {
         self.partials += 1;
         self.shown = Some(new);
         Ok(joined.len() as u32)
+    }
+
+    /// Many small partial refreshes in one go, for a clock with seconds. The
+    /// supply stays on, so there is no reset, no full transfer and no 2 s for
+    /// deep sleep per step. The high voltages are on only while the image
+    /// changes: Waveshare warns of damage if the panel stays in that state.
+    ///
+    /// The number of steps is *not* limited here. They count as
+    /// [`Self::partials`]; the caller has to order a full refresh in time.
+    /// Returns the number of refreshes; after an error the image is unknown.
+    pub fn run_ticks(&mut self, ticker: &mut dyn Ticker) -> Result<u32> {
+        if let Some(why) = self.partial_blocked().filter(|w| *w != NeedsFull::Limit) {
+            return Err(Error::NeedsFull(why));
+        }
+        let Some(mut levels) = self.shown.take() else {
+            return Err(Error::NeedsFull(NeedsFull::UnknownImage));
+        };
+        let over_gray = self.over_gray_waveform;
+        let registers = match self.source {
+            Source::Auto => self.gray_frame,
+            other => other == Source::Registers,
+        };
+        let partials = &mut self.partials;
+        let count = session(&mut self.transport, |t| {
+            let mut epd = Epd7in5V2(t);
+            if registers {
+                epd.init_registers(&over_gray)?;
+            } else {
+                epd.init_part()?;
+            }
+            epd.begin_ticks(&gray4_planes(&levels).1)?;
+            let mut count = 0;
+            while let Some(tick) = ticker.next() {
+                let w = tick.window;
+                if tick.black.len() != w.bytes()? {
+                    return Err(Error::BadFrame("size of the tick".into()));
+                }
+                if has_gray(&levels, w) {
+                    return Err(Error::NeedsFull(NeedsFull::Gray));
+                }
+                epd.load_tick(&read_black(&levels, w), &tick.black, w)?;
+                if !ticker.wait(Phase::Power) {
+                    continue;
+                }
+                epd.voltages_on()?;
+                if !ticker.wait(Phase::Drive) {
+                    epd.voltages_off()?;
+                    continue;
+                }
+                // Counted from the attempt on, like full refreshes.
+                *partials += 1;
+                count += 1;
+                epd.drive_tick()?;
+                epd.voltages_off()?;
+                write_black(&mut levels, w, &tick.black);
+                ticker.shown(&tick);
+            }
+            epd.sleep()?;
+            Ok(count)
+        })?;
+        self.shown = Some(levels);
+        Ok(count)
     }
 
     /// Full refresh to white.

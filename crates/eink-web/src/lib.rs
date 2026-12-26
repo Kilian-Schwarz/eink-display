@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use eink_core::ports::{DevicePort, DisplayPort, LookupPort};
-use eink_core::{Clock, Engine, Peers, RemotePort, Store};
+use eink_core::{Clock, Engine, Peers, RemotePort, Store, ZentralePort};
 
 mod api;
 mod assets;
 mod auth;
+mod away;
 mod config;
 mod frames;
 mod guard;
@@ -17,6 +18,8 @@ mod server;
 #[cfg(test)]
 mod tests;
 
+pub use axum::Router;
+pub use away::{answer_away, Via};
 pub use config::Config;
 pub use server::serve;
 
@@ -35,6 +38,8 @@ pub struct AppState {
     pub display: Arc<dyn DisplayPort>,
     /// Fernzugriff über ein VPN.
     pub remote: Arc<dyn RemotePort>,
+    /// Fernzugriff über die Zentrale.
+    pub zentrale: Arc<dyn ZentralePort>,
     /// Gleichlauf mit anderen Rahmen.
     pub peers: Arc<dyn Peers>,
 }

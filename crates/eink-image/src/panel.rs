@@ -31,7 +31,12 @@ impl Panel {
         }
         let seen: Vec<_> = levels.iter().map(|&v| [v; 3]).collect();
         let mut panel = Self::build(Vec::new(), &seen);
-        panel.nominal = (0..levels.len()).map(|i| panel.preview(i)).collect();
+        // Graphics keep their thresholds, however dark the two grays turn out:
+        // a pale line must not vanish and gray text must not turn pale.
+        panel.nominal = match levels.len() {
+            4 => [0, 75, 188, 255].map(|v| [v; 3]).to_vec(),
+            n => (0..n).map(|i| panel.preview(i)).collect(),
+        };
         Ok(panel)
     }
 

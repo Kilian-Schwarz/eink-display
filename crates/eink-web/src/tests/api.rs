@@ -16,7 +16,7 @@ fn case(method: &str, route: &str, expected: u16, file: &str) -> (Setup, Request
     let managed = route.starts_with("/api/device/") && expected != 409
         || route.starts_with("/api/setup/");
     setup.config.manage_device = managed;
-    if route.starts_with("/api/setup/") {
+    if route.starts_with("/api/setup/") || route == "/api/auth/reset" {
         setup.config.hotspot_ip = [127, 0, 0, 1].into();
     }
     let plan = fixture("plan.json");
@@ -30,6 +30,13 @@ fn case(method: &str, route: &str, expected: u16, file: &str) -> (Setup, Request
         ("POST", "/api/auth/password", _) => {
             request.json(&json!({ "old": PASSWORD, "new": "ein-anderes-passwort" }))
         }
+        ("POST", "/api/auth/reset", _) => {
+            request.json(&json!({ "code": super::device::CODE, "password": "ganz-neues-passwort" }))
+        }
+        ("POST", "/api/clock", _) => {
+            request.json(&json!({ "now_ms": 1_803_888_000_000_i64, "zone": "Europe/Berlin" }))
+        }
+        ("POST", "/api/device/hotspot", _) => request.json(&fixture("device_hotspot.json")["config"]),
         ("POST", "/api/page-folders", _) => {
             request.json(&json!({ "name": "Feste", "pages": ["d-kueche"] }))
         }
@@ -83,6 +90,7 @@ fn case(method: &str, route: &str, expected: u16, file: &str) -> (Setup, Request
         ("PUT", "/api/plan", _) => request.json(&json!({ "plan": plan["plan"], "rev": "?" })),
         ("POST", "/api/panel/choose", _) => request.json(&json!({ "display_type": "waveshare_7in5_v2" })),
         ("POST", "/api/panel/confirm", _) => request.json(&json!({ "ok": true })),
+        ("POST", "/api/clock/seconds", _) => request.json(&json!({ "step": 1 })),
         ("POST", "/api/show_now", _) => {
             request.json(&json!({ "show": { "type": "design", "id": "d-advent" } }))
         }
@@ -172,11 +180,12 @@ fn every_endpoint_succeeds_and_matches_its_fixture() {
         let status = row["status"].as_u64().unwrap() as u16;
         let file = row["file"].as_str().unwrap_or("");
         let (setup, mut request) = case(method, route, status, file);
-        let signed = setup.password && route != "/api/auth/login";
+        let signed = setup.password && !matches!(route, "/api/auth/login" | "/api/auth/reset");
         let mut server = Server::start(setup);
-        if route.starts_with("/api/setup/") {
+        if route.starts_with("/api/setup/") || route == "/api/auth/reset" {
             server.device.set_hotspot(true);
         }
+        server.clock.set_synced(route != "/api/clock");
         if signed {
             server.sign_in();
             request = request.header("Cookie", &server.cookie);
@@ -490,6 +499,21 @@ fn rotate_is_checked_and_turns_the_thumbnail_only() {
     let again = s.send(s.authed("GET", thumb).header("If-None-Match", after.header("etag")));
     assert_eq!(again.status, 304);
     assert_eq!(std::fs::read(s.dir.join("uploaded_images/beispiel-1.jpg")).unwrap(), original);
+}
+
+#[test]
+fn a_title_names_a_photo_and_stays_out_of_the_picture_text() {
+    let s = Server::signed_in();
+    let url = "/api/photos/beispiel-1.jpg";
+    s.call("PATCH", url, json!({ "caption": "Am See" }));
+    let r = s.call("PATCH", url, json!({ "title": "Sommer 7" })).json();
+    assert_eq!((r["title"].as_str(), r["caption"].as_str()), (Some("Sommer 7"), Some("Am See")));
+    for (word, n) in [("sommer%207", 1), ("am%20see", 1), ("gibtsnicht", 0)] {
+        assert_eq!(s.get(&format!("/api/photos?search={word}")).json()["total"], n, "{word}");
+    }
+    let r = s.call("PATCH", url, json!({ "title": "" })).json();
+    assert_eq!((r.get("title"), r["caption"].as_str()), (None, Some("Am See")));
+    assert_eq!(s.call("PATCH", url, json!({ "title": "x".repeat(501) })).status, 400);
 }
 
 #[test]

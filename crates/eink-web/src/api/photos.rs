@@ -79,14 +79,15 @@ pub async fn list(State(ctx): State<Ctx>, Query(q): Query<Filter>) -> ApiResult 
         .filter(|m| {
             let extra = book.photos.get(&m.filename);
             let hidden = extra.is_some_and(|e| e.hidden);
-            let caption = extra.map_or("", |e| e.caption.as_str());
+            let (title, caption) =
+                extra.map_or(("", ""), |e| (e.title.as_str(), e.caption.as_str()));
             album.as_ref().is_none_or(|a| a.contains(&m.filename))
                 && match q.hidden.as_str() {
                     "true" | "1" => hidden,
                     "false" | "0" => !hidden,
                     _ => true,
                 }
-                && [m.filename.as_str(), m.original_name.as_str(), caption]
+                && [m.filename.as_str(), m.original_name.as_str(), title, caption]
                     .iter()
                     .any(|t| t.to_lowercase().contains(&needle))
         })
@@ -196,6 +197,8 @@ fn merged(old: &PhotoExtra, patch: &Map<String, Value>) -> ApiResult<PhotoExtra>
     let Value::Object(mut all) = serde_json::to_value(old).map_err(ApiError::internal)? else {
         return Err(bad());
     };
+    // Ein leerer Titel wird nicht mitgeschrieben.
+    all.entry("title").or_insert_with(|| "".into());
     for (key, value) in patch {
         if !all.contains_key(key) {
             return Err(bad());
@@ -208,6 +211,7 @@ fn merged(old: &PhotoExtra, patch: &Map<String, Value>) -> ApiResult<PhotoExtra>
     if new.focus.is_some_and(|f| !inside(f))
         || new.adjust.is_some_and(|a| !sane(a))
         || new.caption.len() > 500
+        || new.title.len() > 500
         || !matches!(new.rotate, 0 | 90 | 180 | 270)
     {
         return Err(bad());

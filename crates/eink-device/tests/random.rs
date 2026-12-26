@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use eink_core::ports::DevicePort;
+use eink_core::ports::{DevicePort, HotspotConfig, HotspotTimes};
 use eink_core::{ConnectError, NetEvent, Screen, Wifi};
 use eink_device::fake::{Ap, FakeNet};
 use eink_device::setup::OUTAGE;
@@ -142,17 +142,19 @@ fn random_inputs() {
     let facts = Facts { ssid: "B".into(), password: "abcdefghij".into(), name: "b".into(), port: 5000 };
     for seed in 0..3000 {
         let mut d = Dice(seed * 77 + 5);
-        let mut m = Machine::new(facts.clone());
+        let daily = HotspotTimes::Daily { from: 600, to: 660 };
+        let mut m = Machine::new(facts.clone()).with_mode(seed % 3 == 0, daily);
         let mut now = Duration::ZERO;
         let mut shows = Vec::new();
         for _ in 0..200 {
             now += secs(d.roll(400));
             let ip = [192, 0, 2, d.roll(3) as u8].into();
-            let input = match d.roll(16) {
+            let input = match d.roll(26) {
                 0 => Input::Started {
                     known: d.roll(2) == 0,
                     ready: d.roll(2) == 0,
                     rescue: d.roll(2) == 0,
+                    hint: d.roll(2) == 0,
                     address: None,
                 },
                 1 => Input::Net(NetEvent::LinkUp),
@@ -168,6 +170,17 @@ fn random_inputs() {
                 11 => Input::KnownResult((d.roll(2) == 0).then_some(ip)),
                 12 => Input::HotspotClients(d.roll(2) as u32),
                 13 => Input::Activity,
+                14 => Input::Wall((d.roll(3) > 0).then(|| d.roll(1440) as u16)),
+                15 | 16 => Input::SetOwn(HotspotConfig {
+                    ssid: ["B", "C"][d.roll(2) as usize].into(),
+                    password: "abcdefghij".into(),
+                    times: if d.roll(2) == 0 { daily } else { HotspotTimes::AfterPower },
+                }),
+                17 => Input::Leave,
+                18 => Input::ShowHotspot,
+                19 | 20 => Input::Used,
+                21 => Input::CodeGone(d.roll(2) == 0),
+                22 | 23 => Input::Saved(d.roll(2) == 0),
                 _ => Input::Tick,
             };
             let (next, actions) = step(m, input, now);
@@ -188,6 +201,7 @@ fn random_inputs() {
                     Action::StartHotspot => queue.push_back(Input::HotspotResult(true)),
                     Action::Connect(_) => queue.push_back(Input::ConnectResult(Err(ConnectError::NotFound))),
                     Action::RetryKnown => queue.push_back(Input::KnownResult(None)),
+                    Action::SaveOwn(_) | Action::SaveHome => queue.push_back(Input::Saved(true)),
                     Action::WakeIn(w) if queue.is_empty() => now += w,
                     _ => {}
                 }
@@ -197,8 +211,12 @@ fn random_inputs() {
             let input = queue.pop_front().unwrap();
             let (next, actions) = step(m, input, now);
             m = next;
-            if actions.contains(&Action::StartHotspot) {
-                queue.push_back(Input::HotspotResult(true));
+            for a in actions {
+                match a {
+                    Action::StartHotspot => queue.push_back(Input::HotspotResult(true)),
+                    Action::SaveOwn(_) | Action::SaveHome => queue.push_back(Input::Saved(true)),
+                    _ => {}
+                }
             }
         }
         let fine = matches!(m.state(), SetupState::Online | SetupState::Hotspot { .. });

@@ -40,8 +40,17 @@ pub trait NetControl: Send {
     fn status(&mut self) -> Result<NetStatus, NetError>;
     /// Nur ohne laufenden Hotspot.
     fn scan(&mut self) -> Result<Vec<Wifi>, NetError>;
-    fn hotspot_start(&mut self, ssid: &str, password: &str) -> Result<(), NetError>;
+    /// `own`: Dauerbetrieb statt Einrichtung. Handys behalten dann ihre mobilen
+    /// Daten, weil der Rahmen sich nicht als Weg ins Internet anbietet.
+    /// Schaltet den Funk bei Bedarf ein.
+    fn hotspot_start(&mut self, ssid: &str, password: &str, own: bool) -> Result<(), NetError>;
     fn hotspot_stop(&mut self) -> Result<(), NetError>;
+    /// Funk ganz aus. Suche, Hotspot und Verbindungsversuche schalten ihn
+    /// wieder ein, [`NetControl::prepare`] auch.
+    fn radio_off(&mut self) -> Result<(), NetError>;
+    /// `true`: Bekannte WLANs verbinden sich nicht mehr von selbst, bleiben aber
+    /// gespeichert. `false`: wieder freigeben.
+    fn park_known(&mut self, park: bool) -> Result<(), NetError>;
     /// Handys im Hotspot; 0, wenn es sich nicht feststellen lässt.
     fn hotspot_clients(&mut self) -> u32;
     /// Dauert bis 60 s; ein Fehlschlag löscht nur das neue Profil.

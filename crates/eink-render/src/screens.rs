@@ -180,8 +180,13 @@ pub fn screen(which: &Screen, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) ->
     let mut canvas = Canvas::new(input.panel, WHITE);
     let mut s = sheet(&mut canvas, fonts);
     match which {
-        Screen::Hotspot { ssid, password, url, problem } => {
-            hotspot(&mut s, ssid, password, url, problem.as_deref());
+        Screen::Hotspot { ssid, password, url, problem, own, code } => {
+            let words = match (code, own) {
+                (Some(c), _) => Words::Code(c),
+                (None, true) => Words::Own,
+                (None, false) => Words::Setup,
+            };
+            hotspot(&mut s, ssid, password, url, problem.as_deref(), words);
         }
         Screen::Connected { url_ip, url_name } => connected(&mut s, url_ip, url_name),
         Screen::Notice { title, lines, qr } => notice(&mut s, title, lines, qr.as_deref()),
@@ -189,7 +194,16 @@ pub fn screen(which: &Screen, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) ->
     canvas
 }
 
-fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, problem: Option<&str>) {
+/// Wofür der Hotspot gerade da ist.
+enum Words<'a> {
+    Setup,
+    /// Dauerbetrieb ohne Internet.
+    Own,
+    /// Dreimal eingesteckt: mit dem Code gibt es ein neues Rahmen-Passwort.
+    Code(&'a str),
+}
+
+fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, problem: Option<&str>, words: Words<'_>) {
     let (left, mid) = (Align::Left, VAlign::Middle);
     let mut top = 0;
     if let Some(p) = problem {
@@ -200,13 +214,23 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
         s.put(vec![row.max_lines(2)], (32, 6, 736, 60), 26, left, mid, WHITE);
         top = 52;
     }
-    let title = vec![Row::line(vec![bold("Rahmen mit dem WLAN verbinden")])];
+    let (title, second, hint) = match words {
+        Words::Setup => ("Rahmen mit dem WLAN verbinden", "Einrichtung öffnen", "Öffnet sich meist von selbst, sonst:"),
+        Words::Own => ("Bilderrahmen ohne Internet nutzen", "Seite öffnen", "Oder im Browser eingeben:"),
+        Words::Code(_) => ("Passwort vergessen?", "Seite öffnen", "Oder im Browser eingeben:"),
+    };
+    let title = vec![Row::line(vec![bold(title)])];
     s.put(title, (32, top + 24, 736, 48), 36, left, mid, BLACK);
     let join = wifi_code(ssid, password);
-    let side = if problem.is_some() { 176 } else { 206 };
+    // Der Code braucht unten eine eigene Zeile: Dann steht der Text neben den
+    // QR-Codes statt darunter.
+    let foot = if matches!(words, Words::Code(_)) { 92 } else { 0 };
+    let beside = foot > 0;
+    let long = password.chars().count() > 24 || ssid.chars().count() > 22;
+    let side = if beside { 162 } else if long || problem.is_some() { 176 } else { 206 };
     let steps = [
         (32, "1", "Handy verbinden", join.as_str()),
-        (424, "2", "Einrichtung öffnen", url),
+        (424, "2", second, url),
     ];
     for (x, number, head, code) in steps {
         let badge = s.area((x, top + 90, 40, 40));
@@ -217,17 +241,35 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
         s.put(row, (x + 54, top + 90, 290, 40), 27, left, mid, BLACK);
         s.qr(code, (x, top + 158, side));
     }
-    let y = top + 158 + side + 20;
-    let mut rows = vec![Row::line(vec![text("WLAN: "), bold(ssid)]).max_lines(1)];
+    let under = top + 158 + side + 20;
+    let place = |x: i32, w: i32| {
+        if beside {
+            (x + side + 14, top + 158, w - side - 14, 472 - foot - top - 158)
+        } else {
+            (x, under, w, 472 - under)
+        }
+    };
+    let (one, many) = if beside { (2, 6) } else if long { (1, 3) } else { (1, 1) };
+    let mut rows = vec![Row::line(vec![text("WLAN: "), bold(ssid)]).max_lines(if beside { 4 } else if long { 2 } else { 1 })];
     if !password.is_empty() {
-        rows.push(Row::line(vec![text("Passwort: "), bold(password)]).max_lines(1));
+        rows.push(Row::line(vec![text("Passwort: "), bold(password)]).max_lines(many));
     }
-    s.put(rows, (32, y, 360, 472 - y), 24, left, VAlign::Top, BLACK);
+    s.put(rows, place(32, if beside { 366 } else { 360 }), 24, left, VAlign::Top, BLACK);
     let rows = vec![
-        Row::line(vec![text("Öffnet sich meist von selbst, sonst:")]).max_lines(1),
+        Row::line(vec![text(hint)]).max_lines(one),
         Row::line(vec![bold(url)]).max_lines(2),
     ];
-    s.put(rows, (424, y, 352, 472 - y), 22, left, VAlign::Top, BLACK);
+    s.put(rows, place(424, 352), 22, left, VAlign::Top, BLACK);
+    if let Words::Code(code) = words {
+        let line = s.area((32, 382, 736, 2));
+        s.canvas.fill_pure(line, BLACK);
+        let code = vec![Row::line(vec![bold(code)])];
+        s.put(code, (32, 388, 220, 86), 60, left, mid, BLACK);
+        let rows = vec![Row::line(vec![
+            text("Rahmen-Passwort vergessen? Auf der Anmeldeseite „Passwort vergessen?“ antippen und diesen Code eingeben. Er gilt 15 Minuten."),
+        ])];
+        s.put(rows, (268, 388, 500, 86), 21, left, mid, BLACK);
+    }
 }
 
 /// Inhalt, den Handykameras als WLAN erkennen.

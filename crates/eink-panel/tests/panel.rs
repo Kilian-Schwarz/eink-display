@@ -255,8 +255,12 @@ fn partial_over_gray_can_be_turned_off() {
     p.show(Mode::Gray4, &old, manual(false)).unwrap();
     let r = p.show_windows(Mode::Gray4, &fill(old, CLOCK, 0), &[CLOCK]);
     assert!(matches!(r, Err(Error::NeedsFull(NeedsFull::GrayFrame))));
-    assert_eq!(Model::Epd7in5V2.limits(Mode::Mono).max_partials, Some(DEFAULT_MAX_PARTIALS));
-    assert_eq!(Model::Epd7in5V2.limits(Mode::Gray4).max_partials, None);
+    for mode in [Mode::Gray4, Mode::Mono] {
+        assert_eq!(
+            Model::Epd7in5V2.limits(mode).max_partials,
+            Some(DEFAULT_MAX_PARTIALS)
+        );
+    }
 }
 
 #[test]
@@ -441,3 +445,25 @@ fn gray_from_registers() {
     }
 }
 
+#[test]
+fn partial_over_gray_leaves_the_rest_without_voltage() {
+    let mut p = over_gray();
+    let old = gray_with_box();
+    p.show(Mode::Gray4, &old, manual(false)).unwrap();
+    p.transport_mut().clear_log();
+    p.show_windows(Mode::Gray4, &fill(old, CLOCK, 0), &[CLOCK])
+        .unwrap();
+    let log = p.transport().lines();
+    let luts = check_registers(&log);
+    assert!(luts[1].is_idle() && luts[4].is_idle());
+    // Set after the initialisation: 1 is white in both memories.
+    let i = log.iter().rposition(|l| l == "data a907").unwrap();
+    assert_eq!(log[i - 1], "cmd 50");
+    assert!(!log.iter().any(|l| l == "cmd e5"));
+    // On a black/white frame the faster waveform of the panel is used.
+    p.show(Mode::Mono, &vec![1; PIXELS], manual(false)).unwrap();
+    p.transport_mut().clear_log();
+    let new = fill(vec![1; PIXELS], CLOCK, 0);
+    p.show_windows(Mode::Mono, &new, &[CLOCK]).unwrap();
+    assert!(p.transport().lines().iter().any(|l| l == "cmd e5"));
+}

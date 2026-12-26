@@ -5,7 +5,7 @@ import { pageImage } from '../core/thumbs.js';
 import { button, buttonRow, confirmDialog, emptyState, load, menu, notice, openDialog, section, skeleton, undoBar } from '../core/ui.js';
 import { thumb } from './common.js';
 
-const titleOf = (t) => t.extra?.caption || t.name.replace(/-[0-9a-f]{8}(-\d+)?(?=\.[^.]+$)/, '').replace(/\.[^.]+$/, '');
+const titleOf = (t) => t.extra?.title || t.extra?.caption || t.name.replace(/-[0-9a-f]{8}(-\d+)?(?=\.[^.]+$)/, '').replace(/\.[^.]+$/, '');
 
 const sum = (list) => list.reduce((n, t) => n + t.size, 0);
 const names = (list) => { const all = [...new Set(list)]; return all.slice(0, 3).map((n) => `„${shorten(n, 28)}“`).join(', ') + (all.length > 3 ? ` und ${all.length - 3} weitere` : ''); };

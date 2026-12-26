@@ -13,7 +13,9 @@ use crate::net::NetStatus;
 use crate::photos::PhotoExtra;
 use crate::plan::{Override, Reason, Resolved, Target};
 use crate::reply::Reply;
+use crate::ports::PortError;
 use crate::source::FetchError;
+use crate::ticks::{ClockTicks, SecondsWish};
 use crate::view::ElementBox;
 use crate::wear::WearForecast;
 
@@ -25,6 +27,11 @@ pub trait Engine: Send + Sync {
     fn status(&self) -> Status;
     /// Zuletzt am Panel bestätigtes Bild.
     fn shown(&self) -> Option<Arc<Frame>>;
+    /// Sekundentakt der gezeigten Uhr einschalten, mit `None` aus. Wartet auf
+    /// die Antwort der Engine.
+    fn seconds(&self, _wish: Option<SecondsWish>) -> Result<ClockTicks, PortError> {
+        Err(PortError::unavailable())
+    }
     /// Vorhandene Vorschaubilder; was in `want` steht, entsteht als Nächstes.
     /// Seiten: `design:<id>`, `photo:<name>`, `version:<id>/<zeit>`, `builtin`.
     fn thumbs(&self, _want: &[String]) -> BTreeMap<String, Thumb> {
@@ -170,6 +177,8 @@ pub struct ClockStatus {
     pub synced: bool,
     pub time: jiff::Timestamp,
     pub timezone: String,
+    #[serde(default, flatten)]
+    pub ticks: ClockTicks,
 }
 
 /// `key_label` ist für Menschen und enthält nie eine vollständige Adresse,

@@ -31,6 +31,14 @@ fn mean_linear(bytes: impl IntoIterator<Item = u8>) -> f64 {
     sum / f64::from(n)
 }
 
+/// What the eye sees of prepared tones: dots of black and white turn out darker
+/// than their share of white.
+fn shown(data: &[u8], panel: &Panel) -> Vec<u8> {
+    let gain = if panel.len() == 2 { 1.5 } else { 1.0 };
+    let srgb = |l: f64| if l <= 0.0031308 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+    data.iter().map(|&v| (srgb(linear(v).powf(gain)) * 255.0).round() as u8).collect()
+}
+
 fn percentile(data: &[u8], p: f64) -> u8 {
     let mut sorted = data.to_vec();
     sorted.sort_unstable();
@@ -179,8 +187,9 @@ fn good_photo_changes_little() {
     for panel in [Panel::mono(), Panel::gray4()] {
         let before = prepare_gray(&photo, W, H, &Adjust::original(), &panel).unwrap();
         let after = prepare_gray(&photo, W, H, &Adjust::default(), &panel).unwrap();
-        for (a, b) in before.data.iter().zip(&after.data) {
-            assert!(a.abs_diff(*b) <= 26, "{a} -> {b}");
+        for (a, b) in before.data.iter().zip(&shown(&after.data, &panel)) {
+            // Half gray counts as a slightly dark subject (SUBJECT_LOW).
+            assert!(a.abs_diff(*b) <= 40, "{a} -> {b}");
         }
     }
 }
@@ -198,7 +207,7 @@ fn bright_and_flat_photos_do_not_tip_over() {
     }
     let single = rgb(|_, _| [128; 3]);
     let out = prepare_gray(&single, W, H, &Adjust::default(), &Panel::gray4()).unwrap();
-    assert!(out.data.iter().all(|&v| v.abs_diff(128) < 12), "{}", out.data[0]);
+    assert!(out.data.iter().all(|&v| v.abs_diff(128) < 24), "{}", out.data[0]);
 }
 
 #[test]
@@ -303,7 +312,7 @@ fn lone(out: &Indexed) -> usize {
 #[test]
 fn almost_black_and_white_carry_no_lone_dots() {
     let mask = [1; W * H];
-    let four = Panel::gray(&[0, 75, 188, 255]).unwrap();
+    let four = Panel::gray(&[0, 40, 146, 255]).unwrap();
     // The next level of a gray panel is much closer: 23 is already an eighth of
     // the way to 75 and a shade worth showing.
     for (panel, tone, spread) in [(&four, 0usize, 3), (&four, 254, 2)] {
@@ -360,5 +369,137 @@ fn a_view_equals_a_crop() {
     assert_eq!(resize(view, 33, 21), resize(&crop, 33, 21));
     for rect in [[W - 1, 0, 2, 1], [0, H, 1, 1], [0, 0, 0, 1], [usize::MAX, 0, 2, 1]] {
         assert_eq!(RgbView::new(&photo.data, W, rect).err(), Some(Error::Size));
+    }
+}
+
+// Automatic mode: what it must achieve and what it must never do. A larger
+// size, because the metering works on cells of 4x4 pixels.
+const BW: usize = 400;
+const BH: usize = 240;
+
+fn scene(f: impl Fn(usize, usize) -> f64) -> RgbImage {
+    let data = (0..BW * BH).flat_map(|i| [f(i % BW, i / BW).clamp(0.0, 255.0) as u8; 3]).collect();
+    RgbImage::from_raw(BW, BH, data).unwrap()
+}
+
+fn auto(photo: &RgbImage, panel: &Panel) -> Vec<u8> {
+    prepare_gray(photo, BW, BH, &Adjust::default(), panel).unwrap().data
+}
+
+fn panels() -> [Panel; 2] {
+    [Panel::mono(), Panel::gray(&[0, 40, 146, 255]).unwrap()]
+}
+
+fn mean_in(data: &[u8], x: std::ops::Range<usize>, y: std::ops::Range<usize>) -> f64 {
+    let n = (x.len() * y.len()) as f64;
+    y.map(|y| data[y * BW..][x.clone()].iter().map(|&v| f64::from(v)).sum::<f64>()).sum::<f64>() / n
+}
+
+/// A figure in the shade in the middle, `sky` around it.
+fn backlit(sky: f64) -> RgbImage {
+    scene(|x, y| {
+        let figure = (140..260).contains(&x) && y >= 60;
+        let texture = grain(x, y, 14) as f64 + (x % 40) as f64 / 2.0;
+        if figure { 60.0 + texture } else { sky - y as f64 / 20.0 }
+    })
+}
+
+#[test]
+fn a_figure_in_the_shade_is_lifted_whatever_is_behind_it() {
+    for panel in panels() {
+        for sky in [255.0, 235.0, 205.0] {
+            let photo = backlit(sky);
+            let before = mean_in(&photo.data.iter().step_by(3).copied().collect::<Vec<_>>(), 150..250, 80..230);
+            let after = mean_in(&auto(&photo, &panel), 150..250, 80..230);
+            assert!(after > before + 20.0 && after < 175.0, "{sky}: {before} -> {after}");
+        }
+    }
+}
+
+#[test]
+fn lifting_leaves_no_halo_and_burns_nothing_out() {
+    for panel in panels() {
+        let photo = backlit(215.0);
+        let out = shown(&auto(&photo, &panel), &panel);
+        // The sky next to the figure looks like the sky far away from it.
+        for (near, far) in [(262..268, 330..380), (132..138, 20..70)] {
+            let (near, far) = (mean_in(&out, near, 100..200), mean_in(&out, far, 100..200));
+            assert!((near - far).abs() < 9.0, "{} levels: {near} {far}", panel.len());
+        }
+        let white = |d: &[u8]| d.iter().filter(|&&v| v >= 250).count() as f64 / d.len() as f64;
+        let before: Vec<u8> = photo.data.iter().step_by(3).copied().collect();
+        assert!(white(&out) <= white(&before) + 0.03, "{}", white(&out));
+    }
+}
+
+#[test]
+fn lighter_areas_stay_lighter() {
+    // 16 flat steps in shuffled order.
+    let tone = |x: usize, y: usize| ((x / 100 + y / 60 * 4) * 7 % 16) as f64 * 16.0 + 6.0;
+    for panel in panels() {
+        let out = auto(&scene(tone), &panel);
+        let mut steps: Vec<(f64, f64)> = (0..16)
+            .map(|i| {
+                let (x, y) = (i % 4 * 100, i / 4 * 60);
+                (tone(x, y), mean_in(&out, x + 25..x + 75, y + 15..y + 45))
+            })
+            .collect();
+        steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for pair in steps.windows(2) {
+            assert!(pair[1].1 >= pair[0].1, "{steps:?}");
+        }
+    }
+}
+
+#[test]
+fn night_stays_night_and_grain_stays_hidden() {
+    let light = |x: usize, y: usize| x % 50 < 3 && y % 40 < 3 && y > 100;
+    let night = scene(|x, y| if light(x, y) { 240.0 } else { 14.0 + grain(x, y, 9) as f64 });
+    for panel in panels() {
+        let out = shown(&auto(&night, &panel), &panel);
+        assert!(percentile(&out, 0.5) <= 45, "{}", percentile(&out, 0.5));
+        let (low, high) = (percentile(&out, 0.1), percentile(&out, 0.9));
+        assert!(high - low <= 24, "grain {low}..{high}");
+        assert!(percentile(&out, 0.999) > 180);
+    }
+}
+
+#[test]
+fn drawings_codes_and_text_stay_as_they_are() {
+    // Slightly uneven, as after a round of JPEG.
+    let code = scene(|x, y| if grain(x / 9, y / 9, 2) == 0 { grain(x, y, 4) as f64 } else { 252.0 + grain(x, y, 4) as f64 });
+    let text = scene(|x, y| {
+        let ink = y % 20 < 11 && x % 9 < 2 + grain(x / 9, y / 20, 3) && x % 90 < 75;
+        (if ink { 40.0 } else { 244.0 }) + grain(x, y, 3) as f64
+    });
+    for photo in [&code, &text] {
+        for panel in panels() {
+            let out = auto(photo, &panel);
+            let far = photo.data.iter().step_by(3).zip(&out).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(far <= Some(2), "{far:?}");
+        }
+    }
+}
+
+#[test]
+fn the_ends_of_the_sliders_stay_usable() {
+    let photo = scene(|x, y| 25.0 + (x / 2) as f64 + grain(x, y, 20) as f64);
+    for auto in [true, false] {
+        for end in [-100, 100] {
+            for part in 0..4 {
+                let mut a = Adjust { auto, ..Adjust::default() };
+                match part {
+                    0 => a.brightness = end,
+                    1 => a.contrast = end,
+                    2 => a.sharpness = end,
+                    _ => a.lift = if end > 0 { 100 } else { 0 },
+                }
+                for panel in panels() {
+                    let out = prepare_gray(&photo, BW, BH, &a, &panel).unwrap().data;
+                    let (low, mid, high) = (percentile(&out, 0.1), percentile(&out, 0.5), percentile(&out, 0.9));
+                    assert!(high - low >= 70 && (60..=215).contains(&mid), "{a:?}: {low} {mid} {high}");
+                }
+            }
+        }
     }
 }

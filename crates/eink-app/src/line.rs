@@ -14,6 +14,7 @@ use eink_panel::{Unknown, Verdict};
 use crate::detect::{judge, Known};
 use crate::engine::Msg;
 use crate::panel::{self, How, PanelPort, PngFile};
+use crate::seconds::{Pace, Plan, Progress, Run};
 use crate::watchdog::Beat;
 
 const RETRY: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(5)];
@@ -37,6 +38,10 @@ pub enum Ask {
 
 pub enum PanelJob {
     Show(Arc<Frame>, How, bool),
+    /// Uhr mit Sekunden. Jeder andere Auftrag beendet sie nach dem laufenden Takt.
+    Ticks(Plan),
+    /// Nur aufhören. Kommt es zu spät, bedeutet es nichts.
+    Halt,
     /// Wer fragt, bekommt das Ergebnis; die Engine erfährt es in jedem Fall.
     Ask(Ask, Option<Sender<Answer>>),
 }
@@ -92,6 +97,40 @@ impl Bench for PngBench {
     fn open(&mut self, r: &PanelRecord, _: Option<jiff::Timestamp>, _: jiff::Timestamp) -> Result<PngFile, String> {
         let model = panel::model(&r.display_type).ok_or("unbekanntes Display")?;
         PngFile::new(&self.0, model).map_err(|e| format!("{}: {e}", self.0.display()))
+    }
+}
+
+/// Zeit und Kanal während des Sekundentakts.
+struct Between<'a> {
+    clock: &'a dyn Clock,
+    rx: &'a Receiver<PanelJob>,
+    next: &'a mut Option<PanelJob>,
+    tx: &'a Sender<Msg>,
+    beat: &'a Beat,
+}
+
+impl Pace for Between<'_> {
+    fn now(&self) -> jiff::Timestamp {
+        self.clock.now()
+    }
+
+    fn rest(&mut self, d: Duration) -> bool {
+        if self.next.is_some() {
+            return false;
+        }
+        match self.rx.recv_timeout(d) {
+            Err(RecvTimeoutError::Timeout) => true,
+            Err(RecvTimeoutError::Disconnected) => false,
+            Ok(job) => {
+                *self.next = Some(job);
+                false
+            }
+        }
+    }
+
+    fn report(&mut self, p: Progress) {
+        self.beat.busy(BUSY);
+        let _ = self.tx.send(Msg::Ticked(p));
     }
 }
 
@@ -172,6 +211,7 @@ impl<B: Bench> Line<B> {
             at: &self.clock.now().to_zoned(jiff::tz::TimeZone::UTC),
             clock_ok: false,
             quiet: false,
+            seconds: None,
             panel: &PanelProfile::new(settings::DisplayProfile::get(kind).base_mode()),
             sources: &crate::feeds::Feeds::new(self.store.clone()),
             media: &self.store,
@@ -242,9 +282,12 @@ pub fn run<B: Bench>(bench: B, store: Store, clock: Arc<dyn Clock>, rx: Receiver
     beat.busy(BUSY);
     let mut found = line.detect();
     let _ = tx.send(Msg::Found { found: found.clone(), real: true });
+    let mut waiting = None;
     loop {
         beat.idle();
-        let job = if found == PanelFound::NoHardware {
+        let job = if let Some(job) = waiting.take() {
+            job
+        } else if found == PanelFound::NoHardware {
             match rx.recv_timeout(LOOK_AGAIN) {
                 Ok(j) => j,
                 Err(RecvTimeoutError::Timeout) => PanelJob::Ask(Ask::Detect, None),
@@ -263,6 +306,17 @@ pub fn run<B: Bench>(bench: B, store: Store, clock: Arc<dyn Clock>, rx: Receiver
                 let r = line.show(&f, how, manual);
                 log::info!("Panel: {r:?} nach {:.1} s", begin.elapsed().as_secs_f32());
                 Msg::PanelDone(r)
+            }
+            PanelJob::Halt => continue,
+            PanelJob::Ticks(plan) => {
+                let clock = line.clock.clone();
+                let pace = Between { clock: &*clock, rx: &rx, next: &mut waiting, tx: &tx, beat: &beat };
+                let mut run = Run::new(plan, pace);
+                let r = match line.port.as_mut() {
+                    Some(port) => port.ticks(&mut run),
+                    None => Err(PanelError::Hardware("kein Display gefunden".into())),
+                };
+                Msg::TicksDone(run.progress(), r)
             }
             PanelJob::Ask(ask, reply) => {
                 let (new, answer) = line.ask(ask, &found);

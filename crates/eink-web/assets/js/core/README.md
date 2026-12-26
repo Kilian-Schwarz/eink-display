@@ -84,6 +84,7 @@ Zeitlimit 15 s (`timeout` ändert es). `ApiError`: `message` (deutsch, anzeigbar
 | `saveBar(draft, { extra })` | `extra: { label: 'Speichern und anzeigen', run }` läuft nur nach gelungenem Speichern |
 | `emptyState`, `skeleton('kacheln' \| 'zeilen' \| 'bild', n)`, `spinner`, `progress` | Zustände |
 | `section`, `card`, `row`, `disclosure` | Aufbau; keine Karte in der Karte |
+| `copyRow(label, text)` | Wert zum Kopieren, geht auch über http |
 
 ```js
 const old = photo.hidden;

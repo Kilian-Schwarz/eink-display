@@ -18,6 +18,7 @@ eink-render.workspace = true
 eink-schedule.workspace = true
 eink-sources.workspace = true
 eink-sync.workspace = true
+eink-tunnel = { workspace = true, features = ["frame"] }
 eink-web.workspace = true
 jiff.workspace = true
 libc.workspace = true
@@ -29,5 +30,9 @@ tokio.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 png.workspace = true
 eink-core = { workspace = true, features = ["testing"] }

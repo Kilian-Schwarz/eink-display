@@ -1,15 +1,20 @@
-//! Was diesen Rahmen ausmacht: Netzwerkname, Hotspot-Passwort, zuletzt
+//! Was diesen Rahmen ausmacht: Netzwerkname, Hotspot, Betriebsart, zuletzt
 //! gezeigte Adresse. Liegt in `data/device.json` (0600) und gehört nicht in
-//! die Sicherung.
+//! die Sicherung. Der Startzähler liegt daneben in einer eigenen Datei.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use eink_core::ports::{HotspotConfig, HotspotTimes};
+use serde::{Deserialize, Deserializer, Serialize};
 
 const FILE: &str = "device.json";
+/// Startzähler. Feste Länge und an Ort und Stelle überschrieben: Das geht auch
+/// bei voller Karte.
+const STARTS: &str = "starts";
+const STARTS_LEN: usize = 64;
 /// Ohne 0/o, 1/l/i, damit sich nichts verwechseln lässt.
 const LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
 /// So oft hintereinander kurz eingesteckt öffnet den Hotspot.
@@ -21,10 +26,42 @@ struct Saved {
     version: u32,
     name: String,
     hotspot_password: String,
+    /// Selbst gewählter Name des Hotspots; sonst folgt er dem Netzwerknamen.
+    hotspot_name: Option<String>,
+    /// Dauerbetrieb nur mit eigenem Hotspot.
+    own_hotspot: bool,
+    #[serde(deserialize_with = "lenient_times")]
+    hotspot_times: HotspotTimes,
+    /// Bekannte WLANs sind (vielleicht) stillgelegt.
+    parked: bool,
     address: Option<IpAddr>,
-    /// Starts, die nicht lange genug liefen.
+    /// Zähler früherer Fassungen; wird nur noch einmal übernommen.
+    #[serde(skip_serializing)]
     short_starts: u32,
+    #[serde(skip_serializing)]
     boot_id: String,
+}
+
+/// Eine unbekannte Angabe darf nicht die ganze Datei unlesbar machen, sonst
+/// wäre auch das Passwort weg. Im Zweifel erreichbar bleiben.
+fn lenient_times<'de, D: Deserializer<'de>>(d: D) -> Result<HotspotTimes, D::Error> {
+    let raw = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(raw).ok().filter(good_times).unwrap_or_default())
+}
+
+pub(crate) fn good_ssid(s: &str) -> bool {
+    (1..=32).contains(&s.len()) && !s.chars().any(char::is_control)
+}
+
+pub(crate) fn good_password(p: &str) -> bool {
+    (8..=63).contains(&p.len()) && p.bytes().all(|b| (b' '..=b'~').contains(&b))
+}
+
+pub(crate) fn good_times(t: &HotspotTimes) -> bool {
+    match t {
+        HotspotTimes::Daily { from, to } => *from < 1440 && *to < 1440 && from != to,
+        _ => true,
+    }
 }
 
 impl Default for Saved {
@@ -33,6 +70,10 @@ impl Default for Saved {
             version: 1,
             name: String::new(),
             hotspot_password: String::new(),
+            hotspot_name: None,
+            own_hotspot: false,
+            hotspot_times: HotspotTimes::default(),
+            parked: false,
             address: None,
             short_starts: 0,
             boot_id: String::new(),
@@ -43,6 +84,53 @@ impl Default for Saved {
 pub struct Identity {
     path: PathBuf,
     saved: Saved,
+    starts: Starts,
+}
+
+/// Starts, die nicht lange genug liefen, und der Start, der zuletzt zählte.
+struct Starts {
+    path: PathBuf,
+    count: u32,
+    boot_id: String,
+    /// Genau dieser Start ist der zweite kurze hintereinander.
+    second: bool,
+}
+
+impl Starts {
+    fn load(path: PathBuf, old: (u32, &str)) -> Self {
+        let mut me = Starts { path, count: old.0, boot_id: old.1.into(), second: false };
+        match fs::read(&me.path) {
+            Ok(raw) => {
+                let text = String::from_utf8_lossy(&raw);
+                let mut words = text.split_ascii_whitespace();
+                me.count = words.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                me.boot_id = words.next().unwrap_or_default().into();
+            }
+            // Gleich anlegen: Später könnte die Karte voll sein.
+            Err(_) => me.save(),
+        }
+        me
+    }
+
+    fn save(&self) {
+        if let Err(e) = self.write() {
+            log::warn!("{STARTS} nicht geschrieben: {e}");
+        }
+    }
+
+    fn write(&self) -> io::Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let id: String = self.boot_id.chars().filter(char::is_ascii_graphic).take(48).collect();
+        let line = format!("{} {id}", self.count.min(999));
+        let bytes = format!("{line:<width$}\n", width = STARTS_LEN - 1);
+        let mut f = match OpenOptions::new().write(true).custom_flags(libc::O_NOFOLLOW).open(&self.path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => private_file(&self.path)?,
+            Err(e) => return Err(e),
+        };
+        f.write_all(bytes.as_bytes())?;
+        f.sync_all()
+    }
 }
 
 impl Identity {
@@ -61,12 +149,13 @@ impl Identity {
                 None => format!("bilderrahmen-{}", random(4)?),
             };
         }
-        let good = |p: &str| (8..=63).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric());
-        if !good(&saved.hotspot_password) {
+        saved.hotspot_name = saved.hotspot_name.filter(|n| good_ssid(n));
+        if !good_password(&saved.hotspot_password) {
             saved.hotspot_password = random(10)?;
         }
         let changed = before != (saved.name.clone(), saved.hotspot_password.clone());
-        let me = Identity { path, saved };
+        let starts = Starts::load(dir.join(STARTS), (saved.short_starts, &saved.boot_id));
+        let me = Identity { path, saved, starts };
         if changed {
             me.save()?;
         }
@@ -79,6 +168,9 @@ impl Identity {
 
     /// Name des Hotspots, wie er auf dem Display steht.
     pub fn ssid(&self) -> String {
+        if let Some(name) = &self.saved.hotspot_name {
+            return name.clone();
+        }
         let mut c = self.saved.name.chars();
         let name: String = c.next().map(|f| f.to_ascii_uppercase()).into_iter().chain(c).collect();
         name.chars().take(32).collect()
@@ -86,6 +178,54 @@ impl Identity {
 
     pub fn password(&self) -> &str {
         &self.saved.hotspot_password
+    }
+
+    /// Dauerbetrieb nur mit eigenem Hotspot.
+    pub fn own_hotspot(&self) -> bool {
+        self.saved.own_hotspot
+    }
+
+    pub fn hotspot(&self) -> HotspotConfig {
+        HotspotConfig { ssid: self.ssid(), password: self.password().into(), times: self.saved.hotspot_times }
+    }
+
+    /// Bekannte WLANs sind stillgelegt oder waren gerade dabei.
+    pub fn parked(&self) -> bool {
+        self.saved.parked
+    }
+
+    /// Dauerbetrieb mit diesem Hotspot. Scheitert das Schreiben, gilt der alte
+    /// Stand weiter, auch auf der Karte.
+    pub fn set_own(&mut self, c: &HotspotConfig) -> io::Result<()> {
+        self.change(|s| {
+            s.own_hotspot = true;
+            s.hotspot_name = Some(c.ssid.clone());
+            s.hotspot_password = c.password.clone();
+            s.hotspot_times = c.times;
+            s.parked = true;
+        })
+    }
+
+    /// Zurück im Heim-WLAN. Name und Passwort bleiben für das nächste Mal; die
+    /// Profile gelten als stillgelegt, bis [`Identity::released`] kommt.
+    pub fn set_home(&mut self) -> io::Result<()> {
+        self.change(|s| s.own_hotspot = false)
+    }
+
+    pub fn released(&mut self) -> io::Result<()> {
+        self.change(|s| s.parked = false)
+    }
+
+    fn change(&mut self, f: impl FnOnce(&mut Saved)) -> io::Result<()> {
+        let old = self.saved.clone();
+        f(&mut self.saved);
+        let done = self.save();
+        if done.is_err() {
+            self.saved = old;
+            // Vielleicht scheiterte erst das Festschreiben des Ordners.
+            let _ = self.save();
+        }
+        done
     }
 
     pub fn address(&self) -> Option<IpAddr> {
@@ -112,30 +252,32 @@ impl Identity {
     /// gezogen wurde: der Weg zurück ohne Taste und ohne Weboberfläche. Ein
     /// Neustart nur des Dienstes (gleiche `boot_id`) zählt nicht.
     pub fn note_start(&mut self, boot_id: &str) -> bool {
-        if boot_id.is_empty() || self.saved.boot_id == boot_id {
+        let starts = &mut self.starts;
+        if boot_id.is_empty() || starts.boot_id == boot_id {
             return false;
         }
-        self.saved.boot_id = boot_id.into();
-        self.saved.short_starts += 1;
-        let rescue = self.saved.short_starts >= RESCUE_STARTS;
+        starts.boot_id = boot_id.into();
+        starts.count += 1;
+        let rescue = starts.count >= RESCUE_STARTS;
+        starts.second = starts.count + 1 == RESCUE_STARTS;
         if rescue {
-            self.saved.short_starts = 0;
+            starts.count = 0;
         }
-        self.keep();
+        starts.save();
         rescue
+    }
+
+    /// Noch einmal kurz einstecken, und der Zugang erscheint. Nach einem
+    /// Neustart nur des Dienstes wieder `false`.
+    pub fn second_start(&self) -> bool {
+        self.starts.second
     }
 
     /// Läuft lange genug: Der nächste Start ist wieder der erste.
     pub fn settled(&mut self) {
-        if self.saved.short_starts != 0 {
-            self.saved.short_starts = 0;
-            self.keep();
-        }
-    }
-
-    fn keep(&self) {
-        if let Err(e) = self.save() {
-            log::warn!("{FILE} nicht geschrieben: {e}");
+        if self.starts.count != 0 {
+            self.starts.count = 0;
+            self.starts.save();
         }
     }
 
@@ -179,6 +321,20 @@ fn random(n: usize) -> io::Result<String> {
         }
     }
     Ok(out)
+}
+
+/// Sechs Ziffern, alle gleich wahrscheinlich.
+pub(crate) fn digits() -> io::Result<String> {
+    const LIMIT: u32 = u32::MAX - u32::MAX % 1_000_000;
+    let mut source = File::open("/dev/urandom")?;
+    let mut raw = [0u8; 4];
+    loop {
+        source.read_exact(&mut raw)?;
+        let n = u32::from_ne_bytes(raw);
+        if n < LIMIT {
+            return Ok(format!("{:06}", n % 1_000_000));
+        }
+    }
 }
 
 /// Vier Zeichen aus der Seriennummer (FNV-1a).

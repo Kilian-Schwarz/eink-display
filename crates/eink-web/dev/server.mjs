@@ -143,10 +143,10 @@ const png = async (name) => readFile(join(DEV, 'bilder', `${name}.png`));
 /** Rückgabe: Objekt (200), [status, Objekt] oder { file } */
 const routes = {
   'GET /health': () => ({ status: 'ok', version: '0.1.0-dev' }),
-  'GET /api/auth/status': () => ({ password_set: true, authenticated: signedIn }),
+  'GET /api/auth/status': () => ({ password_set: true, authenticated: signedIn, away: geraet.zentrale.away }),
   'POST /api/auth/login': (b) => { if (b.password !== 'rahmen') return [401, { message: 'invalid password' }]; signedIn = true; if (mode === 'abgemeldet') mode = 'normal'; return { ok: true }; },
   'POST /api/auth/logout': () => { signedIn = false; return { ok: true }; },
-  'GET /api/status': status,
+  'GET /api/status': async () => { const s = await status(); return geraet.zentrale.away ? { ...s, net: { ...s.net, ssid: null, ip: null } } : s; },
   'GET /api/shown.png': () => ({ file: join(DEV, 'bilder', `${shown.image}.png`) }),
   'GET /api/designs': designs,
   'POST /api/designs': async (b) => {
@@ -252,6 +252,7 @@ createServer(async (req, res) => {
     // Herkunftsprüfung wie Vertrag 3.1 Punkt 8
     if (writing && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { message: 'cross-origin request rejected' });
     const key = `${req.method} ${pathname}`;
+    if (geraet.zentrale.refused(req.method, pathname)) return json(res, 403, { code: 'nur_zuhause', message: 'Das geht nur zu Hause, im WLAN des Rahmens.' });
     if (geraet.restarting(pathname)) return req.socket.destroy();
     let result = await fotos(req.method, pathname, searchParams, data, mode, photos);
     const small = /^\/api\/media\/images\/thumb\/([^/]+)$/.exec(pathname);

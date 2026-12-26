@@ -26,14 +26,36 @@ impl Ap {
     }
 }
 
+/// Was der Hotspot gerade sendet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Air {
+    pub ssid: String,
+    pub password: String,
+    pub own: bool,
+}
+
+#[derive(Clone)]
+struct Known {
+    ssid: String,
+    password: Option<String>,
+    auto: bool,
+}
+
+/// Mit diesem Wert endet ein Faden beim nachgestellten Stromausfall.
+pub struct PowerCut;
+
 type Scene = Box<dyn FnOnce(&mut World) + Send>;
 
 pub struct World {
     now: Duration,
     aps: Vec<Ap>,
-    known: Vec<(String, Option<String>)>,
+    known: Vec<Known>,
     joined: Option<String>,
-    hotspot: Option<String>,
+    hotspot: Option<Air>,
+    radio: bool,
+    /// Stromausfall nach so vielen halben Schritten: vor oder nach der Wirkung
+    /// eines Aufrufs.
+    pub fuse: Option<u32>,
     pub clients: u32,
     /// `false`: Der Hotspot startet nicht.
     pub hotspot_works: bool,
@@ -63,9 +85,10 @@ impl World {
             }
         }
         if self.joined.is_none() && self.hotspot.is_none() {
-            self.join_known();
+            self.join_known(false);
         }
-        let dark = self.joined.is_none() && self.hotspot.is_none();
+        // Ausgeschalteter Funk ist gewollte Ruhe; die Tests prüfen sie eigens.
+        let dark = self.radio && self.joined.is_none() && self.hotspot.is_none();
         match (dark, self.dark_since) {
             (true, None) => self.dark_since = Some(self.now),
             (true, Some(t)) => self.longest_dark = self.longest_dark.max(self.now - t),
@@ -73,10 +96,13 @@ impl World {
         }
     }
 
-    fn join_known(&mut self) -> Option<IpAddr> {
-        let (ssid, ip) = self.known.iter().rev().find_map(|(ssid, pw)| {
-            let ap = self.ap(ssid).filter(|a| a.password == *pw)?;
-            Some((ssid.clone(), ap.ip?))
+    fn join_known(&mut self, by_hand: bool) -> Option<IpAddr> {
+        if !self.radio {
+            return None;
+        }
+        let (ssid, ip) = self.known.iter().rev().filter(|k| k.auto || by_hand).find_map(|k| {
+            let ap = self.ap(&k.ssid).filter(|a| a.password == k.password)?;
+            Some((k.ssid.clone(), ap.ip?))
         })?;
         self.joined = Some(ssid);
         self.events.extend([NetEvent::LinkUp, NetEvent::AddressChanged(ip)]);
@@ -113,7 +139,34 @@ impl World {
     }
 
     pub fn learn(&mut self, ssid: &str, password: &str) {
-        self.known.push((ssid.into(), Some(password.into())));
+        self.known.push(Known { ssid: ssid.into(), password: Some(password.into()), auto: true });
+    }
+
+    /// Verbindet sich eins der bekannten WLANs von selbst?
+    pub fn any_auto(&self) -> bool {
+        self.known.iter().any(|k| k.auto)
+    }
+
+    pub fn knows(&self, ssid: &str) -> bool {
+        self.known.iter().any(|k| k.ssid == ssid)
+    }
+
+    pub fn radio(&self) -> bool {
+        self.radio
+    }
+
+    pub fn air(&self) -> Option<&Air> {
+        self.hotspot.as_ref()
+    }
+
+    fn burn(&mut self) {
+        if let Some(n) = self.fuse.as_mut() {
+            if *n == 0 {
+                self.fuse = None;
+                std::panic::resume_unwind(Box::new(PowerCut));
+            }
+            *n -= 1;
+        }
     }
 
     /// Neue Adresse im selben WLAN.
@@ -171,6 +224,8 @@ impl FakeNet {
                 known: Vec::new(),
                 joined: None,
                 hotspot: None,
+                radio: true,
+                fuse: None,
                 clients: 0,
                 hotspot_works: true,
                 name: "raspberrypi".into(),
@@ -185,6 +240,21 @@ impl FakeNet {
             wake: Condvar::new(),
             live,
         }))
+    }
+
+    /// Dieselbe Umgebung nach einem Stromausfall. Was NetworkManager auf der
+    /// Karte hat, bleibt: Profile und der Funkschalter.
+    pub fn power_cycle(&self) -> FakeNet {
+        let new = FakeNet::default();
+        {
+            let (old, mut w) = (self.world(), new.world());
+            w.aps = old.aps.clone();
+            w.known = old.known.clone();
+            w.radio = old.radio;
+            w.hotspot_works = old.hotspot_works;
+            w.name = old.name.clone();
+        }
+        new
     }
 
     pub fn world(&self) -> MutexGuard<'_, World> {
@@ -214,7 +284,11 @@ impl FakeNet {
     /// Lässt `d` vergehen und schreibt den Aufruf mit.
     fn spend(&self, d: u64, call: impl Into<String>) -> MutexGuard<'_, World> {
         let d = Duration::from_secs(d);
-        self.world().calls.push(call.into());
+        {
+            let mut w = self.world();
+            w.burn();
+            w.calls.push(call.into());
+        }
         if self.0.live.is_some() {
             std::thread::sleep(d);
         }
@@ -230,7 +304,9 @@ impl FakeNet {
 
 impl NetControl for FakeNet {
     fn prepare(&mut self) -> Result<(), NetError> {
-        self.world().settle();
+        let mut w = self.world();
+        w.radio = true;
+        w.settle();
         Ok(())
     }
 
@@ -238,7 +314,7 @@ impl NetControl for FakeNet {
         let w = self.world();
         let signal = w.joined.as_deref().and_then(|j| w.ap(j)).map(|a| a.signal);
         let (mode, ssid, ip) = match (&w.hotspot, w.ip()) {
-            (Some(h), _) => (NetMode::Hotspot, Some(h.clone()), Some(HOTSPOT_IP.into())),
+            (Some(h), _) => (NetMode::Hotspot, Some(h.ssid.clone()), Some(HOTSPOT_IP.into())),
             (None, Some(ip)) => (NetMode::Online, w.joined.clone(), Some(ip)),
             _ => (NetMode::Offline, None, None),
         };
@@ -246,6 +322,7 @@ impl NetControl for FakeNet {
     }
 
     fn scan(&mut self) -> Result<Vec<Wifi>, NetError> {
+        self.world().radio = true;
         let w = self.spend(5, "scan");
         if w.hotspot.is_some() {
             return Err(NetError("Suche bei laufendem Hotspot".into()));
@@ -256,7 +333,8 @@ impl NetControl for FakeNet {
             .collect())
     }
 
-    fn hotspot_start(&mut self, ssid: &str, _: &str) -> Result<(), NetError> {
+    fn hotspot_start(&mut self, ssid: &str, password: &str, own: bool) -> Result<(), NetError> {
+        self.world().radio = true;
         let mut w = self.spend(4, "hotspot_start");
         if !w.hotspot_works {
             return Err(NetError("Hotspot: absichtlich gescheitert".into()));
@@ -264,8 +342,9 @@ impl NetControl for FakeNet {
         if w.joined.take().is_some() {
             w.events.push_back(NetEvent::LinkDown);
         }
-        w.hotspot = Some(ssid.into());
+        w.hotspot = Some(Air { ssid: ssid.into(), password: password.into(), own });
         w.settle();
+        w.burn();
         Ok(())
     }
 
@@ -275,6 +354,29 @@ impl NetControl for FakeNet {
         w.kill_hotspot();
         w.clients = 0;
         // Kein `settle`: Bis zum nächsten Befehl vergeht keine Zeit.
+        w.burn();
+        Ok(())
+    }
+
+    fn radio_off(&mut self) -> Result<(), NetError> {
+        let mut w = self.spend(1, "radio_off");
+        w.radio = false;
+        w.kill_hotspot();
+        if w.joined.take().is_some() {
+            w.events.push_back(NetEvent::LinkDown);
+        }
+        w.settle();
+        w.burn();
+        Ok(())
+    }
+
+    fn park_known(&mut self, park: bool) -> Result<(), NetError> {
+        let mut w = self.spend(1, format!("park {park}"));
+        for k in &mut w.known {
+            k.auto = !park;
+        }
+        w.settle();
+        w.burn();
         Ok(())
     }
 
@@ -284,6 +386,7 @@ impl NetControl for FakeNet {
 
     fn connect(&mut self, c: &Credentials) -> Result<IpAddr, ConnectError> {
         let call = format!("connect {}", c.ssid);
+        self.world().radio = true;
         let ap = self.world().ap(&c.ssid).cloned();
         let fail = |secs, e| {
             let mut w = self.spend(secs, call.clone());
@@ -299,16 +402,23 @@ impl NetControl for FakeNet {
         if w.ap(&c.ssid).is_none() {
             return Err(ConnectError::Timeout);
         }
-        w.known.retain(|(s, _)| *s != c.ssid);
-        w.known.push((c.ssid.clone(), ap.password));
+        w.known.retain(|k| k.ssid != c.ssid);
+        w.known.push(Known { ssid: c.ssid.clone(), password: ap.password, auto: true });
         w.joined = Some(c.ssid.clone());
         w.settle();
+        w.burn();
         Ok(ip)
     }
 
     fn retry_known(&mut self) -> Result<Option<IpAddr>, NetError> {
+        self.world().radio = true;
         let mut w = self.spend(20, "retry_known");
         w.settle();
+        if w.joined.is_none() && w.hotspot.is_none() {
+            w.join_known(true);
+            w.settle();
+        }
+        w.burn();
         Ok(w.ip())
     }
 

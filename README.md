@@ -1,10 +1,10 @@
 # E-Ink Display
 
-Fotos, Kalender und Wetter auf einem Display, das wie bedrucktes Papier aussieht und nur beim Bildwechsel nennenswert Strom braucht. Gesteuert wird der Rahmen vom Handy aus, im eigenen WLAN, ohne Konto und ohne Cloud.
+Fotos, Kalender und Wetter auf einem Display, das wie bedrucktes Papier aussieht und nur beim Bildwechsel nennenswert Strom braucht. Gesteuert wird der Rahmen vom Handy aus, im eigenen WLAN und ohne Konto. Wo es kein Internet gibt, soll er sein eigenes WLAN aufmachen.
 
 ![Sechs Beispielseiten: Wetter, Foto mit Datum, Müllabfuhr, Uhr, Geburtstag, Essensplan](docs/bilder/beispiele.png)
 
-**Es gibt noch keine fertige Version zum Herunterladen.** Das SD-Karten-Image ist gebaut und geprüft, aber noch auf keinem Pi gestartet. Sobald das geklappt hat, liegt es unter [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). [English version](README.en.md)
+**Es gibt noch keine fertige Version zum Herunterladen.** Das SD-Karten-Image ist gebaut und am Rechner geprüft, aber noch auf keinem Pi gestartet. Sobald das geklappt hat, liegt es unter [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). [English version](README.en.md)
 
 ## Was du brauchst
 
@@ -24,6 +24,16 @@ Andere Displays derselben Größe sehen oft gleich aus und funktionieren trotzde
 4. Handy zurück ins eigene WLAN, die Adresse vom Display öffnen, Fotos hochladen.
 
 Ausführlich, auch für den Fall, dass etwas hakt: [docs/anleitung.md](docs/anleitung.md). Passwort vergessen? Steht dort auch; wegwerfen musst du nichts.
+
+## Was er sonst noch kann
+
+**Ohne Internet.** In der Gartenlaube oder bei Leuten ohne Internet sendet der Rahmen seinen eigenen Hotspot, und du verbindest das Handy direkt damit. Wetter, Nachrichten und Updates fehlen dann. Am echten Rahmen ist dieser Betrieb noch nicht getestet. [Mehr in der Anleitung](docs/anleitung.md#ohne-internet-betreiben).
+
+**Uhr.** Auf dem Schwarz-Weiß-Display kann sie jede Minute weiterspringen, auf Wunsch auch mit Sekunden. Sekunden nutzen das Display stark ab; der Rahmen warnt dich vor dem Einschalten. [Was das bedeutet](docs/uhr-und-fotos.md).
+
+**Fotos.** Dunkle Bilder kannst du aufhellen. Jedes Foto bekommt auf Wunsch einen Titel zum Wiederfinden und einen Text, der unten links im Bild steht.
+
+**Von unterwegs.** Ein VPN (NetBird, Tailscale oder WireGuard) lässt sich in der Oberfläche einrichten. Der Zugriff über eine Zentrale, ganz ohne VPN, ist in Entwicklung. Die Seite des Rahmens dafür liegt schon im Quelltext, die Zentrale gehört nicht zu diesem Projekt.
 
 ## Welche Daten den Rahmen verlassen
 

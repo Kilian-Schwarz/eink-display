@@ -186,7 +186,7 @@ fn password_stays_out_of_the_process_list() {
     let (mut net, tape, dir) = rig();
     let ip = net.connect(&login("Heimnetz", "ganzgeheim")).unwrap();
     assert_eq!(ip.to_string(), "192.0.2.10");
-    net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim").unwrap();
+    net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim", false).unwrap();
     for call in tape.calls() {
         assert!(!call.contains("geheim"), "{call}");
     }
@@ -194,7 +194,8 @@ fn password_stays_out_of_the_process_list() {
     assert_eq!(secrets.len(), 2);
     assert!(secrets.iter().all(|s| s.1 == 0o600));
     assert_eq!(secrets[0].0, "802-11-wireless-security.psk:ganzgeheim\n");
-    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0, "Passwortdatei ist weg");
+    let left: Vec<_> = std::fs::read_dir(&dir.0).unwrap().map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(left, ["hotspot-dhcp"], "Passwortdatei ist weg");
 }
 
 #[test]
@@ -271,7 +272,7 @@ fn status_in_every_mode() {
     tape.on("device wifi list", yes(Box::leak(format!("no:{}:80:WPA2\nyes:{}:64:WPA2\n", hex("X"), hex("Haus:1")).into_boxed_str())));
     let s = net.status().unwrap();
     assert_eq!((s.mode, s.ssid.as_deref(), s.signal), (NetMode::Online, Some("Haus:1"), Some(64)));
-    net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim").unwrap();
+    net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim", false).unwrap();
     tape.on("device show wlan0", yes("GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:eink-hotspot\nIP4.ADDRESS[1]:10.42.0.1/24\n"));
     let s = net.status().unwrap();
     assert_eq!((s.mode, s.ssid.as_deref()), (NetMode::Hotspot, Some("Bilderrahmen-ab12")));
@@ -288,13 +289,13 @@ fn status_in_every_mode() {
 fn hotspot_profile_is_reused() {
     let (mut net, tape, _dir) = rig();
     for _ in 0..3 {
-        net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim").unwrap();
+        net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim", false).unwrap();
         net.hotspot_stop().unwrap();
     }
     let adds = tape.calls().iter().filter(|c| c.contains("connection add")).count();
     assert_eq!(adds, 1, "schont die Karte");
     tape.on("connection up", no(4, "Error: Connection activation failed: 802.1X supplicant took too long to authenticate\n"));
-    assert!(net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim").is_err());
+    assert!(net.hotspot_start("Bilderrahmen-ab12", "hotspotgeheim", false).is_err());
     tape.on("connection down", no(10, "Error: 'eink-hotspot' is not an active connection.\nError: no active connection provided."));
     net.hotspot_stop().unwrap();
 }
@@ -338,4 +339,60 @@ fn runs_and_stops_real_processes() {
     let ended = exec.watch(&["langsam".into()], "wlan0", long, &mut |l| asked.line(l)).unwrap();
     assert!(ended.is_none(), "nach der dritten Frage abgebrochen");
     assert!(begin.elapsed() < Duration::from_secs(12));
+}
+
+#[test]
+fn own_hotspot_leaves_phones_their_mobile_data() {
+    let (mut net, tape, dir) = rig();
+    let file = dir.0.join("hotspot-dhcp");
+    let name = format!("{}ab", "Kü".repeat(10));
+    net.hotspot_start(&name, "hotspotgeheim", true).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text, "tag:!android,option:router\ntag:!android,option:dns-server\n");
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o644, "dnsmasq ist nicht root");
+    let calls = tape.0.lock().unwrap().calls.clone();
+    let add = calls.iter().find(|c| shown(c).contains("connection add")).unwrap();
+    assert!(add.iter().any(|a| a.as_bytes() == name.as_bytes()), "32 Byte unverändert");
+    net.hotspot_start(&name, "hotspotgeheim", false).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"", "Einrichtung: der Rahmen ist der einzige Weg");
+}
+
+#[test]
+fn hotspot_channel_is_allowed_everywhere() {
+    let used: std::collections::BTreeSet<u8> = (0..100).map(|i| hotspot_channel(&format!("Rahmen {i}"))).collect();
+    assert_eq!(used.into_iter().collect::<Vec<_>>(), [1, 6, 11]);
+    let (mut net, tape, _dir) = rig();
+    net.hotspot_start("Rahmen", "hotspotgeheim", false).unwrap();
+    let want = format!("802-11-wireless.band bg 802-11-wireless.channel {}", hotspot_channel("Rahmen"));
+    assert!(tape.calls().iter().any(|c| c.contains(&want)));
+}
+
+#[test]
+fn parks_and_releases_known_networks() {
+    let (mut net, tape, _dir) = rig();
+    tape.on("UUID,TYPE,TIMESTAMP,NAME", yes("a:802-11-wireless:1:A\nb:802-11-wireless:9:B\nk:802-3-ethernet:9:Kabel\nh:802-11-wireless:9:eink-hotspot\n"));
+    tape.on("UUID,AUTOCONNECT", yes("a:yes\nb:no\nk:yes\nh:no\n"));
+    let modified = |tape: &Tape| tape.calls().into_iter().filter(|c| c.contains("modify")).collect::<Vec<_>>();
+    net.park_known(true).unwrap();
+    assert_eq!(modified(&tape), ["connection modify uuid a connection.autoconnect no"], "nur das Nötige");
+    net.park_known(false).unwrap();
+    assert_eq!(modified(&tape)[1..], ["connection modify uuid b connection.autoconnect yes"]);
+    tape.on("connection modify", no(1, "Error: x"));
+    assert!(net.park_known(true).is_err());
+}
+
+#[test]
+fn radio_comes_back_before_it_is_needed() {
+    let (mut net, tape, _dir) = rig();
+    net.radio_off().unwrap();
+    net.scan().unwrap();
+    net.radio_off().unwrap();
+    net.retry_known().unwrap();
+    net.radio_off().unwrap();
+    net.connect(&login("Heimnetz", "ganzgeheim")).unwrap();
+    let calls = tape.calls();
+    let radio: Vec<_> = calls.iter().filter(|c| c.starts_with("radio")).collect();
+    assert_eq!(radio, ["radio wifi off", "radio wifi on"].repeat(3).iter().collect::<Vec<_>>());
+    let find = |p: &str| calls.iter().position(|c| c.contains(p)).unwrap();
+    assert!(find("radio wifi on") < find("--rescan yes"));
 }

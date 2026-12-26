@@ -1,9 +1,11 @@
 //! Routen und Anmeldung; die übrigen Endpunkte liegen in den Untermodulen.
 
+mod clock;
 mod designs;
 mod device;
 mod display;
 mod energy;
+mod hotspot;
 mod media;
 mod pages;
 mod photos;
@@ -14,6 +16,7 @@ mod settings;
 mod storage;
 mod templates;
 mod share;
+mod zentrale;
 
 use std::sync::Arc;
 
@@ -28,7 +31,7 @@ use serde_json::json;
 use tokio::sync::{watch, Semaphore};
 
 use crate::auth::{self, Sessions};
-use crate::guard::{self, OnHotspot, Remote};
+use crate::guard::{self, AtHotspot, OnHotspot, Remote};
 use crate::http::{blocking, file, ok, ApiError, ApiResult, Json};
 use crate::{assets, AppState};
 
@@ -75,6 +78,8 @@ pub fn router(app: AppState) -> Router {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/setup", post(setup))
+        .route("/api/auth/reset", post(hotspot::reset))
+        .route("/api/clock", post(hotspot::clock))
         .route("/api/auth/status", get(status))
         .route("/api/auth/password", post(password))
         .route("/api/designs", get(designs::list).post(designs::create))
@@ -122,6 +127,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/thumbs", get(screen::thumbs))
         .route("/api/thumbs/image", get(screen::thumb))
         .route("/api/frame", get(screen::frame))
+        .route("/api/clock/seconds", post(clock::seconds).delete(clock::minutes))
         .route("/api/show_now", post(screen::show_now).delete(screen::end_show_now))
         .route("/api/widget_content", post(settings::widget_content))
         .route("/api/widget_layouts/{type}", get(settings::widget_layouts))
@@ -158,6 +164,9 @@ pub fn router(app: AppState) -> Router {
         .route("/api/setup/rescan", post(device::setup_rescan))
         .route("/api/device/wifi", get(device::wifi))
         .route("/api/device/wifi/change", post(device::wifi_change))
+        .route("/api/device/hotspot", get(hotspot::get).post(hotspot::set))
+        .route("/api/device/hotspot/show", post(hotspot::show))
+        .route("/api/device/hotspot/leave", post(hotspot::leave))
         .route("/api/device/update", get(device::update))
         .route("/api/device/update/check", post(device::update_check))
         .route("/api/device/update/install", post(device::update_install))
@@ -173,6 +182,8 @@ pub fn router(app: AppState) -> Router {
         .route("/api/remote/disconnect", post(remote::disconnect))
         .route("/api/remote/remove", post(remote::remove))
         .route("/api/remote/qr/{what}", get(remote::qr))
+        .route("/api/zentrale", get(zentrale::get).patch(zentrale::patch))
+        .route("/api/zentrale/off", post(zentrale::off))
         .route("/api/device/restart", post(device::restart))
         .route("/api/device/power_off", post(device::power_off))
         .route("/api/device/reset", post(device::reset))
@@ -229,7 +240,10 @@ async fn root(Extension(on): Extension<OnHotspot>, headers: HeaderMap) -> Respon
     guard::root_page(on, &headers).await
 }
 
-async fn setup_page(headers: HeaderMap) -> ApiResult {
+async fn setup_page(State(ctx): State<Ctx>, headers: HeaderMap) -> ApiResult {
+    if ctx.app.device.own_hotspot() {
+        return Ok((StatusCode::FOUND, [(header::LOCATION, "/designer")]).into_response());
+    }
     assets::page(&headers, "setup/index.html")
 }
 
@@ -260,50 +274,58 @@ struct Password {
     password: String,
 }
 
-async fn start_session(ctx: &Ctx) -> ApiResult {
-    let token = ctx.sessions.create(ctx.app.clock.now()).map_err(ApiError::internal)?;
+async fn start_session(ctx: &Ctx, away: bool) -> ApiResult {
+    let token = ctx.sessions.create(ctx.app.clock.now(), ctx.app.clock.synced(), away).map_err(ApiError::internal)?;
     let mut response = ok(&json!({ "ok": true }))?;
     response.headers_mut().insert(
         header::SET_COOKIE,
-        auth::cookie(&token, auth::COOKIE_AGE, ctx.app.config.cookie_secure),
+        auth::cookie(&token, auth::COOKIE_AGE, ctx.app.config.cookie_secure, away),
     );
     Ok(response)
 }
 
 async fn login(
     State(ctx): State<Ctx>,
-    Extension(Remote(ip)): Extension<Remote>,
+    Extension(from): Extension<Remote>,
+    Extension(AtHotspot(here)): Extension<AtHotspot>,
     Json(body): Json<Password>,
 ) -> ApiResult {
-    if let Err(wait) = ctx.sessions.attempt(ip, ctx.app.clock.mono()) {
+    if let Err(wait) = ctx.sessions.attempt(from, ctx.app.clock.mono()) {
         return Ok(auth::too_many(wait));
     }
     let Some(hash) = ctx.app.store.auth_hash() else {
         return Err(ApiError::old(StatusCode::BAD_REQUEST, "no password set"));
     };
-    if !ctx.sessions.verify(body.password, hash).await? {
-        log::warn!("Anmeldung mit falschem Passwort von {ip}");
+    if !ctx.sessions.verify(from, body.password, hash).await? {
+        log::warn!("Anmeldung mit falschem Passwort von {}", from.ip);
         return Err(ApiError::old(StatusCode::UNAUTHORIZED, "invalid password"));
     }
-    ctx.sessions.forgive(ip);
-    start_session(&ctx).await
+    ctx.sessions.forgive(from);
+    if here {
+        ctx.app.device.hotspot_used();
+    }
+    start_session(&ctx, from.away).await
 }
 
-async fn logout(State(ctx): State<Ctx>, headers: HeaderMap) -> ApiResult {
-    ctx.sessions.end(&headers);
+async fn logout(
+    State(ctx): State<Ctx>,
+    Extension(from): Extension<Remote>,
+    headers: HeaderMap,
+) -> ApiResult {
+    ctx.sessions.end(&headers, from.away);
     let mut response = ok(&json!({ "ok": true }))?;
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, auth::cookie("", 0, ctx.app.config.cookie_secure));
+        .insert(header::SET_COOKIE, auth::cookie("", 0, ctx.app.config.cookie_secure, from.away));
     Ok(response)
 }
 
 async fn setup(
     State(ctx): State<Ctx>,
-    Extension(Remote(ip)): Extension<Remote>,
+    Extension(from): Extension<Remote>,
     Json(body): Json<Password>,
 ) -> ApiResult {
-    if let Err(wait) = ctx.sessions.attempt(ip, ctx.app.clock.mono()) {
+    if let Err(wait) = ctx.sessions.attempt(from, ctx.app.clock.mono()) {
         return Ok(auth::too_many(wait));
     }
     let taken = || ApiError::old(StatusCode::FORBIDDEN, "password already set");
@@ -315,7 +337,7 @@ async fn setup(
     let store = ctx.app.store.clone();
     match blocking(move || store.set_auth_hash(&hash, true)).await? {
         Ok(()) => {
-            log::info!("Passwort gesetzt von {ip}");
+            log::info!("Passwort gesetzt von {}", from.ip);
             ok(&json!({ "ok": true }))
         }
         Err(StoreError::Conflict) => Err(taken()),
@@ -323,10 +345,18 @@ async fn setup(
     }
 }
 
-async fn status(State(ctx): State<Ctx>, headers: HeaderMap) -> ApiResult {
+async fn status(
+    State(ctx): State<Ctx>,
+    Extension(AtHotspot(here)): Extension<AtHotspot>,
+    Extension(from): Extension<Remote>,
+    headers: HeaderMap,
+) -> ApiResult {
     ok(&json!({
         "password_set": ctx.app.store.auth_hash().is_some(),
-        "authenticated": ctx.sessions.check(&headers, ctx.app.clock.now()),
+        "authenticated": ctx.sessions.check(&headers, ctx.app.clock.now(), ctx.app.clock.synced(), from.away),
+        // Nur dort lässt sich ein vergessenes Passwort neu setzen.
+        "hotspot": here,
+        "away": from.away,
     }))
 }
 
@@ -340,16 +370,16 @@ struct NewPassword {
 
 async fn password(
     State(ctx): State<Ctx>,
-    Extension(Remote(ip)): Extension<Remote>,
+    Extension(from): Extension<Remote>,
     headers: HeaderMap,
     Json(body): Json<NewPassword>,
 ) -> ApiResult {
-    if let Err(wait) = ctx.sessions.attempt(ip, ctx.app.clock.mono()) {
+    if let Err(wait) = ctx.sessions.attempt(from, ctx.app.clock.mono()) {
         return Ok(auth::too_many(wait));
     }
     auth::check_new_password(&body.new)?;
     if let Some(hash) = ctx.app.store.auth_hash() {
-        if !ctx.sessions.verify(body.old, hash).await? {
+        if !ctx.sessions.verify(from, body.old, hash).await? {
             return Ok(ApiError::new(
                 StatusCode::UNAUTHORIZED,
                 "wrong_password",
@@ -360,7 +390,7 @@ async fn password(
     }
     let hash = ctx.sessions.hash(body.new, ctx.app.config.bcrypt_cost).await?;
     ctx.write(move |s| s.set_auth_hash(&hash, false)).await?;
-    ctx.sessions.forgive(ip);
-    ctx.sessions.end_others(&headers);
+    ctx.sessions.forgive(from);
+    ctx.sessions.end_others(&headers, from.away);
     ok(&json!({ "ok": true }))
 }

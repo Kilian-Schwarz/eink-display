@@ -16,7 +16,7 @@ use crate::icon::Icon;
 use crate::arrange::Form;
 use crate::since::{Elapsed, Unit};
 use crate::layout::{
-    bold, icon, text, Beside, Block, Cell, Kind, Piece, Role, Row, Side, Span,
+    bold, digit_char, icon, text, Beside, Block, Cell, Kind, Piece, Role, Row, Side, Span,
 };
 
 /// Ab dem zweiten verpassten Abruf steht der Stand dabei. `eink-app` versucht
@@ -29,6 +29,8 @@ pub struct Context<'a> {
     pub quiet: bool,
     /// Panel kann Teilaktualisierung, Uhren dürfen laufen.
     pub live: bool,
+    /// Siehe [`RenderInput::seconds`].
+    pub seconds: Option<u8>,
     pub sources: &'a dyn SourceView,
 }
 
@@ -39,6 +41,7 @@ impl<'a> Context<'a> {
             clock_ok: input.clock_ok,
             quiet: input.quiet,
             live: input.panel.live,
+            seconds: input.seconds,
             sources: input.sources,
         }
     }
@@ -153,6 +156,7 @@ pub fn plain(kind: &str, p: &Props, cx: &Context<'_>) -> Option<String> {
             Piece::Icon(Icon::Tally(n)) => "|".repeat(usize::from(*n)),
             Piece::Icon(_) => String::new(),
             Piece::Widest(all) => all.first().unwrap_or(&"").to_string(),
+            Piece::Digit(_, d) => d.to_string(),
             Piece::Bar(part, _) => percent(*part),
         });
         bits.collect::<String>().trim().into()
@@ -334,7 +338,8 @@ fn fetch(key: &SourceKey, p: &Props, hours: i64, cx: &Context<'_>) -> Result<Got
     }
     let mut got = Got { data, note: None, until: Vec::new() };
     if !cx.clock_ok {
-        return Ok(got);
+        // Wie alt der Wert ist, weiß ohne Uhr niemand.
+        return if *key == SourceKey::System { Ok(got) } else { Err(Filled::empty(BoxState::Stale)) };
     }
     let now = cx.now.timestamp();
     let hours = p.i64_or("maxAgeHours", hours).clamp(1, 24 * 400);
@@ -415,21 +420,36 @@ fn clock(p: &Props, cx: &Context<'_>) -> Filled {
             f.state = Some(BoxState::Hidden);
             return f;
         }
-        if let Some(forms) = clock_forms(layout, p, &cx.now, false) {
+        if let Some(forms) = clock_forms(layout, p, &cx.now, None) {
             return Filled { until: f.until, even: true, ..Filled::arranged(forms) };
         }
         f.block.rows = date_instead(layout, &shape, &cx.now);
-        f.like = Some(clock_block(layout, &shape, &cx.now));
+        f.like = Some(clock_block(layout, &shape, &cx.now, None));
         return f;
     }
+    let twelve = layout == "custom" && (shape.contains("%hh%") || shape.contains("%AMPM%") || !shape.contains("%MM%"));
+    let seconds = cx.seconds.filter(|_| cx.live && has_time && !twelve);
     if has_time {
-        f.ticks = every;
+        f.ticks = every.or(seconds.map(|_| 1));
     }
-    if let Some(forms) = clock_forms(layout, p, &cx.now, true) {
+    let time = time_text(&cx.now, seconds);
+    if let Some(forms) = clock_forms(layout, p, &cx.now, Some(&time)) {
         return Filled { until: f.until, ticks: f.ticks, even: true, ..Filled::arranged(forms) };
     }
-    f.block = clock_block(layout, &shape, &cx.now);
+    f.block = clock_block(layout, &shape, &cx.now, seconds);
     f
+}
+
+/// `14:05`, mit Sekunden `14:05:09` aus lauter gleichen Ziffern in Zellen.
+fn time_text(now: &Zoned, seconds: Option<u8>) -> String {
+    match seconds {
+        None => format!("{:02}:{:02}", now.hour(), now.minute()),
+        Some(d) => format!("{}:{}:{}", pair(0, d), pair(2, d), pair(4, d)),
+    }
+}
+
+fn pair(unit: u8, digit: u8) -> String {
+    [digit_char(unit, digit), digit_char(unit + 1, digit)].iter().collect()
 }
 
 /// Schreibweise eines Datums, `properties.dateFormat`.
@@ -504,9 +524,9 @@ impl Written {
     }
 }
 
-/// Anordnungen von Uhrzeit und Datum. `running`: Die Uhrzeit wird gezeigt,
-/// sonst steht dort der Tag und beim Datum der Wochentag.
-fn clock_forms(layout: &str, p: &Props, now: &Zoned, running: bool) -> Option<Vec<Form>> {
+/// Anordnungen von Uhrzeit und Datum. Ohne `time` steht statt der Uhrzeit der
+/// Tag: Sonst steht dort der Tag und beim Datum der Wochentag.
+fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Option<Vec<Form>> {
     let day = now.date();
     let wanted = Written::of(p);
     let share = p.f64_or("dateScale", f64::NAN) as f32 / 100.0;
@@ -527,7 +547,10 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, running: bool) -> Option<Ve
         _ => return None,
     }
     let full = layout == "full";
-    let time = format!("{:02}:{:02}", now.hour(), now.minute());
+    let running = time.is_some();
+    let time = time.unwrap_or_default().to_owned();
+    // Zellen sind für jede Ziffer gleich breit.
+    let longest = if time.is_ascii() { "00:00".to_owned() } else { time.clone() };
     // Was an der Stelle von Uhrzeit und Datum steht: heute, längstmöglich und
     // längstmöglich ohne laufende Uhr.
     enum Show {
@@ -539,7 +562,7 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, running: bool) -> Option<Ve
         let (head, with_time, date) = match show {
             Show::Now if running => (time.clone(), true, Some(day)),
             Show::Now => (de::day_month(day), false, Some(day)),
-            Show::Longest => ("00:00".into(), true, None),
+            Show::Longest => (longest.clone(), true, None),
             Show::LongestDay => ("00.00.".into(), false, None),
         };
         make(text(head), &|scale, two| {
@@ -566,7 +589,7 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, running: bool) -> Option<Ve
             Block::rows(vec![Row::line(spans)])
         };
         let mut form = Form::new("line", line(Some(day), running.then(|| time.clone())))
-            .probe(line(None, Some("00:00".into())));
+            .probe(line(None, Some(longest.clone())));
         if !running {
             form.stand_in = Some(line(None, None));
         }
@@ -622,9 +645,9 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, running: bool) -> Option<Ve
     Some(all)
 }
 
-fn clock_block(layout: &str, shape: &str, now: &Zoned) -> Block {
+fn clock_block(layout: &str, shape: &str, now: &Zoned, seconds: Option<u8>) -> Block {
     let day = now.date();
-    let time = format!("{:02}:{:02}", now.hour(), now.minute());
+    let time = time_text(now, seconds);
     let rows = match layout {
         "digital_with_date" => vec![
             Row::line(vec![text(time)]),
@@ -634,7 +657,7 @@ fn clock_block(layout: &str, shape: &str, now: &Zoned) -> Block {
         "full" => {
             vec![Row::line(vec![text(format!("{} · {time}\u{a0}Uhr", de::long_date(day)))])]
         }
-        "custom" => return Block::lines(&clock_text(shape, now)),
+        "custom" => return Block::lines(&clock_text(shape, now, seconds)),
         _ => vec![Row::line(vec![text(time)])],
     };
     Block::rows(rows)
@@ -665,16 +688,24 @@ fn legacy_clock(format: &str) -> String {
     })
 }
 
-fn clock_text(shape: &str, now: &Zoned) -> String {
-    let shape = shape.replace(":%SS%", "").replace("%SS%", "");
+/// `%SS%` gibt es nur im Sekundentakt; dann stehen Sekunden auch ohne den
+/// Platzhalter hinter den Minuten.
+fn clock_text(shape: &str, now: &Zoned, seconds: Option<u8>) -> String {
+    let shape = match seconds {
+        Some(_) if shape.contains("%SS%") => shape.to_owned(),
+        Some(_) => shape.replacen("%MM%", "%MM%:%SS%", 1),
+        None => shape.replace(":%SS%", "").replace("%SS%", ""),
+    };
     let two = |n: i8| format!("{n:02}");
+    let of = |unit: u8, n: i8| seconds.map_or_else(|| two(n), |d| pair(unit, d));
     let day = now.date();
     template(
         &shape,
         &[
-            ("HH", two(now.hour())),
+            ("HH", of(0, now.hour())),
             ("hh", two((now.hour() + 11) % 12 + 1)),
-            ("MM", two(now.minute())),
+            ("MM", of(2, now.minute())),
+            ("SS", of(4, now.second())),
             ("AMPM", if now.hour() < 12 { "AM" } else { "PM" }.into()),
             ("dd", two(day.day())),
             ("mm", two(day.month())),
@@ -700,7 +731,7 @@ fn date_instead(layout: &str, shape: &str, now: &Zoned) -> Vec<Row> {
             const DAYS: [&str; 2] = ["%dd%", "%MONTH"];
             let line = |l: &str| {
                 if !has(l, &TIME_MARKS) {
-                    return clock_text(l, now);
+                    return clock_text(l, now, None);
                 }
                 // Enthält die Zeile selbst ein Datum, wird es ausgeschrieben.
                 // Steht es schon in einer anderen, bleibt der Wochentag.

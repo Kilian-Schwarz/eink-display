@@ -96,6 +96,53 @@ pub struct FrameDownload {
     pub next_s: u32,
 }
 
+/// Wann der eigene Hotspot sendet, wenn der Rahmen ohne Heim-WLAN läuft.
+/// Nach jedem Einstecken sendet er in jedem Fall 30 Minuten.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HotspotTimes {
+    /// Nur die 30 Minuten nach dem Einstecken.
+    AfterPower,
+    /// Zusätzlich täglich von `from` bis `to`, Minuten seit Mitternacht; darf
+    /// über Mitternacht gehen. Ohne bekannte Uhrzeit sendet er durchgehend.
+    Daily { from: u16, to: u16 },
+    #[default]
+    Always,
+}
+
+/// Gewünschter eigener Hotspot (`POST /api/device/hotspot`).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotspotConfig {
+    /// 1 bis 32 Byte UTF-8, ohne Steuerzeichen.
+    pub ssid: String,
+    /// 8 bis 63 druckbare ASCII-Zeichen.
+    pub password: String,
+    pub times: HotspotTimes,
+}
+
+impl std::fmt::Debug for HotspotConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HotspotConfig").field("ssid", &self.ssid).field("times", &self.times).finish_non_exhaustive()
+    }
+}
+
+/// Antwort von `GET /api/device/hotspot`, nur für Angemeldete.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HotspotStatus {
+    /// Der Rahmen läuft dauerhaft nur mit eigenem Hotspot.
+    pub own: bool,
+    pub config: HotspotConfig,
+    /// Umstellung läuft auf Probe: So viele Sekunden bleiben, um sich über den
+    /// neuen Hotspot anzumelden, sonst gilt wieder der alte Zustand.
+    pub trial_s: Option<u32>,
+    /// Es gibt ein früheres WLAN, in das er ohne Passwort zurück kann.
+    pub home_known: bool,
+    /// Warum die letzte Umstellung zurückgenommen wurde: `unused`,
+    /// `start_failed`, `storage`.
+    pub problem: Option<&'static str>,
+    pub sending: bool,
+}
+
 /// Netz, Hotspot, Update und Gerät.
 pub trait DevicePort: Send + Sync {
     /// Wird bei jeder Anfrage gefragt: nur einen Merker lesen, nie blockieren.
@@ -120,6 +167,36 @@ pub trait DevicePort: Send + Sync {
     }
     /// Öffnet den Hotspot, um das WLAN zu wechseln.
     fn open_hotspot(&self) -> Result<(), PortError> {
+        Err(PortError::unavailable())
+    }
+    /// Dauerbetrieb ohne Internet: nichts abrufen. Nur ein Merker, nie blockierend.
+    fn own_hotspot(&self) -> bool {
+        false
+    }
+    fn hotspot_status(&self) -> Result<HotspotStatus, PortError> {
+        Err(PortError::unavailable())
+    }
+    /// Dauerbetrieb mit eigenem Hotspot beginnen oder ändern, erst auf Probe.
+    /// Ändern sich nur die Zeiten, gilt es sofort.
+    fn set_hotspot(&self, _wanted: HotspotConfig) -> Result<(), PortError> {
+        Err(PortError::unavailable())
+    }
+    /// Zurück in ein bekanntes WLAN; scheitert das, bleibt der eigene Hotspot.
+    fn leave_hotspot(&self) -> Result<(), PortError> {
+        Err(PortError::unavailable())
+    }
+    /// Name, Passwort und QR-Code kurz auf dem Display zeigen.
+    fn show_hotspot(&self) -> Result<(), PortError> {
+        Err(PortError::unavailable())
+    }
+    /// Jemand hat sich über den Hotspot angemeldet oder benutzt ihn
+    /// angemeldet: beendet die Probe, hält den Hotspot offen. Nie blockierend.
+    fn hotspot_used(&self) {}
+    /// Die Uhr wurde gestellt; Zeiten des Hotspots neu berechnen.
+    fn clock_changed(&self) {}
+    /// Prüft den Code vom Display (nur nach dreimaligem Einstecken, 15 min,
+    /// fünf Versuche, einmal gültig). Danach darf das Passwort neu gesetzt werden.
+    fn take_reset_code(&self, _code: &str) -> Result<(), PortError> {
         Err(PortError::unavailable())
     }
     /// Bekannter Stand, ohne Netz.

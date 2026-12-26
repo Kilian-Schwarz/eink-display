@@ -1,4 +1,5 @@
 // Dialoge zum Aussuchen: Foto, Ort, Kalender. Von Vorlagen und Editor gleich benutzt.
+import { isOffline, offlineNote } from '../core/offline.js';
 import { api, query } from '../core/api.js';
 import { h, icon, loadCss } from '../core/dom.js';
 import { choiceField, form, textField } from '../core/fields.js';
@@ -39,6 +40,7 @@ export async function choosePhoto(context) {
 
 /** Ortssuche. onPick({ name, lat, lon }) */
 export function placeSearch({ onPick, signal, autofocus = false }) {
+  if (isOffline()) return offlineNote('Orte sucht der Rahmen im Internet, und auch das Wetter kommt von dort.');
   const results = h('div', { class: 'pages-treffer', aria: { live: 'polite' } });
   const field = textField({ label: 'Ort oder Postleitzahl', type: 'search', onChange: () => {} });
   if (autofocus) field.input.setAttribute('autofocus', '');
@@ -93,6 +95,7 @@ export async function chooseCalendar({ known, current }) {
       const field = textField({ label: 'Adresse des Kalenders', type: 'url', hint: 'Sie beginnt mit https:// oder webcal:// und endet meist auf .ics', value: current || '' });
       return h('div', { class: 'stapel' },
         others.length > 0 && [h('h3', null, 'Schon auf deinen Seiten'), h('div', { class: 'zeilenliste' }, others.map((k) => row({ title: calendarLabel(k.url), text: `Auf der Seite „${shorten(k.page, 30)}“`, icon: 'calendar-days', onClick: () => d.close(k.url) }))), h('h3', null, 'Ein anderer Kalender')],
+        isOffline() && offlineNote('Einen verbundenen Kalender ruft der Rahmen gerade nicht ab. Die Adresse kannst du trotzdem schon eintragen.'),
         form({ fields: [field], submit: 'Kalender übernehmen', check: () => { const text = urlProblem(field.value, { calendar: true }); return [text && [field, text]]; }, onSubmit: () => d.close(field.value.trim()) }),
         calendarHelp());
     },

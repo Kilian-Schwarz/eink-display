@@ -671,6 +671,11 @@ fn strange_designs_do_not_break() {
 
 /// Liest die Module eines QR-Codes zurück und vergleicht sie mit dem Inhalt.
 fn assert_qr(f: &Frame, x: std::ops::Range<u32>, content: &str) {
+    assert_qr_from(f, x, content, 4);
+}
+
+/// `least`: kleinste erlaubte Kantenlänge eines Moduls in Pixeln.
+fn assert_qr_from(f: &Frame, x: std::ops::Range<u32>, content: &str, least: u32) {
     let dark = |x: u32, y: u32| f.pixels[(y * f.width + x) as usize] == 0;
     let code = qrcodegen::QrCode::encode_text(content, qrcodegen::QrCodeEcc::Medium).unwrap();
     let n = code.size() as u32;
@@ -682,7 +687,7 @@ fn assert_qr(f: &Frame, x: std::ops::Range<u32>, content: &str) {
             }
             let run = (x0..f.width).take_while(|&x| dark(x, y)).count() as u32;
             let k = run / 7;
-            if !run.is_multiple_of(7) || k < 4 || x0 + n * k > f.width || y + n * k > f.height {
+            if !run.is_multiple_of(7) || k < least || x0 + n * k > f.width || y + n * k > f.height {
                 continue;
             }
             let hit = (0..n * n).all(|i| {
@@ -711,6 +716,8 @@ fn setup_screens_carry_readable_codes() {
                 password: "a:b\\c".into(),
                 url: "http://10.42.0.1".into(),
                 problem,
+                own: false,
+                code: None,
             })).frame;
             assert_qr(&f, 0..400, "WIFI:T:WPA;S:Rahmen\\;7F;P:a\\:b\\\\c;;");
             assert_qr(&f, 400..800, "http://10.42.0.1");
@@ -720,6 +727,57 @@ fn setup_screens_carry_readable_codes() {
             url_name: "http://rahmen.local".into(),
         })).frame;
         assert_qr(&f, 400..800, "http://192.168.0.5");
+    }
+}
+
+#[test]
+fn the_own_hotspot_shows_readable_codes_even_with_the_longest_names() {
+    let password = r#"Muster\Wort;mit,allen:Zeichen"und-noch-viel-mehr-Text-012345678"#;
+    let ssid = "Küche; Flur, Büro: Rahmen Ä12";
+    assert!(password.len() == 63 && ssid.len() == 32);
+    let wifi = r#"WIFI:T:WPA;S:Küche\; Flur\, Büro\: Rahmen Ä12;P:Muster\\Wort\;mit\,allen\:Zeichen\"und-noch-viel-mehr-Text-012345678;;"#;
+    for mode in MODES {
+        let s = Scene::new(mode);
+        let draw = |ssid: &str, password: &str, own, code: Option<&str>, problem: Option<&str>| {
+            s.render(&Page::Screen(Screen::Hotspot {
+                ssid: ssid.into(),
+                password: password.into(),
+                url: "http://10.42.0.1".into(),
+                problem: problem.map(Into::into),
+                own,
+                code: code.map(Into::into),
+            })).frame
+        };
+        for problem in [None, Some("Der neue Hotspot wurde nicht benutzt.")] {
+            for code in [None, Some("482 193")] {
+                let f = draw("Rahmen", "sonne-4821", true, code, problem);
+                assert_qr(&f, 0..400, "WIFI:T:WPA;S:Rahmen;P:sonne-4821;;");
+                assert_qr(&f, 400..800, "http://10.42.0.1");
+                let f = draw(ssid, password, true, code, problem);
+                assert_qr_from(&f, 0..400, wifi, 3);
+                assert_qr(&f, 400..800, "http://10.42.0.1");
+            }
+        }
+        let setup = draw("Rahmen", "sonne-4821", false, None, None).hash();
+        let own = draw("Rahmen", "sonne-4821", true, None, None).hash();
+        let code = |c| draw("Rahmen", "sonne-4821", true, Some(c), None).hash();
+        assert!(setup != own && own != code("482 193") && code("482 193") != code("482 194"));
+    }
+}
+
+#[test]
+fn values_of_unknown_age_are_not_shown() {
+    let mut s = mono();
+    let b = [10.0, 10.0, 500.0, 200.0];
+    let p = json!({"latitude": 52.52, "longitude": 13.41, "feedUrl": NEWS});
+    let kinds = ["widget_weather", "widget_forecast", "widget_news"];
+    for kind in kinds {
+        assert!(ink(&one(&s, kind, b, p.clone()).frame).is_some(), "{kind}");
+    }
+    s.clock_ok = false;
+    for kind in kinds {
+        let r = one(&s, kind, b, p.clone());
+        assert_eq!((ink(&r.frame), r.boxes[0].state), (None, BoxState::Stale), "{kind}");
     }
 }
 
@@ -880,6 +938,15 @@ fn a_kept_photo_gives_the_same_bytes_and_every_setting_a_new_one() {
         n += 1;
         assert_eq!(m.kept.borrow().len(), n, "{e:?}");
     }
+    // Der Titel steht nur in der Galerie, der Text im Bild auf dem Display.
+    let mut draw = |e: PhotoExtra| {
+        m.inner.extras.insert("k.jpg".into(), e);
+        s.render_with(&photo, &m).frame.hash()
+    };
+    let plain = draw(PhotoExtra::default());
+    assert_eq!(draw(PhotoExtra { title: "See".into(), ..Default::default() }), plain);
+    assert_ne!(draw(PhotoExtra { caption: "See".into(), ..Default::default() }), plain);
+    m.inner.extras.insert("k.jpg".into(), extras[n - 1].clone());
     s.panel.gray_levels = Some([0, 90, 170, 255]);
     s.render_with(&photo, &m);
     s.panel = PanelProfile::new(PanelMode::Mono);
@@ -905,6 +972,7 @@ fn widget_text_says_what_is_drawn() {
                 at: &s.at,
                 clock_ok: true,
                 quiet: false,
+                seconds: None,
                 panel: &s.panel,
                 sources: &s.sources,
                 media: &s.media,

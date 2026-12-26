@@ -17,6 +17,8 @@ pub const FAST_S: &str = "energy_fast_s";
 /// Zeit, für die eine Steckdose gemessen hat, und was sie gemessen hat.
 pub const PLUG_S: &str = "energy_plug_s";
 pub const PLUG_MWH: &str = "energy_plug_mwh";
+/// Takte einer Uhr mit Sekunden, in `panel_partial` mitgezählt.
+pub const SECOND_TICKS: &str = "clock_seconds";
 
 /// Haushaltsstrom im Mittel, BDEW-Strompreisanalyse 10/2026.
 pub const DEFAULT_PRICE_CT: f64 = 37.3;
@@ -30,6 +32,11 @@ const FAST_WIFI_W: f64 = 0.10;
 const REFRESH_WH: f64 = 0.000_05;
 /// Rechenzeit je Uhrtakt auf dem Zero W (Seitenaufbau kalt 1,3 bis 2,9 s).
 const TICK_CPU_S: f64 = 3.0;
+/// Uhr mit Sekunden, je Takt. Annahmen, am Rahmen nicht gemessen: 0,4 s Bild
+/// mit 26,4 mW samt Spannungswandler, großzügig gerundet; übertragen werden
+/// nur wenige Kilobyte.
+const SECOND_WH: f64 = 0.000_01;
+const SECOND_CPU_S: f64 = 0.06;
 /// Anteil von NetBird auf dem Zero W: 87 s in 3,5 h.
 const VPN_CPU_SHARE: f64 = 0.007;
 /// Ein ruhiger Rahmen rechnet weit weniger.
@@ -110,6 +117,9 @@ pub struct Facts {
     pub model: String,
     pub vpn: bool,
     pub fast_wifi: bool,
+    /// Läuft mit eigenem Hotspot. Dafür gibt es keine Messung, die Grundwerte
+    /// gelten für den Betrieb im WLAN.
+    pub own_hotspot: bool,
     pub price_ct: Option<f64>,
     /// Heutiger Tag am Ort des Rahmens.
     pub today: String,
@@ -151,6 +161,8 @@ pub struct Report {
     pub model: String,
     /// `false`: Für dieses Gerät gibt es keine Grundwerte und keine Messung.
     pub known: bool,
+    /// Eigener Hotspot: `watts` ist der Wert für das WLAN, der Funk ist nicht gemessen.
+    pub own_hotspot: bool,
     pub since: Option<String>,
     pub watts: Option<f64>,
     /// Entfällt, wenn eine Steckdose misst oder kein Grundwert bekannt ist.
@@ -174,6 +186,7 @@ struct Sum {
     plug_wh: f64,
     refreshes: f64,
     ticks: f64,
+    seconds: f64,
 }
 
 impl Sum {
@@ -185,8 +198,9 @@ impl Sum {
             fast: n(FAST_S),
             plug_s: n(PLUG_S),
             plug_wh: n(PLUG_MWH) / 1000.0,
-            refreshes: n("panel_full") + n("panel_partial"),
-            ticks: n("panel_partial"),
+            refreshes: n("panel_full") + (n("panel_partial") - n(SECOND_TICKS)).max(0.0),
+            ticks: (n("panel_partial") - n(SECOND_TICKS)).max(0.0),
+            seconds: n(SECOND_TICKS),
         }
     }
 
@@ -198,6 +212,7 @@ impl Sum {
         self.plug_wh += o.plug_wh;
         self.refreshes += o.refreshes;
         self.ticks += o.ticks;
+        self.seconds += o.seconds;
     }
 
     /// Mittlere Leistung an der Steckdose, ungeeicht.
@@ -207,7 +222,7 @@ impl Sum {
             idle: b.idle_w,
             cpu: b.cpu_w * share(self.cpu),
             wifi: FAST_WIFI_W * share(self.fast),
-            panel: if self.on > 0.0 { self.refreshes * REFRESH_WH * 3600.0 / self.on } else { 0.0 },
+            panel: if self.on > 0.0 { (self.refreshes * REFRESH_WH + self.seconds * SECOND_WH) * 3600.0 / self.on } else { 0.0 },
             supply: 0.0,
         };
         let board = p.idle + p.cpu + p.wifi + p.panel;
@@ -232,6 +247,12 @@ impl Parts {
 
 fn at_plug(board_w: f64) -> f64 {
     board_w / SUPPLY_EFFICIENCY + SUPPLY_IDLE_W
+}
+
+/// Zusätzlicher Strom an der Steckdose für so viele Uhrtakte, geschätzt.
+pub fn extra_wh(ticks: f64, seconds: bool, b: &Board) -> f64 {
+    let (panel, cpu_s) = if seconds { (SECOND_WH, SECOND_CPU_S) } else { (REFRESH_WH, TICK_CPU_S) };
+    ticks * (panel + b.cpu_w * cpu_s / 3600.0) / SUPPLY_EFFICIENCY
 }
 
 struct Model {
@@ -317,6 +338,7 @@ pub fn report(diary: &Diary, prefs: &EnergyPrefs, facts: &Facts) -> Report {
         today: facts.today.clone(),
         model: facts.model.trim_end_matches('\0').into(),
         known,
+        own_hotspot: facts.own_hotspot,
         since: since.map(Into::into),
         watts,
         parts: board.filter(|_| measured < 0.1).map(|b| last.parts(&b).times(factor)),

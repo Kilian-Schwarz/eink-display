@@ -1,6 +1,6 @@
 // Selten: Updates, Sicherung, Neustart, Zurücksetzen.
 import { h, fill } from '../core/dom.js';
-import { api } from '../core/api.js';
+import { api, reach } from '../core/api.js';
 import { checkField, filePicker, switchField } from '../core/fields.js';
 import { button, confirmDialog, notice, openDialog, spinner } from '../core/ui.js';
 import { date, dayTime, plural } from '../core/format.js';
@@ -118,7 +118,7 @@ export function powerBody({ away, signal }) {
       onConfirm: async () => { await api.post('/api/device/restart'); away({ title: 'Der Rahmen startet neu', text: 'Diese Seite lädt von selbst wieder, sobald er da ist. Das dauert etwa zwei Minuten.' }); waitBack(); },
     }); } }),
     button({ label: 'Ausschalten', icon: 'power', onClick: () => { confirmDialog({
-      title: 'Rahmen ausschalten?', text: 'Zum Einschalten musst du den Stecker ziehen und wieder einstecken. Das Bild bleibt stehen.', confirm: 'Ausschalten', busy: 'Einen Moment',
+      title: 'Rahmen ausschalten?', text: reach.away ? 'Von unterwegs kannst du ihn nicht wieder einschalten. Dafür muss zu Hause jemand den Stecker ziehen und wieder einstecken.' : 'Zum Einschalten musst du den Stecker ziehen und wieder einstecken. Das Bild bleibt stehen.', confirm: 'Ausschalten', busy: 'Einen Moment',
       onConfirm: async () => { await api.post('/api/device/power_off'); away({ title: 'Der Rahmen schaltet sich aus', text: 'Warte eine Minute, dann kannst du den Stecker ziehen. Zum Einschalten steckst du ihn wieder ein.' }); },
     }); } }))];
 }

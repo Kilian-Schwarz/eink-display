@@ -56,7 +56,7 @@ function build(ctx, id, { design, context, fonts }) {
   undo.push(model.content(draft.value)); // Entwurf von vorhin
 
   const ed = {
-    signal, context, fonts, selection,
+    id, signal, context, fonts, selection,
     elements: () => draft.value.elements,
     canvas: () => draft.value.canvas,
     selected: () => model.pick(draft.value.elements, selection),

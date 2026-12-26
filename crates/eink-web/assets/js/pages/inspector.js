@@ -6,7 +6,8 @@ import { button, iconButton, notice, row, spinner } from '../core/ui.js';
 import { costNote, slideshowDialog, styles } from '../diashow/dialog.js';
 import { DEFAULTS, slideNote, slideState, toSingle, toSlides } from '../diashow/rotation.js';
 import { dayTime, minutes, plural, shorten } from '../core/format.js';
-import { frame } from '../core/status.js';
+import { askMinute, clockHint, secondsDialog } from '../core/seconds.js';
+import { frame, onStatus } from '../core/status.js';
 import { thumb, titleOf } from '../photos/common.js';
 import { ARRANGE, ELEMENTS, EVERY, FONTS, FONT_ALIASES, STATE_TEXT, TEXT_LOOK, UNITS, defaultFont, hasText, kindOf, showsTime } from './catalog.js';
 import { calendarLabel, chooseCalendar, choosePhoto, choosePlace } from './choose.js';
@@ -52,6 +53,7 @@ export function createInspector(ed) {
       case 'flag': return switchField({ ...common, value: value === f.on || p[f.on] === true, onChange: (v) => set(v ? f.on : f.off) });
       case 'choice': return choiceField({ ...common, options: f.options, value, onChange: (v) => set(v, true) });
       case 'select': return selectField({ ...common, options: f.options.some((o) => o.value === String(value)) ? f.options : [...f.options, { value: String(value), label: String(value) }], value: String(value), onChange: (v) => set(f.number ? Number(v) : v, true) });
+      case 'tick': return tickField(f, value, type);
       case 'color': return colorField({ ...common, value, none: f.none, onChange: (v) => set(v) });
       case 'font': return fontField(f, value, el);
       case 'zone': return selectField({ ...common, value: value || '', options: zones(value), onChange: (v) => set(v || undefined) });
@@ -70,6 +72,29 @@ export function createInspector(ed) {
       case 'target': return targetField(el);
       default: return null;
     }
+  };
+  /** Takt der Uhr. Jede Minute fragt nach, Sekunden sind ein Zustand des Rahmens und stehen nie auf der Seite. */
+  const tickField = (f, value, type) => {
+    const color = frame.status?.clock?.options?.length === 0;
+    const options = f.options.filter((o) => !color || o.value !== '1' || value === 1);
+    const field = selectField({
+      label: f.label, value: String(value),
+      hint: color ? 'Jede Minute und Sekunden gibt es auf dem Farbdisplay nicht: Jeder Wechsel ist dort ein ganzes Bild und flackert rund 22 Sekunden.' : undefined,
+      options: [...(options.some((o) => o.value === String(value)) ? options : [...options, { value: String(value), label: `alle ${minutes(value)}` }]), ...(type === 'widget_clock' && !color ? [{ value: 'seconds', label: 'mit Sekunden …' }] : [])],
+      onChange: async (v) => {
+        if (v !== 'seconds' && (v !== '1' || value === 1)) { prop(f.key, Number(v), true); return; }
+        field.value = String(value);
+        if (v === '1') { if (await askMinute() && field.isConnected) prop(f.key, 1, true); } else await secondsDialog({ design: ed.id, dirty: ed.dirty() });
+      },
+    });
+    if (type !== 'widget_clock') return field;
+    const running = clockHint({ signal, seconds: true });
+    const update = (status) => running.update(status?.clock?.design === ed.id ? status : null);
+    let seen = false;
+    const off = onStatus((status) => { seen ||= running.isConnected; if (seen && !running.isConnected) off(); else update(status); });
+    signal.addEventListener('abort', off, { once: true });
+    update(frame.status);
+    return h('div', { class: 'stapel' }, field, running);
   };
   let arranged = null;
   const arrangement = (el, type) => {

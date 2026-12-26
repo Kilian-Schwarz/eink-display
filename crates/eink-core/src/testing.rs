@@ -7,15 +7,17 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::clock::Clock;
+use crate::clock::{plausible, Clock, ClockRefused};
 use crate::decode::{decode_image, Decoded};
 use crate::engine::*;
 use crate::frame::{Frame, PanelMode};
 use crate::net::{NetMode, NetStatus};
 use crate::photos::PhotoExtra;
+use crate::ports::PortError;
 use crate::plan::{Catalog, Override, PhotoKey, Reason, Resolved, Target};
 use crate::reply::Reply;
 use crate::source::{Fetched, SourceData, SourceKey, SourceView};
+use crate::ticks::{ClockTicks, SecondsWish};
 use crate::view::{BoxState, ElementBox, MediaView};
 use crate::wear::{WearForecast, WearLevel};
 
@@ -24,11 +26,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Uhr, die nur läuft, wenn der Test sie stellt.
-pub struct FakeClock(Mutex<(Timestamp, Duration, bool)>);
+pub struct FakeClock(Mutex<(Timestamp, Duration, bool)>, Mutex<bool>);
 
 impl FakeClock {
     pub fn new(now: Timestamp) -> Self {
-        FakeClock(Mutex::new((now, Duration::ZERO, true)))
+        FakeClock(Mutex::new((now, Duration::ZERO, true)), Mutex::new(false))
     }
 
     /// Zeitpunkt wie `2027-03-28T09:00[Europe/Berlin]` oder `…Z`.
@@ -54,6 +56,7 @@ impl FakeClock {
 
     pub fn set_synced(&self, synced: bool) {
         lock(&self.0).2 = synced;
+        *lock(&self.1) = false;
     }
 }
 
@@ -68,6 +71,23 @@ impl Clock for FakeClock {
 
     fn synced(&self) -> bool {
         lock(&self.0).2
+    }
+
+    fn set_from_phone(&self, now: Timestamp) -> Result<(), ClockRefused> {
+        if self.synced() && !self.from_phone() {
+            return Err(ClockRefused::Synced);
+        }
+        if !plausible(now) {
+            return Err(ClockRefused::Implausible);
+        }
+        let mut s = lock(&self.0);
+        (s.0, s.2) = (now, true);
+        *lock(&self.1) = true;
+        Ok(())
+    }
+
+    fn from_phone(&self) -> bool {
+        *lock(&self.1)
     }
 }
 
@@ -213,6 +233,7 @@ impl FakeEngine {
                 synced: true,
                 time: now,
                 timezone: "Europe/Berlin".into(),
+                ticks: ClockTicks { tick_s: 300, possible: true, ..ClockTicks::default() },
             },
             sources: Vec::new(),
             wear: WearStatus {
@@ -331,6 +352,19 @@ impl Engine for FakeEngine {
             resolved,
             loading: false,
         });
+    }
+
+    /// Wie die Engine, nur ohne Uhr: Der Wunsch steht gleich im Status.
+    fn seconds(&self, wish: Option<SecondsWish>) -> Result<ClockTicks, PortError> {
+        let mut s = lock(&self.state);
+        let ticks = &mut s.status.clock.ticks;
+        if !ticks.possible && wish.is_some() {
+            let why = ticks.why.clone().unwrap_or_default();
+            return Err(PortError::new(409, "no_seconds", why));
+        }
+        ticks.seconds = wish.is_some();
+        ticks.tick_s = wish.map_or(300, |w| w.step);
+        Ok(ticks.clone())
     }
 
     fn show_now(&self, ov: Option<Override>) -> ShowAck {

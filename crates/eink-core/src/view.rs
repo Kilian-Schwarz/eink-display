@@ -20,6 +20,12 @@ pub enum Screen {
         password: String,
         url: String,
         problem: Option<String>,
+        /// Dauerbetrieb statt Einrichtung: andere Überschrift.
+        #[serde(default)]
+        own: bool,
+        /// Code für ein neues Rahmen-Passwort, nur nach dreimaligem Einstecken.
+        #[serde(default)]
+        code: Option<String>,
     },
     Connected {
         url_ip: String,
@@ -133,6 +139,9 @@ pub struct RenderInput<'a> {
     pub clock_ok: bool,
     /// Ruhezeit: tickende Elemente zeigen `whenQuiet` statt einer Uhrzeit.
     pub quiet: bool,
+    /// Uhren mit Sekunden, jede Stelle zeigt diese Ziffer; ihre Lage steht in
+    /// [`Rendered::cells`].
+    pub seconds: Option<u8>,
     pub panel: &'a PanelProfile,
     pub sources: &'a dyn SourceView,
     pub media: &'a dyn MediaView,
@@ -154,6 +163,17 @@ pub struct Rendered {
     pub used: Vec<SourceKey>,
     /// Flächen tickender Elemente, vorbereitet für Teilaktualisierung.
     pub live: Vec<Rect>,
+    /// Ziffern der Uhren, nur mit [`RenderInput::seconds`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<Cell>,
+}
+
+/// Platz einer Ziffer. In ihm liegt jede der zehn Ziffern ganz.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cell {
+    pub rect: Rect,
+    /// 0 bis 5: Zehner und Einer von Stunde, Minute und Sekunde.
+    pub unit: u8,
 }
 
 /// Einziger Zugang des Renderers zu Bildern und Schriften.

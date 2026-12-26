@@ -1,8 +1,8 @@
 //! Waveforms loaded into the registers of the UC8179.
 //!
 //! Panels made before about 2023-10 have no 4 gray waveform in their memory.
-//! For them the tables below are loaded. They are published ones; none was
-//! tuned here. [`Waveform::check`] holds for every table that is sent:
+//! For them the tables below are loaded. The gray ones are published, the one
+//! for partial refreshes is derived here. [`Waveform::check`] holds for every table that is sent:
 //!
 //! - each table applies the positive and the negative voltage for the same
 //!   time, so no direct voltage builds up in the ink,
@@ -113,7 +113,7 @@ pub struct Waveform {
 }
 
 /// VCOM in the memory of a panel from before 2023-10 for all its full
-/// waveforms, -2.5 V. GxEPD2 uses the same value.
+/// waveforms, -2.5 V.
 const VCOM_DC: u8 = 0x30;
 const MAX_MS: u32 = 10_000;
 
@@ -260,8 +260,7 @@ pub const GRAY4_FACTORY: Waveform = Waveform {
 };
 
 /// 4 gray, 2.2 s: the manufacturer's example waveform. Pixel tables as in
-/// Waveshare's `epd4in2.py` (`EPD_4IN2_4Gray_lut_*`, MIT license); GxEPD2_4G
-/// uses the same ones for the GDEW075T7.
+/// Waveshare's `epd4in2.py` (`EPD_4IN2_4Gray_lut_*`, MIT license).
 ///
 /// Changed: the original also moves VCOM by 15 V in the second group, which
 /// puts 30 V across the ink. Here VCOM is constant, so black and white are
@@ -304,6 +303,49 @@ pub const GRAY4_DEMO: Waveform = Waveform {
     ],
 };
 
+/// Partial refresh while a 4 gray frame is shown.
+///
+/// Judged on a panel from before 2023-10 at room temperature after 6 partial
+/// refreshes in a row: digits as black as the black next to them, no shadow,
+/// the gray around them unchanged. Not judged: 11 in a row, and the cold.
+/// Below about 15 °C the ink is slower; `OVER_GRAY[1]` is meant for that. The
+/// driver does not choose it by itself, it reads the sensor of the panel only
+/// once after the start.
+pub const PARTIAL_OVER_GRAY: Waveform = OVER_GRAY[0];
+
+/// Waveforms for a partial refresh next to gray, shortest first. They differ in
+/// the time for the way between black and white, all at 50 Hz and 15 V:
+///
+/// 0. 17 frames, 0.7 s: as long as the panel's own partial waveform drives
+///    (50 frames at 150 Hz, 0.33 s).
+/// 1. 25 frames, 1.0 s: as its own fast waveform at 50 Hz.
+/// 2. 32 frames, 1.3 s: 30 % more, for an aged panel.
+///
+/// Both references were read from the memory of a panel from before 2023-10.
+pub const OVER_GRAY: [Waveform; 3] = [over_gray(17), over_gray(25), over_gray(32)];
+
+/// Derived from two rules. A pixel that stays gets no voltage at all, so gray
+/// cannot drift. A pixel that changes is driven the whole way to its new color;
+/// the same time in the opposite direction comes first and keeps the sum at
+/// zero. There the pixel already is at that end and only gets more saturated.
+const fn over_gray(way: u8) -> Waveform {
+    // Two steps: 1 drives to black, 2 to white.
+    const REST: u8 = 0;
+    const TO_WHITE: u8 = 1 << 6 | 2 << 4;
+    const TO_BLACK: u8 = 2 << 6 | 1 << 4;
+    Waveform {
+        rate: 6,
+        vcom_dc: VCOM_DC,
+        tables: [
+            start([REST, way, way, 0, 0, 1]),
+            start([REST, way, way, 0, 0, 1]),
+            start([TO_WHITE, way, way, 0, 0, 1]),
+            start([TO_BLACK, way, way, 0, 0, 1]),
+            start([REST, way, way, 0, 0, 1]),
+        ],
+    }
+}
+
 /// A table that begins with these groups; the others are empty.
 const fn start<const N: usize>(groups: [u8; N]) -> Lut {
     let mut lut = [0; 42];
@@ -318,6 +360,11 @@ const fn start<const N: usize>(groups: [u8; N]) -> Lut {
 // An unsafe table does not compile.
 const _: () = assert!(GRAY4_FACTORY.is_safe());
 const _: () = assert!(GRAY4_DEMO.is_safe());
+const _: () = assert!(leaves_gray(&OVER_GRAY[0]) && leaves_gray(&OVER_GRAY[1]) && leaves_gray(&OVER_GRAY[2]));
+
+const fn leaves_gray(w: &Waveform) -> bool {
+    w.is_safe() && w.tables[1].is_idle() && w.tables[4].is_idle()
+}
 
 #[cfg(test)]
 mod tests {
@@ -359,6 +406,7 @@ mod tests {
         assert_eq!(ok.millis(), 3440);
         assert_eq!(ok.slow().unwrap().millis(), 8600);
         assert_eq!(GRAY4_DEMO.millis(), 2200);
+        assert_eq!(OVER_GRAY.map(|w| w.millis()), [680, 1000, 1280]);
     }
 
     #[test]
@@ -373,5 +421,10 @@ mod tests {
         }
         let [_, white, light, dark, black] = GRAY4_DEMO.tables.map(|t| end(&t, 0.5, 12.0));
         assert!(white > light && light > dark && dark > black);
+        for (w, full) in [(OVER_GRAY[0], 17.0), (OVER_GRAY[1], 25.0), (OVER_GRAY[2], 32.0)] {
+            let t = w.tables;
+            assert_eq!((end(&t[2], 0.0, full), end(&t[3], 1.0, full)), (1.0, 0.0));
+            assert_eq!((end(&t[1], 0.3, full), end(&t[4], 0.7, full)), (0.3, 0.7));
+        }
     }
 }

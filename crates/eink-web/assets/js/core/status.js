@@ -43,7 +43,10 @@ export async function showNow(override, onState = () => {}, { signal } = {}) {
   const say = (phase, text, more) => onState({ phase, text, ...more });
   try {
     say('sending', 'Wird an den Rahmen geschickt');
-    const before = (await refreshStatus({ signal })).shown;
+    const first = await refreshStatus({ signal });
+    const before = first.shown;
+    // Mit Sekunden ist das Bild ohnehin jedes Mal ein anderes.
+    const moving = !!first.clock?.seconds;
     const ack = override ? await api.post('/api/show_now', override, { signal }) : await api.delete('/api/show_now', { signal });
     if (ack.accepted === false) throw new ApiError('rejected', 'Der Rahmen kann das gerade nicht anzeigen. Versuche es in einer Minute noch einmal.');
     const holding = !!override?.show?.hold;
@@ -67,7 +70,7 @@ export async function showNow(override, onState = () => {}, { signal } = {}) {
         if (Date.now() > limit) throw new ApiError('timeout', 'Der Rahmen hat den Wechsel nicht bestätigt. Sieh nach, ob das neue Bild zu sehen ist.');
         continue;
       }
-      if (refreshing || now.shown?.hash !== before?.hash || now.shown?.since !== before?.since) { say('done', 'Ist jetzt auf dem Rahmen zu sehen.'); return true; }
+      if (refreshing || (!moving && now.shown?.hash !== before?.hash) || now.shown?.since !== before?.since) { say('done', 'Ist jetzt auf dem Rahmen zu sehen.'); return true; }
       if (Date.now() > settle) { say('done', 'Der Rahmen zeigt dieses Bild schon.'); return true; }
     }
   } catch (error) {

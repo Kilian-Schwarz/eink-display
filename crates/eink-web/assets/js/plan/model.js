@@ -135,7 +135,7 @@ export function albumPhotos(catalog, id) {
   const names = new Set(albumOf(catalog, id)?.photos);
   return visible.filter((p) => names.has(p.filename));
 }
-export const photoTitle = (p) => (p.caption || p.original_name || p.filename).replace(/\.\w{3,4}$/, '');
+export const photoTitle = (p) => (p.title || p.caption || p.original_name || p.filename).replace(/\.\w{3,4}$/, '');
 
 /** Name in Klartext: „Seite „Küche““. */
 export function showText(show, catalog, playlists = []) {

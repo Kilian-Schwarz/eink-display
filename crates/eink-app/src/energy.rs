@@ -3,18 +3,19 @@
 //! Kernel ohnehin mitzählt, also genügt alle paar Stunden ein Blick.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use eink_core::energy::{self, Facts, CPU_S, FAST_S, ON_S, PLUG_MWH, PLUG_S};
 use eink_core::source::{SourceData, SourceKey};
-use eink_core::{Clock, Fetcher, Store, SystemClock};
+use eink_core::{Clock, Fetcher, Store};
 use eink_sources::HttpFetcher;
 use jiff::civil::Date;
 use jiff::{SignedDuration, Zoned};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::lock;
+use crate::own::Own;
 
 /// So kurz nach dem Einschalten zählt die Zeit davor mit: Dann hat das
 /// Programm den Start selbst erlebt.
@@ -47,19 +48,20 @@ pub struct Meter {
     store: Store,
     root: PathBuf,
     mark: PathBuf,
-    clock: SystemClock,
+    clock: Arc<dyn Clock>,
+    own: Own,
     last: Mutex<Option<Mark>>,
 }
 
 impl Meter {
-    pub fn new(store: Store) -> Self {
+    pub fn new(store: Store, clock: Arc<dyn Clock>, own: Own) -> Self {
         let run = std::env::var_os("RUNTIME_DIRECTORY").map_or_else(|| "/run/eink".into(), PathBuf::from);
-        Self::at(store, "/".into(), run.join("energie.json"))
+        Self::at(store, clock, own, "/".into(), run.join("energie.json"))
     }
 
-    fn at(store: Store, root: PathBuf, mark: PathBuf) -> Self {
+    fn at(store: Store, clock: Arc<dyn Clock>, own: Own, root: PathBuf, mark: PathBuf) -> Self {
         let last = std::fs::read(&mark).ok().and_then(|b| serde_json::from_slice(&b).ok());
-        Meter { store, root, mark, clock: SystemClock::new(), last: Mutex::new(last) }
+        Meter { store, root, mark, clock, own, last: Mutex::new(last) }
     }
 
     fn now(&self) -> Zoned {
@@ -71,7 +73,22 @@ impl Meter {
     pub fn read(&self) {
         if self.clock.synced() {
             self.count(&self.now());
+        } else {
+            self.begin();
         }
+    }
+
+    /// Merkt sich ohne Uhr nur den Anfang. Kommt die Zeit erst Tage später vom
+    /// Handy, fehlt sonst alles davor.
+    fn begin(&self) {
+        let Some((up_s, cpu_s)) = kernel(&self.root) else { return };
+        let mut last = lock(&self.last);
+        if last.as_ref().is_some_and(|m| m.up_s <= up_s && m.cpu_s <= cpu_s) {
+            return;
+        }
+        let mark = if up_s < BOOT { Mark::default() } else { Mark { up_s, cpu_s, plug: None } };
+        self.save(&mark);
+        *last = Some(mark);
     }
 
     fn count(&self, now: &Zoned) {
@@ -84,7 +101,8 @@ impl Meter {
             _ => Mark { up_s, cpu_s, plug: None },
         };
         let (on, cpu) = ((up_s - from.up_s).floor(), (cpu_s - from.cpu_s).floor());
-        let fast = self.store.prefs().fast_wifi;
+        // Ein sendender Hotspot kennt kein Stromsparen, die Einstellung ruht dann.
+        let fast = self.store.prefs().fast_wifi && !self.own.sure();
         for (day, share) in split(now, on) {
             self.store.count_on(day, ON_S, (on * share).round() as u64);
             self.store.count_on(day, CPU_S, (cpu * share).round() as u64);
@@ -108,7 +126,7 @@ impl Meter {
     pub fn read_plug(&self) {
         self.read();
         let entity = self.store.prefs().energy.plug;
-        if entity.is_empty() || !self.clock.synced() {
+        if entity.is_empty() || !self.clock.synced() || self.own.offline() {
             return;
         }
         let key = SourceKey::Hass { entity: entity.clone() };
@@ -145,7 +163,8 @@ impl Meter {
         let facts = Facts {
             model: model(&self.root),
             vpn: vpn(&self.root),
-            fast_wifi: prefs.fast_wifi,
+            fast_wifi: prefs.fast_wifi && !self.own.sure(),
+            own_hotspot: self.own.sure(),
             price_ct: prefs.energy.price_ct,
             today: self.now().date().to_string(),
         };
@@ -248,7 +267,7 @@ mod tests {
         }
 
         fn meter(&self) -> Meter {
-            Meter::at(self.store.clone(), self.dir.clone(), self.dir.join("energie.json"))
+            Meter::at(self.store.clone(), Arc::new(eink_core::SystemClock::new()), Own::never(), self.dir.clone(), self.dir.join("energie.json"))
         }
 
         fn sum(&self, day: &str, kind: &str) -> u64 {
@@ -304,6 +323,21 @@ mod tests {
         b.kernel(200, 20);
         b.meter().count(&at("2027-03-01T15:00:00"));
         assert_eq!((b.sum("2027-03-01", ON_S), b.sum("2027-03-01", CPU_S)), (4200, 70));
+    }
+
+    #[test]
+    fn a_time_that_comes_late_does_not_lose_the_hours_before() {
+        let b = Bench::new("spaet");
+        let clock = Arc::new(eink_core::testing::FakeClock::at("2027-03-01T08:00:00+01:00[Europe/Berlin]"));
+        clock.set_synced(false);
+        let m = Meter::at(b.store.clone(), clock.clone(), Own::never(), b.dir.clone(), b.dir.join("energie.json"));
+        b.kernel(300, 10);
+        m.read();
+        assert!(b.store.diary().periods.is_empty());
+        b.kernel(7200, 100);
+        clock.set_from_phone("2027-03-05T12:00:00Z".parse().unwrap()).unwrap();
+        m.read();
+        assert_eq!((b.sum("2027-03-05", ON_S), b.sum("2027-03-05", CPU_S)), (7200, 100));
     }
 
     #[test]

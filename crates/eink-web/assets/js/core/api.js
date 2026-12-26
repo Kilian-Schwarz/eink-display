@@ -39,12 +39,25 @@ function renew() {
   return renewing;
 }
 
+/** away: Die Seite kommt über die Zentrale, also nicht im WLAN des Rahmens. */
+export const reach = { away: false };
+let reaching = null;
+/** Einmal je Seitenladen; wirft wie api.get und fragt dann beim nächsten Mal neu. */
+export function isAway() {
+  reaching ||= api.get('/api/auth/status', { session: false }).then((s) => (reach.away = !!s?.away), (error) => { reaching = null; throw error; });
+  return reaching;
+}
+/** Diese Codes gibt es nur unterwegs. */
+function note(data) { if (data?.code === 'offline' || data?.code === 'nur_zuhause') reach.away = true; }
+
 const sessionError = () => new ApiError('session', 'Du bist nicht mehr angemeldet. Melde dich an und versuche es noch einmal.', { status: 401 });
 
 function failure(status, data, retryAfter) {
   // Neue Endpunkte liefern "code" und eine deutsche Meldung, ältere eine englische ohne "code".
   const own = data?.code && data.message;
   const make = (kind, text) => new ApiError(kind, own || text, { status, code: data?.code || '', data });
+  // Von der Zentrale: Der Rahmen ist dort gerade nicht angemeldet.
+  if (data?.code === 'offline') return new ApiError('offline', data.message || 'Der Rahmen ist gerade nicht verbunden. Lade die Seite später neu.', { status, code: 'offline', data });
   if (status === 409) return make('conflict', 'Das wurde inzwischen an anderer Stelle geändert. Lade die Seite neu, um den neuen Stand zu sehen.');
   if (status === 404) return make('rejected', 'Das gibt es nicht mehr. Vielleicht wurde es an einem anderen Gerät gelöscht.');
   if (status === 413) return make('rejected', 'Die Datei ist zu groß.');
@@ -56,9 +69,12 @@ function failure(status, data, retryAfter) {
   return make('rejected', 'Der Rahmen hat diese Angaben nicht angenommen. Bitte prüfe sie.');
 }
 
-const offlineError = (writing) => new ApiError('offline', writing
-  ? 'Der Rahmen antwortet nicht. Es ist unklar, ob die Änderung angekommen ist.'
-  : 'Der Rahmen antwortet nicht. Prüfe, ob er Strom hat und dein Gerät im selben WLAN ist.', { uncertain: writing });
+// Unterwegs sieht auch ein abgelaufener Zugangsschutz wie ein Netzfehler aus, dann hilft nur neu laden.
+const offlineError = (writing) => {
+  let text = writing ? 'Der Rahmen antwortet nicht. Es ist unklar, ob die Änderung angekommen ist.' : 'Der Rahmen antwortet nicht. Prüfe, ob er Strom hat und dein Gerät im selben WLAN ist.';
+  if (reach.away) text = writing ? 'Es kam keine Antwort. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.' : 'Es kam keine Antwort. Lade die Seite neu. Bleibt es so, prüfe dein Internet.';
+  return new ApiError('offline', text, { uncertain: writing });
+};
 const timeoutError = (writing) => new ApiError('timeout', writing
   ? 'Der Rahmen hat zu lange nicht geantwortet. Es ist unklar, ob die Änderung angekommen ist.'
   : 'Der Rahmen hat zu lange nicht geantwortet.', { uncertain: writing });
@@ -78,9 +94,11 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    setLost(false);
+    const refused = response.ok ? null : await response.json().catch(() => null);
+    note(refused);
+    setLost(refused?.code === 'offline');
     if (response.status === 401 || (response.redirected && new URL(response.url).pathname === '/login')) throw sessionError();
-    if (!response.ok) throw failure(response.status, await response.json().catch(() => null), response.headers.get('Retry-After'));
+    if (!response.ok) throw failure(response.status, refused, response.headers.get('Retry-After'));
     if (as === 'blob') return await response.blob();
     const text = await response.text();
     if (!text) return null;
@@ -120,9 +138,10 @@ function sendForm(path, form, { signal, onProgress, stall = 30000 }) {
     xhr.open('POST', path);
     xhr.upload.onprogress = (e) => { alive(); if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
     xhr.onload = () => {
-      setLost(false);
       let data = null;
       try { data = JSON.parse(xhr.responseText); } catch { /* unten behandelt */ }
+      note(data);
+      setLost(data?.code === 'offline');
       if (xhr.status === 401) finish(reject, sessionError());
       else if (xhr.status < 200 || xhr.status > 299) finish(reject, failure(xhr.status, data, xhr.getResponseHeader('Retry-After')));
       else if (data === null) finish(reject, new ApiError('invalid', 'Der Rahmen hat unverständlich geantwortet. Lade die Seite neu.', { uncertain: true }));

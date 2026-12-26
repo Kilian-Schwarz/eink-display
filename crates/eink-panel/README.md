@@ -133,8 +133,12 @@ new image completely (commands `0x10` and `0x13`) and then refreshes only the
 window. In this mode 1 means white in both memories; the derivation is in the
 documentation of `Epd7in5V2::refresh_window`.
 
-Over a 4 gray frame a partial refresh is off: the waveform in the panel's memory
-drives unchanged pixels for one frame. `set_partial_over_gray(true)` allows it.
+Over a 4 gray frame a waveform from the registers is used
+(`PARTIAL_OVER_GRAY`, 0.7 s, derived in this crate), which applies no voltage to unchanged pixels; the one in the
+panel's memory drives them for one frame. Checked on one device (panel from
+before 2023-10): after 6 partial refreshes the gray around the clock was
+unchanged, the digits black and without a shadow. Turn it off with `set_partial_over_gray(false)`; check another panel
+with `panel_test gray-clock`.
 
 ## Hardware
 

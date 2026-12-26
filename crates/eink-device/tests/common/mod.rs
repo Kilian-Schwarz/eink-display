@@ -66,6 +66,8 @@ pub struct Rig {
     pub display: Arc<Display>,
     pub system: FakeSystem,
     pub dir: Arc<TempDir>,
+    /// Minute des Tages beim Einschalten.
+    pub clock: Arc<Mutex<Option<u64>>>,
 }
 
 pub fn home() -> Ap {
@@ -82,10 +84,26 @@ impl Rig {
     }
 
     pub fn with_dir(net: FakeNet, ready: bool, rescue: bool, dir: Arc<TempDir>) -> Self {
+        Self::with_clock(net, ready, rescue, dir, None)
+    }
+
+    /// `at`: Minute des Tages beim Einschalten, `None` = unbekannt.
+    pub fn with_clock(net: FakeNet, ready: bool, rescue: bool, dir: Arc<TempDir>, at: Option<u64>) -> Self {
+        Self::build(net, ready, |_| rescue, dir, at)
+    }
+
+    /// Wie nach dem Einstecken: Der Startzähler entscheidet.
+    pub fn boot(net: FakeNet, dir: Arc<TempDir>, at: Option<u64>, id: &str) -> Self {
+        Self::build(net, true, |i| i.note_start(id), dir, at)
+    }
+
+    fn build(net: FakeNet, ready: bool, rescue: impl FnOnce(&mut Identity) -> bool, dir: Arc<TempDir>, at: Option<u64>) -> Self {
+        let clock = Arc::new(Mutex::new(at));
         let display =
             Arc::new(Display { net: net.clone(), log: Mutex::default(), template: Mutex::default() });
         let system = FakeSystem::default();
-        let identity = Identity::load(&dir.0, Some("0000000012345678")).unwrap();
+        let mut identity = Identity::load(&dir.0, Some("0000000012345678")).unwrap();
+        let rescue = rescue(&mut identity);
         let options = Options {
             version: "2.0.0".into(),
             port: 80,
@@ -93,6 +111,10 @@ impl Rig {
             rescue,
             hostname: identity.name().into(),
             grace: Duration::ZERO,
+            wall: {
+                let (clock, net) = (clock.clone(), net.clone());
+                Arc::new(move || clock.lock().unwrap().map(|at| ((at + net.now().as_secs() / 60) % 1440) as u16))
+            },
         };
         let (device, mut runner) = Device::with_clock(
             Box::new(net.clone()),
@@ -104,7 +126,7 @@ impl Rig {
             net.clock(),
         );
         runner.start();
-        Rig { net, device, runner, display, system, dir }
+        Rig { net, device, runner, display, system, dir, clock }
     }
 
     /// Fertig eingerichtet und verbunden.

@@ -9,14 +9,22 @@ use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use eink_core::ports::{DevicePort, PortError, RestoreReport, SetupProgress, UpdateStatus};
+use eink_core::ports::{
+    DevicePort, HotspotConfig, HotspotStatus, PortError, RestoreReport, SetupProgress, UpdateStatus,
+};
 use eink_core::{Credentials, NetEvent, NetMode, NetStatus, Screen, UpdateInfo};
 
-use crate::identity::{hostname, Identity};
+use crate::identity::{digits, good_password, good_ssid, good_times, hostname, Identity};
+use crate::setup::CODE_VALID;
 use crate::{step, Action, Facts, Input, Machine, NetControl, SetupState, System, Waker};
 
-/// So lange muss der Rahmen laufen, damit ein Start nicht als kurz zählt.
-const SETTLED: Duration = Duration::from_secs(120);
+/// So lange muss das Programm laufen, damit ein Start nicht als kurz zählt.
+/// Auf dem Zero W zählt ein Start erst rund 50 s nach dem Einstecken (Dienst
+/// 41 bis 42 s nach dem Kernel, fünf Starte aus dem Journal). Wer zwischen 1,5
+/// und 4 min wartet, trifft das Fenster also sicher.
+const SETTLED: Duration = Duration::from_secs(240);
+/// So oft darf man sich beim Code vertippen.
+const CODE_TRIES: u8 = 5;
 
 /// Was der Rahmen auf dem Display tun soll; setzt `eink-app` um. Beide Rufe
 /// dürfen nicht blockieren.
@@ -45,11 +53,17 @@ pub struct Options {
     pub hostname: String,
     /// Pause, bevor das WLAN wechselt: Die Antwort muss noch beim Handy ankommen.
     pub grace: Duration,
+    /// Minute des Tages in der eingestellten Zeitzone, `None`: Uhrzeit
+    /// unbekannt. Wird im Faden `device` gerufen und darf nicht blockieren.
+    pub wall: Arc<dyn Fn() -> Option<u16> + Send + Sync>,
 }
 
 enum Job {
     Net(Input),
     Connect(Credentials, Option<String>),
+    SetOwn(HotspotConfig),
+    Leave,
+    Clock,
     Status(mpsc::Sender<NetStatus>),
     CheckUpdate(mpsc::Sender<Result<(), String>>),
     InstallUpdate(UpdateInfo),
@@ -67,7 +81,29 @@ struct Shared {
     /// Ein Verbindungsversuch ist angenommen und noch nicht fertig.
     connecting: AtomicBool,
     activity: AtomicBool,
+    /// Ohne Internet: eigener Hotspot, auch auf Probe.
+    own: AtomicBool,
+    /// Eine Anmeldung über den Hotspot soll den Faden sofort wecken.
+    awaits_login: AtomicBool,
+    code: Mutex<Option<Code>>,
     view: Mutex<View>,
+}
+
+/// Steht auf dem Display. Bewusst ohne `Debug`.
+struct Code {
+    digits: String,
+    until: Duration,
+    tries: u8,
+}
+
+/// Dauert immer gleich lang, egal wie viele Stellen stimmen.
+fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut diff = u8::from(a.len() != b.len());
+    for (i, x) in b.iter().enumerate() {
+        diff |= std::hint::black_box(x ^ a.get(i).copied().unwrap_or(0));
+    }
+    std::hint::black_box(diff) == 0
 }
 
 struct View {
@@ -77,6 +113,12 @@ struct View {
     net: NetStatus,
     update: UpdateStatus,
     found: Option<UpdateInfo>,
+    /// Nur bestätigter Dauerbetrieb.
+    own: bool,
+    hotspot: HotspotConfig,
+    trial_until: Option<Duration>,
+    home_known: bool,
+    rejected: Option<&'static str>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -101,6 +143,8 @@ pub struct Runner {
     /// Es liefen Netzbefehle, deren eigene Ereignisse noch anstehen.
     dirty: bool,
     settled: bool,
+    /// Bekannte WLANs ließen sich noch nicht stilllegen.
+    park_due: bool,
     stop: bool,
     /// Lebenszeichen: `true` vor der Arbeit, `false` vor dem Warten.
     pub beat: Box<dyn Fn(bool) + Send>,
@@ -113,6 +157,7 @@ pub struct Device {
     wake: Waker,
     shared: Arc<Shared>,
     archive: Option<Arc<dyn Archive>>,
+    mono: Mono,
 }
 
 impl Device {
@@ -142,6 +187,9 @@ impl Device {
             hotspot: AtomicBool::new(false),
             connecting: AtomicBool::new(false),
             activity: AtomicBool::new(false),
+            own: AtomicBool::new(identity.own_hotspot()),
+            awaits_login: AtomicBool::new(false),
+            code: Mutex::new(None),
             view: Mutex::new(View {
                 state: SetupState::Boot,
                 problem: None,
@@ -159,6 +207,11 @@ impl Device {
                     ..UpdateStatus::default()
                 },
                 found: None,
+                own: identity.own_hotspot(),
+                hotspot: identity.hotspot(),
+                trial_until: None,
+                home_known: false,
+                rejected: None,
             }),
         });
         let facts = Facts {
@@ -167,7 +220,8 @@ impl Device {
             name: identity.name().into(),
             port: options.port,
         };
-        let device = Device { tx, wake: net.waker(), shared: shared.clone(), archive };
+        let device = Device { tx, wake: net.waker(), shared: shared.clone(), archive, mono: mono.clone() };
+        let machine = Machine::new(facts).with_mode(identity.own_hotspot(), identity.hotspot().times);
         let runner = Runner {
             net,
             system,
@@ -175,12 +229,13 @@ impl Device {
             identity,
             options,
             mono,
-            machine: Machine::new(facts),
+            machine,
             rx,
             shared,
             deadline: Duration::ZERO,
             dirty: false,
             settled: false,
+            park_due: false,
             stop: false,
             beat: Box::new(|_| {}),
         };
@@ -204,6 +259,10 @@ impl Device {
             Some(name) => self.send(Job::Rename(name)),
             None => Err(PortError::new(400, "invalid", "Der Name braucht mindestens einen Buchstaben.")),
         }
+    }
+
+    fn idle(&self) -> Result<(), PortError> {
+        if self.shared.connecting.load(Ordering::SeqCst) { Err(busy()) } else { Ok(()) }
     }
 
     pub fn stop(&self) {
@@ -246,10 +305,21 @@ impl Runner {
             log::warn!("{e}");
             true
         });
+        // Der Rückweg ins Heim-WLAN brach nach dem Speichern ab.
+        if self.identity.parked() && !self.identity.own_hotspot() {
+            self.park(false);
+        }
+        if self.options.rescue && self.options.ready {
+            self.offer_code();
+        }
+        let now = self.now();
+        self.machine = self.machine.clone().with_wall((self.options.wall)(), now);
+        let hint = self.identity.second_start();
         let started = Input::Started {
             known,
             ready: self.options.ready,
             rescue: self.options.rescue,
+            hint,
             address: self.identity.address(),
         };
         self.dirty = true;
@@ -258,6 +328,31 @@ impl Runner {
             if let Some(ip) = self.online_address() {
                 self.feed(Input::Net(NetEvent::AddressChanged(ip)));
             }
+        }
+    }
+
+    /// Nur wer vor dem Rahmen steht, kann den Code lesen.
+    fn offer_code(&mut self) {
+        let digits = match digits() {
+            Ok(d) => d,
+            Err(e) => return log::error!("Kein Code für ein neues Passwort: {e}"),
+        };
+        let now = self.now();
+        self.machine = self.machine.clone().with_code(Some(digits.clone()), now);
+        *lock(&self.shared.code) = Some(Code { digits, until: now + CODE_VALID, tries: 0 });
+    }
+
+    fn park(&mut self, on: bool) {
+        let done = self.net.park_known(on);
+        self.park_due = on && done.is_err();
+        match done {
+            Err(e) => log::warn!("{e}"),
+            Ok(()) if !on => {
+                if let Err(e) = self.identity.released() {
+                    log::warn!("Freigabe nicht gemerkt: {e}");
+                }
+            }
+            Ok(()) => {}
         }
     }
 
@@ -298,6 +393,9 @@ impl Runner {
                 }
                 let n = self.net.hotspot_clients();
                 self.feed(Input::HotspotClients(n));
+            }
+            if self.machine.own() {
+                self.feed(Input::Wall((self.options.wall)()));
             }
             return self.feed(Input::Tick);
         }
@@ -350,8 +448,11 @@ impl Runner {
             }
             Action::StartHotspot => {
                 self.dirty = true;
-                let ssid = self.identity.ssid();
-                let done = self.net.hotspot_start(&ssid, self.identity.password());
+                if self.park_due && self.machine.own() {
+                    self.park(true);
+                }
+                let c = self.machine.hotspot();
+                let done = self.net.hotspot_start(&c.ssid, &c.password, self.machine.own_mode());
                 if let Err(e) = &done {
                     log::error!("{e}");
                 }
@@ -380,6 +481,30 @@ impl Runner {
             Action::SaveAddress(ip) => {
                 if let Err(e) = self.identity.set_address(ip) {
                     log::warn!("Adresse nicht gemerkt: {e}");
+                }
+            }
+            Action::SaveOwn(c) => {
+                let done = self.identity.set_own(&c);
+                if let Err(e) = &done {
+                    log::warn!("Betriebsart nicht gespeichert: {e}");
+                }
+                return Some(Input::Saved(done.is_ok()));
+            }
+            Action::SaveHome => {
+                let done = self.identity.set_home();
+                if let Err(e) = &done {
+                    log::warn!("Betriebsart nicht gespeichert: {e}");
+                }
+                return Some(Input::Saved(done.is_ok()));
+            }
+            Action::Park(on) => {
+                self.dirty = true;
+                self.park(on);
+            }
+            Action::RadioOff => {
+                self.dirty = true;
+                if let Err(e) = self.net.radio_off() {
+                    log::warn!("{e}");
                 }
             }
             Action::Check => return self.verify(),
@@ -415,7 +540,9 @@ impl Runner {
 
     fn publish(&mut self) {
         let up = self.machine.hotspot_up();
+        self.shared.own.store(self.machine.own_mode(), Ordering::SeqCst);
         self.shared.hotspot.store(up, Ordering::SeqCst);
+        self.shared.awaits_login.store(self.machine.awaits_login(), Ordering::SeqCst);
         let state = self.machine.state();
         if !matches!(state, SetupState::Connecting { .. }) {
             self.shared.connecting.store(false, Ordering::SeqCst);
@@ -424,6 +551,11 @@ impl Runner {
         view.state = state;
         view.problem = self.machine.problem().cloned();
         view.networks = self.machine.networks().to_vec();
+        view.own = self.machine.own();
+        view.hotspot = self.machine.hotspot();
+        view.trial_until = self.machine.trial_until();
+        view.home_known = self.machine.known();
+        view.rejected = self.machine.rejected();
     }
 
     /// Fehler eines Auftrags, dessen Anfrage schon beantwortet ist.
@@ -450,6 +582,18 @@ impl Runner {
                 // Auch wenn der Auftrag nicht mehr passte: Der nächste darf kommen.
                 self.shared.connecting.store(false, Ordering::SeqCst);
             }
+            Job::SetOwn(c) => {
+                if self.machine.needs_trial(&c) {
+                    std::thread::sleep(self.options.grace);
+                }
+                self.feed(Input::SetOwn(c));
+            }
+            Job::Leave => {
+                std::thread::sleep(self.options.grace);
+                self.feed(Input::Leave);
+                self.shared.connecting.store(false, Ordering::SeqCst);
+            }
+            Job::Clock => self.feed(Input::Wall((self.options.wall)())),
             Job::Status(reply) => {
                 if self.machine.online() {
                     self.feed(Input::Activity);
@@ -503,7 +647,7 @@ impl Runner {
                 let r = self.net.set_name(&name).map_err(|e| e.0);
                 if r.is_ok() {
                     Self::report("Name", self.identity.set_name(&name).map_err(|e| e.to_string()));
-                    self.machine.rename(name);
+                    self.machine.rename(name, self.identity.ssid());
                 }
                 Self::report("Name", r);
             }
@@ -520,6 +664,14 @@ fn label(s: &SetupState) -> String {
         SetupState::Online => "verbunden".into(),
         SetupState::Lost { .. } => "WLAN weg".into(),
     }
+}
+
+fn busy() -> PortError {
+    PortError::new(409, "busy", "Der Rahmen verbindet sich schon. Schau auf das Display.")
+}
+
+fn not_own() -> PortError {
+    PortError::new(409, "not_own", "Der Rahmen läuft gerade nicht mit eigenem Hotspot.")
 }
 
 impl DevicePort for Device {
@@ -556,7 +708,7 @@ impl DevicePort for Device {
 
     fn connect(&self, wifi: Credentials, template: Option<String>) -> Result<(), PortError> {
         if self.shared.connecting.swap(true, Ordering::SeqCst) {
-            return Err(PortError::new(409, "busy", "Der Rahmen verbindet sich schon. Schau auf das Display."));
+            return Err(busy());
         }
         self.send(Job::Connect(wifi, template))
             .inspect_err(|_| self.shared.connecting.store(false, Ordering::SeqCst))
@@ -564,6 +716,98 @@ impl DevicePort for Device {
 
     fn open_hotspot(&self) -> Result<(), PortError> {
         self.send(Job::Net(Input::OpenHotspot))
+    }
+
+    fn own_hotspot(&self) -> bool {
+        self.shared.own.load(Ordering::SeqCst)
+    }
+
+    fn hotspot_status(&self) -> Result<HotspotStatus, PortError> {
+        let now = (self.mono)();
+        let view = lock(&self.shared.view);
+        Ok(HotspotStatus {
+            own: view.own,
+            config: view.hotspot.clone(),
+            trial_s: view.trial_until.map(|t| t.saturating_sub(now).as_secs() as u32),
+            home_known: view.home_known,
+            problem: view.rejected,
+            sending: self.hotspot_active(),
+        })
+    }
+
+    fn set_hotspot(&self, wanted: HotspotConfig) -> Result<(), PortError> {
+        let invalid = |m: &str| Err(PortError::new(400, "invalid", m));
+        if !good_ssid(&wanted.ssid) {
+            return invalid("Der Name des Hotspots braucht 1 bis 32 Zeichen. Umlaute zählen doppelt, Emojis vierfach.");
+        }
+        if !good_password(&wanted.password) {
+            return invalid("Das Passwort braucht 8 bis 63 Zeichen, ohne Umlaute und Emojis.");
+        }
+        if !good_times(&wanted.times) {
+            return invalid("Beginn und Ende müssen verschiedene Uhrzeiten sein.");
+        }
+        self.idle()?;
+        self.send(Job::SetOwn(wanted))
+    }
+
+    fn leave_hotspot(&self) -> Result<(), PortError> {
+        {
+            let view = lock(&self.shared.view);
+            if !view.own {
+                return Err(not_own());
+            }
+            if !view.home_known {
+                return Err(PortError::new(409, "no_home", "Der Rahmen kennt kein früheres WLAN. Bitte eins auswählen."));
+            }
+        }
+        if self.shared.connecting.swap(true, Ordering::SeqCst) {
+            return Err(busy());
+        }
+        self.send(Job::Leave).inspect_err(|_| self.shared.connecting.store(false, Ordering::SeqCst))
+    }
+
+    fn show_hotspot(&self) -> Result<(), PortError> {
+        if !self.own_hotspot() {
+            return Err(not_own());
+        }
+        self.send(Job::Net(Input::ShowHotspot))
+    }
+
+    fn hotspot_used(&self) {
+        self.shared.activity.store(true, Ordering::SeqCst);
+        // Nur die erste Anmeldung stellt einen Auftrag ein, nicht jede Anfrage.
+        if self.shared.awaits_login.swap(false, Ordering::SeqCst) {
+            let _ = self.send(Job::Net(Input::Used));
+        }
+    }
+
+    fn clock_changed(&self) {
+        let _ = self.send(Job::Clock);
+    }
+
+    fn take_reset_code(&self, code: &str) -> Result<(), PortError> {
+        let mut slot = lock(&self.shared.code);
+        let gone = || {
+            PortError::new(410, "no_code", "Gerade gilt kein Code. Den Stecker dreimal kurz ziehen, dann steht ein neuer auf dem Display.")
+        };
+        let now = (self.mono)();
+        let Some(known) = slot.as_mut().filter(|c| now < c.until) else {
+            *slot = None;
+            return Err(gone());
+        };
+        known.tries += 1;
+        let right = same(code.trim(), &known.digits);
+        let left = CODE_TRIES - known.tries;
+        if right || left == 0 {
+            *slot = None;
+            let _ = self.send(Job::Net(Input::CodeGone(right)));
+        }
+        match (right, left) {
+            (true, _) => Ok(()),
+            (_, 0) => Err(gone()),
+            (_, 1) => Err(PortError::new(403, "wrong_code", "Der Code stimmt nicht. Noch ein Versuch.")),
+            _ => Err(PortError::new(403, "wrong_code", format!("Der Code stimmt nicht. Noch {left} Versuche."))),
+        }
     }
 
     fn check_update(&self) -> Result<UpdateStatus, PortError> {

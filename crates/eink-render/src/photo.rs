@@ -13,6 +13,10 @@ use crate::paint::Pivot;
 /// Obergrenze für aufbereitete Bilder im Speicher.
 const CACHE_BYTES: usize = 2 << 20;
 
+/// Fassung der Aufbereitung. Neu zählen, wenn dasselbe Foto anders aussehen
+/// soll: Dann entstehen auch abgelegte Bilder neu.
+const LOOK: u8 = 2;
+
 static CACHE: Mutex<VecDeque<(String, Arc<Ready>)>> = Mutex::new(VecDeque::new());
 
 /// Aufbereitetes Bild in Zielgröße, noch ohne Raster.
@@ -164,7 +168,7 @@ impl<'a> Pictures<'a> {
         });
         let key = stamp.map(|stamp| {
             format!(
-                "{name}|{stamp}|{size:?}|{seen:?}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+                "{LOOK}|{name}|{stamp}|{size:?}|{seen:?}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
                 spec.rotate,
                 spec.scale,
                 spec.crop,

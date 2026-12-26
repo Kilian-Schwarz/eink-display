@@ -1,4 +1,4 @@
-// Ein Foto bearbeiten: Ausschnitt, Wirkung, Beschriftung; dazu Alben, Drehen, Ausblenden, Papierkorb.
+// Ein Foto bearbeiten: Ausschnitt, Wirkung, Titel, Text im Bild; dazu Alben, Drehen, Ausblenden, Papierkorb.
 import { api, ApiError, isAborted, url } from '../core/api.js';
 import { choiceField, sliderField, switchField, textField } from '../core/fields.js';
 import { h, fill } from '../core/dom.js';
@@ -17,9 +17,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
 /** Was sich hier einstellen lässt, mit den Vorgaben für alles, was fehlt. */
-const settings = (p) => ({ rotate: p.rotate || 0, focus: p.focus ?? null, fit: p.fit || 'cover', adjust: { ...PLAIN, ...p.adjust }, caption: p.caption || '' });
+const settings = (p) => ({ rotate: p.rotate || 0, focus: p.focus ?? null, fit: p.fit || 'cover', adjust: { ...PLAIN, ...p.adjust }, title: p.title || '', caption: p.caption || '' });
 const NAMES = { brightness: 'Helligkeit', contrast: 'Kontrast', sharpness: 'Schärfe' };
-const describe = (v) => [v.fit === 'contain' ? 'Ganzes Foto' : v.focus ? 'Eigener Ausschnitt' : 'Ausschnitt aus der Mitte', v.rotate && `gedreht um ${v.rotate}°`, !v.adjust.auto && 'nicht automatisch verbessert', ...Object.entries(NAMES).map(([k, n]) => v.adjust[k] && `${n} ${signed(v.adjust[k])}`), v.adjust.auto && v.adjust.lift !== PLAIN.lift && `Aufhellen ${v.adjust.lift}`, v.caption && `„${shorten(v.caption, 30)}“`].filter(Boolean).join(', ');
+const describe = (v) => [v.fit === 'contain' ? 'Ganzes Foto' : v.focus ? 'Eigener Ausschnitt' : 'Ausschnitt aus der Mitte', v.rotate && `gedreht um ${v.rotate}°`, !v.adjust.auto && 'nicht automatisch verbessert', ...Object.entries(NAMES).map(([k, n]) => v.adjust[k] && `${n} ${signed(v.adjust[k])}`), v.adjust.auto && v.adjust.lift !== PLAIN.lift && `Aufhellen ${v.adjust.lift}`, v.title && `Titel „${shorten(v.title, 30)}“`, v.caption && `Text im Bild „${shorten(v.caption, 30)}“`].filter(Boolean).join(', ');
 
 export async function editView(root, ctx, name) {
   const back = ctx.route.query.album ? { label: 'Zum Album', href: ctx.link('fotos', 'album', ctx.route.query.album) } : { label: 'Alle Fotos', href: '#fotos' };
@@ -156,7 +156,8 @@ function editor(ctx, photo, back) {
     ['lift', sliderField({ label: 'Dunkle Fotos aufhellen', min: 0, ends: ['Gar nicht', 'Stark'], reset: 50, value: draft.value.adjust.lift, onInput: (v) => adjust('lift', v) })],
   ];
   const lift = sliders[3][1];
-  const caption = textField({ label: 'Beschriftung', optional: true, maxlength: 120, hint: 'Hilft dir beim Wiederfinden.', value: draft.value.caption, onChange: (v) => draft.set({ caption: v }) });
+  const title = textField({ label: 'Titel', optional: true, maxlength: 120, hint: 'Hilft dir beim Wiederfinden. Erscheint nicht auf dem Display.', value: draft.value.title, onChange: (v) => draft.set({ title: v }) });
+  const caption = textField({ label: 'Text im Bild', optional: true, maxlength: 120, hint: 'Steht auf dem Display unten links im Foto.', value: draft.value.caption, onChange: (v) => draft.set({ caption: v }) });
 
   const sync = () => {
     paint();
@@ -171,6 +172,7 @@ function editor(ctx, photo, back) {
     fit.value = draft.value.fit;
     auto.value = draft.value.adjust.auto;
     for (const [key, field] of sliders) field.value = draft.value.adjust[key];
+    title.value = draft.value.title;
     caption.value = draft.value.caption;
     sync();
   };
@@ -244,7 +246,7 @@ function editor(ctx, photo, back) {
       h('div', { class: 'photos-vorschau' }, view, state),
       h('div', { class: 'photos-editor__regler' }, failed, section({ title: 'Wirkung', children: h('div', { class: 'stapel' }, auto, sliders.map(([, f]) => f)) }))),
     h('div', { class: 'photos-editor__rest' },
-      section({ title: 'Mehr', children: h('div', { class: 'stapel' }, caption,
+      section({ title: 'Mehr', children: h('div', { class: 'stapel' }, title, caption,
         photo.taken_at && h('p', { class: 'feld__hinweis' }, `Aufgenommen ${dayTime(photo.taken_at)}`),
         buttonRow(button({ label: 'Alben wählen', icon: 'folder', onClick: async () => { await albumsOfPhoto(name); } }), hide, turn, earlier, trash)) })),
     saveBar(draft));

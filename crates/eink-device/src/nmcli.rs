@@ -37,6 +37,12 @@ const PSK: &str = "802-11-wireless-security.psk";
 /// Gesamtdauer eines Verbindungsversuchs.
 const CONNECT: u64 = 60;
 const MAX_NETWORKS: usize = 40;
+/// Liest dnsmasq bei jedem Start des Hotspots (`dhcp-optsfile`), und zwar ohne
+/// root-Rechte: Die Datei muss für alle lesbar sein.
+const DHCP: &str = "hotspot-dhcp";
+/// Ohne Router und DNS nutzen Handys weiter ihr Mobilfunknetz. Android bekommt
+/// beides, sonst nimmt es das WLAN womöglich nicht an.
+const DHCP_OWN: &str = "tag:!android,option:router\ntag:!android,option:dns-server\n";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Output {
@@ -385,6 +391,14 @@ pub fn secret_line(password: &str) -> Option<String> {
     ))
 }
 
+/// Kanal 1, 6 oder 11, fest je Name. Ohne Angabe wählt NetworkManager nach dem
+/// Namen aus 1, 6, 11 und 13 (`ensure_hotspot_frequency`); 13 sehen Geräte mit
+/// amerikanischer Einstellung nicht, und Fassung 1.42 prüft nicht, ob der Rahmen
+/// dort überhaupt senden darf.
+pub fn hotspot_channel(ssid: &str) -> u8 {
+    [1, 6, 11][ssid.bytes().fold(0usize, |h, b| (h * 31 + usize::from(b)) % 9973) % 3]
+}
+
 /// Datei mit dem Passwort, nur für den eigenen Benutzer, weg nach Gebrauch.
 struct Secret(PathBuf);
 
@@ -421,6 +435,7 @@ pub struct NmCli<E: Exec = RealExec> {
     seen: HashMap<String, Seen>,
     /// Hotspot-Profil, das schon angelegt ist.
     hotspot: Option<(String, String)>,
+    radio_off: bool,
 }
 
 impl NmCli<RealExec> {
@@ -447,6 +462,7 @@ impl<E: Exec> NmCli<E> {
             watch: Watch::new(iface)?,
             seen: HashMap::new(),
             hotspot: None,
+            radio_off: false,
         })
     }
 
@@ -465,6 +481,37 @@ impl<E: Exec> NmCli<E> {
             return Err(net_error(what, &o));
         }
         Ok(String::from_utf8_lossy(&o.out).into_owned())
+    }
+
+    /// Nach [`NetControl::radio_off`] braucht die Karte einen Moment.
+    fn radio_on(&mut self) {
+        if !self.radio_off {
+            return;
+        }
+        if let Err(e) = self.ok("Funk einschalten", &["radio", "wifi", "on"], 20) {
+            log::warn!("{e}");
+            return;
+        }
+        self.radio_off = false;
+        let iface = self.iface.clone();
+        for _ in 0..10 {
+            // Ab 30 (getrennt) nimmt sie Aufträge an.
+            if self.device(&iface).is_ok_and(|d| d.state >= 30) {
+                break;
+            }
+            self.exec.pause(Duration::from_secs(1));
+        }
+    }
+
+    fn write_dhcp(&self, own: bool) -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let path = self.runtime.join(DHCP);
+        let tmp = self.runtime.join("hotspot-dhcp.tmp");
+        let _ = std::fs::remove_file(&tmp);
+        let mut f = private_file(&tmp)?;
+        f.write_all(if own { DHCP_OWN } else { "" }.as_bytes())?;
+        f.set_permissions(std::fs::Permissions::from_mode(0o644))?;
+        std::fs::rename(&tmp, &path)
     }
 
     fn device(&mut self, iface: &str) -> Result<DeviceInfo, NetError> {
@@ -488,6 +535,7 @@ impl<E: Exec> NmCli<E> {
     }
 
     fn fresh_scan(&mut self) -> Result<Vec<Seen>, NetError> {
+        self.radio_on();
         self.seen.clear();
         let first = self.wifi_list(true)?;
         if !first.is_empty() {
@@ -666,7 +714,13 @@ impl<E: Exec> NetControl for NmCli<E> {
         self.delete(ATTEMPT);
         self.delete(HOTSPOT);
         self.hotspot = None;
-        self.ok("Funk einschalten", &["radio", "wifi", "on"], 20).map(drop)
+        // Der Schalter überlebt den Neustart, ein Rahmen in Ruhe also auch.
+        self.radio_off = true;
+        self.radio_on();
+        if self.radio_off {
+            return Err(NetError("Der Funk lässt sich nicht einschalten".into()));
+        }
+        Ok(())
     }
 
     fn status(&mut self) -> Result<NetStatus, NetError> {
@@ -696,9 +750,12 @@ impl<E: Exec> NetControl for NmCli<E> {
         self.fresh_scan().map(|seen| to_list(&seen, own.as_deref()))
     }
 
-    fn hotspot_start(&mut self, ssid: &str, password: &str) -> Result<(), NetError> {
-        if let Err(e) = self.ok("Funk einschalten", &["radio", "wifi", "on"], 20) {
-            log::warn!("{e}");
+    fn hotspot_start(&mut self, ssid: &str, password: &str, own: bool) -> Result<(), NetError> {
+        // Jemand anders kann ihn ausgeschaltet haben.
+        self.radio_off = true;
+        self.radio_on();
+        if let Err(e) = self.write_dhcp(own) {
+            log::warn!("{DHCP} nicht geschrieben: {e}");
         }
         let wanted = (ssid.to_string(), password.to_string());
         if self.hotspot.as_ref() != Some(&wanted) {
@@ -706,11 +763,13 @@ impl<E: Exec> NetControl for NmCli<E> {
             self.hotspot = None;
             let address = format!("{HOTSPOT_IP}/24");
             let iface = self.iface.clone();
+            let channel = hotspot_channel(ssid).to_string();
             #[rustfmt::skip]
             let add = [
                 "connection", "add", "type", "wifi", "con-name", HOTSPOT, "ifname", &iface,
                 "autoconnect", "no", "ssid", ssid,
                 "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg",
+                "802-11-wireless.channel", &channel,
                 "802-11-wireless.powersave", "2",
                 "802-11-wireless-security.key-mgmt", "wpa-psk",
                 "802-11-wireless-security.proto", "rsn",
@@ -751,6 +810,31 @@ impl<E: Exec> NetControl for NmCli<E> {
         }
     }
 
+    fn radio_off(&mut self) -> Result<(), NetError> {
+        self.radio_off = true;
+        self.ok("Funk ausschalten", &["radio", "wifi", "off"], 20).map(drop)
+    }
+
+    fn park_known(&mut self, park: bool) -> Result<(), NetError> {
+        const KEY: &str = "connection.autoconnect";
+        let value = if park { "no" } else { "yes" };
+        // Nur ändern, was nötig ist: Jede Änderung schreibt auf die Karte.
+        let out = self.ok("Bekannte WLANs", &["-t", "-f", "UUID,AUTOCONNECT", "connection", "show"], 20)?;
+        let done: Vec<String> = out
+            .lines()
+            .map(fields)
+            .filter(|f| f.get(1).is_some_and(|v| v == value))
+            .map(|mut f| f.swap_remove(0))
+            .collect();
+        let mut result = Ok(());
+        for p in self.profiles()?.into_iter().filter(|p| !done.contains(&p.uuid)) {
+            if let Err(e) = self.ok("Bekanntes WLAN", &["connection", "modify", "uuid", &p.uuid, KEY, value], 20) {
+                result = Err(e);
+            }
+        }
+        result
+    }
+
     fn hotspot_clients(&mut self) -> u32 {
         let iface = self.iface.clone();
         let out = self.exec.stations(&iface).unwrap_or_default();
@@ -771,6 +855,7 @@ impl<E: Exec> NetControl for NmCli<E> {
     }
 
     fn retry_known(&mut self) -> Result<Option<IpAddr>, NetError> {
+        self.radio_on();
         if let Some(ip) = self.reachable()? {
             return Ok(Some(ip));
         }

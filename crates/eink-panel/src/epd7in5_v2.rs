@@ -306,6 +306,58 @@ impl<T: Transport> Epd7in5V2<T> {
         self.cmd(0x92, &[])
     }
 
+    /// Write both memories completely (after `init_part` or `init_registers`)
+    /// and switch the high voltages off, ready for [`Self::load_tick`].
+    /// Buffers: 1 = black.
+    pub(crate) fn begin_ticks(&mut self, shown: &[u8]) -> Result<()> {
+        check(shown, MONO_BYTES)?;
+        self.partial_data_format()?;
+        let white = invert(shown);
+        self.cmd(0x10, &[])?;
+        self.0.data(&white)?;
+        self.cmd(0x13, &[])?;
+        self.0.data(&white)?;
+        self.voltages_off()
+    }
+
+    /// Transfer old and new content of `window` only, 1 = black.
+    pub(crate) fn load_tick(&mut self, old: &[u8], new: &[u8], window: Window) -> Result<()> {
+        let n = window.bytes()?;
+        check(old, n)?;
+        check(new, n)?;
+        self.partial_window(window)?;
+        self.cmd(0x10, &[])?;
+        self.0.data(&invert(old))?;
+        self.cmd(0x13, &[])?;
+        self.0.data(&invert(new))
+    }
+
+    /// High voltages on. Unlike `power_up` without the fixed 100 ms.
+    pub(crate) fn voltages_on(&mut self) -> Result<()> {
+        self.cmd(0x04, &[])?;
+        self.wait_quick()
+    }
+
+    /// Refresh the loaded window.
+    pub(crate) fn drive_tick(&mut self) -> Result<()> {
+        self.cmd(0x12, &[])?;
+        self.wait_quick()
+    }
+
+    /// High voltages off. The controller keeps registers and memory
+    /// (UC8179 datasheet, R02H), so the next tick needs no new initialisation.
+    pub(crate) fn voltages_off(&mut self) -> Result<()> {
+        self.cmd(0x92, &[])?;
+        self.cmd(0x02, &[])?;
+        self.wait_quick()
+    }
+
+    /// BUSY falls a little after the command (0.2 ms in the reference).
+    fn wait_quick(&mut self) -> Result<()> {
+        self.0.delay(Duration::from_millis(5));
+        wait_idle(&mut self.0, Some(0x71))
+    }
+
     /// Border floating, new data copied to old after the refresh, 1 = white.
     fn partial_data_format(&mut self) -> Result<()> {
         self.cmd(0x50, &[0xA9, 0x07])

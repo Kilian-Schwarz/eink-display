@@ -6,6 +6,9 @@
 //! fast                 one shortened full refresh (7in5)
 //! partial-clock        one full refresh, then a clock and test fields (7in5)
 //! gray4-then-partial   the same clock on a 4 gray image (7in5)
+//! gray-clock           the same, 6 partial refreshes at most, half a minute to
+//!                      look at it, then a full refresh again
+//!   --partial <1|2|3>  waveform of the partial refreshes over gray, 1 by default
 //!   --steps <n>        number of partial refreshes, 5 by default
 //!   --pause <s>        seconds between them, 5 by default
 //! --source <auto|memory|registers>   where 4 gray and partial waveforms come
@@ -25,14 +28,14 @@ use std::time::Duration;
 
 use eink_panel::{
     detect, read_controller, ControllerInfo, Mode, Model, Options, Panel, Recorder, Source,
-    Transport, Trigger, Verdict, Waveform, Window, GRAY4_DEMO, GRAY4_FACTORY, HEIGHT,
+    Transport, Trigger, Verdict, Waveform, Window, GRAY4_DEMO, GRAY4_FACTORY, HEIGHT, OVER_GRAY, PARTIAL_OVER_GRAY,
     PIXELS, WIDTH,
 };
 
 const USAGE: &str = "usage: panel_test [--dry-run] [--model 7in5|7in3e] [--mono] \
                      [--steps <n>] [--pause <s>] gray4-bars | mono-bars | image <file.pgm> | \
-                     clear | fast | partial-clock | gray4-then-partial | sensor [dump.bin] | \
-                     detect [dump.txt] | waveforms; options --source --gray --vcom --slow: see the source file";
+                     clear | fast | partial-clock | gray4-then-partial | gray-clock | sensor [dump.bin] | \
+                     detect [dump.txt] | waveforms; options --source --gray --partial --vcom --slow: see the source file";
 
 enum Job {
     Frame(Mode, Vec<u8>),
@@ -44,6 +47,8 @@ enum Job {
         base: Vec<u8>,
         steps: u32,
         pause: Duration,
+        /// Look at it, then one more full refresh.
+        close: bool,
     },
     Sensor(Option<String>),
     Detect(Option<String>),
@@ -251,11 +256,13 @@ fn dither(mut v: Vec<f32>, levels: u8) -> Vec<u8> {
 struct Setup {
     source: Source,
     gray: Waveform,
+    partial: Waveform,
 }
 
 fn run<T: Transport>(panel: &mut Panel<T>, setup: Setup, job: Job) -> eink_panel::Result<()> {
     panel.set_source(setup.source);
     panel.set_gray_waveform(setup.gray);
+    panel.set_over_gray_waveform(setup.partial);
     let start = std::time::Instant::now();
     run_job(panel, job)?;
     eprintln!("done in {:.1} s", start.elapsed().as_secs_f32());
@@ -276,6 +283,7 @@ fn run_job<T: Transport>(panel: &mut Panel<T>, job: Job) -> eink_panel::Result<(
             base,
             steps,
             pause,
+            close,
         } => {
             panel.show(mode, &with_clock(base.clone(), 0, mode), options)?;
             // Asked for on the command line, so the limit is up to the user.
@@ -292,6 +300,11 @@ fn run_job<T: Transport>(panel: &mut Panel<T>, job: Job) -> eink_panel::Result<(
                     34 + step % 26,
                     start.elapsed().as_secs_f32()
                 );
+            }
+            if close {
+                eprintln!("look at black, white and the gray around the clock, 30 s");
+                panel.transport_mut().delay(Duration::from_secs(30));
+                panel.show(mode, &with_clock(base, steps, mode), options)?;
             }
             Ok(())
         }
@@ -393,6 +406,7 @@ fn app() -> Result<(), Box<dyn Error>> {
     let (mut steps, mut pause) = (5, 5);
     let (mut source, mut gray) = (Source::Auto, GRAY4_FACTORY);
     let (mut vcom, mut slow) = (0x30, false);
+    let mut partial = PARTIAL_OVER_GRAY;
     let mut words = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -412,6 +426,14 @@ fn app() -> Result<(), Box<dyn Error>> {
                 gray = match args.next().as_deref() {
                     Some("factory") => GRAY4_FACTORY,
                     Some("demo") => GRAY4_DEMO,
+                    _ => return Err(USAGE.into()),
+                }
+            }
+            "--partial" => {
+                partial = match args.next().as_deref() {
+                    Some("1") => OVER_GRAY[0],
+                    Some("2") => OVER_GRAY[1],
+                    Some("3") => OVER_GRAY[2],
                     _ => return Err(USAGE.into()),
                 }
             }
@@ -441,12 +463,14 @@ fn app() -> Result<(), Box<dyn Error>> {
         gray = gray.slow()?;
     }
     if words == ["waveforms"] {
-        println!("gray4, {} ms", gray.millis());
-        print_tables(gray.tables());
+        for (name, w) in [("gray4", &gray), ("partial", &partial)] {
+            println!("{name}, {} ms", w.millis());
+            print_tables(w.tables());
+        }
         return Ok(());
     }
-    let setup = Setup { source, gray };
-    let special = ["fast", "partial-clock", "gray4-then-partial", "sensor"];
+    let setup = Setup { source, gray, partial };
+    let special = ["fast", "partial-clock", "gray4-then-partial", "gray-clock", "sensor"];
     if model == Model::Epd7in3e && words.iter().any(|w| special.contains(&w.as_str())) {
         return Err("this job needs the 7.5 inch panel".into());
     }
@@ -464,12 +488,21 @@ fn app() -> Result<(), Box<dyn Error>> {
             base: vec![1; PIXELS],
             steps,
             pause: Duration::from_secs(pause),
+            close: false,
+        },
+        ["gray-clock"] => Job::Clock {
+            mode: Mode::Gray4,
+            base: gray4_bars(),
+            steps: steps.min(6),
+            pause: Duration::from_secs(pause),
+            close: true,
         },
         ["gray4-then-partial"] => Job::Clock {
             mode: Mode::Gray4,
             base: gray4_bars(),
             steps,
             pause: Duration::from_secs(pause),
+            close: false,
         },
         ["detect"] => Job::Detect(None),
         ["detect", dump] => Job::Detect(Some(dump.into())),

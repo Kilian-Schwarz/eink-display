@@ -44,6 +44,10 @@ pub struct PhotoExtra {
     pub adjust: Option<AdjustProps>,
     #[serde(default)]
     pub taken_at: Option<jiff::Timestamp>,
+    /// Name in der Galerie. Erscheint nie im Bild.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Text, der unten links ins Bild gezeichnet wird.
     #[serde(default)]
     pub caption: String,
     /// Grad im Uhrzeigersinn: 0, 90, 180 oder 270. Das Original bleibt, wie es

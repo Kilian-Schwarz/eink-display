@@ -349,6 +349,8 @@ img[data-nochmal="da"] { visibility: visible; }
 .panel--gross .panel__rahmen { padding: 8px; background: var(--leiste); box-shadow: var(--schatten); }
 .panel--gross .panel__passepartout { padding: var(--passepartout, 28px); background: var(--passepartout-farbe); box-shadow: inset 0 2px 5px rgb(18 35 31 / .35); }
 .panel--gross .panel__glas { box-shadow: 0 0 0 1px #8d9691; }
+/* Papier des Displays: Weiß als 240, etwas dunkler als das Passepartout. Schwarz bleibt. */
+.panel--gross:not([data-leer="ja"]) canvas { filter: brightness(.94); }
 @media (min-width: 840px) { .panel--gross .panel__rahmen { padding: 12px; } }
 .lupe { overflow: auto; max-height: 65dvh; overscroll-behavior: contain; }
 .lupe .panel { width: max-content; }
@@ -384,6 +386,7 @@ img[data-nochmal="da"] { visibility: visible; }
 /* --- Anmeldung: das Formular hängt im Rahmen --- */
 .anmeldung__bild { display: grid; place-items: center; min-height: 100dvh; padding: var(--a16); }
 .anmeldung__blatt { display: grid; gap: var(--a16); width: 100%; max-width: 27rem; padding: var(--a32) var(--a24); border: 10px solid var(--leiste); background: var(--flaeche); box-shadow: var(--schatten); }
+.anmeldung__blatt .aufklapper { margin-top: 0; }
 .anmeldung__blatt h1 { font-size: var(--t-gross); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
@@ -393,3 +396,22 @@ img[data-nochmal="da"] { visibility: visible; }
 .ordner-wahl { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a8); }
 .ordner-wahl .aufklapper { margin: 0; max-width: none; border: 1px solid var(--linie); }
 .ordner-wahl .aufklapper__inhalt { padding-block: 0 var(--a8); }
+
+/* Zugangskarte: am Bildschirm Vorschau, auf Papier allein auf dem Blatt */
+.zugangskarte { box-sizing: border-box; width: min(100%, 95mm); padding: 5mm; border: 1px dashed #555; background: #fff; color: #000; font-size: 13px; line-height: 1.35; }
+.zugangskarte h3 { margin: 0 0 3mm; font-size: 17px; }
+.zugangskarte h4 { margin: 3mm 0 0; font-size: 13px; }
+.zugangskarte p, .zugangskarte ol, .zugangskarte dl { margin: 1mm 0 0; }
+.zugangskarte ol { padding-left: 5mm; list-style: decimal; }
+.zugangskarte dl > div { display: flex; gap: 2mm; padding: .5mm 0; }
+.zugangskarte dt { flex: 0 0 18mm; }
+.zugangskarte dd { margin: 0; flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+.zugangskarte__oben { display: grid; grid-template-columns: 32mm 1fr; gap: 3mm; align-items: center; }
+.zugangskarte__oben svg { display: block; width: 32mm; height: 32mm; }
+.zugangskarte__linie { display: block; height: 5mm; border-bottom: 1px solid #000; }
+.druckblatt { display: none; }
+@media print {
+  .druckt-karte body > :not(.druckblatt) { display: none !important; }
+  .druckt-karte, .druckt-karte body { background: #fff !important; }
+  .druckt-karte .druckblatt { display: block; }
+}
