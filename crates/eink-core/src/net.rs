@@ -100,4 +100,6 @@ pub struct UpdateInfo {
     pub url: String,
     pub signature: String,
     pub size: u64,
+    /// SHA-256 des Archivs, 64 kleine Hexziffern.
+    pub sha256: String,
 }

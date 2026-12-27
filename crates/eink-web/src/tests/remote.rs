@@ -58,7 +58,7 @@ fn no_password_no_remote_access() {
     let s = open(false);
     assert_eq!(s.get("/api/designs").status, 200, "zu Hause wie bisher");
     tunnel(&s);
-    for path in ["/", "/login", "/designer", "/api/designs", "/api/auth/status", "/static/js/core/app.js"] {
+    for path in ["/", "/login", "/designer", "/api/designs", "/api/auth/status", "/static/css/icon.svg"] {
         let r = s.get(path);
         assert_eq!(r.status, 403, "{path}");
         assert!(r.text().contains("Passwort"), "{path}");

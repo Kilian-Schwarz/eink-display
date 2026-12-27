@@ -1,7 +1,7 @@
-# Prüft und baut das Rust-Programm. Veröffentlicht und signiert nichts: Der
-# Signaturschlüssel liegt nicht bei GitHub, Releases entstehen mit
-# packaging/release/release.sh auf dem Mac.
-name: pruefen
+# Checks and builds the Rust program. Publishes and signs nothing: the signing
+# key is not stored on GitHub, releases are made with
+# packaging/release/release.sh on a Mac.
+name: check
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pruefen-${{ github.ref }}
+  group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -35,7 +35,7 @@ jobs:
           grep -E ': error' clippy.log | sed 's/^/::error::/' || true
           exit "$rc"
       - name: cargo test
-        # Rote Tests auch als Anmerkung, die ohne Anmeldung lesbar ist.
+        # Failed tests also become annotations, readable without signing in.
         run: |
           rc=0
           cargo test --locked --workspace --no-fail-fast >test.log 2>&1 || rc=$?
@@ -47,7 +47,7 @@ jobs:
         run: |
           shellcheck -s dash -e SC2015 packaging/eink-launch packaging/eink-rescue
           shellcheck -S error packaging/*.sh packaging/release/*.sh packaging/test/*.sh
-      # Unit-Dateien gegen das echte systemd; die Programme fehlen hier.
+      # Unit files against the real systemd; the programs are stubbed here.
       - name: systemd-analyze verify
         run: |
           sudo install -d /usr/lib/eink
@@ -64,8 +64,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       - run: cargo build --manifest-path packaging/test/updater/Cargo.toml
-      - name: Fehlertest der Updates
-        # Fehler auch als Anmerkung, die ohne Anmeldung lesbar ist.
+      - name: Update failure test
+        # Errors also become annotations, readable without signing in.
         run: |
           rc=0
           EINK_TESTUPDATER="$PWD/packaging/test/updater/target/debug/eink-testupdater" packaging/test/fehlertest.sh >test.log 2>&1 || rc=$?
@@ -90,16 +90,16 @@ jobs:
       - run: python3 -m venv ~/zig && ~/zig/bin/pip install cargo-zigbuild==0.25.0 ziglang==0.16.0
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-user binutils-arm-linux-gnueabihf
       - run: PATH="$HOME/zig/bin:$PATH" cargo zigbuild --locked --release -p eink-app --target ${{ matrix.target }}
-      - name: Architektur, statisch, Größe
+      - name: Architecture, static linking, size
         run: python3 packaging/release/check_elf.py ${{ matrix.name }} target/${{ matrix.target }}/release/eink
-      # Zweite Meinung zum eigenen Prüfskript: v6, nicht v7.
+      # Second opinion on our own check script: v6, not v7.
       - name: readelf
         if: matrix.name == 'armv6'
         run: |
           arm-linux-gnueabihf-readelf -A target/${{ matrix.target }}/release/eink | tee /tmp/attr
           grep -Eq 'Tag_CPU_arch: v6(K|KZ)?$' /tmp/attr
-      # Ein ARMv7-Befehl endet auf dem arm1176 mit „Illegal instruction“.
-      - name: Start wie auf dem Zero W
+      # On the arm1176 an ARMv7 instruction ends in "Illegal instruction".
+      - name: Start as on the Zero W
         run: |
           eink="${{ matrix.run }} target/${{ matrix.target }}/release/eink"
           $eink --version
@@ -119,6 +119,6 @@ jobs:
           wait "$pid"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: eink-${{ matrix.name }}-unsigniert
+          name: eink-${{ matrix.name }}-unsigned
           path: target/${{ matrix.target }}/release/eink
           retention-days: 7

@@ -89,7 +89,7 @@ export function placeSection(draft, signalAbort) {
 }
 
 /** Speichert sofort, nicht mit der Leiste: Die Liste hat ihren eigenen Dialog mit „Rückgängig“. */
-export const peopleSection = (signalAbort) => section({ title: 'Geburtstage und Jahrestage', children: card(peopleRow({ signal: signalAbort })) });
+export const peopleSection = (signalAbort, known, onChange) => section({ title: 'Geburtstage und Jahrestage', children: card(peopleRow({ signal: signalAbort, known, onChange })) });
 
 export function wifiSection(draft, { wifi, managed, away }) {
   const fast = switchField({

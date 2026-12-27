@@ -1,9 +1,15 @@
 .device { display: grid; grid-template-columns: minmax(0, 42rem); }
-.device > .abschnitt { margin-top: var(--a48); }
-.device > .abschnitt:first-child { margin-top: 0; }
-.device > .device-selten { margin: var(--a48) 0 var(--a12); }
-.device > .aufklapper { margin-top: var(--a12); }
+.device--alle { grid-template-columns: minmax(0, 1fr); }
 .device > .speicherleiste { margin-top: var(--a24); }
+/* Der Name des Abschnitts steht schon als Seitentitel oben, für Vorleser bleibt er als Zwischenebene. */
+.device-teil > .abschnitt__kopf, .device-teil > .abschnitt:first-child > .abschnitt__kopf { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.device-teil > .karte { display: grid; gap: var(--a24); }
+.device-uebersicht { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a24); }
+.device-uebersicht > .abschnitt { margin: 0; }
+.device-uebersicht .karte { padding-block: 0; gap: 0; }
+.device > .device-teil { margin-top: 0; }
+.device-teil > .karte + .karte { margin-top: var(--a16); }
+@media (min-width: 60rem) { .device-uebersicht { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 72rem; gap: var(--a32); } .device-oben { grid-column: 1 / -1; } }
 .device-teil { border-radius: var(--rund); }
 .device-teil:focus { outline: none; }
 .device-teil--ziel { animation: device-ziel 2.4s ease-out; }
@@ -83,4 +89,3 @@
 @media (min-width: 40rem) { .device-zugang { grid-template-columns: 13rem minmax(0, 1fr); } }
 .device-teil .stapel > .aufklapper { margin-top: 0; }
 .device-teil .feld > .knopfreihe { margin-top: var(--a8); }
-.device > .meldung { margin-top: var(--a32); }

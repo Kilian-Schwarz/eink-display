@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use eink_core::ports::{DevicePort, HotspotConfig, HotspotStatus, InstalledVersion, PortError, RestoreReport, SetupProgress, UpdateStatus};
 use eink_core::{Clock, Credentials, NetStatus, Store, UpdateChannel, UpdateInfo};
-use eink_device::update::{newer, valid_version, write_file, Config, Fetch, SignedUpdater, Step, PUBLIC_KEY};
+use eink_device::update::{newer, valid_version, write_file, Config, Fetch, SignedUpdater, Step};
+#[cfg(not(feature = "updatetest"))]
+use eink_device::update::PUBLIC_KEY;
 use eink_device::Updater;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
@@ -68,7 +70,7 @@ impl Https {
         let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(Arc::new(provider)).build();
         let config = Agent::config_builder()
             .tls_config(tls)
-            .https_only(true)
+            .https_only(cfg!(not(feature = "updatetest")))
             .max_redirects(5)
             .timeout_resolve(Some(Duration::from_secs(15)))
             .timeout_connect(Some(Duration::from_secs(30)))
@@ -81,11 +83,36 @@ impl Https {
 
 impl Fetch for Https {
     fn open(&mut self, url: &str) -> Result<Box<dyn Read>, String> {
+        #[cfg(feature = "updatetest")]
+        let url = &testweg::url(url);
         let response = self.0.get(url).call().map_err(|e| {
             log::warn!("Updateserver: {e}");
+            if matches!(e, ureq::Error::StatusCode(404)) {
+                return "Für diesen Rahmen ist noch keine neue Version veröffentlicht.".to_string();
+            }
             "Der Updateserver ist gerade nicht erreichbar.".to_string()
         })?;
         Ok(Box::new(response.into_body().into_reader()))
+    }
+}
+
+/// Für den Durchlauf am Rechner (`packaging/test/durchlauf.py`): eigener
+/// Schlüssel und ein Server auf diesem Rechner statt GitHub. Gibt es nur in
+/// Entwicklungsbauten; `check_elf.py` sucht zusätzlich nach den Namen.
+#[cfg(feature = "updatetest")]
+mod testweg {
+    #[cfg(any(feature = "betrieb", not(debug_assertions)))]
+    compile_error!("updatetest darf nie in eine Ausgabe für Rahmen.");
+
+    pub fn key() -> Option<[u8; 32]> {
+        let hex = std::env::var("EINK_TEST_UPDATE_KEY").ok()?;
+        let bytes: Option<Vec<u8>> = (0..32).map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()).collect();
+        bytes?.try_into().ok()
+    }
+
+    pub fn url(url: &str) -> String {
+        let base = std::env::var("EINK_TEST_UPDATE_BASE").unwrap_or_default();
+        url.replacen("https://github.com", &base, 1)
     }
 }
 
@@ -97,6 +124,10 @@ fn signed(root: &Path, channel: UpdateChannel, mut progress: Progress, restart: 
     let mut config = Config::new(root, env!("CARGO_PKG_VERSION"));
     if channel == UpdateChannel::Preview {
         config = config.preview();
+    }
+    #[cfg(feature = "updatetest")]
+    {
+        config.key = testweg::key();
     }
     let mut u = SignedUpdater::new(config, Box::new(Https::new()), restart);
     u.cut = Box::new(move |step| {
@@ -143,7 +174,11 @@ fn mtime(path: &Path) -> Option<Timestamp> {
 impl Updates {
     pub fn system(store: Store, clock: Arc<dyn Clock>, seed: u64, own: Own) -> Arc<Self> {
         let make: Make = Box::new(|root, channel, progress| Box::new(signed(root, channel, progress, Box::new(restart_soon))));
-        Self::with(root(), store, clock, seed, PUBLIC_KEY.is_some(), make, own)
+        #[cfg(not(feature = "updatetest"))]
+        let enabled = PUBLIC_KEY.is_some();
+        #[cfg(feature = "updatetest")]
+        let enabled = testweg::key().is_some();
+        Self::with(root(), store, clock, seed, enabled, make, own)
     }
 
     /// Mit eigenem Updater, für Tests.

@@ -1,12 +1,12 @@
-//! Packt die Oberfläche unter `assets/` ins Programm: je Datei Inhalt,
-//! gzip-Fassung (falls kleiner), ETag und für HTML die Prüfsummen der
+//! Packt die Oberfläche unter `assets/` ins Programm: je Datei der Inhalt genau
+//! einmal (mit gzip, falls das kleiner ist), ETag und für HTML die Prüfsummen der
 //! eingebetteten Skripte und Stile für die Inhalts-Sicherheitsrichtlinie.
 //!
 //! Dazu ein Bündel (`pack`): alle ES-Module in `js/alles.js`, alle Stile in
-//! `css/alles.css`, alle Vorlagen in `templates/alle.json`. `index.html` und
-//! `login.html` verweisen darauf unter `/static/v-<kennung>/`; die Kennung
-//! ändert sich mit dem Inhalt, darum darf der Browser alles behalten.
-//! Entwicklungsserver und Tests nehmen die Einzeldateien.
+//! `css/alles.css`. `index.html` und `login.html` verweisen darauf unter
+//! `/static/v-<kennung>/`; die Kennung ändert sich mit dem Inhalt, darum darf
+//! der Browser alles behalten. Was im Bündel steckt, kommt nicht noch einmal
+//! einzeln ins Programm; der Entwicklungsserver liest die Quellen von der Platte.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -42,18 +42,12 @@ fn main() {
     let mut code = format!("pub static VERSION: &str = {version:?};\n");
     code.push_str("pub static ASSETS: &[Asset] = &[\n");
     for (i, (name, data)) in all.iter().enumerate() {
-        let plain = out.join(format!("asset-{i}"));
-        fs::write(&plain, data).unwrap();
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         gz.write_all(data).unwrap();
         let gz = gz.finish().unwrap();
-        let gzip = if gz.len() < data.len() {
-            let p = out.join(format!("asset-{i}.gz"));
-            fs::write(&p, &gz).unwrap();
-            format!("Some(include_bytes!({:?}))", p.display().to_string())
-        } else {
-            "None".into()
-        };
+        let (kind, bytes) = if gz.len() < data.len() { ("Gzip", &gz) } else { ("Plain", data) };
+        let file = out.join(format!("asset-{i}"));
+        fs::write(&file, bytes).unwrap();
         let (scripts, styles) = if name.ends_with(".html") {
             let text = String::from_utf8_lossy(data);
             (hashes(&text, "script"), hashes(&text, "style"))
@@ -62,10 +56,11 @@ fn main() {
         };
         writeln!(
             code,
-            "Asset {{ path: {name:?}, etag: {etag:?}, plain: include_bytes!({plain:?}), \
-             gzip: {gzip}, scripts: {scripts:?}, styles: {styles:?} }},",
+            "Asset {{ path: {name:?}, etag: {etag:?}, size: {size}, \
+             content: Content::{kind}(include_bytes!({file:?})), scripts: {scripts:?}, styles: {styles:?} }},",
             etag = format!("\"{:016x}\"", fnv(data)),
-            plain = plain.display().to_string(),
+            size = data.len(),
+            file = file.display().to_string(),
         )
         .unwrap();
     }
@@ -187,12 +182,10 @@ fn pack(all: &mut Files) -> String {
         css.push('\n');
         css.push_str(&part);
     }
-    let templates = templates(all);
+    // Einzeln ruft sie niemand mehr ab.
+    all.retain(|n, _| n != "css/app.css" && !(n.starts_with("js/") && (n.ends_with(".js") || n.ends_with(".css"))));
     all.insert("js/alles.js".into(), js.into_bytes());
     all.insert("css/alles.css".into(), css.into_bytes());
-    if let Some(t) = templates {
-        all.insert("templates/alle.json".into(), t.into_bytes());
-    }
 
     // Über alles, was unter der Kennung ausgeliefert wird.
     let mut every = Vec::new();
@@ -227,18 +220,6 @@ fn no_cycle(graph: &BTreeMap<String, Vec<String>>, name: &str, path: &mut Vec<St
         no_cycle(graph, n, path);
     }
     path.pop();
-}
-
-/// Verzeichnis und Vorlagen in einer Datei, so wie `baukasten/vorlagen.js` sie verbindet.
-fn templates(all: &Files) -> Option<String> {
-    let mut list = Vec::new();
-    for (entry, path) in template_entries(all) {
-        let design = std::str::from_utf8(all.get(&format!("{path}.json"))?).ok()?;
-        let body = design.trim().strip_prefix('{')?.strip_suffix('}')?.trim_end();
-        // Der spätere Schlüssel gewinnt: Name und Text aus dem Verzeichnis.
-        list.push(format!("{{{body},{}", &entry[1..]));
-    }
-    Some(format!("[{}]", list.join(",")))
 }
 
 fn fnv(data: &[u8]) -> u64 {

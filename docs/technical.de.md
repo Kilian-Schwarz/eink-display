@@ -1,5 +1,7 @@
 # Technik
 
+[English](technical.md) · Deutsch
+
 `cargo test --workspace` läuft auf Mac und Linux ohne Display. Oberfläche ausprobieren, die Bilder landen als PNG im Ordner:
 
 ```

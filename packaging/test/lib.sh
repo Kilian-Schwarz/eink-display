@@ -180,10 +180,12 @@ publish() {
 }
 offer() {
     python3 "$HERE/../release/pack.py" "$W/build/eink" "$W/www/eink-$1.tar.gz"
-    { printf 'eink-update-v1\n%s\ntest\n' "$1"; cat "$W/www/eink-$1.tar.gz"; } >"$W/msg"
+    size=$(wc -c <"$W/www/eink-$1.tar.gz" | tr -d ' ')
+    sum=$(shasum -a 256 "$W/www/eink-$1.tar.gz" | cut -d' ' -f1)
+    printf 'eink-update-v2\n%s\ntest\nstabil\n%s\n%s\n4\nTest' "$1" "$size" "$sum" >"$W/msg"
     sig=$("$OPENSSL" pkeyutl -sign -rawin -inkey "$W/$2.pem" -in "$W/msg" | xxd -p -c 128)
-    printf '{"version":"%s","notes":"Test","url":"https://github.com/eink-%s.tar.gz","signature":"%s","size":%s}' \
-        "$3" "$1" "$sig" "$(wc -c <"$W/www/eink-$1.tar.gz" | tr -d ' ')" >"$W/www/update-test.json"
+    printf '{"version":"%s","notes":"Test","url":"https://github.com/eink-%s.tar.gz","signature":"%s","size":%s,"sha256":"%s"}' \
+        "$3" "$1" "$sig" "$size" "$sum" >"$W/www/update-test.json"
 }
 # update <laufende version> [schritt]: Ende des Updaters in $rc, Text in $msg
 update() {

@@ -51,6 +51,10 @@ impl Catalog for Store {
     fn album(&self, id: &str) -> Vec<PhotoKey> {
         self.album_photos(id)
     }
+
+    fn photo_exists(&self, name: &str) -> bool {
+        self.image_path(name).is_ok_and(|p| p.is_file())
+    }
 }
 
 /// Dekodiert bei jedem Aufruf neu; Zwischenspeichern ist Sache des Aufrufers.

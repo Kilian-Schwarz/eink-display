@@ -411,6 +411,18 @@ fn show_now_waits_30_seconds_and_survives_a_restart() {
 }
 
 #[test]
+fn a_hidden_photo_shows_when_a_human_picks_it() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.run(Duration::from_secs(60));
+    let jpg = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../eink-core/tests/data/zweifarbig.jpg")).unwrap();
+    let name = r.store.add_image("herz.jpg", &jpg, r.clock.now()).unwrap().filename;
+    r.store.edit_photos(|b| b.photos.entry(name.clone()).or_default().hidden = true).unwrap();
+    r.show(OverrideShow::Show(Show::Photo { name: name.clone() }), None);
+    r.run(Duration::from_secs(120));
+    assert_eq!(r.page().unwrap().page, Target::Photo(name));
+}
+
+#[test]
 fn pause_keeps_the_page_and_removes_the_clock() {
     let mut r = Rig::new("2027-03-01T10:01:00+01:00", clock_design());
     r.run(Duration::from_secs(300));

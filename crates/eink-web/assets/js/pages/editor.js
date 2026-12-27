@@ -259,7 +259,9 @@ function build(ctx, id, { design, context, fonts }) {
   const chooseElement = async () => {
     const groups = [...new Set(Object.values(ELEMENTS).map((x) => x.group))];
     const picked = await openDialog({ title: 'Was möchtest du hinzufügen?', wide: true, body: (d) => h('div', { class: 'stapel' }, groups.map((g) => [h('h3', null, g), h('div', { class: 'pages-arten' }, [...Object.entries(ELEMENTS), ...Object.entries(VARIANTS)].filter(([, x]) => x.group === g).map(([key, x]) => h('button', { class: 'pages-art', type: 'button', on: { click: () => d.close(key) } }, icon(x.icon), h('span', null, h('strong', null, x.name), h('small', null, x.about)))))])) }).result;
-    if (!picked) return;
+    if (picked) await addElement(picked);
+  };
+  const addElement = async (picked) => {
     const type = VARIANTS[picked]?.type || picked;
     let props = {};
     if (picked === 'diashow') { const p = await slideshowDialog({ title: 'Diashow hinzufügen', submit: 'Diashow einfügen', empty: true }); if (!p) return; ed.know(p); props = photoProps({ album: p.album, first: p.first, everyMinutes: p.every, order: p.order }); }
@@ -365,7 +367,12 @@ function build(ctx, id, { design, context, fonts }) {
   preview(0);
   const brought = takeFor(id);
   if (brought) { const before = model.content(draft.value); const n = place(brought); offerUndo(before, `${n} eingefügt`); }
-  const { vorlage } = ctx.route.query;
+  const { vorlage, dazu } = ctx.route.query;
+  // Von „Kalender verbinden“: das Element ergänzen, beim Neuladen nicht noch einmal.
+  if (Object.hasOwn(ELEMENTS, dazu || '')) {
+    const there = ed.elements().find((x) => kindOf(x) === dazu && model.isVisible(x));
+    if (there) { inspector.openTab('content'); ed.select([there.id]); } else addElement(dazu).catch((error) => { say(problem(error)); });
+  }
   if (vorlage) say(notice({ kind: 'info', title: 'Du änderst deine Vorlage', text: 'Gestalte sie hier und speichere sie dann als Vorlage. Dieser Entwurf verschwindet danach.', actions: button({ label: 'Vorlage speichern', small: true, onClick: () => asTemplate(vorlage) }) }));
   // Aus einer Auswahl heraus angelegt: Hier geht es dorthin zurück.
   const back = way.pending(id);

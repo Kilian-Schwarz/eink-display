@@ -32,6 +32,18 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
 });
 
+/** Steht das Gewünschte wirklich am Display? Bei Alben sucht der Rahmen das Foto aus, dort zählt nur, dass die Auswahl gilt. */
+export function isShowing(status, override) {
+  const { page, reason } = status.shown || {};
+  if (!page) return false;
+  const show = override?.show;
+  if (!show || show.hold) return true;
+  if (reason?.kind !== 'override') return false;
+  if (show.type === 'photo') return page.photo === show.name;
+  if (show.type === 'design') return page.design === show.id;
+  return true;
+}
+
 /**
  * Zeigt etwas auf dem Rahmen und begleitet den Wechsel bis zur Bestätigung vom Display.
  *   override: { show: { type: 'photo', name } | { type: 'design', id } | { type: 'album', id } | { hold: true }, until? }
@@ -70,8 +82,12 @@ export async function showNow(override, onState = () => {}, { signal } = {}) {
         if (Date.now() > limit) throw new ApiError('timeout', 'Der Rahmen hat den Wechsel nicht bestätigt. Sieh nach, ob das neue Bild zu sehen ist.');
         continue;
       }
-      if (refreshing || (!moving && now.shown?.hash !== before?.hash) || now.shown?.since !== before?.since) { say('done', 'Ist jetzt auf dem Rahmen zu sehen.'); return true; }
-      if (Date.now() > settle) { say('done', 'Der Rahmen zeigt dieses Bild schon.'); return true; }
+      // Nur melden, was das Display bestätigt: Dazwischen kann auch bloß die Uhr weitergesprungen sein.
+      const there = isShowing(now, override);
+      if (there && (refreshing || (!moving && now.shown?.hash !== before?.hash) || now.shown?.since !== before?.since)) { say('done', 'Ist jetzt auf dem Rahmen zu sehen.'); return true; }
+      if (there && Date.now() > settle) { say('done', 'Der Rahmen zeigt dieses Bild schon.'); return true; }
+      refreshing = false;
+      if (Date.now() > limit) throw new ApiError('timeout', 'Der Rahmen hat das Bild nicht gewechselt. Tippe noch einmal auf „Jetzt anzeigen“. Hilft das nicht, zieh kurz den Stecker und warte zwei Minuten.');
     }
   } catch (error) {
     if (isAborted(error)) return false;

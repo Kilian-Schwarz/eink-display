@@ -122,7 +122,7 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
         for (let i = 0; i < 80; i++) { if ((await at()).startsWith(text)) return ring(); await page.keyboard.press('Tab'); }
         throw new Error(`mit Tab nicht erreicht: ${text}`);
       };
-      await part.locator('summary').first().focus();
+      await page.locator('#titel').focus();
       check(await tabTo('Einzelheiten'), `Tastatur ${width}: Fokus auf Einzelheiten sichtbar`);
       await page.keyboard.press('Enter');
       check(await tabTo('Technische Diagnose erlauben'), `Tastatur ${width}: Fokus auf dem Schalter sichtbar`);
@@ -138,7 +138,7 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
       await page.keyboard.press('Space');
       await part.getByText('Erlaubt bis').waitFor({ state: 'detached' });
       check(await part.getByText('Gestartet: 2').isVisible(), `Tastatur ${width}: ausgeschaltet, die Liste bleibt offen`);
-      await tabTo('Ausschalten').catch(() => part.locator('summary').first().focus().then(() => tabTo('Ausschalten')));
+      await tabTo('Ausschalten').catch(() => page.locator('#titel').focus().then(() => tabTo('Ausschalten')));
       await page.keyboard.press('Enter');
       await part.getByText('Ausgeschaltet').first().waitFor();
       check(await page.evaluate(() => document.activeElement !== document.body), `Tastatur ${width}: nach dem Ausschalten geht der Fokus nicht verloren`);
@@ -171,6 +171,7 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
     await fetch(`${BASE}/dev/geraet?frueher=900`);
     for (const width of [390, 1440]) {
       const { context, page } = await open(width);
+      await page.goto(`${BASE}/designer#geraet/display`);
       const shot = async (name) => {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         check(wide <= 0, `Display ${name} ${width}: passt in die Breite`);

@@ -32,8 +32,9 @@ function pictureQueue(signal) {
 
 export async function galleryView(root, ctx) {
   await ctx.loadCss(import.meta.url, './baukasten.css');
-  const { ordner } = ctx.route.query; const more = ordner ? [{ ordner }] : [];
+  const { ordner, suche } = ctx.route.query; const more = ordner ? [{ ordner }] : [];
   ctx.setHeader({ title: 'Neue Seite', back: ordner ? { label: 'Zum Ordner', href: ctx.link('seiten', 'ordner', ordner) } : { label: 'Alle Seiten', href: ctx.link('seiten') } });
+  if (suche && !ctx.from.startsWith('#seiten/neu/')) Object.assign(state, { words: suche, purpose: '', look: '', photo: '' });
   const own = { photos: [] };
   const way = (id, symbol, title, text) => h('a', { class: 'bk-weg', href: ctx.link('seiten', 'neu', id, ...more) }, icon(symbol), h('span', null, h('strong', null, title), h('small', null, text)));
   const ways = h('div', { class: 'bk-wege' }, h('span', { class: 'bk-weg bk-weg--hier', aria: { current: 'true' } }, icon('images'), h('span', null, h('strong', null, 'Vorlage'), h('small', null, 'Aussuchen und ausfüllen'))), way('baukasten', 'layout-dashboard', 'Baukasten', 'Felder wählen und füllen'), way('leer', 'square', 'Leere Seite', 'Alles selbst gestalten'));

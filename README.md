@@ -1,54 +1,66 @@
 # E-Ink Display
 
-Fotos, Kalender und Wetter auf einem Display, das wie bedrucktes Papier aussieht und nur beim Bildwechsel nennenswert Strom braucht. Gesteuert wird der Rahmen vom Handy aus, im eigenen WLAN und ohne Konto. Wo es kein Internet gibt, soll er sein eigenes WLAN aufmachen.
+English · [Deutsch](README.de.md)
 
-![Sechs Beispielseiten: Wetter, Foto mit Datum, Müllabfuhr, Uhr, Geburtstag, Essensplan](docs/bilder/beispiele.png)
+Photos, calendars and weather on a display that looks like printed paper and draws noticeable power only when the picture changes. You control the frame from your phone, on your own Wi-Fi and without an account. Where there is no internet, it is meant to open its own Wi-Fi.
 
-**Es gibt noch keine fertige Version zum Herunterladen.** Das SD-Karten-Image ist gebaut und am Rechner geprüft, aber noch auf keinem Pi gestartet. Sobald das geklappt hat, liegt es unter [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). [English version](README.en.md)
+![Six example pages: weather, photo with date, waste collection, clock, birthday, meal plan](docs/images/examples.png)
 
-## Was du brauchst
+**There is no finished version to download yet.** The SD card image has been built and checked on a computer, but never started on a Pi. Once that has worked, you will find it under [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). The user interface is in German; menu names are quoted in German below.
 
-| Teil | Unterstützt |
+## What you need
+
+| Part | Supported |
 |---|---|
 | Raspberry Pi | Zero W, Zero 2 W, 3B |
-| Display | Waveshare 7,5 Zoll V2 (Schwarz-Weiß, 4 Graustufen) oder Waveshare 7,3 Zoll E (6 Farben) |
-| Dazu | SD-Karte ab 4 GB, Netzteil ab 1,2 A |
+| Display | Waveshare 7.5 inch V2 (black and white, 4 grays) or Waveshare 7.3 inch E (6 colors) |
+| Also | SD card with 4 GB or more, power supply with 1.2 A or more |
 
-Andere Displays derselben Größe sehen oft gleich aus und funktionieren trotzdem nicht. Schau vor dem Kauf auf die genaue Bezeichnung.
+Other displays of the same size often look identical and still do not work. Check the exact model name before you buy.
 
-## Einrichten
+## Setting up
 
-1. Image aus den Releases mit dem Raspberry Pi Imager auf die SD-Karte schreiben.
-2. Karte in den Pi, Netzteil anschließen, ein paar Minuten warten. Das Display zeigt zwei QR-Codes.
-3. Beide nacheinander mit dem Handy scannen. Der erste verbindet dich mit dem WLAN des Rahmens, es heißt `E-Ink-Display-` und vier Zeichen. Dann Passwort festlegen und das eigene WLAN auswählen.
-4. Handy zurück ins eigene WLAN, die Adresse vom Display öffnen, Fotos hochladen.
+1. Write the image from the releases to the SD card with the Raspberry Pi Imager.
+2. Put the card into the Pi, connect the power supply and wait a few minutes. The display shows two QR codes.
+3. Scan both with your phone, one after the other. The first one connects you to the frame's Wi-Fi, which is called `E-Ink-Display-` plus four characters. Then set a password and choose your own Wi-Fi.
+4. Switch the phone back to your Wi-Fi, open the address shown on the display and upload photos.
 
-Ausführlich, auch für den Fall, dass etwas hakt: [docs/anleitung.md](docs/anleitung.md). Passwort vergessen? Steht dort auch; wegwerfen musst du nichts.
+With pictures, including moving house, a forgotten password and a blank display: [help](docs/help.md). Every detail, including writing the card: [docs/guide.md](docs/guide.md).
 
-## Was er sonst noch kann
+If you build a frame for someone else, put the [leaflet](docs/print/leaflet-a4.pdf) in with it. One A4 sheet printed on both sides makes four.
 
-**Ohne Internet.** In der Gartenlaube oder bei Leuten ohne Internet sendet der Rahmen seinen eigenen Hotspot, und du verbindest das Handy direkt damit. Wetter, Nachrichten und Updates fehlen dann. Am echten Rahmen ist dieser Betrieb noch nicht getestet. [Mehr in der Anleitung](docs/anleitung.md#ohne-internet-betreiben).
+## What else it does
 
-**Uhr.** Auf dem Schwarz-Weiß-Display kann sie jede Minute weiterspringen, auf Wunsch auch mit Sekunden. Sekunden nutzen das Display stark ab; der Rahmen warnt dich vor dem Einschalten. [Was das bedeutet](docs/uhr-und-fotos.md).
+**Without internet.** In a garden shed, or at the home of someone without internet, the frame runs its own hotspot and your phone connects to it directly. Weather, news and updates are not available then. This mode has not been tested on a real frame yet. [More in the guide](docs/guide.md#running-without-internet).
 
-**Wetter, Kalender und Uhr einzeln.** Ändert sich nur das Wetter, zeichnet das Schwarz-Weiß-Display auch nur diese Stelle neu, ohne dass die ganze Seite flackert. Liegt das Wetter auf einem Foto oder auf Grau, wartet die Änderung auf den nächsten vollen Bildwechsel. Das Farbdisplay kann das nicht, dort wechselt immer das ganze Bild. Am echten Rahmen haben wir das bisher nur mit der Uhr gesehen, mit Wetter und Kalender noch nicht.
+**Clock.** On the black and white display it can move on every minute, or show seconds if you want. Seconds wear the display out quickly, and the frame warns you before you turn them on. [What that means](docs/clock-and-photos.md).
 
-**Fotos.** Dunkle Bilder hellt der Rahmen von selbst auf, abgestimmt auf das Display. Reicht das nicht, gibt es einen Regler. Jedes Foto bekommt auf Wunsch einen Titel zum Wiederfinden und einen Text, der unten links im Bild steht.
+**Weather, calendar and clock on their own.** If only the weather changes, the black and white display redraws just that area and the rest of the page does not flicker. If the weather sits on a photo or on gray, the change waits for the next full refresh. The color display cannot do this and always changes the whole picture. On a real frame we have only seen this with the clock so far, not with weather or calendar.
 
-**Zwei Rahmen.** Sie können Fotos und Seiten gemeinsam nutzen. Verbinden lässt sich ein Rahmen erst, wenn du es an ihm unter „Gerät“ erlaubst, und die Erlaubnis läuft nach einigen Minuten ab.
+**Photos.** The frame brightens dark pictures by itself, tuned to the display. If that is not enough, there is a slider. Each photo can have a title, so you can find it again, and a caption shown at the bottom left of the picture.
 
-**Von unterwegs.** Ein VPN (NetBird, Tailscale oder WireGuard) lässt sich in der Oberfläche einrichten. Daneben gibt es unter „Gerät“ den Punkt „Von unterwegs“, der ohne VPN auskommt: Der Rahmen hält eine Leitung zu einem Server, und über den bedienst du ihn. Ab Werk ist das aus. Der Server ist ein eigenes Projekt und nicht öffentlich; der voreingestellte läuft im Probebetrieb, einen Zugang für alle gibt es nicht. Wer ihn betreibt, könnte technisch mitlesen, was du unterwegs ansiehst. Darauf weist der Rahmen vor dem Einschalten hin.
+**Birthdays and anniversaries.** You keep a list on the frame, and a page shows who is next.
 
-## Welche Daten den Rahmen verlassen
+**Several calendars.** One calendar field combines up to five calendars. Each event carries a short mark so you can see where it comes from. If one calendar cannot be reached, the others stay.
 
-Fotos und Einstellungen liegen auf der SD-Karte im Rahmen. Ins Internet geht er für das, was du einschaltest: Wetter, Kalender, Nachrichten. Der jeweilige Anbieter sieht dabei deine Internetadresse, beim Wetter auch den Ort. Nachts fragt der Rahmen bei GitHub nach einer neuen Version. Statistiken schickt er dabei nicht. Eine Ausnahme gibt es nur mit „Von unterwegs“: Dann kann der Rahmen dem Server einmal am Tag melden, wie oft sich das Bild geändert hat, wie lange er lief und wie oft er gestartet ist, dazu das Modell des Displays und eine Prüfsumme der Gerätenummer. Das lässt sich dort abschalten. Die Verbindung zwischen Handy und Rahmen ist im eigenen WLAN nicht verschlüsselt; stell ihn deshalb nicht offen ins Internet.
+**Waste collection.** The frame shows which bin is collected next, as a notice or as a list. The dates come from a calendar address or from a calendar file provided by your waste company. It has not been checked with a real file from a waste company yet.
 
-## Lizenz
+**Device overview.** The **Gerät** (device) page lists all settings in four groups, many of them with their current state. Problems are shown at the top.
 
-Der Quelltext ist einsehbar. Privat darfst du das Programm benutzen, ansehen und anpassen. Verkaufen oder geschäftlich nutzen geht nur nach Absprache, am einfachsten über ein [Issue](https://github.com/Kilian-Schwarz/eink-display/issues). Es gilt der Text der [PolyForm Noncommercial License 1.0.0](LICENSE). Fremde Teile stehen in [NOTICE](NOTICE), das Betriebssystem im SD-Image hat [eigene Lizenzen](docs/sd-image-lizenzen.md).
+**Two frames.** They can share photos and pages. A frame only accepts the connection after you allow it under **Gerät** on that frame, and the permission expires after a few minutes.
 
-„E Ink“ ist eine Marke der E Ink Corporation. Dieses Projekt hat keine Verbindung zu ihr, auch nicht zu Waveshare oder Raspberry Pi.
+**Away from home.** You can set up a VPN (NetBird, Tailscale or WireGuard) in the interface. There is also **Von unterwegs** (away from home) under **Gerät**, which needs no VPN: the frame keeps a connection to a server, and you operate it through that server. It is off by default. The server is a separate project and not public; the preset one is running as a trial and is not open to everyone. Whoever operates it could technically see what you view while away. The frame tells you so before you turn it on.
 
-## Für Entwickler
+## What data leaves the frame
 
-Bauen und Aufbau: [docs/technik.md](docs/technik.md). Mitmachen: [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücke gefunden: [SECURITY.md](SECURITY.md).
+Photos and settings are stored on the SD card in the frame. It goes online for what you turn on: weather, calendar, news. Each provider sees your internet address, and the weather service also sees the location. At night the frame asks GitHub for a new version. It sends no statistics while doing so. The one exception comes with **Von unterwegs**: the frame can then report to the server once a day how often the picture changed, how long it ran and how often it started, plus the display model and a checksum of the device number. You can switch that off there. The connection between phone and frame is not encrypted on your own Wi-Fi, so do not expose the frame to the internet.
+
+## License
+
+The source code is available to read. You may use, look at and adapt the program privately. Selling it or using it in a business is only possible by agreement, most easily through an [issue](https://github.com/Kilian-Schwarz/eink-display/issues). The text of the [PolyForm Noncommercial License 1.0.0](LICENSE) is what applies. Third-party parts are listed in [NOTICE](NOTICE), and the operating system in the SD image has [its own licenses](docs/sd-image-licenses.md).
+
+"E Ink" is a trademark of E Ink Corporation. This project is not affiliated with it, nor with Waveshare or Raspberry Pi.
+
+## For developers
+
+Building and layout: [docs/technical.md](docs/technical.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem: [SECURITY.md](SECURITY.md).

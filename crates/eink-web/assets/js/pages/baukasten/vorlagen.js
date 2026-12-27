@@ -8,6 +8,8 @@ export const PURPOSES = { persoenlich: 'Persönlich', paar: 'Zu zweit', fotos: '
 const ALSO = { paar: 'paar paare paerchen partner partnerin liebe verliebt beziehung' };
 /** Richtung: genau eine je Vorlage, Schlüssel in `style`. */
 export const LOOKS = { handgemacht: 'Handgemacht', verspielt: 'Verspielt', natur: 'Natur', retro: 'Retro', edel: 'Edel', modern: 'Modern', plakat: 'Plakativ', schlicht: 'Zurückhaltend' };
+/** Vorlagen mit Feld für eigene Termine. */
+const DATES = ['altes-radio', 'familienkalender', 'foto-kalender', 'kuehlschrank', 'tagesticket', 'tagesuebersicht', 'titelseite', 'tournee', 'wal-termine', 'woche'];
 let list = null;
 export async function catalog(signal) { list ||= await api.get(`${base}index.json`, { signal }); return list; }
 const kept = new Map();
@@ -28,7 +30,7 @@ const plain = (s) => String(s).toLowerCase().replaceAll('ä', 'ae').replaceAll('
 /** filter: { purpose, look, photo: '' | 'mit' | 'ohne', words }. Alle Wörter müssen vorkommen: in Name, Beschreibung, Thema oder Stil. */
 export function search(templates, { purpose = '', look = '', photo = '', words = '' } = {}) {
   const need = plain(words).split(/\s+/).filter(Boolean);
-  return templates.filter((t) => (!purpose || t.purposes?.includes(purpose)) && (!look || t.style === look) && (!photo || !!t.photo === (photo === 'mit')) && need.every((w) => plain([t.name, t.about, LOOKS[t.style] || '', ...(t.purposes || []).map((p) => `${PURPOSES[p] || p} ${ALSO[p] || ''}`)].join(' ')).includes(w)));
+  return templates.filter((t) => (!purpose || t.purposes?.includes(purpose)) && (!look || t.style === look) && (!photo || !!t.photo === (photo === 'mit')) && need.every((w) => plain([t.name, t.about, DATES.includes(t.id) ? 'termine kalender' : '', LOOKS[t.style] || '', ...(t.purposes || []).map((p) => `${PURPOSES[p] || p} ${ALSO[p] || ''}`)].join(' ')).includes(w)));
 }
 /** Auswahl eines Filters mit Anzahl. Es zählt, was mit den übrigen Filtern übrig bleibt. */
 export const options = (templates, filter, key, names) => Object.entries(names).map(([id, label]) => ({ id, label, count: search(templates, { ...filter, [key]: id }).length }));

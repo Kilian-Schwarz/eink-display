@@ -374,7 +374,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
 
   function draw() {
     if (state.error) { fill(area, problem(state.error, { title: 'Der Stand lässt sich gerade nicht laden', retry: () => refresh() })); return; }
-    onPeers?.(state.peers.length ? both(state.peers) : null);
+    onPeers?.(state.peers.length ? both(state.peers) : null, state);
     // Eigene Schritte gehen vor; danach zählt, was der Rahmen vom Verbinden weiß.
     // Unterwegs gibt es die Schritte zum Verbinden nicht.
     const now = view.step === 'home' && state.pairing && !reach.away ? state.pairing : view;

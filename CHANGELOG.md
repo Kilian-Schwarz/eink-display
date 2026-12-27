@@ -1,23 +1,27 @@
-# Änderungen
+# Changes
 
-Der Abschnitt einer Version wird beim Veröffentlichen zum Text des Releases.
+The section of a version becomes the text of its release.
 
-## [Unveröffentlicht]
+## [Unreleased]
 
-Erste Fassung in Rust, wird 2.0.0.
+First version in Rust, will be 2.0.0.
 
-- Ein einziges Programm für Anzeige, Oberfläche und Zeitplan, auch für den Pi Zero W
-- Displays: Waveshare 7,5 Zoll V2 mit 4 Graustufen, Waveshare 7,3 Zoll E mit 6 Farben
-- Einrichten mit dem Handy über einen eigenen Hotspot
-- Betrieb ohne Internet, nur mit dem eigenen Hotspot (am echten Rahmen noch nicht getestet)
-- Uhr jede Minute oder, auf dem Schwarz-Weiß-Display, mit Sekunden. Sekunden nutzen das Display stark ab, deshalb fragt der Rahmen vorher nach
-- Fotos sind auf die gemessenen Graustufen des Displays abgestimmt
-- Fotos haben einen Titel und, getrennt davon, einen Text im Bild
-- Dunkle Fotos hellt der Rahmen von selbst auf
-- Wetter, Kalender und andere Angaben ändern sich auf dem Schwarz-Weiß-Display einzeln, ohne vollen Bildwechsel; auf Fotos und Grau warten sie auf den nächsten
-- Zwei Rahmen lassen sich erst verbinden, wenn es am anderen erlaubt wurde
-- Das WLAN zum Einrichten heißt `E-Ink-Display-…`. Schon eingerichtete Rahmen behalten Namen und Adresse
-- „Von unterwegs“ ohne VPN, ab Werk aus. Der Server dafür ist ein eigenes, nicht öffentliches Projekt im Probebetrieb
-- Fotos, Alben, Seiten aus Vorlagen, Zeitplan, Zähler, Wetter, Kalender
-- Signierte Updates in der Nacht, mit Rückkehr zur alten Version, wenn die neue nicht startet
-- Eine Uhr über Graustufen ändert nur ihre Ziffern, mit einer eigenen Wellenform (am Rahmen noch nicht gemessen)
+- A single program for display, interface and schedule, also for the Pi Zero W
+- Displays: Waveshare 7.5 inch V2 with 4 grays, Waveshare 7.3 inch E with 6 colors
+- Setup with your phone through the frame's own hotspot
+- Use without internet, with the frame's own hotspot only (not yet tested on a real frame)
+- Clock every minute or, on the black and white display, with seconds. Seconds wear the display out quickly, so the frame asks first
+- Photos are tuned to the measured gray levels of the display
+- Photos have a title and, separately, a caption on the picture
+- The frame brightens dark photos by itself
+- Weather, calendar and other items change on their own on the black and white display, without a full refresh; on photos and gray they wait for the next one
+- Two frames can only be connected after the other one has allowed it
+- The setup Wi-Fi is called `E-Ink-Display-…`. Frames that are already set up keep their name and address
+- Access from away without a VPN, off by default. The server for it is a separate, non-public project running as a trial
+- Photos, albums, pages from templates, schedule, counters, weather, calendar
+- Birthdays and anniversaries from a list on the frame
+- Up to five calendars in one field
+- Waste collection dates from a calendar address or a calendar file
+- Device page as an overview with subpages
+- Signed updates at night, going back to the old version if the new one does not start
+- A clock on grays changes only its digits, with its own waveform (not yet measured on a frame)

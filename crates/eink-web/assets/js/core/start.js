@@ -38,7 +38,7 @@ async function todo(designs, signal) {
   const where = active && `Die Seite „${shorten(active.name, 40)}“`;
   const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
   return [
-    !photos.total && notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }),
+    !photos.total && Object.assign(notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }), { photos: true }),
     elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl && !e.properties?.calendars?.some?.((c) => c?.icalUrl)) && hint('Kein Kalender verbunden', `${where} zeigt noch keine Termine.`, 'Kalender verbinden', `#seiten/${encodeURIComponent(active.id)}`),
     ...await bins(active, elements, where, hint, signal),
     !prefs.place && elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type)) && hint('Kein Ort festgelegt', `${where} braucht deinen Ort für das Wetter.`, 'Ort festlegen', '#geraet'),
@@ -83,12 +83,22 @@ function warnings(status) {
   return list;
 }
 
+/**
+ * Verteilt die Hinweise: { above, below }. Über dem Bild steht höchstens einer, damit „Fotos hinzufügen“ am Handy ohne Scrollen zu sehen ist.
+ * Was an der gezeigten Seite fehlt, geht vor, „Von unterwegs“ kommt zuletzt. Steht oben schon die Zeile „Von unterwegs“, reicht für fehlende Fotos der Platz unter dem Knopf.
+ */
+export function hintOrder(list, tip, line) {
+  const all = [...list.filter((x) => !x.photos), ...list.filter((x) => x.photos), tip].filter(Boolean);
+  return line && all[0]?.photos ? { above: null, below: all } : { above: all[0], below: all.slice(1) };
+}
+
 export async function mount(root, ctx) {
   const { signal } = ctx;
   let designs = null;
   let plan = null;
   let shownHash = null;
   let held = false;
+  let watching = remote; // Anfragen und Zugang von unterwegs gibt es nur zu Hause
   let waiting = false; // erster Ladeversuch ist an der Verbindung gescheitert
   ctx.setHeader({ title: 'Jetzt auf dem Rahmen' });
 
@@ -99,6 +109,10 @@ export async function mount(root, ctx) {
   const alerts = h('div', { class: 'stapel' });
   const ticking = clockHint({ signal });
   const missing = h('div', { class: 'stapel' });
+  const [top, line, tip] = [h('div', { class: 'stapel' }), h('div'), h('div')];
+  const more = h('div', { class: 'stapel' });
+  let hints = null; // bis bekannt ist, was fehlt
+  const arrange = (list = hints) => { hints = list; if (!list) return; const { above, below } = hintOrder(list, tip.firstChild && tip, line.firstChild); fill(missing, above); fill(more, below); };
   const next = h('div', { class: 'naechstes' });
   const add = button({ label: 'Fotos hinzufügen', icon: 'image-plus', kind: 'main', href: '#fotos/hinzufuegen' });
   const other = button({ label: 'Etwas anderes zeigen', icon: 'shuffle', onClick: () => { choose(); } });
@@ -172,10 +186,13 @@ export async function mount(root, ctx) {
   slides.hidden = remote;
 
   root.append(h('div', { class: 'start' },
+    top,
     alerts,
     ticking,
     missing,
+    line,
     h('div', { class: 'start__jetzt' }, h('div', { class: 'start__bild' }, panel, panelProblem), h('div', { class: 'start__schild' }, sign, progressLine, h('div', { class: 'start__knoepfe' }, add, slides, other, hold))),
+    more,
     later));
 
   const stop = onStatus((status) => { if (!signal.aborted) describe(status); });
@@ -198,7 +215,9 @@ export async function mount(root, ctx) {
     setStatus(status.value);
     const made = way.take('start');
     if (made) change({ show: made.show });
-    todo(designs, signal).then((list) => fill(missing, list), () => {}); // nur Hinweise, ohne sie geht alles
+    todo(designs, signal).then(arrange, () => arrange([])); // nur Hinweise, ohne sie geht alles
+    // Zugabe: Ohne sie zeigt die Startseite trotzdem alles andere.
+    if (!watching) { watching = true; import('../device/meldungen.js').then((m) => m.watch({ signal, top, line, tip, changed: () => arrange() })).catch(() => {}); }
     await upcoming();
   };
   const reconnected = () => { if (waiting && !connection.lost) begin(); };

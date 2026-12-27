@@ -63,6 +63,7 @@ fn info(version: &str) -> UpdateInfo {
         url: "https://example.org/a".into(),
         signature: String::new(),
         size: 1,
+        sha256: String::new(),
     }
 }
 

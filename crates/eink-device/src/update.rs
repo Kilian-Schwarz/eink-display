@@ -15,6 +15,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ed25519_compact::{PublicKey, Signature};
+use ring::digest::{Context, SHA256};
 use eink_core::UpdateInfo;
 use flate2::read::GzDecoder;
 
@@ -29,7 +30,7 @@ pub const NEXT_KEY: Option<[u8; 32]> = None;
 /// Beide zusammenhängend im Programm, damit `release/check_elf.py` sie findet:
 /// Ein Programm ohne Schlüssel nähme nie wieder ein Update an.
 static KEYS: [Option<[u8; 32]>; 2] = [PUBLIC_KEY, NEXT_KEY];
-/// Je Kanal eine feste Veröffentlichung mit `update-<ziel>.json` je Bauziel.
+/// Je Kanal eine feste Veröffentlichung mit `update-<kanal>-<ziel>.json` je Bauziel.
 /// Nicht `releases/latest`: Darauf zeigt auch jede andere Veröffentlichung.
 pub const CHANNEL_BASE: &str = "https://github.com/Kilian-Schwarz/eink-display/releases/download/kanal-";
 
@@ -48,10 +49,17 @@ const MAX_UNPACKED: u64 = 64 << 20;
 /// So viel bleibt auf der Karte frei.
 const RESERVE: u64 = 16 << 20;
 
-/// Beginn der signierten Nachricht; danach folgt das Archiv. Version und
-/// Bauziel sind mitsigniert, damit ein alter Bau nicht als neuer gelten kann.
-pub fn signed_header(version: &str, target: &str) -> Vec<u8> {
-    format!("eink-update-v1\n{version}\n{target}\n").into_bytes()
+/// Kanäle, wie sie in Adresse und Unterschrift stehen.
+pub const STABLE: &str = "stabil";
+pub const PREVIEW: &str = "vorschau";
+
+/// Die signierte Nachricht. Version und Bauziel verhindern, dass ein alter
+/// oder fremder Bau als neuer gilt, der Kanal, dass eine Vorschau bei allen
+/// landet, die Prüfsumme bindet das Archiv. Der Hinweistext steht am Ende und
+/// mit Länge davor. Nur die Adresse ist frei: Was dort liegt, muss passen.
+pub fn signed_message(info: &UpdateInfo, target: &str, channel: &str) -> Vec<u8> {
+    let UpdateInfo { version, notes, size, sha256, .. } = info;
+    format!("eink-update-v2\n{version}\n{target}\n{channel}\n{size}\n{sha256}\n{}\n{notes}", notes.len()).into_bytes()
 }
 
 /// tar in der GNU-Form: nur gewöhnliche Dateien, lange Namen als `L`-Eintrag.
@@ -368,6 +376,12 @@ pub struct Config {
     pub next_key: Option<[u8; 32]>,
     pub manifest_url: String,
     pub target: String,
+    /// Kanal, für den die Unterschrift gelten muss.
+    pub channel: &'static str,
+}
+
+fn manifest_url(channel: &str) -> String {
+    format!("{CHANNEL_BASE}{channel}/update-{channel}-{TARGET}.json")
 }
 
 impl Config {
@@ -378,14 +392,16 @@ impl Config {
             current: current.into(),
             key: keys[0],
             next_key: keys[1],
-            manifest_url: format!("{CHANNEL_BASE}stabil/update-{TARGET}.json"),
+            manifest_url: manifest_url(STABLE),
             target: TARGET.into(),
+            channel: STABLE,
         }
     }
 
     /// Kanal „Vorschau“ statt „stabil“.
     pub fn preview(mut self) -> Self {
-        self.manifest_url = format!("{CHANNEL_BASE}vorschau/update-{TARGET}.json");
+        self.manifest_url = manifest_url(PREVIEW);
+        self.channel = PREVIEW;
         self
     }
 }
@@ -475,28 +491,15 @@ impl SignedUpdater {
         file.sync_all().map_err(io_text)
     }
 
-    fn verify(&self, info: &UpdateInfo, key: [u8; 32], file: &Path) -> Result<(), String> {
-        let first = self.verify_with(info, key, file);
-        match self.config.next_key {
-            Some(next) if first.is_err() => self.verify_with(info, next, file),
-            _ => first,
-        }
-    }
-
-    fn verify_with(&self, info: &UpdateInfo, key: [u8; 32], file: &Path) -> Result<(), String> {
-        let wrong = || "Die Unterschrift des Updates stimmt nicht.".to_string();
-        let signature = unhex(&info.signature).and_then(|b| Signature::from_slice(&b).ok()).ok_or_else(wrong)?;
-        let mut state = PublicKey::new(key).verify_incremental(&signature).map_err(|_| wrong())?;
-        state.absorb(signed_header(&info.version, &self.config.target));
-        let mut file = File::open(file).map_err(io_text)?;
-        let mut buf = vec![0u8; 64 << 10];
-        loop {
-            match file.read(&mut buf).map_err(io_text)? {
-                0 => break,
-                n => state.absorb(&buf[..n]),
-            }
-        }
-        state.verify().map_err(|_| wrong())
+    /// Gilt die Unterschrift eines der beiden Schlüssel für genau diese
+    /// Angaben, dieses Bauziel und den eingestellten Kanal?
+    fn verify(&self, info: &UpdateInfo, key: [u8; 32]) -> Result<(), String> {
+        let message = signed_message(info, &self.config.target, self.config.channel);
+        let signature = unhex(&info.signature).and_then(|b| Signature::from_slice(&b).ok());
+        let good = signature.is_some_and(|s| {
+            [Some(key), self.config.next_key].into_iter().flatten().any(|k| PublicKey::new(k).verify(&message, &s).is_ok())
+        });
+        good.then_some(()).ok_or_else(|| "Die Unterschrift des Updates stimmt nicht.".into())
     }
 
     fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
@@ -529,7 +532,7 @@ impl SignedUpdater {
         sync_dir(into).map_err(io_text)
     }
 
-    fn steps(&mut self, info: &UpdateInfo, key: [u8; 32]) -> Result<(), String> {
+    fn steps(&mut self, info: &UpdateInfo) -> Result<(), String> {
         let root = self.config.root.clone();
         // Fehlt sie (Karte beschädigt), läuft gerade die Grundversion und
         // richtet die Ordner mit diesem Update wieder ein.
@@ -553,7 +556,7 @@ impl SignedUpdater {
 
         let archive = self.versions().join(".download");
         let staging = self.versions().join(".unpack");
-        let done = self.fill(info, key, &archive, &staging);
+        let done = self.fill(info, &archive, &staging);
         let _ = fs::remove_file(&archive);
         done?;
         let target = self.versions().join(&info.version);
@@ -583,10 +586,10 @@ impl SignedUpdater {
     }
 
     /// Laden, prüfen, auspacken, ausprobieren.
-    fn fill(&mut self, info: &UpdateInfo, key: [u8; 32], archive: &Path, staging: &Path) -> Result<(), String> {
+    fn fill(&mut self, info: &UpdateInfo, archive: &Path, staging: &Path) -> Result<(), String> {
         self.download(info, archive)?;
         self.at(Step::Downloaded)?;
-        self.verify(info, key, archive)?;
+        same_hash(info, archive)?;
         self.at(Step::Verified)?;
         Self::unpack(archive, staging)?;
         self.at(Step::Unpacked)?;
@@ -599,6 +602,7 @@ impl SignedUpdater {
             || !info.url.starts_with("https://")
             || info.size == 0
             || info.size > MAX_ARCHIVE
+            || info.sha256.len() != 64
         {
             return Err("Die Angaben zum Update sind unbrauchbar.".into());
         }
@@ -608,14 +612,14 @@ impl SignedUpdater {
 
 impl Updater for SignedUpdater {
     fn check(&mut self) -> Result<Option<UpdateInfo>, String> {
-        if self.config.key.is_none() {
-            return Ok(None);
-        }
+        let Some(key) = self.config.key else { return Ok(None) };
         let from = self.fetch.open(&self.config.manifest_url)?;
         let mut text = Vec::new();
         from.take(MAX_MANIFEST).read_to_end(&mut text).map_err(|e| e.to_string())?;
         let info: UpdateInfo = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
         self.valid(&info)?;
+        // Schon hier: Version und Hinweistext erscheinen in der Oberfläche.
+        self.verify(&info, key)?;
         // Beleg für `eink-rescue`: Diese Version findet noch Updates.
         let _ = write_file(&self.config.root.join("checked"), b"");
         Ok(self.wanted(&info.version).then_some(info))
@@ -624,10 +628,11 @@ impl Updater for SignedUpdater {
     fn install(&mut self, info: &UpdateInfo) -> Result<(), String> {
         let key = self.config.key.ok_or("Updates sind auf diesem Rahmen abgeschaltet.")?;
         self.valid(info)?;
+        self.verify(info, key)?;
         if !self.wanted(&info.version) {
             return Err("Diese Version wird nicht installiert.".into());
         }
-        let done = self.steps(info, key);
+        let done = self.steps(info);
         if done.is_ok() {
             (self.restart)();
         }
@@ -667,6 +672,24 @@ fn run_version(program: &Path, version: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(broken())
+    }
+}
+
+/// Ist das geladene Archiv das unterschriebene?
+fn same_hash(info: &UpdateInfo, file: &Path) -> Result<(), String> {
+    let mut file = File::open(file).map_err(io_text)?;
+    let mut sum = Context::new(&SHA256);
+    let mut buf = vec![0u8; 64 << 10];
+    loop {
+        match file.read(&mut buf).map_err(io_text)? {
+            0 => break,
+            n => sum.update(&buf[..n]),
+        }
+    }
+    if unhex(&info.sha256).as_deref() == Some(sum.finish().as_ref()) {
+        Ok(())
+    } else {
+        Err("Die geladene Datei ist nicht das angekündigte Update.".into())
     }
 }
 

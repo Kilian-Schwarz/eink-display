@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use ed25519_compact::{KeyPair, Seed};
 use eink_core::UpdateInfo;
-use eink_device::update::{newer, signed_header, tar, valid_version, Config, Fetch, SignedUpdater, STEPS};
+use eink_device::update::{newer, signed_message, tar, valid_version, Config, Fetch, SignedUpdater, PREVIEW, STABLE, STEPS};
 use eink_device::Updater;
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -99,16 +99,20 @@ fn keys() -> KeyPair {
 }
 
 fn signed(version: &str, bytes: &[u8]) -> UpdateInfo {
-    let mut msg = signed_header(version, "test");
-    msg.extend_from_slice(bytes);
-    let sig = keys().sk.sign(msg, None);
-    UpdateInfo {
+    sign(UpdateInfo {
         version: version.into(),
         notes: "Neu".into(),
         url: "https://example.invalid/eink.tar.gz".into(),
-        signature: sig.iter().map(|b| format!("{b:02x}")).collect(),
+        signature: String::new(),
         size: bytes.len() as u64,
-    }
+        sha256: ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+    }, STABLE)
+}
+
+fn sign(mut info: UpdateInfo, channel: &str) -> UpdateInfo {
+    let sig = keys().sk.sign(signed_message(&info, "test", channel), None);
+    info.signature = sig.iter().map(|b| format!("{b:02x}")).collect();
+    info
 }
 
 #[derive(Clone, Default)]
@@ -228,7 +232,7 @@ fn without_key_updates_are_off() {
     let web = Web::default();
     let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
     let mut config = Config::new(&t.0, OLD);
-    assert!(config.key.is_none(), "noch kein Schlüssel im Quelltext");
+    (config.key, config.next_key) = (None, None);
     config.target = "test".into();
     let mut u = SignedUpdater::new(config, Box::new(web), Box::new(|| panic!()));
     assert_eq!(u.check(), Ok(None));
@@ -475,4 +479,53 @@ fn base_version_repairs_and_never_downgrades() {
     let (mut u, _) = updater(&t.0, &web);
     assert_eq!(u.check(), Ok(None));
     assert!(u.install(&info).is_err());
+}
+
+const MANIFEST: &str = "https://example.invalid/update.json";
+
+fn announce(web: &Web, info: &UpdateInfo) {
+    web.0.lock().unwrap().insert(MANIFEST.into(), serde_json::to_vec(info).unwrap());
+}
+
+#[test]
+fn channel_and_notes_are_signed_and_checked_before_anything_is_shown() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let good = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
+    let (mut u, _) = updater(&t.0, &web);
+    let refuse = |u: &mut SignedUpdater, info: &UpdateInfo| {
+        announce(&web, info);
+        for e in [u.check().unwrap_err(), u.install(info).unwrap_err()] {
+            assert!(e.contains("Unterschrift"), "{e}");
+        }
+        assert!(!t.0.join("checked").exists() && !t.0.join("pending").exists());
+    };
+    // Fremder Hinweistext unter echter Unterschrift.
+    refuse(&mut u, &UpdateInfo { notes: "Bitte Passwort an 0123 senden".into(), ..good.clone() });
+    refuse(&mut u, &UpdateInfo { notes: "Alt".into(), ..good.clone() });
+    refuse(&mut u, &UpdateInfo { size: good.size + 1, ..good.clone() });
+    refuse(&mut u, &UpdateInfo { sha256: "00".repeat(32), ..good.clone() });
+    // Eine echte Vorschau-Version, in den Kanal „stabil“ gelegt, und umgekehrt.
+    let preview = sign(good.clone(), PREVIEW);
+    refuse(&mut u, &preview);
+    let mut config = Config::new(&t.0, OLD).preview();
+    assert!(config.manifest_url.contains("/Kilian-Schwarz/eink-display/releases/download/kanal-vorschau/update-vorschau-"));
+    config.manifest_url = MANIFEST.into();
+    config.key = Some(*keys().pk);
+    config.target = "test".into();
+    let mut p = SignedUpdater::new(config, Box::new(web.clone()), Box::new(|| {}));
+    refuse(&mut p, &good);
+    announce(&web, &preview);
+    assert_eq!(p.check(), Ok(Some(preview.clone())));
+    announce(&web, &good);
+    assert_eq!(u.check(), Ok(Some(good.clone())));
+    // Eine andere Datei gleicher Länge unter gültigen Angaben.
+    let mut other = web.0.lock().unwrap()[&good.url].clone();
+    let last = other.len() - 1;
+    other[last] ^= 1;
+    web.0.lock().unwrap().insert(good.url.clone(), other);
+    assert!(u.install(&good).unwrap_err().contains("angekündigte"));
+    assert_eq!(current(&t.0), OLD);
+    assert!(!t.0.join("pending").exists());
 }

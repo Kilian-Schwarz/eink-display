@@ -520,6 +520,7 @@ impl System for FakeSystem {
             url: String::new(),
             signature: String::new(),
             size: 0,
+            sha256: String::new(),
         }))
     }
     fn install_update(&mut self, v: &UpdateInfo) -> Result<(), String> {

@@ -1,5 +1,7 @@
 # Uhr und Fotos
 
+[English](clock-and-photos.md) · Deutsch
+
 ## Uhr
 
 An jeder Uhr stellst du ein, wie oft sie weitergeht: jede Minute, alle 5 oder 10 Minuten, oder nur, wenn sich das Bild ohnehin ändert. Vorgabe sind 5 Minuten. Liegt die Uhr über Graustufen, ändert der Rahmen nur ihre Ziffern. Wie sauber das auf dem Display aussieht und wie lange ein Wechsel dauert, haben wir am echten Rahmen noch nicht gemessen.

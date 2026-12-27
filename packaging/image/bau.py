@@ -459,7 +459,12 @@ def main():
         die(f"e2fsprogs {ext4.version()} statt {BASE['e2fsprogs']}: Das Image wäre nicht vergleichbar")
     if args.version.encode() not in args.programm.read_bytes():
         die(f"das Programm ist nicht Version {args.version}")
-    run(sys.executable, PACKAGING / "release/check_elf.py", "armv6", args.programm)
+    # Ohne Schlüssel nähme der Rahmen nie ein Update an; check_elf prüft, dass
+    # genau die Schlüssel aus dem Quelltext im Programm stehen.
+    keys = subprocess.run([PACKAGING / "release/release.sh", "schluessel", "quelle"], capture_output=True, text=True).stdout.split()
+    if not keys:
+        die("im Quelltext steht kein Update-Schlüssel (PUBLIC_KEY)")
+    run(sys.executable, PACKAGING / "release/check_elf.py", "armv6", args.programm, *keys)
     date = BASE["name"][:10]
     epoch = args.datum or int(datetime.datetime.fromisoformat(date + "T12:00:00+00:00").timestamp())
     args.ziel.mkdir(parents=True, exist_ok=True)

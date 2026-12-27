@@ -84,6 +84,8 @@ def check(target, path, keys):
                 arch = cpu_arch(b[off : off + size])
         if arch not in V6:
             return f"Tag_CPU_arch ist {arch}, nicht v6"
+    if b"EINK_TEST_UPDATE" in b:
+        return "Testbau: fragt einen anderen Updateserver"
     for key in keys:
         if bytes.fromhex(key) not in b:
             return f"öffentlicher Schlüssel {key[:8]}… fehlt im Programm"

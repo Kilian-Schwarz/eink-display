@@ -186,8 +186,10 @@ def rootfs(fs, args, disk, check, work):
     if args.programm:
         check(base == args.programm.read_bytes(), "Programm ist das übergebene")
     (work / "eink").write_bytes(base)
-    done = subprocess.run([sys.executable, bau.PACKAGING / "release/check_elf.py", "armv6", work / "eink"], capture_output=True, text=True)
-    check(done.returncode == 0, "Programm ist ARMv6 und statisch", done.stderr.strip())
+    keys = subprocess.run([bau.PACKAGING / "release/release.sh", "schluessel", "quelle"], capture_output=True, text=True).stdout.split()
+    check(bool(keys), "Update-Schlüssel steht im Quelltext")
+    done = subprocess.run([sys.executable, bau.PACKAGING / "release/check_elf.py", "armv6", work / "eink", *keys], capture_output=True, text=True)
+    check(done.returncode == 0, "Programm ist ARMv6, statisch und kennt den Update-Schlüssel", done.stderr.strip())
     for p in ("eink", "eink-boot", "eink-grow"):
         owner(f"/usr/lib/eink/{p}", 0, 0, 0o755)
     for source, (target, mode) in bau.SHARED.items():

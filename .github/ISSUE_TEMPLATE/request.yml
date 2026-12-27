@@ -1,0 +1,5 @@
+name: Feature request
+description: Something is missing
+labels: [enhancement]
+body:
+  - { type: textarea, id: what, attributes: { label: "What do you want to do with the frame?", description: "Describe the situation, not only the solution" }, validations: { required: true } }

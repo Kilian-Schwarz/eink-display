@@ -358,7 +358,14 @@ img[data-nochmal="da"] { visibility: visible; }
 
 /* --- Startseite --- */
 .start { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a24); }
+.start > :empty { display: none; }
 .start .abschnitt { margin-top: var(--a24); }
+.fernzeile { display: inline-flex; align-items: center; gap: var(--a8); min-height: var(--ziel); margin: calc(var(--a8) * -1) 0; color: var(--tinte-leise); text-decoration: none; }
+.fernzeile strong { color: var(--tinte); }
+.fernzeile::before { content: ''; flex: none; width: .625rem; height: .625rem; border: 2px solid var(--tinte-leise); border-radius: 50%; }
+.fernzeile--verbunden::before { background: var(--tinte-leise); }
+.fernzeile--getrennt::before { border-color: var(--warnung); }
+.fernzeile:hover span { text-decoration: underline; }
 .start__jetzt { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a24); }
 .start__bild { min-width: 0; }
 .start__bild .meldung { margin-top: var(--a16); }

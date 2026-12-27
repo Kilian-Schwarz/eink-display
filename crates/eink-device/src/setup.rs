@@ -523,9 +523,13 @@ impl Machine {
     fn hotspot_screen(&self) -> Screen {
         let mut screen = self.facts.hotspot(self.trouble());
         let c = self.hotspot();
-        if let Screen::Hotspot { ssid, password, own, code, .. } = &mut screen {
+        if let Screen::Hotspot { ssid, password, own, code, url, .. } = &mut screen {
             (*ssid, *password, *own) = (c.ssid, c.password, self.own_mode());
             *code = self.code.as_ref().map(|c| c.0.clone());
+            // Die Zahl gibt man auf der Anmeldeseite ein, nicht in der Einrichtung.
+            if code.is_some() {
+                url.push_str("/login");
+            }
         }
         screen
     }

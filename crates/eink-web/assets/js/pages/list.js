@@ -92,6 +92,7 @@ export async function listView(root, ctx, folderId = null) {
     undoBar({ text: `Ordner „${shorten(folder.name, 30)}“ gelöscht, die Seiten sind geblieben`, undo: async () => { const again = await api.post('/api/page-folders', { name: folder.name, pages: pages.map((p) => p.id) }); ctx.navigate(ctx.link('seiten', 'ordner', again.id)); } });
   };
 
+  const connect = (kind, label) => button({ label, onClick: async () => { const { connectDialog } = await import('./verbinden.js'); connectDialog(kind); } });
   const header = () => {
     const folder = view?.folder;
     const add = button({ label: 'Neue Seite', icon: 'plus', kind: 'main', href: folderId ? ctx.link('seiten', 'neu', { ordner: folderId }) : ctx.link('seiten', 'neu') });
@@ -153,7 +154,7 @@ export async function listView(root, ctx, folderId = null) {
     return h('div', { class: 'stapel' },
       view.tiles.length > 0 && h('ul', { class: 'kacheln pages-ordner', aria: { label: 'Ordner' } }, view.tiles.map((t) => folderTile(t, { href: ctx.link('seiten', 'ordner', t.id), queue, shownId, onDrop: (ids) => act(() => move(ids, t))() }))),
       view.tiles.length > 0 && grid && h('h2', null, 'Seiten ohne Ordner und im Einsatz'),
-      grid, remote && h('p', { class: 'hinweis' }, 'Seiten gestaltest du zu Hause, im WLAN des Rahmens.'), !remote && !folderId && buttonRow(button({ label: 'Papierkorb', icon: 'trash-2', kind: 'quiet', href: '#fotos/papierkorb?von=seiten' })), bar.el);
+      grid, remote && h('p', { class: 'hinweis' }, 'Seiten gestaltest du zu Hause, im WLAN des Rahmens.'), !remote && !folderId && buttonRow(connect('kalender', 'Kalender verbinden'), connect('muell', 'Müllabfuhr verbinden'), button({ label: 'Papierkorb', icon: 'trash-2', kind: 'quiet', href: '#fotos/papierkorb?von=seiten' })), bar.el);
   };
   const refresh = () => load(area, async (s) => {
     const [{ designs: list }, all] = await Promise.all([api.get('/api/designs', { signal: s }), api.get('/api/page-folders', { signal: s })]);

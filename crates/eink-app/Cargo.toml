@@ -12,6 +12,8 @@ path = "src/main.rs"
 [features]
 # Ausgabe für echte Rahmen: ohne eingetragenen Reserveschlüssel des Servers bricht der Bau ab.
 betrieb = []
+# Nur für packaging/test/durchlauf.py, übersetzt nicht als Ausgabe.
+updatetest = []
 
 [dependencies]
 eink-core.workspace = true

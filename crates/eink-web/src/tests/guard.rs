@@ -308,15 +308,15 @@ fn rate_limit_for_login_and_setup() {
 #[test]
 fn assets_with_gzip_etag_and_policy() {
     let s = Server::signed_in();
-    let plain = s.get("/static/js/core/app.js");
+    let plain = s.get("/static/js/alles.js");
     assert_eq!(plain.status, 200);
     assert_eq!(plain.header("content-type"), "text/javascript; charset=utf-8");
     assert_eq!(plain.header("content-encoding"), "");
-    let gz = s.send(Request::new("GET", "/static/js/core/app.js").header("Accept-Encoding", "gzip, br"));
+    let gz = s.send(Request::new("GET", "/static/js/alles.js").header("Accept-Encoding", "gzip, br"));
     assert_eq!(gz.header("content-encoding"), "gzip");
     assert!(gz.body.starts_with(&[0x1f, 0x8b]) && gz.body.len() < plain.body.len());
     assert_ne!(gz.header("etag"), plain.header("etag"));
-    let again = s.send(Request::new("GET", "/static/js/core/app.js")
+    let again = s.send(Request::new("GET", "/static/js/alles.js")
         .header("Accept-Encoding", "gzip")
         .header("If-None-Match", gz.header("etag")));
     assert_eq!((again.status, again.body.len()), (304, 0));
@@ -356,15 +356,16 @@ fn the_built_page_loads_one_bundle_that_is_kept_until_the_next_version() {
     let js = js.text();
     assert!(js.contains("all[\"js/pages/editor.js\"]"));
     assert!(!js.lines().any(|l| l.starts_with("import ") || l.starts_with("export ")));
-    let all = s.get(&format!("/static/v-{v}/templates/alle.json")).json();
-    let index = s.get("/static/templates/index.json").json();
-    assert_eq!(all.as_array().unwrap().len(), index.as_array().unwrap().len());
-    assert_eq!(all[0]["about"], index[0]["about"]);
-    assert!(all[0]["elements"].is_array());
+    // Vorlagen lädt die Oberfläche einzeln, alle müssen da sein.
+    for t in s.get(&format!("/static/v-{v}/templates/index.json")).json().as_array().unwrap() {
+        let dir = t["dir"].as_str().map_or(String::new(), |d| format!("{d}/"));
+        let one = s.get(&format!("/static/v-{v}/templates/{dir}{}.json", t["id"].as_str().unwrap()));
+        assert!(one.status == 200 && one.json()["elements"].is_array(), "{t}");
+    }
 
     // Nach einem Update gibt es die alte Fassung nicht mehr, nie ein Gemisch.
     assert_eq!(s.get("/static/v-0000000000000000/js/alles.js").status, 404);
-    assert_eq!(s.get("/static/js/core/app.js").header("cache-control"), "no-cache");
+    assert_eq!(s.get("/static/js/alles.js").header("cache-control"), "no-cache");
 }
 
 #[test]

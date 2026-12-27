@@ -1,22 +1,73 @@
 //! Auslieferung der eingebetteten Oberfläche.
 
+use std::io::{self, Read};
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use axum::body::{Body, Bytes};
 use axum::extract::Path;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use flate2::bufread::GzDecoder;
+use http_body::{Body as HttpBody, Frame, SizeHint};
 
 use crate::http::{cached, file, ApiError, ApiResult};
 
 pub struct Asset {
     pub path: &'static str,
     pub etag: &'static str,
-    pub plain: &'static [u8],
-    pub gzip: Option<&'static [u8]>,
+    /// Länge des ungepackten Inhalts.
+    pub size: usize,
+    pub content: Content,
     /// `'sha256-…'` eingebetteter Skripte und Stile, für die Richtlinie.
     pub scripts: &'static str,
     pub styles: &'static str,
 }
 
+/// Jede Datei steckt nur einmal im Programm, gepackt, wenn das kleiner ist.
+#[derive(Clone, Copy)]
+pub enum Content {
+    Plain(&'static [u8]),
+    Gzip(&'static [u8]),
+}
+
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+
+/// So viel wird auf einmal entpackt. hyper hält je Verbindung höchstens 16
+/// solche Stücke vor, dazu kommen rund 45 KB für den Entpacker.
+const CHUNK: usize = 8 << 10;
+
+/// Für Browser ohne gzip: entpackt beim Senden Stück für Stück, damit nie eine
+/// ganze Datei im Speicher liegt.
+struct Unpacked {
+    from: GzDecoder<&'static [u8]>,
+    left: usize,
+}
+
+impl HttpBody for Unpacked {
+    type Data = Bytes;
+    type Error = io::Error;
+
+    fn poll_frame(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<io::Result<Frame<Bytes>>>> {
+        if self.left == 0 {
+            return Poll::Ready(None);
+        }
+        let mut chunk = vec![0; self.left.min(CHUNK)];
+        Poll::Ready(Some(self.from.read_exact(&mut chunk).map(|()| {
+            self.left -= chunk.len();
+            Frame::data(chunk.into())
+        })))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.left == 0
+    }
+
+    /// Genau, damit die Antwort wie bisher eine Länge nennt, auch bei HEAD.
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::with_exact(self.left as u64)
+    }
+}
 
 pub fn find(path: &str) -> Option<&'static Asset> {
     ASSETS.iter().find(|a| a.path == path)
@@ -60,15 +111,22 @@ pub fn serve(headers: &HeaderMap, asset: &'static Asset) -> Response {
 
 /// `forever`: Die Adresse nennt die Fassung, der Browser fragt nie wieder.
 fn deliver(headers: &HeaderMap, asset: &'static Asset, forever: bool) -> Response {
-    let gzip = asset.gzip.filter(|_| accepts_gzip(headers));
+    let packed = matches!(asset.content, Content::Gzip(_)) && accepts_gzip(headers);
     // Beide Fassungen brauchen verschiedene Kennungen.
-    let etag = match gzip {
-        Some(_) => format!("{}-gz\"", asset.etag.trim_end_matches('"')),
-        None => asset.etag.to_string(),
+    let etag = if packed {
+        format!("{}-gz\"", asset.etag.trim_end_matches('"'))
+    } else {
+        asset.etag.to_string()
     };
     let mut response = cached(headers, &etag, || {
-        let mut response = file(content_type(asset.path), gzip.unwrap_or(asset.plain));
-        if gzip.is_some() {
+        let body = match asset.content {
+            Content::Gzip(data) if !packed => {
+                Body::new(Unpacked { from: GzDecoder::new(data), left: asset.size })
+            }
+            Content::Plain(data) | Content::Gzip(data) => data.into(),
+        };
+        let mut response = file(content_type(asset.path), body);
+        if packed {
             response
                 .headers_mut()
                 .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));

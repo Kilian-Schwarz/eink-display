@@ -534,8 +534,9 @@ fn second_plug_hints_at_the_third() {
         let due = wait >= 121;
         assert_eq!(r.last() == Seen::Resume, due, "Hinweis nach {wait} s");
         let mut r = pull(r, "c");
-        let Seen::Show(Screen::Hotspot { ssid, password, code, .. }) = r.last() else { panic!("kein Zugang") };
+        let Seen::Show(Screen::Hotspot { ssid, password, code, url, .. }) = r.last() else { panic!("kein Zugang") };
         assert!(ssid == SPOT && password == KEY && code.is_some());
+        assert_eq!(url, "http://10.42.0.1/login", "der Code gehört auf die Anmeldeseite");
         r.drive_for(min(16));
         assert_eq!(r.last(), Seen::Resume);
         r = pull(r, "d");

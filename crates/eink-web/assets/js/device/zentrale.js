@@ -11,7 +11,7 @@ const PATH = '/api/zentrale';
 /** Abstand der Nachfragen je Zustand; 'off' fragt nicht. */
 const EVERY = { connecting: 2000, vorraum: 2000, waiting: 10000, connected: 30000, refused: 30000, falsch: 30000, unbekannt: 30000 };
 const WARNING = 'Der Server und Cloudflare leiten weiter, was du unterwegs ansiehst und änderst, auch Fotos. Wer sie betreibt, könnte technisch mitlesen. Gespeichert werden keine Fotos und Seiten. Zu Hause ändert sich nichts.';
-const KEEP = {
+export const KEEP = {
   label: 'Nutzung des Displays sichern',
   hint: 'Einmal am Tag meldet der Rahmen dem Server, wie oft sich das Bild geändert hat, wie lange er lief und wie oft er gestartet ist. So bleibt der Stand erhalten, wenn du die Speicherkarte wechselst oder den Rahmen zurücksetzt. Dazu kommen das Modell des Displays und eine Prüfsumme der Gerätenummer, aber keine Fotos, Seiten oder Namen.',
 };
@@ -20,7 +20,21 @@ const DIAGNOSE = {
   hint: 'Hilft, wenn etwas nicht läuft: Wer den Server betreibt, kann sieben Tage lang abrufen, wie oft was passiert ist, zum Beispiel Neustarts. Keine Fotos, Seiten, Namen, Orte, WLAN-Namen oder Adressen.',
 };
 const EVENTS = { start: 'Gestartet', update_gelungen: 'Neue Version installiert', speicher_knapp: 'Platz war knapp', display_antwortet_nicht: 'Display hat nicht geantwortet', leitung_abgerissen: 'Verbindung zum Server abgerissen' };
-const SUMMARY = { connected: 'Eingeschaltet', connecting: 'Verbindet sich', vorraum: 'Wird eingerichtet', waiting: 'Gerade nicht verbunden', refused: 'Gerade nicht möglich', falsch: 'Nicht verbunden, zu deiner Sicherheit', unbekannt: 'Neu einrichten' };
+const SUMMARY = { connected: 'Verbunden', connecting: 'Verbindet sich', vorraum: 'Wird eingerichtet', waiting: 'Gerade nicht verbunden', refused: 'Gerade nicht möglich', falsch: 'Nicht verbunden, zu deiner Sicherheit', unbekannt: 'Neu einrichten' };
+
+/** Zeile unter der Überschrift des Abschnitts. */
+export const summaryOf = (s) => (s.frage ? 'Jemand wartet auf deine Antwort' : s.an ? SUMMARY[s.zustand] || 'Eingeschaltet' : s.umstieg ? 'Einmal neu einrichten' : s.personen.length ? 'Ausgeschaltet' : 'Noch nicht eingerichtet');
+/** Ja oder Nein zu Anfrage nr; liefert den neuen Stand. Der Haken zählt nur beim Ja. */
+export const answerTo = (nr, ja, sichern, signal) => api.post(`${PATH}/antwort`, { nr, ja, sichern: ja && sichern }, { signal });
+/** Wer fragt, was das Ja bewirkt und die zwei Knöpfe. Dieselbe Frage steht auf der Startseite. */
+export const questionParts = ({ frage: f, personen }, keep, answer) => [
+  h('p', null, h('strong', null, f.name), ' möchte diesen Rahmen von unterwegs nutzen.'),
+  h('p', { class: 'feld__hinweis' }, `Gerät: ${f.geraet}. Stimme nur zu, wenn du weißt, wer das ist.`),
+  f.art === 'neu' && personen.length > 0 && notice({ kind: 'warning', text: 'Alle bisherigen Personen verlieren dann den Zugang.' }),
+  f.art === 'neu' && keep,
+  buttonRow(
+    button({ label: 'Ja, erlauben', kind: 'main', busy: 'Einen Moment', onClick: () => answer(f.nr, true) }),
+    button({ label: 'Nein, ablehnen', busy: 'Einen Moment', onClick: () => answer(f.nr, false) }))];
 
 /** Woran ein Knopf oder Feld nach dem Neuzeichnen wiederzuerkennen ist. */
 const nameOf = (el) => el.labels?.[0]?.textContent || el.textContent;
@@ -72,7 +86,7 @@ export function zentraleBody({ signal, summary }) {
   const setUp = (neu = false) => act(() => api.post(`${PATH}/einrichten`, { neu }, { signal }));
   const answer = async (nr, ja) => {
     // Ist der Link inzwischen abgelaufen, zeigt die Seite einfach den neuen Stand.
-    try { await act(() => api.post(`${PATH}/antwort`, { nr, ja, sichern: ja && keepFor === nr && keep.value }, { signal })); } catch (error) { if (error.code !== 'vorbei') throw error; await refresh(); }
+    try { await act(() => answerTo(nr, ja, keepFor === nr && keep.value, signal)); } catch (error) { if (error.code !== 'vorbei') throw error; await refresh(); }
   };
 
   const step = (n, text) => h('h3', { class: 'device-schritt', tabindex: '-1' }, `Schritt ${n} von 3: ${text}`);
@@ -131,15 +145,7 @@ export function zentraleBody({ signal, summary }) {
   const question = (s) => {
     const f = s.frage;
     if (keepFor !== f.nr) { keepFor = f.nr; keep.value = false; }
-    return [
-      step(3, 'Zustimmen'),
-      h('p', null, h('strong', null, f.name), ' möchte diesen Rahmen von unterwegs nutzen.'),
-      h('p', { class: 'feld__hinweis' }, `Gerät: ${f.geraet}. Stimme nur zu, wenn du weißt, wer das ist.`),
-      f.art === 'neu' && s.personen.length > 0 && notice({ kind: 'warning', text: 'Alle bisherigen Personen verlieren dann den Zugang.' }),
-      f.art === 'neu' && keep,
-      buttonRow(
-        button({ label: 'Ja, erlauben', kind: 'main', busy: 'Einen Moment', onClick: () => answer(f.nr, true) }),
-        button({ label: 'Nein, ablehnen', busy: 'Einen Moment', onClick: () => answer(f.nr, false) }))];
+    return [step(3, 'Zustimmen'), ...questionParts(s, keep, answer)];
   };
 
   const remove = (title, text, path) => confirmDialog({ title, text, confirm: 'Entfernen', busy: 'Wird entfernt', danger: true, onConfirm: () => act(() => api.delete(path, { signal })) });
@@ -219,9 +225,9 @@ export function zentraleBody({ signal, summary }) {
       const same = spot && nameOf(spot);
       shown = now;
       fill(root, view(s));
-      summary(s.frage ? 'Jemand wartet auf deine Antwort' : s.an ? SUMMARY[s.zustand] || 'Eingeschaltet' : s.umstieg ? 'Einmal neu einrichten' : s.personen.length ? 'Ausgeschaltet' : 'Den Rahmen auch außer Haus ansehen und ändern');
+      summary(summaryOf(s));
       // Der Fokus bleibt auf demselben Element, sonst im Abschnitt und landet beim neuen Schritt.
-      if (spot) (spot.isConnected ? spot : [...root.querySelectorAll(spot.tagName)].find((x) => nameOf(x) === same) || root.querySelector('h3[tabindex]') || root.closest('details')?.querySelector('summary'))?.focus({ preventScroll: true });
+      if (spot) (spot.isConnected ? spot : [...root.querySelectorAll(spot.tagName)].find((x) => nameOf(x) === same) || root.querySelector('h3[tabindex]') || document.getElementById('titel'))?.focus({ preventScroll: true });
     }
     wait = s.frage || s.link ? 2000 : s.an ? EVERY[s.zustand] || 0 : 0;
   }

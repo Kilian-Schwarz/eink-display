@@ -1,6 +1,7 @@
 // "Mein Plan": drei Gruppen in der Reihenfolge, in der sie gelten.
 import { wallNow } from '../core/format.js';
 import { can } from '../core/basis.js';
+import { peopleHere, peopleRow } from '../core/people.js';
 import { h, fill, icon } from '../core/dom.js';
 import { switchField } from '../core/fields.js';
 import { button, buttonRow, problem, row, section, undoBar } from '../core/ui.js';
@@ -84,7 +85,9 @@ export function overview(data, { signal }) {
   fill(root,
     nowCard(data, signal),
     section({ title: 'An besonderen Tagen', text: 'Geht allem anderen vor. Was weiter oben steht, gewinnt.', children: [
-      list(occasions) || h('p', { class: 'plan-leise' }, 'Noch nichts eingetragen.'), edit && suggestionRow(today)] }),
+      list(occasions) || h('p', { class: 'plan-leise' }, 'Noch nichts eingetragen.'), edit && suggestionRow(today),
+      // Dieselbe Liste wie unter „Gerät“. Unterwegs gibt es sie nicht.
+      edit && peopleHere() && h('div', { class: 'karte plan-geburtstage' }, peopleRow({ title: 'Geburtstage und Jahrestage', known: data.people, signal, onChange: (list) => { data.people = list; } }))] }),
     section({ title: 'Jede Woche', text: edit ? 'Gilt an allen anderen Tagen zu den Zeiten, die du festlegst.' : 'Gilt an allen anderen Tagen.', children: [
       list(weekly) || h('p', { class: 'plan-leise' }, 'Noch nichts eingetragen.'),
       edit && buttonRow(button({ label: 'Zeit in der Woche planen', icon: 'plus', href: '#plan/neu?vorlage=woche' }))] }),

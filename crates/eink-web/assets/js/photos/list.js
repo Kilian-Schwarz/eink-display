@@ -20,20 +20,23 @@ export async function listView(root, ctx, albumId) {
   let album = null;
   let photos = [];
   let total = 0;
+  // Ausgeblendete stehen nur in ihrer eigenen Ansicht. Hier zählt, wie viele fehlen.
+  let away = 0;
 
   const fetchAll = async (signal) => {
-    const [list, answer] = await Promise.all([
+    const [list, answer, gone] = await Promise.all([
       api.get('/api/albums', { signal }),
-      api.get(`/api/photos${query({ album: albumId, hidden: onlyHidden ? 'true' : '', limit: Math.min(500, limit), page: 1 })}`, { signal }),
+      api.get(`/api/photos${query({ album: albumId, hidden: String(onlyHidden), limit: Math.min(500, limit), page: 1 })}`, { signal }),
+      onlyHidden ? null : api.get(`/api/photos${query({ album: albumId, hidden: 'true', limit: 1 })}`, { signal }),
     ]);
     let more = answer.photos;
     // Der Rahmen liefert höchstens 500 je Anfrage.
     for (let page = 2; more.length < Math.min(limit, answer.total); page++) {
-      const next = await api.get(`/api/photos${query({ album: albumId, hidden: onlyHidden ? 'true' : '', limit: 500, page })}`, { signal });
+      const next = await api.get(`/api/photos${query({ album: albumId, hidden: String(onlyHidden), limit: 500, page })}`, { signal });
       if (!next.photos.length) break;
       more = more.concat(next.photos);
     }
-    return { albums: list, photos: more, total: answer.total };
+    return { albums: list, photos: more, total: answer.total, away: gone ? gone.total : answer.total };
   };
 
   const picker = !onlyHidden && can('POST /api/photos') && photoSource({
@@ -49,9 +52,9 @@ export async function listView(root, ctx, albumId) {
   const grid = tileGrid({
     label: 'Fotos',
     tile: (p) => ({
-      id: p.filename, title: titleOf(p), src: thumb(p.filename, p.rotate), alt: '', muted: p.hidden,
+      id: p.filename, title: titleOf(p), src: thumb(p.filename, p.rotate), alt: '', muted: p.hidden && !onlyHidden,
       meta: p.taken_at ? date(p.taken_at) : null,
-      badges: p.hidden ? [{ label: 'Ausgeblendet', icon: 'eye-off' }] : [],
+      badges: p.hidden && !onlyHidden ? [{ label: 'Ausgeblendet', icon: 'eye-off' }] : [],
     }),
     href: (p) => ctx.link('fotos', 'bild', p.filename, ...(albumId ? [{ album: albumId }] : [])),
     actions: can('POST /api/photos/bulk') ? (ids) => selectionActions(ids) : undefined,
@@ -107,14 +110,14 @@ export async function listView(root, ctx, albumId) {
   }
 
   function apply(data) {
-    ({ albums, photos, total } = data);
+    ({ albums, photos, total, away } = data);
     album = albums.find((a) => a.id === albumId) || null;
-    if (albumId) ctx.setHeader({ title: album?.name || 'Album', back: { label: 'Alle Fotos', href: '#fotos' } });
+    if (albumId) ctx.setHeader({ title: onlyHidden ? `${album?.name || 'Album'}: ausgeblendet` : album?.name || 'Album', back: onlyHidden ? { label: album?.name || 'Album', href: ctx.link('fotos', 'album', albumId) } : { label: 'Alle Fotos', href: '#fotos' } });
     fill(chips,
       chip('Alle Fotos', '#fotos', !albumId && !onlyHidden),
       albums.map((a) => chip(`${a.name} (${a.photos.length})`, ctx.link('fotos', 'album', a.id), a.id === albumId, 'folder')),
       can('POST /api/albums') && button({ label: 'Neues Album', icon: 'folder-plus', small: true, kind: 'quiet', onClick: async () => { const made = await createAlbum(); if (made) ctx.navigate(ctx.link('fotos', 'album', made.id)); } }),
-      chip('Ausgeblendet', '#fotos?nur=ausgeblendet', onlyHidden, 'eye-off'),
+      chip(!albumId && away ? `Ausgeblendet (${away})` : 'Ausgeblendet', '#fotos?nur=ausgeblendet', onlyHidden && !albumId, 'eye-off'),
       can('POST /api/trash/{f}/restore') && chip('Papierkorb', '#fotos/papierkorb', false, 'trash-2'));
     // Ohne „activate“ ließe sich die vorige Standardseite nicht zurückholen.
     const slides = photos.length > 0 && !onlyHidden && can('POST /api/designs/{id}/activate') && button({ label: album ? 'Als Diashow zeigen' : 'Neue Diashow', icon: 'images', onClick: () => launchSlideshow({ album: album?.id, say: (node) => { fill(problemLine, node); if (node) problemLine.scrollIntoView({ block: 'nearest' }); } }) });
@@ -129,19 +132,21 @@ export async function listView(root, ctx, albumId) {
         ].filter(Boolean) })),
     ]);
     grid.update(photos);
+    const seeHidden = away > 0 && !onlyHidden && button({ label: 'Ausgeblendete ansehen', icon: 'eye-off', small: true, kind: 'quiet', href: albumId ? ctx.link('fotos', 'album', albumId, { nur: 'ausgeblendet' }) : '#fotos?nur=ausgeblendet' });
     if (!photos.length) {
       const text = onlyHidden ? ['eye', 'Nichts ausgeblendet', 'Ausgeblendete Fotos zeigt der Rahmen nicht. Sie bleiben gespeichert.']
+        : seeHidden ? ['eye-off', albumId ? 'Hier ist alles ausgeblendet' : 'Alle Fotos sind ausgeblendet', `${plural(away, 'Foto ist', 'Fotos sind')} ausgeblendet. Der Rahmen zeigt sie nicht von selbst.`]
         : !picker ? ['images', albumId ? 'Dieses Album ist noch leer' : 'Noch keine Fotos', 'Sobald jemand Fotos schickt, siehst du sie hier.']
         : albumId ? ['folder', 'Dieses Album ist noch leer', 'Lade neue Fotos hinein oder wähle vorhandene aus.']
           : ['images', 'Noch keine Fotos', 'Füge oben welche hinzu. Danach zeigt der Rahmen deine Bilder.'];
-      fill(gridHost, emptyState({ icon: text[0], title: text[1], text: text[2] }));
+      fill(gridHost, emptyState({ icon: text[0], title: text[1], text: text[2], action: seeHidden || undefined }));
     } else {
       const count = h('p', { class: 'photos-zahl' });
       const says = () => { count.textContent = plural(total, 'Foto', 'Fotos'); };
       says();
-      fill(gridHost, count, grid, total > photos.length && autoLoad({ signal: ctx.signal, more: async () => {
+      fill(gridHost, count, albumId && seeHidden && h('p', null, `${plural(away, 'Foto', 'Fotos')} ausgeblendet. `, seeHidden), grid, total > photos.length && autoLoad({ signal: ctx.signal, more: async () => {
         limit += STEP * 2;
-        ({ photos, total } = await fetchAll(ctx.signal));
+        ({ photos, total, away } = await fetchAll(ctx.signal));
         grid.extend(photos);
         says();
         return total > photos.length;

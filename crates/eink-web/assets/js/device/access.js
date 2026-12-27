@@ -2,9 +2,16 @@
 import { h, fill } from '../core/dom.js';
 import { api, ApiError } from '../core/api.js';
 import { form, passwordField, textField } from '../core/fields.js';
+import { setupForm } from '../core/session.js';
 import { button, card, confirmDialog, notice, section } from '../core/ui.js';
 
-export function passwordSection() {
+/** first: Es gibt noch keins. Dann fragt der Abschnitt nicht nach dem alten und ruft first() nach dem Festlegen. */
+export function passwordSection(first) {
+  if (first) {
+    const box = h('div', { class: 'stapel' });
+    fill(box, setupForm(() => { first(); fill(box, notice({ kind: 'success', title: 'Passwort festgelegt', text: 'Ab jetzt melden sich alle damit an.', actions: button({ label: 'Weiter zu „Von unterwegs nutzen“', small: true, href: '#geraet/zentrale' }) })); }));
+    return section({ title: 'Passwort', text: 'Noch keins festgelegt. Damit melden sich alle an, die den Rahmen einstellen dürfen.', children: card(box) });
+  }
   const old = passwordField({ label: 'Jetziges Passwort' });
   const next = passwordField({ label: 'Neues Passwort', hint: 'Mindestens 8 Zeichen', autocomplete: 'new-password' });
   const done = h('div', { class: 'stapel' });
@@ -49,7 +56,7 @@ export function hassForm(config, sources) {
       current = await api.post('/api/hass/config', { base_url: url.value.trim(), token: token.value.trim() });
       if (!current) throw new ApiError('invalid', 'Der Rahmen hat nichts zurückgemeldet.');
       token.value = ''; note();
-      fill(done, notice({ kind: 'success', title: 'Gespeichert', text: 'Beim nächsten Abruf holt der Rahmen die Werte. Klappt das nicht, steht es oben unter „Zustand“.' }));
+      fill(done, notice({ kind: 'success', title: 'Gespeichert', text: 'Beim nächsten Abruf holt der Rahmen die Werte. Klappt das nicht, steht es unter „Gerät“ ganz oben.' }));
       showCut();
     },
   });

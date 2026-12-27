@@ -84,13 +84,14 @@ if [ "$what" = version ]; then
     exit 0
 fi
 
+[ -f "$dist/update-$channel-armv6.json" ] || die "erst: release.sh signieren $v $channel …"
 # Rahmen dürfen nie auf ein Archiv zeigen, das fehlt oder anders ist.
 for z in armv6 aarch64 x86_64; do
     curl -sSfL "$web/$repo/releases/download/eink-$v/eink-$z.tar.gz" | cmp - "$dist/eink-$z.tar.gz" ||
         die "eink-$z.tar.gz liegt nicht oder anders bei GitHub, erst: hochladen.sh version $v --ja"
 done
 if [ "$channel" = stabil ] && [ -z "$withdraw" ]; then
-    curl -sSfL "$web/$repo/releases/download/kanal-vorschau/update-armv6.json" | cmp -s - "$dist/update-armv6.json" ||
+    curl -sSfL "$web/$repo/releases/download/kanal-vorschau/update-vorschau-armv6.json" | cmp -s - "$dist/update-vorschau-armv6.json" ||
         die "$v steht nicht in „vorschau“. Erst dort laufen lassen (Zurückziehen: --zurueckziehen)"
 fi
 echo "Kanal $channel zeigt danach auf $v"
@@ -98,9 +99,9 @@ echo "Kanal $channel zeigt danach auf $v"
 id=$(release_id "kanal-$channel")
 [ -n "$id" ] || id=$(create "kanal-$channel" "Updatekanal $channel" "Wird von den Bilderrahmen gelesen. Bitte nicht löschen.")
 for z in armv6 aarch64 x86_64; do
-    old=$(github "$api/repos/$repo/releases/$id/assets?per_page=100" | field "next((a['id'] for a in d if a['name'] == 'update-$z.json'), '')")
+    old=$(github "$api/repos/$repo/releases/$id/assets?per_page=100" | field "next((a['id'] for a in d if a['name'] == 'update-$channel-$z.json'), '')")
     # GitHub kann nicht ersetzen. In der Lücke bekommt ein Rahmen 404 und fragt
     # in der nächsten Nacht wieder.
     [ -z "$old" ] || github -X DELETE "$api/repos/$repo/releases/assets/$old" >/dev/null
-    upload "$id" "$dist/update-$z.json"
+    upload "$id" "$dist/update-$channel-$z.json"
 done

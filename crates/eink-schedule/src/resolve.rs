@@ -84,7 +84,7 @@ impl<'a> Resolver<'a> {
         }) = ov
         {
             if until.is_none_or(|u| ts < u) {
-                if let Some((target, line)) = self.target(show, ts, wall) {
+                if let Some((target, line)) = self.chosen(show, ts, wall) {
                     return Resolved {
                         target,
                         line,
@@ -130,6 +130,17 @@ impl<'a> Resolver<'a> {
                 line: String::new(),
                 reason: Reason::Fallback,
             },
+        }
+    }
+
+    /// Von Hand ausgesucht. „Ausgeblendet“ heißt nur, dass der Rahmen ein Foto
+    /// nicht von selbst zeigt.
+    fn chosen(&self, show: &Show, ts: Timestamp, wall: DateTime) -> Option<Shown> {
+        match show {
+            Show::Photo { name } if self.cat.photo_exists(name) => {
+                Some((Target::Photo(name.clone()), String::new()))
+            }
+            _ => self.target(show, ts, wall),
         }
     }
 

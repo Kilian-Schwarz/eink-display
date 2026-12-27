@@ -1,6 +1,7 @@
 //! Tests über echte Verbindungen gegen den Dienst aus [`crate::serve`].
 
 mod api;
+mod assets;
 mod away;
 mod frames;
 mod guard;

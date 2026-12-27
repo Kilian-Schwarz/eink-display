@@ -1,18 +1,18 @@
-# Mitmachen
+# Contributing
 
-Einen Fehler melden oder etwas wünschen: über die Vorlagen unter „Issues“. Bitte keine Fotos von Personen, WLAN-Namen oder Kalenderadressen anhängen, alles dort ist öffentlich.
+To report a bug or ask for a feature, use the templates under "Issues". Please do not attach photos of people, Wi-Fi names or calendar addresses; everything there is public.
 
-Vor größerem Code erst ein Issue, sonst baust du womöglich etwas, das nicht hineinpasst.
+Open an issue before writing larger amounts of code, otherwise you may build something that does not fit.
 
-## Rechte an Beiträgen
+## Rights in contributions
 
-Mit einem Pull Request erklärst du:
+With a pull request you declare:
 
-- Der Beitrag ist von dir, oder du darfst ihn weitergeben. Fremdes nennst du mit Herkunft und Lizenz. Code unter GPL können wir nicht aufnehmen.
-- Kilian Schwarz darf deinen Beitrag zeitlich und räumlich unbeschränkt nutzen, ändern und weitergeben, unter der Lizenz dieses Projekts und unter anderen Lizenzen, auch geschäftlichen. Das Urheberrecht behältst du.
+- The contribution is your own, or you are allowed to pass it on. You name anything from others with its origin and license. We cannot accept code under the GPL.
+- Kilian Schwarz may use, change and distribute your contribution without limits of time or place, under the license of this project and under other licenses, including commercial ones. You keep the copyright.
 
-Ohne den Haken dafür im Pull Request wird nichts übernommen.
+Nothing is merged without the box for this being ticked in the pull request.
 
-## Vor dem Pull Request
+## Before the pull request
 
-`cargo clippy --locked --workspace --all-targets -- -D warnings -A clippy::result_large_err -A clippy::type_complexity` und `cargo test --locked --workspace` müssen durchlaufen. Neue Pakete: danach `python3 packaging/lizenzen.py`. Texte der Oberfläche sind deutsch.
+`cargo clippy --locked --workspace --all-targets -- -D warnings -A clippy::result_large_err -A clippy::type_complexity` and `cargo test --locked --workspace` must pass. New packages: run `python3 packaging/lizenzen.py` afterwards. Texts of the user interface are in German.

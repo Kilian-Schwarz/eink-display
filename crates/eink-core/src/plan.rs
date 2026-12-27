@@ -131,6 +131,10 @@ pub trait Catalog {
     fn design_exists(&self, id: &str) -> bool;
     /// Nur sichtbare, vorhandene Fotos, nach Name sortiert.
     fn album(&self, id: &str) -> Vec<PhotoKey>;
+    /// Gibt es das Foto? Zählt auch ausgeblendete: Wer es selbst aussucht, will es sehen.
+    fn photo_exists(&self, name: &str) -> bool {
+        self.album(ALBUM_ALL).iter().any(|k| k.name == name)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

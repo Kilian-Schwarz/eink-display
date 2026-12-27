@@ -1,5 +1,7 @@
 # E-Ink Display: Karte beschreiben und Rahmen einrichten
 
+[English](guide.md) · Deutsch
+
 Passwort vergessen? Weiter unten unter „Passwort vergessen“, dafür brauchst du nur den Stecker.
 
 Zum Einrichten brauchst du eine Karte ab 4 GB (besser 16 oder 32 GB), einen Kartenleser und das kostenlose Programm Raspberry Pi Imager von raspberrypi.com/software. Die Datei `bilderrahmen-….img.xz` so lassen, wie sie ist. Nicht entpacken. Alles, was bisher auf der Karte ist, wird gelöscht.

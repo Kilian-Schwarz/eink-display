@@ -104,18 +104,23 @@ export async function peopleDialog({ signal } = {}) {
   return changed ? people : null;
 }
 
-/** Zeile „Deine Liste“ mit Knopf. onList(people) läuft nach dem Laden, onChange(people) nach einer Änderung. Unterwegs steht dort ein Satz. */
-export function peopleRow({ signal, onList, onChange } = {}) {
+export function peopleText(people, today = todayHere()) {
+  const [one] = byDate(people, today);
+  return one ? `${people.length} ${people.length === 1 ? 'Eintrag' : 'Einträge'}. Als Nächstes: ${one.name} am ${dayText(one.day)}` : 'Noch niemand eingetragen';
+}
+/** Zeile „Deine Liste“ mit Knopf. known: schon geladene Liste. onList(people) läuft nach dem Laden, onChange(people) nach einer Änderung. Unterwegs steht dort ein Satz. */
+export function peopleRow({ signal, known, title = 'Deine Liste', onList, onChange } = {}) {
   if (!peopleHere()) return h('p', { class: 'feld__hinweis' }, ONLY_HOME);
   const box = h('div', { class: 'zeilenliste' });
   const draw = (text) => {
     const go = button({ label: 'Liste öffnen', small: true, onClick: async () => { const people = await peopleDialog({ signal }); if (people) { show(people); onChange?.(people); box.querySelector('button')?.focus({ preventScroll: true }); } } });
-    fill(box, row({ title: 'Deine Liste', icon: 'gift', text, end: go }));
+    fill(box, row({ title, icon: 'gift', text, end: go }));
   };
   const show = (people) => {
-    onList?.(people); const [one] = byDate(people, todayHere());
-    draw(one ? `${people.length} ${people.length === 1 ? 'Eintrag' : 'Einträge'}. Als Nächstes: ${one.name} am ${dayText(one.day)}` : 'Noch niemand eingetragen');
+    onList?.(people);
+    draw(peopleText(people));
   };
+  if (known) { show(known); return box; }
   draw('Wird geladen');
   loadPeople(signal).then(show, (error) => { if (!isAborted(error)) draw(errorText(error)); });
   return box;

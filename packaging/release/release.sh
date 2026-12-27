@@ -5,8 +5,13 @@
 #   release.sh schluessel neu haupt        Schlüssel im Schlüsselbund anlegen
 #   release.sh schluessel zeigen haupt     öffentlicher Schlüssel (Hex und Rust)
 #   release.sh bauen 2.1.0                 Tests, drei Ziele, Prüfungen
-#   release.sh signieren 2.1.0 "Text für die Oberfläche" [haupt|reserve]
+#   release.sh schluessel quelle           öffentliche Schlüssel aus dem Quelltext
+#   release.sh signieren 2.1.0 vorschau "Text für die Oberfläche" [haupt|reserve]
+#   release.sh signieren 2.1.0 stabil "Text für die Oberfläche" [haupt|reserve]
 #   release.sh pruefen 2.1.0               alles noch einmal nachrechnen
+#
+# Die Unterschrift gilt nur für einen Kanal. Erst die für „stabil“ macht eine
+# Version für alle Rahmen annehmbar; Vorabversionen (2.1.0-rc.1) bekommen sie nie.
 #
 # Ergebnis: target/veroeffentlichung/<version>/
 # EINK_DOPPELT=1 baut zweimal und vergleicht. EINK_RUN stellt cargo etwas voran.
@@ -33,7 +38,21 @@ PY
 }
 version_ok() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "Version $1 ist unbrauchbar"; }
 out() { echo "${EINK_DIST:-$rust/target/veroeffentlichung}/$1"; }
-message() { printf 'eink-update-v1\n%s\n%s\n' "$1" "$2"; cat "$(out "$1")/eink-$2.tar.gz"; }
+# message <angaben.json> <ziel> <kanal>: genau das, was signed_message in
+# eink-device/src/update.rs bildet.
+message() {
+    python3 - "$@" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+notes = d["notes"].encode()
+head = ["eink-update-v2", d["version"], *sys.argv[2:4], str(d["size"]), d["sha256"], str(len(notes)), ""]
+sys.stdout.buffer.write("\n".join(head).encode() + notes)
+PY
+}
+channel_ok() { # <kanal> <version>
+    [[ $1 =~ ^(vorschau|stabil)$ ]] || die "Kanal ist vorschau oder stabil"
+    [ "$1" = vorschau ] || [[ $2 != *-* ]] || die "$2 ist eine Vorabversion und bleibt in „vorschau“"
+}
 
 build_into() { # <zielordner von cargo>
     local pair
@@ -41,12 +60,13 @@ build_into() { # <zielordner von cargo>
     # Sonst stünden Ordnernamen dieses Rechners im Programm.
     export RUSTFLAGS="--remap-path-prefix=$rust=/eink --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$HOME=/home"
     for pair in $targets; do
-        ${EINK_RUN:-} cargo zigbuild --locked --release -j "${EINK_JOBS:-2}" -p eink-app --target "${pair#*:}"
+        ${EINK_RUN:-} cargo zigbuild --locked --release -j "${EINK_JOBS:-2}" -p eink-app --features betrieb --target "${pair#*:}"
     done
 }
 
 case ${1:-} in
 schluessel)
+    [ "${2:-}" != quelle ] || { source_keys; exit 0; }
     name=${3:?Name fehlt, etwa haupt oder reserve}
     [[ $name =~ ^[a-z]+$ ]] || die "Name nur aus Kleinbuchstaben"
     case ${2:-} in
@@ -56,7 +76,7 @@ schluessel)
         echo "Hex:  $hex"
         echo "Rust: Some([$(echo "$hex" | sed 's/../0x&, /g; s/, $//')])"
         ;;
-    *) die "schluessel neu|zeigen" ;;
+    *) die "schluessel neu|zeigen|quelle" ;;
     esac
     ;;
 bauen)
@@ -97,9 +117,12 @@ bauen)
     ;;
 signieren)
     v=${2:?Version fehlt}
-    notes=${3:?Text für die Oberfläche fehlt}
-    name=${4:-haupt}
+    channel=${3:?vorschau oder stabil}
+    notes=${4:?Text für die Oberfläche fehlt}
+    name=${5:-haupt}
     version_ok "$v"
+    channel_ok "$channel" "$v"
+    [ "${#notes}" -le 500 ] || die "der Text ist zu lang, die Oberfläche zeigt höchstens 500 Zeichen"
     dist=$(out "$v")
     [ -d "$dist" ] || die "erst bauen"
     pub=$(key_public "$name")
@@ -108,22 +131,30 @@ signieren)
     trap 'rm -f "${msg:?}"' EXIT
     for pair in $targets; do
         z=${pair%%:*}
-        message "$v" "$z" >"$msg"
-        sig=$(key_sign "$name" "$msg")
-        key_verify "$pub" "$msg" "$sig" || die "Signatur für $z stimmt nicht"
-        python3 - "$v" "$notes" "$z" "$sig" "$dist" "${EINK_REPO:-Kilian-Schwarz/eink-display}" <<'PY'
-import json, os, sys
-v, notes, z, sig, dist, repo = sys.argv[1:]
+        info=$dist/update-$channel-$z.json
+        python3 - "$v" "$notes" "$z" "$dist" "$info.neu" "${EINK_REPO:-Kilian-Schwarz/eink-display}" <<'PY'
+import hashlib, json, sys
+v, notes, z, dist, out, repo = sys.argv[1:]
+data = open(f"{dist}/eink-{z}.tar.gz", "rb").read()
 info = {
     "version": v,
     "notes": notes,
     "url": f"https://github.com/{repo}/releases/download/eink-{v}/eink-{z}.tar.gz",
-    "signature": sig,
-    "size": os.path.getsize(f"{dist}/eink-{z}.tar.gz"),
+    "size": len(data),
+    "sha256": hashlib.sha256(data).hexdigest(),
 }
-with open(f"{dist}/update-{z}.json", "w") as f:
-    json.dump(info, f, ensure_ascii=False, indent=1)
+json.dump(info, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 PY
+        message "$info.neu" "$z" "$channel" >"$msg"
+        sig=$(key_sign "$name" "$msg")
+        key_verify "$pub" "$msg" "$sig" || die "Signatur für $z stimmt nicht"
+        python3 - "$info.neu" "$sig" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+d["signature"] = sys.argv[2]
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+PY
+        mv "$info.neu" "$info"
     done
     (cd "$dist" && shasum -a 256 eink-*.tar.gz update-*.json >SHA256SUMS)
     "$0" pruefen "$v"
@@ -134,20 +165,28 @@ pruefen)
     (cd "$dist" && shasum -a 256 -c SHA256SUMS)
     msg=$(mktemp)
     trap 'rm -f "${msg:?}"' EXIT
-    for pair in $targets; do
-        z=${pair%%:*}
-        message "$v" "$z" >"$msg"
-        read -r mv size sig < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["version"], d["size"], d["signature"])' "$dist/update-$z.json")
-        [ "$mv" = "$v" ] && [ "$size" = "$(wc -c <"$dist/eink-$z.tar.gz" | tr -d ' ')" ] || die "update-$z.json passt nicht zum Archiv"
+    n=0
+    for info in "$dist"/update-*.json; do
+        name=$(basename "$info" .json)
+        [[ $name =~ ^update-(vorschau|stabil)-(armv6|aarch64|x86_64)$ ]] || die "unbekannte Datei $name"
+        channel=${BASH_REMATCH[1]} z=${BASH_REMATCH[2]}
+        channel_ok "$channel" "$v"
+        message "$info" "$z" "$channel" >"$msg"
+        read -r mv size sum sig < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["version"], d["size"], d["sha256"], d["signature"])' "$info")
+        tgz=$dist/eink-$z.tar.gz
+        [ "$mv" = "$v" ] && [ "$size" = "$(wc -c <"$tgz" | tr -d ' ')" ] && [ "$sum" = "$(shasum -a 256 "$tgz" | cut -d' ' -f1)" ] ||
+            die "$name passt nicht zum Archiv"
         good=
         for k in $(source_keys); do key_verify "$k" "$msg" "$sig" 2>/dev/null && good=1; done
-        [ -n "$good" ] || die "$z: keine gültige Signatur"
-        echo "$z: Signatur gültig"
+        [ -n "$good" ] || die "$name: keine gültige Signatur"
+        echo "$channel, $z: Signatur gültig"
+        n=$((n + 1))
     done
+    [ "$n" -gt 0 ] && [ $((n % 3)) = 0 ] || die "nicht für jedes Gerät signiert"
     echo "bereit: $dist"
     ;;
 *)
-    sed -n '2,14p' "$0"
+    sed -n '2,18p' "$0"
     exit 2
     ;;
 esac

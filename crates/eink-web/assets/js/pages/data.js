@@ -24,13 +24,15 @@ export async function loadContext(signal) {
     loadError: [prefs, photos, albums].find((x) => x.status === 'rejected' && !isAborted(x.reason))?.reason || null,
   };
 }
-/** Kalenderadressen aller Seiten, nacheinander geholt, damit der Rahmen nicht zehn Anfragen zugleich bekommt. */
-export async function knownCalendars(signal) {
+/** Alle Seiten mit Inhalt, nacheinander geholt, damit der Rahmen nicht zehn Anfragen zugleich bekommt. */
+export async function fullPages(signal) {
   const { designs } = await api.get('/api/designs', { signal });
   const full = [];
-  for (const d of designs) { try { full.push(await api.get(url`/api/designs/${d.id}`, { signal })); } catch (error) { if (isAborted(error)) throw error; } }
-  return calendarsIn(full);
+  for (const d of designs) { try { full.push({ ...await api.get(url`/api/designs/${d.id}`, { signal }), active: d.active }); } catch (error) { if (isAborted(error)) throw error; } }
+  return full;
 }
+/** Kalenderadressen aller Seiten. */
+export const knownCalendars = async (signal) => calendarsIn(await fullPages(signal));
 
 /**
  * Panelbild vom Rahmen; hat er noch nicht alle Daten, wird bis zu viermal nachgefragt.

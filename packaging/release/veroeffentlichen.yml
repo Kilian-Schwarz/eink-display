@@ -1,0 +1,33 @@
+# Liegt nur in den Zweigen ausgabe/…, die uebergeben.sh anlegt. Veröffentlicht
+# ein auf dem Mac gebautes und signiertes Paket und löscht den Zweig wieder.
+# Der private Signaturschlüssel kommt hier nicht vor.
+name: veroeffentlichen
+
+on:
+  push:
+    branches: ["ausgabe/**"]
+
+permissions:
+  contents: write
+
+concurrency: veroeffentlichen
+
+jobs:
+  ausgabe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ausgabe
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: quelle
+          persist-credentials: false
+      - run: quelle/packaging/release/ausgabe.sh ausgabe
+      - name: Zweig löschen
+        run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$GITHUB_REF_NAME"

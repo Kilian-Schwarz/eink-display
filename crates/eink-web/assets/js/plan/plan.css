@@ -34,6 +34,7 @@
 
 .plan-vorschlaege { margin-top: var(--a16); }
 .plan-vorschlaege p { margin-bottom: var(--a8); color: var(--tinte-leise); }
+.plan-geburtstage { margin-top: var(--a16); max-width: 42rem; padding-block: 0; }
 .plan-liste + .knopfreihe, .plan-leise + .knopfreihe, .plan-abfolgen + .knopfreihe { margin-top: var(--a16); }
 .plan-standard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a12) var(--a16); padding: var(--a12) var(--a16); border-radius: var(--rund); background: var(--flaeche); }
 .plan-standard p { flex: 1 1 12rem; min-width: 0; }

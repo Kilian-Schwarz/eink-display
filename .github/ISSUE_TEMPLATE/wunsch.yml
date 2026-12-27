@@ -1,5 +1,0 @@
-name: Wunsch
-description: Etwas fehlt dir
-labels: [Wunsch]
-body:
-  - { type: textarea, id: was, attributes: { label: "Was möchtest du mit dem Rahmen tun?", description: "Beschreib die Situation, nicht nur die Lösung" }, validations: { required: true } }

@@ -1,3 +1,3 @@
-<!-- Was ändert sich, und warum? -->
+<!-- What changes, and why? -->
 
-- [ ] Ich bin mit den Rechten an Beiträgen aus CONTRIBUTING.md einverstanden, auch mit der Nutzung unter anderen Lizenzen.
+- [ ] I agree to the rights in contributions described in CONTRIBUTING.md, including use under other licenses.
