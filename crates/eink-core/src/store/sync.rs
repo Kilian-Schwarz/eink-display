@@ -412,7 +412,7 @@ impl Store {
 
     fn apply_album(&self, id: &str, p: &Put) -> Result<Option<Doc>, StoreError> {
         let new = p.doc.as_ref().map(parse::<AlbumDoc>).transpose()?;
-        if id.is_empty() || id == crate::plan::ALBUM_ALL {
+        if id.is_empty() || id == crate::plan::ALBUM_ALL || crate::Memories::of(id).is_some() {
             return Err(StoreError::BadName);
         }
         self.before_write()?;

@@ -152,6 +152,9 @@ pub enum Target {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resolved {
     pub target: Target,
+    /// Zusatz unten links im Foto, etwa „Heute vor 3 Jahren“.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub line: String,
     pub reason: Reason,
 }
 

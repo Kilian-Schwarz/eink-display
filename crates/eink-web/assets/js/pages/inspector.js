@@ -4,6 +4,7 @@ import { fill, h, icon } from '../core/dom.js';
 import { choiceField, dateField, numberField, selectField, switchField, textArea, textField, timeField } from '../core/fields.js';
 import { button, iconButton, notice, row, spinner } from '../core/ui.js';
 import { costNote, slideshowDialog, styles } from '../diashow/dialog.js';
+import { daysText, sourceName } from '../diashow/erinnerungen.js';
 import { DEFAULTS, slideNote, slideState, toSingle, toSlides } from '../diashow/rotation.js';
 import { dayTime, minutes, plural, shorten } from '../core/format.js';
 import { askMinute, clockHint, secondsDialog } from '../core/seconds.js';
@@ -181,12 +182,14 @@ export function createInspector(ed) {
     };
     const turn = (step) => () => { const at = ed.peek(el.id) ? photos.findIndex((p) => p.filename === ed.peek(el.id)) : state.at; ed.setPeek(el.id, photos[(at + step + photos.length) % photos.length].filename); show(); };
     const back = button({ label: 'Zurück zum aktuellen Foto', small: true, kind: 'quiet', onClick: () => { ed.setPeek(el.id, null); show(); } });
-    const album = source.album === 'alle' ? 'Alle Fotos' : ed.context.albums.find((a) => a.id === source.album)?.name;
+    const album = sourceName(source.album, ed.context.albums);
+    const { memory } = state;
     const note = slideNote(state);
     show();
     return h('div', { class: 'stapel' },
       h('div', { class: 'diashow-feld' },
-        album && h('p', null, h('strong', null, album), `, ${plural(photos.length, 'Foto', 'Fotos')}`),
+        album && h('p', null, h('strong', null, album), memory ? (memory.fits ? `, heute ${plural(photos.length, 'Foto', 'Fotos')}` : '') : `, ${plural(photos.length, 'Foto', 'Fotos')}`),
+        memory && h('p', { class: 'feld__hinweis' }, daysText(memory.days)),
         picture,
         photos.length > 1 && h('p', { class: 'feld__hinweis' }, `Das nächste Foto kommt ${dayTime(state.next)}. Alles andere auf der Seite bleibt stehen.`),
         photos.length > 1 && h('div', { class: 'knopfreihe', role: 'group', aria: { label: 'In der Vorschau blättern' } }, button({ label: 'Zurück', icon: 'chevron-left', small: true, onClick: turn(-1) }), button({ label: 'Weiter', icon: 'chevron-right', small: true, onClick: turn(1) })),
@@ -207,7 +210,7 @@ export function createInspector(ed) {
     const name = el.properties.locationName;
     const home = ed.context.place;
     return h('div', { class: 'stapel' },
-      row({ title: 'Ort', icon: 'map-pin', text: state === 'none' ? 'Noch keiner, bis dahin gilt Berlin' : state === 'frame' ? `${home.name}, wie überall auf dem Rahmen` : `${name || `${Number(el.properties.latitude).toFixed(2)} / ${Number(el.properties.longitude).toFixed(2)}`}, nur hier`, end: button({ label: state === 'none' ? 'Festlegen' : 'Ändern', small: true, onClick: async () => {
+      row({ title: 'Ort', icon: 'map-pin', text: state === 'none' ? 'Noch keiner, darum fehlt das Wetter' : state === 'frame' ? `${home.name}, wie überall auf dem Rahmen` : `${name || `${Number(el.properties.latitude).toFixed(2)} / ${Number(el.properties.longitude).toFixed(2)}`}, nur hier`, end: button({ label: state === 'none' ? 'Festlegen' : 'Ändern', small: true, onClick: async () => {
         const c = await choosePlace({ place: home, ask: !!home, signal });
         if (!c) return;
         if (c.scope === 'one') change((x) => ownPlace(x, c.place), { redraw: true }); else await ed.setFramePlace(c.place);

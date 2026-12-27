@@ -160,6 +160,7 @@ pub(super) fn rules(kind: &str) -> Option<[Fields; 4]> {
         "widget_progress" => [ALL, LETTERS, NONE, &[("period", Look), ("barWidth", Look)]],
         "widget_weather" => [ALL, LETTERS, PLACE, NONE],
         "widget_forecast" => [ALL, LETTERS, PLACE, &[("days", Look)]],
+        "widget_umbrella" => [ALL, LETTERS, PLACE, &[("fromHour", Look), ("toHour", Look)]],
         "widget_news" => [ALL, LETTERS, NONE, &[
             ("feedUrl", Blank),
             ("title", Text),

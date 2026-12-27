@@ -93,7 +93,7 @@ pub fn keys(kind: &str, p: &Props) -> Vec<SourceKey> {
         (!raw.is_empty()).then_some(raw)
     };
     match kind {
-        "widget_weather" | "widget_forecast" => {
+        "widget_weather" | "widget_forecast" | "widget_umbrella" => {
             // Ohne Ort kein Wetter: Ein fremder Ort sähe richtig aus und wäre falsch.
             let place = [p.f64_or("latitude", f64::NAN), p.f64_or("longitude", f64::NAN)];
             let known = place.iter().all(|v| v.is_finite());
@@ -177,10 +177,10 @@ fn percent(part: f32) -> String {
     format!("{:.0} %", part * 100.0)
 }
 
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 13] = [
     "text", "widget_clock", "widget_weather", "widget_forecast", "widget_calendar",
     "widget_news", "widget_timer", "widget_custom", "widget_system", "widget_hass",
-    "widget_progress", "widget_holidays",
+    "widget_progress", "widget_holidays", "widget_umbrella",
 ];
 
 fn content(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
@@ -221,6 +221,7 @@ fn content(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
             "widget_clock" => clock(p, cx),
             "widget_weather" => weather(p, cx),
             "widget_forecast" => forecast(p, cx),
+            "widget_umbrella" => umbrella(p, cx),
             "widget_calendar" => calendar(p, cx),
             "widget_news" => news(p, cx),
             "widget_timer" => timer(p, cx),
@@ -923,6 +924,85 @@ fn weather_values(
         ("icon", "\u{1}".into()),
         ("temp_min", or_dash(today.map(|t| t.0))),
         ("temp_max", or_dash(today.map(|t| t.1))),
+    ]
+}
+
+/// Ab so viel Regen in einer Stunde lohnt der Schirm.
+const UMBRELLA_MM: f64 = 0.3;
+
+/// Zeigt nur etwas, wenn heute im Zeitfenster noch Regen kommt.
+fn umbrella(p: &Props, cx: &Context<'_>) -> Filled {
+    let Some(key) = keys("widget_umbrella", p).pop() else {
+        return Filled::empty(BoxState::Hidden);
+    };
+    // Die Altersgrenze ist hier fest, darum ohne Einstellungen.
+    let mut got = match fetch(&key, &Props::new(), 6, cx) {
+        Ok(g) => g,
+        Err(f) => return f,
+    };
+    // Für eine zweite Zeile mit dem Stand ist kein Platz.
+    if got.note.take().is_some() {
+        got.until.truncate(1);
+    }
+    let SourceData::Weather(w) = &got.data.data else {
+        return Filled::empty(BoxState::Failed);
+    };
+    let from = p.i64_or("fromHour", 7).clamp(0, 23);
+    let to = p.i64_or("toHour", 20).clamp(from + 1, 24);
+    let (day, hour) = (cx.now.date(), i64::from(cx.now.hour()));
+    // Der Dienst nennt die Menge der Stunde, die zur genannten Uhrzeit endet.
+    let wet = |hour: &i64| {
+        w.hourly.iter().any(|h| {
+            let snow = matches!(h.code, 71..=77 | 85 | 86);
+            let start = h.at.checked_sub(1.hour());
+            h.rain_mm >= UMBRELLA_MM
+                && !snow
+                && start.is_ok_and(|s| s.date() == day && i64::from(s.hour()) == *hour)
+        })
+    };
+    let mut f = Filled::default();
+    if let Some(first) = (from.max(hour)..to).find(wet) {
+        let (when, short, change) = if first > hour {
+            let short = format!("ab\u{a0}{first}\u{a0}Uhr");
+            (format!("Regen {short}"), short, first)
+        } else {
+            let end = (hour..to).find(|h| !wet(h)).unwrap_or(to);
+            ("jetzt\u{a0}Regen".to_string(), "jetzt".to_string(), end)
+        };
+        // Das g steht für die Unterlänge von „jetzt“, damit auch sie Platz hat.
+        let probe = umbrella_forms("Regen ab\u{a0}00\u{a0}Uhr", "gb\u{a0}00\u{a0}Uhr");
+        let forms = umbrella_forms(&when, &short).into_iter().zip(probe);
+        f = Filled::arranged(forms.map(|(f, longest)| f.probe(longest.block)).collect());
+        f.even = true;
+        let at = day.at(change.min(23) as i8, 0, 0, 0).to_zoned(cx.now.time_zone().clone());
+        f.until.extend(at.ok().filter(|_| change < 24).map(|z| z.timestamp()));
+    }
+    f.until.extend(midnight(&cx.now));
+    got.finish(f)
+}
+
+fn umbrella_forms(when: &str, short: &str) -> Vec<Form> {
+    let sign = |scale: f32| icon(Icon::Umbrella, scale);
+    let rows = || vec![Row::line(vec![text("Schirm mitnehmen,")]), Row::line(vec![text(when)])];
+    let beside = Block { rows: rows(), aside: Some((Icon::Umbrella, 2.4)), columns: 1 };
+    let mut stacked = vec![Row::line(vec![sign(2.4)])];
+    stacked.extend(rows());
+    // Untrennbar: Passt die Zeile nicht, kommt eine andere Anordnung dran.
+    let one_line = |t: String| {
+        let t = format!(" {t}").replace(' ', "\u{a0}");
+        Block::rows(vec![Row::line(vec![sign(1.35), text(t)])])
+    };
+    let above = Block::rows(vec![
+        Row::line(vec![sign(1.7)]),
+        Row::line(vec![text(short)]),
+    ]);
+    // Die kurze Fassung nur, wenn der ganze Satz zu klein würde.
+    vec![
+        Form::new("line", one_line(format!("Schirm mitnehmen, {when}"))),
+        Form::new("beside", beside),
+        Form::new("stacked", Block::rows(stacked)),
+        Form::new("icon_only", one_line(short.into())).sizes(1.0, 0.75).rich(0.68),
+        Form::new("icon_only", above).sizes(1.0, 0.75).rich(0.68),
     ]
 }
 

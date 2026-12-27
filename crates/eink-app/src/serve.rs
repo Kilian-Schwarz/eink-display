@@ -104,7 +104,10 @@ impl Handle {
     fn exists(&self, show: &Show) -> bool {
         match show {
             Show::Design { id } => self.store.design_exists(id),
-            Show::Album { id } => !Catalog::album(&self.store, id).is_empty(),
+            Show::Album { id } => {
+                let id = if Memories::of(id).is_some() { ALBUM_ALL } else { id };
+                !Catalog::album(&self.store, id).is_empty()
+            }
             Show::Photo { name } => self.store.image_path(name).is_ok_and(|p| p.is_file()),
             Show::Playlist { id } => self.store.plan().0.playlists.iter().any(|p| &p.id == id),
         }

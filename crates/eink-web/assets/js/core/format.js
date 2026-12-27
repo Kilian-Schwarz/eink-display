@@ -63,3 +63,11 @@ export function weekdays(list) {
   }
   return parts.join(', ');
 }
+
+const clocks = new Map(); // Das Anlegen dauert, bei tausend Fotos spürbar
+const clockOf = (zone) => clocks.get(zone) || clocks.set(zone, new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })).get(zone);
+/** { date, time } der Wanduhr im Rahmen. */
+export function wallNow(zone, now = new Date()) {
+  const p = Object.fromEntries(clockOf(zone).formatToParts(now).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}

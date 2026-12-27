@@ -572,3 +572,91 @@ fn pause_ending_exactly_at_the_horizon() {
         Some(local("2027-05-03T08:00"))
     );
 }
+
+/// Album `neu` mit `old` alten Fotos und den neuen zu ihrer Ortszeit, in
+/// einer gemischten Playlist, die täglich wechselt.
+fn mixed(old: usize, new: &[(&str, &str)], items: Vec<Show>) -> (Plan, eink_core::testing::MapCatalog) {
+    let mut c = catalog();
+    let mut photos: Vec<_> = (0..old).map(|i| key(&format!("alt{i:03}"), i as i64, None)).collect();
+    photos.extend(new.iter().map(|(n, t)| key(n, at(t, BERLIN).timestamp().as_second(), None)));
+    c.albums.insert("neu".into(), photos);
+    let p = Plan { default: Some(list("m")), playlists: vec![playlist("m", 1440, Order::Shuffle, items)], ..Plan::default() };
+    (p, c)
+}
+
+fn days(p: &Plan, c: &eink_core::testing::MapCatalog, from: &str, n: i64) -> Vec<String> {
+    let start = at(from, BERLIN);
+    (0..n).map(|i| shown(&resolve(p, None, &start.checked_add(jiff::Span::new().days(i)).unwrap(), None, c)).to_owned()).collect()
+}
+
+#[test]
+fn a_new_photo_comes_with_the_next_change_and_only_once() {
+    let (p, before) = mixed(200, &[], vec![album("neu")]);
+    let (_, c) = mixed(200, &[("frisch", "2027-05-03T10:00")], vec![album("neu")]);
+    // Am Tag selbst bleibt das Bild stehen.
+    assert_eq!(days(&p, &c, "2027-05-03T10:01", 1), days(&p, &before, "2027-05-03T10:01", 1));
+    let run = days(&p, &c, "2027-05-04T00:00", 60);
+    assert_eq!(run[0], "frisch");
+    assert!(!run[1..].contains(&"frisch".to_owned()));
+    assert!(run.windows(2).all(|w| w[0] != w[1]));
+    let late = at("2027-05-03T22:00", BERLIN);
+    let next = next_change(&p, None, &late, None, &c, 48).unwrap();
+    assert_eq!(next, at("2027-05-04T00:00", BERLIN).timestamp());
+}
+
+#[test]
+fn an_import_of_200_shows_the_ten_newest_first() {
+    let names: Vec<_> = (0..200).map(|i| (format!("n{i:03}"), format!("2027-05-03T10:{:02}:{:02}", i / 60, i % 60))).collect();
+    let new: Vec<_> = names.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let (p, c) = mixed(50, &new, vec![album("neu")]);
+    let run = days(&p, &c, "2027-05-04T12:00", 520);
+    assert_eq!(run[..10], names[190..].iter().map(|n| n.0.clone()).collect::<Vec<_>>());
+    let mut all = run;
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), 250);
+}
+
+#[test]
+fn between_other_pages_a_new_photo_waits_only_for_its_own_turn() {
+    for order in [Order::Shuffle, Order::Listed] {
+        let (mut p, c) = mixed(20, &[("frisch", "2027-05-03T10:00")], vec![design("morgen"), album("neu"), design("abend")]);
+        p.playlists[0].order = order;
+        let run = days(&p, &c, "2027-05-04T12:00", 30);
+        let photos: Vec<_> = run.iter().filter(|n| *n != "morgen" && *n != "abend").collect();
+        assert_eq!(photos.len(), 10);
+        if order == Order::Shuffle {
+            assert_eq!(photos[0], "frisch", "{run:?}");
+        }
+        assert!(photos.iter().filter(|n| **n == "frisch").count() <= 1);
+    }
+}
+
+fn past(photos: &[(&str, &str)], source: &str) -> (Plan, eink_core::testing::MapCatalog) {
+    let mut c = catalog();
+    let keys = photos.iter().map(|(n, t)| key(n, 5, Some(at(t, BERLIN).timestamp().as_second()))).collect();
+    c.albums.insert(source.into(), keys);
+    (Plan { default: Some(album(source)), ..Plan::default() }, c)
+}
+
+#[test]
+fn memories_change_at_midnight_and_fall_back_to_the_spare_album() {
+    let seen = |p: &Plan, c: &_, t: &str| {
+        let r = resolve(p, None, &at(t, BERLIN), None, c);
+        (shown(&r).to_owned(), r.line)
+    };
+    let own = |n: &str, l: &str| (n.to_owned(), l.to_owned());
+    let photos = [("juni", "2024-06-10T23:30"), ("elf", "2020-06-11T00:30")];
+    let (p, c) = past(&photos, "erinnerungen:urlaub");
+    assert_eq!(seen(&p, &c, "2027-06-10T23:59"), own("juni", "Heute vor 3 Jahren"));
+    assert_eq!(seen(&p, &c, "2027-06-11T00:00"), own("elf", "Heute vor 7 Jahren"));
+    let now = at("2027-06-10T22:00", BERLIN);
+    assert_eq!(next_change(&p, None, &now, None, &c, 48), Some(at("2027-06-11T00:00", BERLIN).timestamp()));
+    assert_eq!(seen(&p, &c, "2027-06-07T12:00"), own("juni", "Diese Woche vor 3 Jahren"));
+    let (name, line) = seen(&p, &c, "2027-08-01T12:00");
+    assert!(["a.jpg", "b.jpg", "c.jpg"].contains(&name.as_str()) && line.is_empty(), "{name} {line}");
+    // Text aus, Ersatzalbum gelöscht: alle Fotos.
+    let (p, c) = past(&photos, "erinnerungen-ohne:weg");
+    assert_eq!(seen(&p, &c, "2027-06-10T12:00"), own("juni", ""));
+    assert!(seen(&p, &c, "2027-08-01T12:00").0.ends_with(".jpg"));
+}

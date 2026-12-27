@@ -1,5 +1,6 @@
 // Reine Planungslogik, ohne Dokument und Netz. Regeln wie eink-schedule (Vertrag 4.1); Test: .test/model.test.mjs
 // Datumsangaben sind "JJJJ-MM-TT", jährliche "MM-TT"; Uhrzeiten "HH:MM".
+import { canRemember, memoriesOf } from '../diashow/erinnerungen.js';
 import { WEEKDAYS, weekdays as weekdayText } from '../core/format.js';
 
 export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -131,6 +132,7 @@ export function conflictText(c, today) {
 const albumOf = (catalog, id) => catalog.albums.find((a) => a.id === id);
 export function albumPhotos(catalog, id) {
   const visible = catalog.photos.filter((p) => !p.hidden);
+  if (memoriesOf(id)) { const past = visible.filter(canRemember); return past.length ? past : visible; }
   if (id === ALL_PHOTOS) return visible;
   const names = new Set(albumOf(catalog, id)?.photos);
   return visible.filter((p) => names.has(p.filename));
@@ -141,7 +143,7 @@ export const photoTitle = (p) => (p.title || p.caption || p.original_name || p.f
 export function showText(show, catalog, playlists = []) {
   switch (show?.type) {
     case 'design': { const d = catalog.designs.find((x) => x.id === show.id); return d ? `Seite „${d.name}“` : 'Eine gelöschte Seite'; }
-    case 'album': { if (show.id === ALL_PHOTOS) return 'Alle Fotos im Wechsel'; const a = albumOf(catalog, show.id); return a ? `Album „${a.name}“` : 'Ein gelöschtes Album'; }
+    case 'album': { if (show.id === ALL_PHOTOS) return 'Alle Fotos im Wechsel'; if (memoriesOf(show.id)) return 'Erinnerungen'; const a = albumOf(catalog, show.id); return a ? `Album „${a.name}“` : 'Ein gelöschtes Album'; }
     case 'photo': { const p = catalog.photos.find((x) => x.filename === show.name); return p ? `Foto „${photoTitle(p)}“` : 'Ein gelöschtes Foto'; }
     case 'playlist': {
       const l = playlists.find((x) => x.id === show.id);
@@ -274,11 +276,6 @@ export function instant(iso, hhmm, zone) {
   let ts = wall - offset(wall);
   ts = wall - offset(ts);
   return new Date(ts).toISOString();
-}
-/** { date, time } der Wanduhr im Rahmen. */
-export function wallNow(zone, now = new Date()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
 /** Die nächsten besonderen Tage (je Eintrag der erste ab heute). */

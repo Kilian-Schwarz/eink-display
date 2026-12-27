@@ -4,7 +4,7 @@ import { can } from '../core/basis.js';
 import { h, fill, icon, loadCss } from '../core/dom.js';
 import { textField } from '../core/fields.js';
 import { folderOf, pickGroups } from '../core/folders.js';
-import { plural } from '../core/format.js';
+import { plural, wallNow } from '../core/format.js';
 import { link, navigate } from '../core/router.js';
 import { frame } from '../core/status.js';
 import { pageImage, templateImage } from '../core/thumbs.js';
@@ -12,11 +12,12 @@ import { tileGrid } from '../core/tiles.js';
 import { autoLoad, button, buttonRow, emptyState, openDialog } from '../core/ui.js';
 import * as way from '../core/way.js';
 import { slideshowDialog, styles } from '../diashow/dialog.js';
+import { memoriesOf } from '../diashow/erinnerungen.js';
 import { mosaic } from '../diashow/mosaic.js';
 import { DEFAULTS } from '../diashow/rotation.js';
 import { thumb } from '../photos/common.js';
 import { ideas } from './ideas.js';
-import { ALL_PHOTOS, albumPhotos, lower, periodText, photoTitle, wallNow } from './model.js';
+import { ALL_PHOTOS, albumPhotos, lower, periodText, photoTitle } from './model.js';
 import { albumShow } from './store.js';
 
 const FIRST_PHOTOS = 24;
@@ -82,10 +83,11 @@ export function contentPicker(data, { current, ask = true, now = false, playlist
     fill(ideaBox, found.length > 0 && group('Vorschläge', grid('Vorschläge', found, ideaTile, takeIdea)));
   };
 
-  const albumList = [{ id: ALL_PHOTOS, name: 'Alle Fotos' }, ...catalog.albums].map((a) => ({ ...a, list: albumPhotos(catalog, a.id) }));
+  const albumList = [{ id: ALL_PHOTOS, name: 'Alle Fotos' }, { id: 'erinnerungen', name: 'Erinnerungen', text: 'Vom selben Tag früherer Jahre' }, ...catalog.albums].map((a) => ({ ...a, list: albumPhotos(catalog, a.id) }));
   const lists = playlists ? plan.playlists.filter((p) => !(p.items.length === 1 && p.items[0].type === 'album')) : [];
   const listImage = (p) => { const [one] = p.items; return !one ? icon('repeat') : one.type === 'design' ? pageImage({ design: one.id }) : one.type === 'album' ? mosaic(albumPhotos(catalog, one.id)) : h('img', { src: thumb(one.name), alt: '' }); };
 
+  const chosen = (a) => !!slides && (slides.album === a.id || (a.id === 'erinnerungen' && !!memoriesOf(slides.album)));
   const draw = (needle = '') => {
     const fits = (text) => text.toLowerCase().includes(needle);
     ideaBox.hidden = !!needle;
@@ -104,8 +106,8 @@ export function contentPicker(data, { current, ask = true, now = false, playlist
           return box;
         })),
       albums.length > 0 && group('Fotos im Wechsel', grid('Fotos im Wechsel', albums, (a) => ({
-        id: a.id, title: a.name, meta: `${plural(a.list.length, 'Foto', 'Fotos')}${slides?.album === a.id && ask ? `, ${lower(periodText(slides.every))}` : ''}`, node: mosaic(a.list), badges: slides?.album === a.id ? [{ label: 'Ausgewählt', icon: 'check' }] : [],
-      }), (a) => (ask ? askSlides({ ...(slides || {}), album: a.id }, `Diashow „${a.name}“`) : onPick({ type: 'album', id: a.id })))),
+        id: a.id, title: a.name, meta: `${a.text || plural(a.list.length, 'Foto', 'Fotos')}${chosen(a) && ask ? `, ${lower(periodText(slides.every))}` : ''}`, node: mosaic(a.list), badges: chosen(a) ? [{ label: 'Ausgewählt', icon: 'check' }] : [],
+      }), (a) => (ask ? askSlides({ ...(slides || {}), album: chosen(a) ? slides.album : a.id }, `Diashow „${a.name}“`) : onPick({ type: 'album', id: a.id })))),
       rows.length > 0 && group('Abfolgen', grid('Abfolgen', rows, (p) => ({ id: p.id, title: p.name, meta: periodText(p.every_minutes), node: listImage(p), badges: same({ type: 'playlist', id: p.id }) ? [{ label: 'Ausgewählt', icon: 'check' }] : [] }), (p) => onPick({ type: 'playlist', id: p.id }))),
       single.length > 0 && group('Ein einzelnes Foto', gradually('Fotos', single, (p) => ({ id: p.filename, title: photoTitle(p), src: thumb(p.filename, p.rotate), badges: same({ type: 'photo', name: p.filename }) ? [{ label: 'Ausgewählt', icon: 'check' }] : [] }), (p) => onPick({ type: 'photo', name: p.filename }))),
       needle && !top.length && !albums.length && !rows.length && !single.length && h('p', { role: 'status' }, 'Dazu gibt es nichts. Prüfe die Schreibweise.'));

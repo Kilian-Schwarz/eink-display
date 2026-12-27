@@ -6,10 +6,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use eink_core::{
-    Catalog, Order, Override, OverrideShow, PhotoKey, Plan, Playlist, Reason, Resolved, Show,
+    fresh_first, memories, Catalog, Memories, Order, Override, OverrideShow, PhotoKey, Plan, Playlist, Reason, Resolved, Show,
     Target, ALBUM_ALL,
 };
 use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 
 use crate::rotate::{permutation, rotation_index};
@@ -25,6 +26,12 @@ pub(crate) fn period(p: &Playlist) -> i64 {
     }
 }
 
+/// Durchgang und Zeitpunkt des Hinzufügens je Foto, für Album und Platz in der Playlist.
+type Added = HashMap<(String, i64, usize), Rc<Vec<(i64, i64)>>>;
+/// Playlist, Zahl ihrer verfügbaren Einträge und Stelle dieses Eintrags darin.
+type Slot<'a> = (&'a Playlist, usize, usize);
+/// Was ein Eintrag zeigt, und der Zusatz im Foto.
+type Shown = (Target, String);
 type Albums = HashMap<(String, bool), Rc<Vec<PhotoKey>>>;
 /// Gemischte Reihenfolge je Kennung, Durchgang und Länge.
 type Shuffles = HashMap<(String, i64, usize), Rc<Vec<usize>>>;
@@ -37,12 +44,14 @@ pub(crate) struct Resolver<'a> {
     cat: &'a dyn Catalog,
     /// Aktive Einträge in Vorrangfolge: erst Anlässe, dann Wochenplan.
     pub entries: Vec<(usize, Window)>,
+    tz: TimeZone,
     albums: RefCell<Albums>,
+    added: RefCell<Added>,
     shuffles: RefCell<Shuffles>,
 }
 
 impl<'a> Resolver<'a> {
-    pub(crate) fn new(plan: &'a Plan, active: Option<&'a str>, cat: &'a dyn Catalog) -> Self {
+    pub(crate) fn new(plan: &'a Plan, active: Option<&'a str>, cat: &'a dyn Catalog, tz: &TimeZone) -> Self {
         let mut entries: Vec<(usize, Window)> = plan
             .entries
             .iter()
@@ -56,7 +65,9 @@ impl<'a> Resolver<'a> {
             active,
             cat,
             entries,
+            tz: tz.clone(),
             albums: RefCell::default(),
+            added: RefCell::default(),
             shuffles: RefCell::default(),
         }
     }
@@ -73,9 +84,10 @@ impl<'a> Resolver<'a> {
         }) = ov
         {
             if until.is_none_or(|u| ts < u) {
-                if let Some(target) = self.target(show, wall) {
+                if let Some((target, line)) = self.target(show, ts, wall) {
                     return Resolved {
                         target,
+                        line,
                         reason: Reason::Override,
                     };
                 }
@@ -86,41 +98,43 @@ impl<'a> Resolver<'a> {
                 continue;
             }
             let entry = &self.plan.entries[*i];
-            if let Some(target) = self.target(&entry.show, wall) {
+            if let Some((target, line)) = self.target(&entry.show, ts, wall) {
                 let id = entry.id.clone();
                 let reason = if window.dates.is_some() {
                     Reason::Occasion { entry: id }
                 } else {
                     Reason::Weekly { entry: id }
                 };
-                return Resolved { target, reason };
+                return Resolved { target, line, reason };
             }
         }
         let default = self
             .plan
             .default
             .as_ref()
-            .and_then(|s| self.target(s, wall))
+            .and_then(|s| self.target(s, ts, wall))
             .or_else(|| {
                 let id = self.active?;
                 self.cat
                     .design_exists(id)
-                    .then(|| Target::Design(id.to_owned()))
+                    .then(|| (Target::Design(id.to_owned()), String::new()))
             });
         match default {
-            Some(target) => Resolved {
+            Some((target, line)) => Resolved {
                 target,
+                line,
                 reason: Reason::Default,
             },
             None => Resolved {
                 target: Target::Builtin,
+                line: String::new(),
                 reason: Reason::Fallback,
             },
         }
     }
 
     /// `None`: nichts zu zeigen, der Eintrag wird übersprungen.
-    fn target(&self, show: &Show, wall: DateTime) -> Option<Target> {
+    fn target(&self, show: &Show, ts: Timestamp, wall: DateTime) -> Option<Shown> {
         match show {
             Show::Playlist { id } => {
                 let list = self.playlist(id)?;
@@ -130,45 +144,93 @@ impl<'a> Resolver<'a> {
                 }
                 let n = items.len();
                 let round = wall_minutes(wall).div_euclid(period(list));
-                let item = items[self.index(&list.id, round, n, list.order)];
+                let at = self.index(&list.id, round, n, list.order);
                 // Ein Album liefert bei jedem Durchgang sein nächstes Foto.
-                self.single(item, round.div_euclid(n as i64), list.order)
+                self.single(items[at], ts, round.div_euclid(n as i64), Some((list, n, at)), list.order)
             }
-            Show::Album { .. } => self.single(
-                show,
-                wall_minutes(wall).div_euclid(ALBUM_MINUTES),
-                Order::Listed,
-            ),
-            _ => self.single(show, 0, Order::Listed),
+            Show::Album { .. } => {
+                let draw = wall_minutes(wall).div_euclid(ALBUM_MINUTES);
+                self.single(show, ts, draw, None, Order::Listed)
+            }
+            _ => self.single(show, ts, 0, None, Order::Listed),
         }
     }
 
     fn available(&self, show: &Show) -> bool {
         match show {
             Show::Design { id } => self.cat.design_exists(id),
-            Show::Album { id } => !self.album(id, false).is_empty(),
+            Show::Album { id } => {
+                !self.album(id, false).is_empty()
+                    || Memories::of(id).is_some() && !self.album(ALBUM_ALL, false).is_empty()
+            }
             Show::Photo { name } => self.album(ALBUM_ALL, false).iter().any(|k| &k.name == name),
             Show::Playlist { .. } => false,
         }
     }
 
-    fn single(&self, show: &Show, draw: i64, order: Order) -> Option<Target> {
+    /// `draw` zählt die Wechsel dieses Eintrags, `slot` ist sein Platz in der Playlist.
+    fn single(&self, show: &Show, ts: Timestamp, draw: i64, slot: Option<Slot<'_>>, order: Order) -> Option<Shown> {
+        let plain = |t: Target| Some((t, String::new()));
         if let Show::Album { id } = show {
+            if let Some(m) = Memories::of(id) {
+                let photos = self.album(id, false);
+                let fit = memories(&photos, &ts.to_zoned(self.tz.clone()));
+                if fit.is_empty() {
+                    let gone = self.album(m.spare, false).is_empty();
+                    let spare = Show::Album { id: if gone { ALBUM_ALL } else { m.spare }.into() };
+                    return self.single(&spare, ts, draw, slot, order);
+                }
+                let i = match slot {
+                    Some(slot) => {
+                        let all = self.added(id, slot, &photos);
+                        let added: Vec<_> = fit.iter().map(|(i, _)| all[*i]).collect();
+                        fresh_first(&added, draw, 0, |n, draw| self.index(id, draw, n, Order::Shuffle))
+                    }
+                    None => self.index(id, draw, fit.len(), Order::Shuffle),
+                };
+                let (i, line) = &fit[i];
+                let line = if m.line { line.clone() } else { String::new() };
+                return Some((Target::Photo(photos[*i].name.clone()), line));
+            }
             let photos = self.album(id, order == Order::Date);
             if photos.is_empty() {
                 return None;
             }
-            let i = self.index(id, draw, photos.len(), order);
-            return Some(Target::Photo(photos[i].name.clone()));
+            let i = match (order, slot) {
+                (Order::Shuffle, Some(slot)) => {
+                    let added = self.added(id, slot, &photos);
+                    fresh_first(&added, draw, 0, |n, draw| self.index(id, draw, n, order))
+                }
+                _ => self.index(id, draw, photos.len(), order),
+            };
+            return plain(Target::Photo(photos[i].name.clone()));
         }
         if !self.available(show) {
             return None;
         }
         match show {
-            Show::Design { id } => Some(Target::Design(id.clone())),
-            Show::Photo { name } => Some(Target::Photo(name.clone())),
+            Show::Design { id } => plain(Target::Design(id.clone())),
+            Show::Photo { name } => plain(Target::Photo(name.clone())),
             _ => None,
         }
+    }
+
+    /// Durchgang des Hinzufügens je Foto. Was vor dem Wechsel zu diesem
+    /// Eintrag kam, zählt noch zum vorigen und ist damit gleich dran.
+    fn added(&self, id: &str, (list, n, item): Slot<'_>, photos: &[PhotoKey]) -> Rc<Vec<(i64, i64)>> {
+        let key = (format!("{id}\n{}", list.id), n as i64, item);
+        if let Some(added) = self.added.borrow().get(&key) {
+            return added.clone();
+        }
+        let len = n as i64;
+        let of = |k: &PhotoKey| {
+            let round = wall_minutes(self.tz.to_datetime(k.uploaded_at)).div_euclid(period(list));
+            let draw = round.div_euclid(len);
+            let turn = (draw * len..=round).any(|r| self.index(&list.id, r, n, list.order) == item);
+            (draw - i64::from(!turn), k.uploaded_at.as_millisecond())
+        };
+        let added = Rc::new(photos.iter().map(of).collect());
+        self.added.borrow_mut().entry(key).or_insert(added).clone()
     }
 
     fn album(&self, id: &str, by_date: bool) -> Rc<Vec<PhotoKey>> {
@@ -217,5 +279,5 @@ pub fn resolve(
     active: Option<&str>,
     cat: &dyn Catalog,
 ) -> Resolved {
-    Resolver::new(plan, active, cat).at(ov, now.timestamp(), now.datetime())
+    Resolver::new(plan, active, cat, now.time_zone()).at(ov, now.timestamp(), now.datetime())
 }

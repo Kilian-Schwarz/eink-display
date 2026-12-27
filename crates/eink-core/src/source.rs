@@ -40,6 +40,17 @@ impl SourceKey {
     }
 }
 
+impl SourceKey {
+    /// So lange zeigen die Elemente einen Stand, wenn sie nichts anderes sagen.
+    pub fn max_age_hours(&self) -> i64 {
+        match self {
+            SourceKey::Weather { .. } => 6,
+            SourceKey::Calendar { .. } => 72,
+            _ => 24,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fetched {
     pub data: SourceData,

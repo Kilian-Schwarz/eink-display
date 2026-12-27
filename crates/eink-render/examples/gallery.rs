@@ -48,9 +48,37 @@ fn main() {
         for (name, page) in pages() {
             save(&scene, &scene.media, name, &page);
         }
+        let at = std::mem::replace(&mut scene.at, zoned("2026-12-25T15:10[Europe/Berlin]"));
+        save(&scene, &scene.media, "schirm-jetzt", &umbrellas());
+        scene.at = at;
         scene.clock_ok = false;
         save(&scene, &scene.media, "datum-ohne-uhr", &Page::Builtin);
     }
+}
+
+/// Schirm-Hinweis in vielen Feldern, jedes mit Rand.
+fn umbrellas() -> Page {
+    let fields = [
+        [10.0, 10.0, 460.0, 56.0], [480.0, 10.0, 310.0, 110.0], [10.0, 76.0, 300.0, 60.0],
+        [320.0, 76.0, 150.0, 60.0], [10.0, 146.0, 200.0, 200.0], [220.0, 146.0, 120.0, 290.0],
+        [350.0, 146.0, 110.0, 70.0], [350.0, 226.0, 70.0, 60.0], [350.0, 296.0, 110.0, 30.0],
+        [480.0, 130.0, 310.0, 160.0], [480.0, 300.0, 310.0, 40.0], [350.0, 350.0, 440.0, 86.0],
+    ];
+    let mut all = Vec::new();
+    for (i, b) in fields.into_iter().enumerate() {
+        let dark = i == 11;
+        let fill = if dark { "#000000" } else { "#FFFFFF" };
+        all.push(el("shape", b, json!({"fill": fill, "stroke": "#000000", "strokeWidth": 1})));
+        let mut p = json!({"fontSize": 30, "verticalAlign": "middle"});
+        if i == 9 {
+            (p["fontFill"], p["textAlign"]) = (json!(true), json!("center"));
+        }
+        if dark {
+            p["color"] = json!("#FFFFFF");
+        }
+        all.push(el("widget_umbrella", b, p));
+    }
+    page(all)
 }
 
 fn pages() -> Vec<(&'static str, Page)> {
@@ -102,6 +130,7 @@ fn pages() -> Vec<(&'static str, Page)> {
             el("widget_forecast", [644.0, 240.0, 150.0, 230.0],
                 json!({"layout": "compact_row", "days": 7, "fontSize": 20})),
         ])),
+        ("schirm", umbrellas()),
         ("kalender", page(vec![
             el("widget_calendar", [10.0, 5.0, 380.0, 235.0], json!({"icalUrl": CALENDAR,
                 "title": "Termine", "fontSize": 20, "daysAhead": 30, "maxEvents": 6})),

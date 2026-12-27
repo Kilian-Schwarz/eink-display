@@ -517,6 +517,28 @@ fn a_title_names_a_photo_and_stays_out_of_the_picture_text() {
 }
 
 #[test]
+fn a_photo_can_be_left_out_of_the_memories() {
+    let s = Server::signed_in();
+    let url = "/api/photos/beispiel-1.jpg";
+    for (sent, seen) in [(json!({ "no_memory": true }), true), (json!({ "caption": "See" }), true), (json!({ "no_memory": false }), false)] {
+        let r = s.call("PATCH", url, sent);
+        assert_eq!(r.status, 200);
+        assert_eq!(r.json()["no_memory"].as_bool().unwrap_or(false), seen);
+    }
+    assert_eq!(s.call("PATCH", url, json!({ "no_memory": "ja" })).status, 400);
+    assert_eq!(s.call("PATCH", url, json!({ "keine": true })).status, 400);
+}
+
+#[test]
+fn memories_can_be_shown_now_and_planned() {
+    let s = Server::signed_in();
+    let show = |id: &str| s.call("POST", "/api/show_now", json!({ "show": { "type": "album", "id": id }, "until": null })).status;
+    assert_eq!(show("erinnerungen"), 200);
+    assert_eq!(show("erinnerungen-ohne:weg"), 200);
+    assert_ne!(show("erinnerungen2"), 200);
+}
+
+#[test]
 fn add_album_never_lists_a_photo_twice() {
     let s = Server::signed_in();
     let body = json!({

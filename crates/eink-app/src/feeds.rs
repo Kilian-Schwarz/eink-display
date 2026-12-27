@@ -166,9 +166,16 @@ impl Feeds {
         keys.iter().any(|k| self.slots.get(k).is_some_and(|s| s.in_flight))
     }
 
-    /// Wartet eine Quelle auf ihren allerersten Stand?
-    pub fn loading(&self, keys: &[SourceKey]) -> bool {
-        keys.iter().any(|k| self.slots.get(k).is_some_and(|s| s.in_flight && s.data.is_none()))
+    /// Wartet eine Quelle auf ihren ersten brauchbaren Stand? Ein verfallener
+    /// erscheint im Bild nicht mehr und zählt darum wie ein fehlender.
+    pub fn loading(&self, keys: &[SourceKey], now: Timestamp) -> bool {
+        let old = |k: &SourceKey, d: &Fetched| {
+            let end = d.fetched_at.saturating_add(SignedDuration::from_hours(k.max_age_hours()));
+            d.data != SourceData::None && end.is_ok_and(|end| end <= now)
+        };
+        keys.iter().any(|k| {
+            self.slots.get(k).is_some_and(|s| s.in_flight && s.data.as_ref().is_none_or(|d| old(k, d)))
+        })
     }
 
     /// `at`: wann der andere Rahmen die Daten geholt hat, sonst jetzt.

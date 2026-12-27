@@ -259,9 +259,16 @@ pub(super) fn strip_private(design: &mut Design) {
         if let Some(rules) = rules(kind_of(el)) {
             el.properties = keep(std::mem::take(&mut el.properties), &rules, &words);
         }
-        if had_place && matches!(el.kind.as_str(), "widget_weather" | "widget_forecast") {
+        if had_place && matches!(el.kind.as_str(), "widget_weather" | "widget_forecast" | "widget_umbrella") {
             // Die Seite folgt dann dem Ort des anderen Rahmens.
             el.properties.insert("usePlace".into(), Value::Bool(true));
+        }
+        if let Some(m) = album_of(el).and_then(eink_core::Memories::of) {
+            // Ein Ersatzalbum von hier kennt der andere Rahmen nicht.
+            let id = if m.line { "erinnerungen" } else { "erinnerungen-ohne" };
+            if let Some(Value::Object(source)) = el.properties.get_mut("source") {
+                source.insert("album".into(), id.into());
+            }
         }
         el.extra.clear();
     }
@@ -482,6 +489,7 @@ fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> 
         }
         match album_of(el) {
             Some("alle") => notes.push("Die Diashow zeigt alle Fotos. Deine Fotosammlung wird nicht mitgegeben; der andere Rahmen zeigt seine eigenen.".to_string()),
+            Some(a) if eink_core::Memories::of(a).is_some() => notes.push("Die Diashow zeigt Erinnerungen. Deine Fotos werden nicht mitgegeben; der andere Rahmen zeigt seine eigenen.".to_string()),
             Some(a) => {
                 if let Some(album) = book.albums.iter().find(|x| x.id == a) {
                     if !albums.iter().any(|x| x.id == album.id) {
@@ -845,7 +853,7 @@ fn missing(store: &Store, design: &Design) -> Vec<&'static str> {
                     out.insert("devices");
                 }
             }
-            "widget_weather" | "widget_forecast" if !place && p.get("latitude").is_none() => drop(out.insert("place")),
+            "widget_weather" | "widget_forecast" | "widget_umbrella" if !place && p.get("latitude").is_none() => drop(out.insert("place")),
             "widget_news" if empty(p, "feedUrl") => drop(out.insert("feed")),
             "widget_custom" if empty(p, "url") => drop(out.insert("url")),
             "widget_timer" if personal_gap(p) => drop(out.insert("date")),

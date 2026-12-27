@@ -184,6 +184,18 @@ fn photo_life_cycle() {
     assert_eq!(names(ALBUM_ALL), [a.filename.as_str()]);
     assert!(names("fehlt").is_empty());
 
+    // Erinnerungen: nur mit Aufnahmedatum, sichtbar und nicht abgewählt.
+    let mark = |f: fn(&mut PhotoExtra)| {
+        store.edit_photos(|p| f(p.photos.get_mut(&a.filename).unwrap())).unwrap();
+        names("erinnerungen:urlaub").len()
+    };
+    assert_eq!(mark(|_| ()), 0);
+    assert_eq!(mark(|e| e.taken_at = Some("2024-06-10T12:00:00Z".parse().unwrap())), 1);
+    assert_eq!(mark(|e| e.no_memory = true), 0);
+    assert_eq!(names(ALBUM_ALL).len(), 1);
+    assert_eq!(mark(|e| (e.no_memory, e.hidden) = (false, true)), 0);
+    assert_eq!(mark(|e| (e.hidden, e.taken_at) = (false, None)), 0);
+
     store.trash_image(&a.filename, t).unwrap();
     assert!(names("urlaub").is_empty());
     assert_eq!(store.images().len(), 1);

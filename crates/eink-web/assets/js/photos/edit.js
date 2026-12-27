@@ -56,7 +56,7 @@ function editor(ctx, photo, back) {
     value: settings(photo),
     save: async (v) => { await patch({ ...v, adjust: same(v.adjust, PLAIN) ? null : v.adjust }); },
   });
-  const extra = () => ({ ...draft.value, adjust: same(draft.value.adjust, PLAIN) ? null : draft.value.adjust, hidden: photo.hidden, taken_at: photo.taken_at });
+  const extra = () => ({ ...draft.value, adjust: same(draft.value.adjust, PLAIN) ? null : draft.value.adjust, hidden: photo.hidden, taken_at: photo.taken_at, no_memory: photo.no_memory });
 
   // --- echtes Panelbild vom Rahmen ---
   const view = panelView({ alt: `So zeigt der Rahmen das Foto „${titleOf(photo)}“` });
@@ -212,6 +212,16 @@ function editor(ctx, photo, back) {
     },
   });
   const note = h('p', { class: 'marke', hidden: !photo.hidden }, 'Ausgeblendet: Der Rahmen zeigt dieses Foto nicht von selbst.');
+  const noMemory = photo.taken_at && switchField({
+    label: 'Nicht als Erinnerung zeigen', hint: 'Dann kommt es nicht bei „Heute vor 3 Jahren“.', value: photo.no_memory,
+    onChange: async (v) => {
+      try { await patch({ no_memory: v }); photo.no_memory = v; } catch (error) {
+        if (isAborted(error)) return;
+        noMemory.value = photo.no_memory;
+        noMemory.setError('Das wurde nicht gespeichert. Versuch es noch einmal.');
+      }
+    },
+  });
   const turn = button({
     label: 'Nach rechts drehen', icon: 'refresh-cw', busy: 'Wird gedreht',
     onClick: async () => {
@@ -266,6 +276,7 @@ function editor(ctx, photo, back) {
     h('div', { class: 'photos-editor__rest' },
       section({ title: 'Mehr', children: h('div', { class: 'stapel' }, title, caption,
         photo.taken_at && h('p', { class: 'feld__hinweis' }, `Aufgenommen ${dayTime(photo.taken_at)}`),
+        noMemory,
         buttonRow(button({ label: 'Alben wählen', icon: 'folder', onClick: async () => { await albumsOfPhoto(name); } }), hide, turn, earlier, trash)) })),
     saveBar(draft));
   sync();

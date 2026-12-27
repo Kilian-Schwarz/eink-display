@@ -1,9 +1,10 @@
 // Neuer Eintrag: Was? Wann? Fertig. Der Stand liegt im Entwurf, Zurück geht Schritt für Schritt.
+import { wallNow } from '../core/format.js';
 import { h, fill, icon } from '../core/dom.js';
 import { ApiError } from '../core/api.js';
 import { textField } from '../core/fields.js';
 import { button, buttonRow, notice } from '../core/ui.js';
-import { SUGGESTIONS, conflicts, conflictText, insertEntry, showText, theShow, suggestion, wallNow, weekName, whenText, isOccasion, moveBefore } from './model.js';
+import { SUGGESTIONS, conflicts, conflictText, insertEntry, showText, theShow, suggestion, weekName, whenText, isOccasion, moveBefore } from './model.js';
 import * as way from '../core/way.js';
 import { contentPicker } from './pick.js';
 import { whenForm } from './when.js';

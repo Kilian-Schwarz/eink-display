@@ -2,12 +2,12 @@
 import { can } from '../core/basis.js';
 import { h, fill, icon } from '../core/dom.js';
 import { choiceField, dateField, timeField } from '../core/fields.js';
-import { dayTime } from '../core/format.js';
+import { dayTime, wallNow } from '../core/format.js';
 import { editTarget, pageTitle, reasonText } from '../core/start.js';
 import { onStatus, showNow, frame } from '../core/status.js';
 import * as way from '../core/way.js';
 import { button, notice, openDialog } from '../core/ui.js';
-import { addDays, instant, showText, wallNow } from './model.js';
+import { addDays, instant, showText } from './model.js';
 import { pickDialog } from './pick.js';
 
 /** "Bis wann?" -> { until: ISO | null } oder undefined bei Abbruch. */

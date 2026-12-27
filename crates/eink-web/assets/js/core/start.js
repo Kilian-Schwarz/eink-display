@@ -29,7 +29,7 @@ async function todo(designs, signal) {
   return [
     !photos.total && notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }),
     elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl) && hint('Kein Kalender verbunden', `${where} zeigt noch keine Termine.`, 'Kalender verbinden', `#seiten/${encodeURIComponent(active.id)}`),
-    !prefs.place && elements.some((e) => e.type === 'widget_weather' || e.type === 'widget_forecast') && hint('Kein Ort festgelegt', `${where} braucht deinen Ort für das Wetter.`, 'Ort festlegen', '#geraet'),
+    !prefs.place && elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type)) && hint('Kein Ort festgelegt', `${where} braucht deinen Ort für das Wetter.`, 'Ort festlegen', '#geraet'),
   ].filter(Boolean);
 }
 

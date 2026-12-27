@@ -1032,3 +1032,83 @@ fn data_shown_without_a_clock_survives_a_crash() {
     let saved = r.store.last_frame().unwrap();
     assert_eq!(Some(&saved), r.frame.as_deref());
 }
+
+fn weather_page() -> Vec<Element> {
+    let mut e = news().remove(0);
+    e.kind = "widget_weather".into();
+    e.properties = serde_json::from_value(json!({"latitude": 52.37, "longitude": 9.73})).unwrap();
+    vec![e]
+}
+
+/// Rahmen mit Ruhezeit 22 bis 7 Uhr, dessen Wetter von 20 Uhr stammt.
+fn asleep(at: &str) -> Rig {
+    let mut r = Rig::new("2027-03-01T20:00:00+01:00", weather_page());
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("22:00".into(), "07:00".into())).unwrap();
+    r.hours(1);
+    let to: jiff::Timestamp = at.parse().unwrap();
+    let r = r.restart(true);
+    r.clock.advance(Duration::try_from(to.duration_since(r.clock.now())).unwrap());
+    r
+}
+
+#[test]
+fn a_start_at_night_waits_for_expired_weather_and_draws_once() {
+    let mut r = asleep("2027-03-02T04:00:00+01:00");
+    r.hours(2);
+    assert_eq!(r.fetched.len(), 1, "{:?}", r.fetched);
+    assert_eq!(r.shown.len(), 1, "{:?}", r.shown);
+    assert_eq!(r.shown[0].0, "02. 04:00:02");
+}
+
+#[test]
+fn late_weather_at_night_is_drawn_once_more_and_then_it_is_quiet() {
+    let mut r = asleep("2027-03-02T04:00:00+01:00");
+    r.core.turn();
+    let Some(Job::Fetch(keys)) = r.core.jobs.pop() else { panic!("holt nichts") };
+    r.clock.advance(Duration::from_secs(26));
+    r.settle();
+    let first = r.shown.len();
+    let w = r.weather();
+    lock(&r.core.shared().mailbox).push((keys[0].clone(), Ok(SourceData::Weather(w)), None));
+    r.core.handle(Msg::Fetched);
+    r.settle();
+    assert_eq!(r.shown.len(), first + 1, "{:?}", r.shown);
+    let (n, wakes) = (r.shown.len(), r.wakes);
+    r.hours(2);
+    assert_eq!((r.shown.len(), r.fetched.len()), (n, 0));
+    assert!(r.wakes - wakes <= 8, "{} Mal aufgewacht", r.wakes - wakes);
+}
+
+#[test]
+fn the_first_picture_of_the_morning_has_its_weather() {
+    let mut r = Rig::new("2027-03-01T20:00:00+01:00", weather_page());
+    r.store.edit_settings(|s| (s.sleep_start, s.sleep_end) = ("22:00".into(), "07:00".into())).unwrap();
+    r.run(Duration::from_secs(11 * 3600 + 60));
+    let morning: Vec<_> = r.shown.iter().map(|s| s.0.as_str()).filter(|s| *s >= "02. 06").collect();
+    assert_eq!(morning, ["02. 07:00:02"], "{:?}", r.shown);
+    assert!(r.fetched.iter().all(|t| !("01. 22:00:10".."02. 07:00:00").contains(&t.as_str())), "{:?}", r.fetched);
+}
+
+#[test]
+fn a_start_at_night_without_a_clock_waits_for_the_time_and_then_draws_once() {
+    let mut r = asleep("2027-03-02T04:00:00+01:00");
+    r.clock.set_synced(false);
+    r.run(Duration::from_secs(600));
+    assert_eq!((r.shown.len(), r.fetched.len()), (0, 0));
+    r.clock.set_synced(true);
+    r.hours(2);
+    assert_eq!((r.shown.len(), r.fetched.len()), (1, 1), "{:?} {:?}", r.shown, r.fetched);
+}
+
+#[test]
+fn a_start_during_a_pause_fetches_once_and_then_stands_still() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", weather_page());
+    r.run(Duration::from_secs(300));
+    let until = r.clock.now() + jiff::SignedDuration::from_hours(30);
+    r.show(OverrideShow::Hold { hold: true }, Some(until));
+    r.run(Duration::from_secs(60));
+    let mut r = r.restart(true);
+    r.clock.advance(Duration::from_secs(8 * 3600));
+    r.hours(12);
+    assert_eq!((r.shown.len(), r.fetched.len()), (1, 1), "{:?} {:?}", r.shown, r.fetched);
+}

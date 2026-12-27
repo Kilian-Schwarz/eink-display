@@ -4,6 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { checkField, choiceField, dateField, passwordField, selectField, switchField, textArea, textField } from '../../core/fields.js';
 import { button, iconButton, row } from '../../core/ui.js';
 import { slideshowDialog } from '../../diashow/dialog.js';
+import { sourceName } from '../../diashow/erinnerungen.js';
 import { ORDERS, EVERY, everyText } from '../../diashow/rotation.js';
 import { ROUND, STATES, UNITS } from '../catalog.js';
 import { calendarHelp, calendarLabel, chooseCalendar, choosePhoto, choosePlace, placeSearch } from '../choose.js';
@@ -39,7 +40,7 @@ export function questionField(q, { put, context, signal, redraw, moment, el = ()
       const v = q.value; const slides = !!v.album;
       const kind = choiceField({ label: title === 'Fotos' ? 'Ein Foto oder wechselnde Fotos?' : title, value: slides ? 'slides' : 'one', options: [{ value: 'slides', label: 'Wechselnde Fotos' }, { value: 'one', label: 'Ein Foto' }], onChange: (x) => { put(x === 'slides' ? { album: 'alle', everyMinutes: 1440, order: 'shuffle', first: v.name || context.photos[0]?.filename || '' } : { name: v.first || context.photos[0]?.filename || '' }); redraw(); } });
       if (!slides) return box(kind, h('div', { class: 'pages-foto' }, v.name && h('img', { src: `/api/media/images/thumb/${encodeURIComponent(v.name)}`, alt: '' }), h('span', null, v.name ? context.names[v.name] || 'Ausgewähltes Foto' : 'Noch kein Foto')), small(v.name ? 'Anderes Foto' : 'Foto aussuchen', async () => { const p = await choosePhoto(context); if (p) { put({ name: p.name }); redraw(); } }));
-      const name = v.album === 'alle' ? 'Alle Fotos' : context.albums.find((a) => a.id === v.album)?.name || 'Eigene Auswahl';
+      const name = sourceName(v.album, context.albums) || 'Eigene Auswahl';
       return box(kind, row({ title: name, text: `${everyText(v.everyMinutes ?? 180)} ein neues, ${(ORDERS.find(([o]) => o === v.order)?.[1] || 'Gemischt').toLowerCase()}`, icon: 'images', end: small('Ändern', async () => { const made = await slideshowDialog({ title: 'Welche Fotos wechseln sich ab?', submit: 'Übernehmen', empty: true, value: { album: v.album, every: v.everyMinutes ?? EVERY[0][0], order: v.order || 'shuffle' } }); if (!made) return; if (made.albums) context.albums = made.albums; put({ album: made.album, everyMinutes: made.every, order: made.order, first: made.first || v.first || '' }); redraw(); }) }),
         !context.photos.length && h('p', { class: 'feld__hinweis' }, 'Auf dem Rahmen sind noch keine Fotos. Sobald du welche hinzufügst, erscheinen sie hier von selbst.'));
     }

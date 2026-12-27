@@ -358,6 +358,7 @@ impl Engine for FakeEngine {
             _ => Vec::new(),
         };
         let resolved = matches!(req.page, PageRef::PlanAt).then_some(Resolved {
+            line: String::new(),
             target: Target::Builtin,
             reason: Reason::Fallback,
         });

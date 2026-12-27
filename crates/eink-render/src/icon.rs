@@ -15,6 +15,7 @@ pub enum Icon {
     Rain,
     Snow,
     Thunder,
+    Umbrella,
     Check,
     Warning,
     /// Strichliste, 1 bis 5 Striche; der fünfte liegt quer.
@@ -203,6 +204,23 @@ pub fn draw(icon: Icon, size: u32, hard: bool) -> Drawn {
                     b.line_to(x, y);
                 }
                 b.close();
+            });
+        }
+        Icon::Umbrella => {
+            s.fill(|b| {
+                b.move_to(1.2, 13.4);
+                b.cubic_to(1.2, 7.2, 6.0, 2.6, 12.0, 2.6);
+                b.cubic_to(18.0, 2.6, 22.8, 7.2, 22.8, 13.4);
+                // Drei Bögen am unteren Rand.
+                for x in [15.6, 8.4, 1.2] {
+                    b.quad_to(x + 3.6, 9.6, x, 13.4);
+                }
+                b.close();
+            });
+            s.stroke(|b| {
+                b.move_to(12.0, 1.4);
+                b.line_to(12.0, 20.0);
+                b.cubic_to(12.0, 23.2, 7.4, 23.2, 7.4, 20.0);
             });
         }
         Icon::Check => {

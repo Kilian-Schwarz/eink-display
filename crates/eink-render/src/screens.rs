@@ -97,15 +97,19 @@ pub fn photo(name: &str, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Can
     }
     let caption = extra.caption.trim();
     if !caption.is_empty() {
-        label(&mut canvas, fonts, caption);
+        let all = Area { x: 0, y: 0, w: canvas.size().0, h: canvas.size().1 };
+        label(&mut canvas, fonts, caption, all);
     }
     (canvas, out)
 }
 
-/// Bildunterschrift als weißes Schild unten links.
-fn label(canvas: &mut Canvas, fonts: &mut Fonts<'_>, caption: &str) {
-    let (w, h) = canvas.size();
-    let k = (w as f32 / 800.0).min(h as f32 / 480.0);
+/// Bildunterschrift als weißes Schild unten links in `field`. In kleinen Bildern
+/// bleibt sie lesbar und rückt dafür näher an den Rand.
+pub fn label(canvas: &mut Canvas, fonts: &mut Fonts<'_>, caption: &str, field: Area) {
+    let scale = |w: i32, h: i32| (w as f32 / 800.0).min(h as f32 / 480.0);
+    let (w, h) = (field.w, field.h);
+    let k = scale(w, h).max(scale(canvas.size().0, canvas.size().1) * 0.7);
+    let edge = ((24.0 * scale(w, h)).round() as i32).max(4);
     let s = |v: f32| (v * k).round() as i32;
     let hard = canvas.hard_edges();
     let style = Style {
@@ -117,13 +121,13 @@ fn label(canvas: &mut Canvas, fonts: &mut Fonts<'_>, caption: &str) {
     };
     let block = Block::rows(vec![Row::line(vec![text(caption)]).max_lines(2)]);
     let mut setter = Setter { fonts, hard, style, least: u32::MAX, rough: false };
-    let room = (w - 2 * s(40.0), h / 4);
+    let room = (w - 2 * (edge + s(16.0)), h / 4);
     let size = s(24.0).max(12) as u32;
     let (placed, ..) = setter.fit(&block, room, size, size * 2 / 3, Fit::Shrink, false);
     let (px, py) = (s(16.0), s(12.0));
     let area = Area {
-        x: s(24.0),
-        y: h - s(24.0) - placed.ink.h - 2 * py,
+        x: field.x + edge,
+        y: field.y + h - edge - placed.ink.h - 2 * py,
         w: placed.ink.w + 2 * px,
         h: placed.ink.h + 2 * py,
     };

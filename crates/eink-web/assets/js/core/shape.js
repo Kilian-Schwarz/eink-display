@@ -71,7 +71,7 @@ const status = object({
 });
 
 const extra = {
-  focus: or(object({ x: num(0, 1), y: num(0, 1) })), fit: or(one('cover', 'contain'), 'cover'), hidden: or(flag, false),
+  focus: or(object({ x: num(0, 1), y: num(0, 1) })), fit: or(one('cover', 'contain'), 'cover'), hidden: or(flag, false), no_memory: or(flag, false),
   adjust: or(object({ auto: or(flag, true), brightness: or(num(-128, 127), 0), contrast: or(num(-128, 127), 0), sharpness: or(num(-128, 127), 0), lift: or(num(0, 255), 50) })),
   taken_at: or(when), caption: or(text(2000), ''), title: or(name, undefined), rotate: or(num(0, 270), 0),
 };

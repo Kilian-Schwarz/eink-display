@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../model.js';
+import { wallNow } from '../../core/format.js';
 
 const e = (id, when, more) => ({ id, name: id, enabled: true, show: { type: 'design', id: 'x' }, when: { dates: null, weekdays: [], time: null, ...when }, ...more });
 const yearly = (from, to) => ({ dates: { from, to, yearly: true } });
@@ -72,7 +73,7 @@ test('Zeitpunkte in der Zeitzone des Rahmens, auch bei Umstellung', () => {
   assert.equal(m.instant('2026-12-25', '18:00', 'Europe/Berlin'), '2026-12-25T17:00:00.000Z');
   assert.equal(m.instant('2027-07-01', '18:00', 'Europe/Berlin'), '2027-07-01T16:00:00.000Z');
   assert.equal(m.instant('2027-03-29', '00:00', 'Europe/Berlin'), '2027-03-28T22:00:00.000Z');
-  assert.deepEqual(m.wallNow('Europe/Berlin', new Date('2026-12-31T23:30:00Z')), { date: '2027-01-01', time: '00:30' });
+  assert.deepEqual(wallNow('Europe/Berlin', new Date('2026-12-31T23:30:00Z')), { date: '2027-01-01', time: '00:30' });
 });
 
 test('Übersprungenes und Klartext', () => {

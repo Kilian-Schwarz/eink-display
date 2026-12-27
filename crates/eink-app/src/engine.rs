@@ -235,6 +235,11 @@ pub struct Core {
     valid: Option<Validity>,
     change_at: Option<Duration>,
     hold_until: Option<Duration>,
+    /// Das nächste Bild ist das erste nach dem Start oder der Ruhezeit. Es
+    /// wartet kurz auf seine Quellen, nach dem Start auch in der Ruhezeit.
+    first: bool,
+    /// In der Ruhezeit ohne Daten gezeichnet: einmal nachholen.
+    owed: bool,
     wait_until: Option<Duration>,
     next: Option<(Timestamp, Option<Resolved>)>,
     busy: Option<Busy>,
@@ -327,6 +332,8 @@ impl Core {
             valid: None,
             change_at: None,
             hold_until: None,
+            first: true,
+            owed: false,
             wait_until: None,
             next: None,
             busy: None,
@@ -903,12 +910,13 @@ impl Core {
         let target = (resolved.clone(), quiet, paused);
         let before = self.target.take();
         let new_page = before.as_ref().is_none_or(|(p, ..)| {
-            p.as_ref().map(|r| &r.target) != resolved.as_ref().map(|r| &r.target)
+            p.as_ref().map(|r| (&r.target, &r.line)) != resolved.as_ref().map(|r| (&r.target, &r.line))
         });
         if before.as_ref().is_some_and(|(_, q, p)| (*q, *p) != (quiet, paused)) {
             self.dirty = true;
             self.rested = false;
         }
+        self.first |= before.as_ref().is_some_and(|(_, q, _)| q.all && !quiet.all);
         self.dirty |= new_page;
         self.target = Some(target);
 
@@ -945,19 +953,24 @@ impl Core {
         if self.setup.is_none() {
             return sleep;
         }
-        if still && !self.manual && (self.rested || !(self.has_live || self.shown.is_none())) {
+        let late = self.owed && !self.feeds.in_flight(&self.keys);
+        if late {
+            self.dirty = true;
+            self.rested = false;
+        }
+        if still && !self.manual && !late && (self.rested || !(self.has_live || self.shown.is_none())) {
             self.dirty = false;
             return sleep;
         }
 
         let cadence = self.cadence();
-        if !still || self.manual {
+        if !still || self.manual || self.first {
             let due = self.feeds.start_due(&self.keys, &cadence, &z, mono);
             if !due.is_empty() {
                 self.hold_until = Some(mono + SOURCE_WAIT);
                 self.jobs.push(Job::Fetch(due));
             }
-            if let Some(at) = self.feeds.next_due(&self.keys, &cadence, &z, mono) {
+            if let Some(at) = self.feeds.next_due(&self.keys, &cadence, &z, mono).filter(|_| !still || self.manual) {
                 sleep = sleep.min(until(at));
             }
         }
@@ -1016,14 +1029,17 @@ impl Core {
 
         // Ein Seitenwechsel wartet kurz auf seine Daten, sonst flackert das
         // Panel zweimal. Die Uhr wartet nicht.
-        let need = new_page || self.page.as_ref().map(|p| &p.target) != resolved.as_ref().map(|r| &r.target);
+        let need = new_page || self.first || self.page.as_ref().map(|p| &p.target) != resolved.as_ref().map(|r| &r.target);
         if let Some(at) = self.hold_until {
-            let missing = self.feeds.loading(&self.keys);
+            let missing = self.feeds.loading(&self.keys, now);
             if need && self.feeds.in_flight(&self.keys) && mono < at && (missing || !self.manual) {
                 return sleep.min(at - mono);
             }
             self.hold_until = self.hold_until.filter(|_| self.feeds.in_flight(&self.keys));
         }
+
+        self.owed = still && self.first && self.feeds.loading(&self.keys, now);
+        self.first = false;
 
         let profile = self.profile(None);
         self.clockwork.tick_s = clock_tick(&page, profile.mode);
@@ -1088,7 +1104,7 @@ impl Core {
             seconds: None,
             panel: &profile,
             sources: &self.feeds,
-            media: &Media { keep: true, ..Media::new(&self.store, &self.prepared) },
+            media: &Media { line: resolved.as_ref().map_or("", |r| &r.line), keep: true, ..Media::new(&self.store, &self.prepared) },
         });
         self.valid = new.valid_until.filter(|v| v.at > now);
         let color_clock = profile.mode == PanelMode::Color6 && ticks_on_color(&page);
@@ -1096,7 +1112,7 @@ impl Core {
         self.has_live = !new.live.is_empty() || color_clock || self.clockwork.atlas.is_some();
         self.dirty = false;
         self.data_at = None;
-        self.sparse = self.feeds.loading(&self.keys);
+        self.sparse = self.feeds.loading(&self.keys, now);
         let decision = self.decide(&new, &z, mono);
         let rest = matches!(decision, Decision::Hold | Decision::Partial { rest: true, .. });
         match decision {
@@ -1118,6 +1134,7 @@ impl Core {
                 self.rested = true;
             }
             Decision::Wait(d) => {
+                self.owed |= late;
                 self.wait_until = Some(mono + d);
                 sleep = sleep.min(d);
             }
@@ -1291,6 +1308,7 @@ impl Core {
                 panel: &profile,
                 sources: &self.feeds,
                 media: &Media {
+                    line: resolved.as_ref().map_or("", |r| &r.line),
                     photo: edited,
                     // Jede Zwischengröße beim Ziehen zu behalten kostete die Karte.
                     keep: matches!(p.req.page, PageRef::Design(_)) || plan,
@@ -1306,7 +1324,7 @@ impl Core {
                 frame: out.frame,
                 boxes: out.boxes,
                 resolved,
-                loading: self.feeds.loading(&keys),
+                loading: self.feeds.loading(&keys, self.clock.now()),
             });
             // Zwischen zwei Vorschauen kommt das Panel wieder dran.
             return if self.previews.is_empty() { sleep } else { Duration::ZERO };
@@ -1344,7 +1362,7 @@ impl Core {
             if !due.is_empty() {
                 self.jobs.push(Job::Fetch(due));
             }
-            if self.feeds.in_flight(&keys) && self.feeds.loading(&keys) && mono < wish.until {
+            if self.feeds.in_flight(&keys) && self.feeds.loading(&keys, self.clock.now()) && mono < wish.until {
                 sleep = sleep.min(wish.until - mono);
                 self.texts.push(wish);
                 continue;
@@ -1413,7 +1431,8 @@ impl Core {
                 photos += &format!("{k:?}{:?}", self.store.photo(&k.name));
             }
             if let Some(id) = v.get("album").and_then(|a| a.as_str()) {
-                for k in MediaView::album(&self.store, id) {
+                let spare = Memories::of(id).map(|m| MediaView::album(&self.store, m.spare));
+                for k in MediaView::album(&self.store, id).into_iter().chain(spare.into_iter().flatten()) {
                     photos += &format!("{k:?}{:?}", self.store.photo(&k.name));
                 }
             }
@@ -1554,7 +1573,8 @@ impl Core {
         if let Some(f) = self.client_night.as_ref().filter(|f| quiet.all && f.mode == profile.mode) {
             return Some(f.clone());
         }
-        let page = self.page_of(&self.resolve_at(&z, known).target);
+        let resolved = self.resolve_at(&z, known);
+        let page = self.page_of(&resolved.target);
         let keys = eink_render::sources_of(&page, &self.store);
         self.feeds.touch(&keys);
         let out = eink_render::render(&RenderInput {
@@ -1565,7 +1585,7 @@ impl Core {
             seconds: None,
             panel: &profile,
             sources: &self.feeds,
-            media: &Media { keep: true, ..Media::new(&self.store, &self.prepared) },
+            media: &Media { line: &resolved.line, keep: true, ..Media::new(&self.store, &self.prepared) },
         });
         let next = [
             out.valid_until.map(|v| v.at),
@@ -1668,6 +1688,8 @@ impl Core {
 struct Media<'a> {
     store: &'a Store,
     prepared: &'a Prepared,
+    /// Zusatz im Foto, siehe [`Resolved::line`].
+    line: &'a str,
     /// Foto mit ungespeicherten Reglern.
     photo: Option<(&'a str, &'a PhotoExtra)>,
     /// Neu Aufbereitetes auf die Karte legen.
@@ -1680,7 +1702,7 @@ struct Media<'a> {
 
 impl<'a> Media<'a> {
     fn new(store: &'a Store, prepared: &'a Prepared) -> Self {
-        Media { store, prepared, photo: None, keep: false, waiting: None, stopped: Cell::new(false) }
+        Media { store, prepared, line: "", photo: None, keep: false, waiting: None, stopped: Cell::new(false) }
     }
 
     fn stop(&self) -> bool {
@@ -1701,10 +1723,15 @@ impl MediaView for Media<'_> {
         (!self.stop()).then_some(image)
     }
     fn photo(&self, name: &str) -> PhotoExtra {
-        match self.photo {
+        let mut extra = match self.photo {
             Some((n, e)) if n == name => e.clone(),
             _ => self.store.photo(name),
+        };
+        if !self.line.is_empty() {
+            let own = extra.caption.trim();
+            extra.caption = if own.is_empty() { self.line.into() } else { format!("{}: {own}", self.line) };
         }
+        extra
     }
     fn font(&self, name: &str) -> Option<Arc<Vec<u8>>> {
         self.store.font(name)

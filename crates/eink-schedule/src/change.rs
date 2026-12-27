@@ -151,7 +151,7 @@ pub fn next_change(
             return (*until <= end).then_some(*until);
         }
     }
-    let r = Resolver::new(plan, active, cat);
+    let r = Resolver::new(plan, active, cat, now.time_zone());
     let tz = now.time_zone();
     let current = r.at(ov, start, now.datetime());
     Candidates::new(&r, ov, tz, start, end).find(|&t| r.at(ov, t, tz.to_datetime(t)) != current)
@@ -168,7 +168,7 @@ pub fn override_until(
 ) -> Timestamp {
     let start = set_at.timestamp();
     let end = plus_hours(start, 24);
-    let r = Resolver::new(plan, active, cat);
+    let r = Resolver::new(plan, active, cat, set_at.time_zone());
     let tz = set_at.time_zone();
     let reason = r.at(None, start, set_at.datetime()).reason;
     Candidates::new(&r, None, tz, start, end)
@@ -190,7 +190,7 @@ pub fn timeline(
     if start >= end {
         return Vec::new();
     }
-    let r = Resolver::new(plan, active, cat);
+    let r = Resolver::new(plan, active, cat, from.time_zone());
     let tz = from.time_zone();
     let mut open = Segment {
         from: start,

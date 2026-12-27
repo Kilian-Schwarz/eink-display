@@ -1,5 +1,6 @@
 // Eine Seite als Daten: ändern, ohne etwas zu verlieren, das diese Oberfläche nicht kennt.
 // Alle Funktionen liefern Neues und lassen die Eingabe unberührt.
+import { memoriesOf } from '../diashow/erinnerungen.js';
 import { ELEMENTS, countsUp, kindOf } from './catalog.js';
 
 export const isVisible = (el) => el.visible !== false;
@@ -85,16 +86,16 @@ export function nameOf(el, { photos = {}, albums = [] } = {}) {
   const base = type === 'widget_timer' && countsUp(p) ? 'Zähler' : ELEMENTS[type]?.name || 'Unbekanntes Element';
   if (type === 'text') return textOf(el).trim() ? `${base} „${short(textOf(el))}“` : base;
   if (type === 'image') {
-    if (p.source?.kind === 'album') return p.source.album === 'alle' ? 'Diashow, alle Fotos' : `Diashow „${short(albums.find((a) => a.id === p.source.album)?.name || 'unbekannt')}“`;
+    if (p.source?.kind === 'album') return p.source.album === 'alle' ? 'Diashow, alle Fotos' : memoriesOf(p.source.album) ? 'Erinnerungen' : `Diashow „${short(albums.find((a) => a.id === p.source.album)?.name || 'unbekannt')}“`;
     const file = p.image || p.src;
     return file ? `Foto „${short(photos[file] || file)}“` : base;
   }
-  const detail = { widget_timer: p.label, widget_hass: p.label, widget_weather: p.locationName, widget_forecast: p.locationName }[type];
+  const detail = { widget_timer: p.label, widget_hass: p.label, widget_weather: p.locationName, widget_forecast: p.locationName, widget_umbrella: p.locationName }[type];
   return detail ? `${base} „${short(String(detail))}“` : base;
 }
 
 /* --- Ort: einmal für den ganzen Rahmen, Ausnahmen je Element --- */
-const PLACE_TYPES = ['widget_weather', 'widget_forecast'];
+const PLACE_TYPES = ['widget_weather', 'widget_forecast', 'widget_umbrella'];
 /** Zweiter Ort einer Vorlage (slot "ort-2", …): bekommt eine eigene Frage und folgt nie dem Ort des Rahmens. */
 export const secondPlace = (el) => /^ort-/.test(el.properties?.slot || '');
 export const usesPlace = (el) => PLACE_TYPES.includes(kindOf(el));

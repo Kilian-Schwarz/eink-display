@@ -6,7 +6,7 @@ use axum::extract::{Extension, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use eink_core::{
     Catalog, Design, Look, Override, OverrideShow, PageRef, PanelMode, RenderReply, RenderRequest,
-    Reply, Show, Target, ALBUM_ALL,
+    Reply, Show, Target, Memories, ALBUM_ALL,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -263,8 +263,9 @@ fn exists(ctx: &Ctx, show: &Show) -> bool {
         Show::Design { id } => store.design(id).is_ok(),
         Show::Photo { name } => store.image_path(name).is_ok(),
         Show::Album { id } => {
+            let id = if Memories::of(id).is_some() { ALBUM_ALL } else { id };
             id == ALBUM_ALL && !Catalog::album(store, id).is_empty()
-                || store.photos().albums.iter().any(|a| &a.id == id)
+                || store.photos().albums.iter().any(|a| a.id == id)
         }
         Show::Playlist { id } => store.plan().0.playlists.iter().any(|p| &p.id == id),
     }

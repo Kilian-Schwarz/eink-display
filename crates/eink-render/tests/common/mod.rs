@@ -147,6 +147,11 @@ pub fn events() -> Vec<Event> {
     ]
 }
 
+/// Menge der Stunde, die um `end` Uhr endet.
+pub fn rain(end: i8, mm: f64) -> WeatherHour {
+    WeatherHour { at: date(2026, 12, 25).at(end, 0, 0, 0), temp: 9.0, code: 61, rain_mm: mm }
+}
+
 pub fn weather() -> Weather {
     let d = date(2026, 12, 25);
     let day = |i: i32, min, max, code| WeatherDay {
@@ -173,7 +178,7 @@ pub fn weather() -> Weather {
             day(5, 1.0, 4.0, 45),
             day(6, 2.0, 8.0, 95),
         ],
-        hourly: Vec::new(),
+        hourly: vec![rain(16, 1.2)],
     }
 }
 
@@ -228,7 +233,7 @@ pub fn sources() -> MapSources {
 }
 
 pub fn el(kind: &str, b: [f64; 4], mut props: Value) -> Element {
-    if matches!(kind, "widget_weather" | "widget_forecast") {
+    if matches!(kind, "widget_weather" | "widget_forecast" | "widget_umbrella") {
         for (name, v) in [("latitude", 52.52), ("longitude", 13.41)] {
             props.as_object_mut().unwrap().entry(name).or_insert(json!(v));
         }

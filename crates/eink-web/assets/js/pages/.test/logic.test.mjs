@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as g from '../geometry.js';
 import * as m from '../model.js';
-import { ELEMENTS, showsTime } from '../catalog.js';
+import { ELEMENTS, STATE_TEXT, showsTime } from '../catalog.js';
 
 const el = (id, x, y, width, height, more = {}) => ({ id, type: 'shape', x, y, width, height, rotation: 0, zIndex: 1, locked: false, visible: true, groupId: null, properties: {}, ...more });
 const canvas = { width: 800, height: 480 };
@@ -113,6 +113,12 @@ test('Ort gilt überall, Abweichungen sind erkennbar', () => {
   assert.deepEqual(m.otherPlaces(list, home).map((e) => e.id), ['b']);
   assert.deepEqual(m.movePlace(list, home, next).map((e) => e.properties.latitude), [51, 48, 51]);
   assert.equal(m.placeState(m.ownPlace(list[0], next), home), 'own');
+});
+test('Schirm-Hinweis folgt dem Ort und sagt, warum er fehlt', () => {
+  const e = m.create('widget_umbrella', [], { width: 800, height: 480 }, () => 'u'); const p = e.properties;
+  assert.ok(m.usesPlace(e)); assert.equal(m.placeState(m.followPlace(e, { name: 'A', lat: 1, lon: 2 }), { lat: 1, lon: 2 }), 'frame');
+  for (const f of ELEMENTS.widget_umbrella.fields.filter((x) => x.key)) assert.ok(f.options.some((o) => o.value === String(p[f.key])), f.key);
+  assert.doesNotMatch(STATE_TEXT.hidden.text({}, e), /Regen/); assert.match(STATE_TEXT.hidden.text({}, m.followPlace(e, { name: 'A', lat: 1, lon: 2 })), /kein Regen/);
 });
 test('Kalender finden und Adressen prüfen', () => {
   assert.equal(m.calendarsIn([{ name: 'A', elements: [el('a', 0, 0, 1, 1, { properties: { icalUrl: 'https://k.example/a.ics' } }), el('b', 0, 0, 1, 1, { properties: { icalUrl: 'https://k.example/a.ics' } })] }]).length, 1);

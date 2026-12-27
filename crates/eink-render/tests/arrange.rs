@@ -99,6 +99,7 @@ fn kinds() -> Vec<(&'static str, Value)> {
         ("widget_weather", json!({"layout": "compact", "fontSize": 30})),
         ("widget_weather", json!({"layout": "detailed", "fontSize": 24})),
         ("widget_forecast", json!({"layout": "detailed_list", "days": 4, "fontSize": 20})),
+        ("widget_umbrella", json!({"fontSize": 24})),
         ("widget_calendar", json!({"icalUrl": CALENDAR, "daysAhead": 30, "fontSize": 20})),
         ("widget_timer", json!({"targetDate": "2027-01-03T17:30", "label": "Ski", "fontSize": 40})),
         ("widget_holidays", json!({"fontSize": 30})),

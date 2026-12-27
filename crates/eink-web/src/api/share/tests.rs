@@ -51,6 +51,7 @@ fn source() -> (Dir, String) {
         element("widget_calendar", json!({ "icalUrl": "https://cal.example/privat-geheim.ics", "title": "Termine" })),
         element("widget_hass", json!({ "entityId": "sensor.schlafzimmer, person.anna", "hassMode": "presence" })),
         element("widget_weather", json!({ "latitude": 50.5, "longitude": 8.25, "locationName": "Musterort" })),
+        element("widget_umbrella", json!({ "latitude": 50.5, "longitude": 8.25, "locationName": "Musterort", "fromHour": 6 })),
         element("widget_custom", json!({ "url": "https://api.example/x?key=geheim" })),
         element("widget_qr", json!({ "wifi": { "ssid": "Zuhause", "password": "geheim-wlan" } })),
         element("shape", json!({ "qrOf": "el-widget_qr", "fill": "#000000" })),
@@ -611,4 +612,20 @@ fn licences_cover_every_package() {
         }
     }
     assert!(!read_source("assets/lizenzen.txt").contains("rusqlite"), "Der Rahmen nennt den Server");
+}
+
+#[test]
+fn memories_travel_without_photos_and_spare_album() {
+    let (a, id) = source();
+    let mut d = a.1.design(&id).unwrap().as_ref().clone();
+    d.elements[0].properties["source"]["album"] = json!("erinnerungen-ohne:album_geheim");
+    let d = a.1.create_design("Rückblick", d.elements, d.canvas, now()).unwrap();
+    let (_, bytes) = build(&a.1, &d.id, false).unwrap();
+    assert!(!contains(&bytes, "album_geheim"));
+    let b = frame();
+    let file = write(&b, &bytes);
+    let made = apply(&b.1, &file, false, false, now(), &mut Added::default()).unwrap();
+    let design = b.1.design(made["id"].as_str().unwrap()).unwrap();
+    assert_eq!(design.elements[0].properties["source"]["album"], "erinnerungen-ohne");
+    assert!(b.1.photos().albums.is_empty());
 }

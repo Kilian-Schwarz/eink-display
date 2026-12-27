@@ -15,7 +15,7 @@ import { fillIn, followParts, readGreeting, writeGreeting } from '../tageszeit.j
 import { wifiText } from './qr.js';
 import { drawQr } from './wlan.js';
 
-const KIND = { image: 'photo', widget_calendar: 'calendar', widget_timer: 'event', widget_weather: 'place', widget_forecast: 'place', widget_holidays: 'state', widget_news: 'news', widget_hass: 'hass', widget_qr: 'wifi' };
+const KIND = { image: 'photo', widget_calendar: 'calendar', widget_timer: 'event', widget_weather: 'place', widget_forecast: 'place', widget_umbrella: 'place', widget_holidays: 'state', widget_news: 'news', widget_hass: 'hass', widget_qr: 'wifi' };
 /** Art der Angabe, die ein Element braucht, oder null. */
 export const askOf = (el) => (el.properties?.fixed ? null : kindOf(el) === 'text' ? (el.properties?.ask ? (el.properties.askDay || el.properties.askPart || el.properties.variants ? 'greeting' : 'text') : null) : kindOf(el) === 'widget_progress' ? (el.properties?.ask ? 'period' : null) : KIND[kindOf(el)] || null);
 /** Ort und Bundesland gelten für die ganze Seite, alles andere je Feld. Ein zweiter Ort zählt als Feld. */
@@ -135,10 +135,10 @@ export function applyKnown(elements, { place, state, calendar, photo }) {
 
 const SAMPLE = {
   widget_calendar: 'Heute\n10:30 Zahnarzt\n18:00 Elternabend\nMorgen\n15:00 Kuchen backen\nMontag\n07:00 Papiermüll',
-  widget_weather: '21° sonnig', widget_forecast: 'Sa 12/26° sonnig\nSo 13/25° heiter\nMo 11/18° Regen',
+  widget_umbrella: 'Schirm mitnehmen, Regen ab 15 Uhr', widget_weather: '21° sonnig', widget_forecast: 'Sa 12/26° sonnig\nSo 13/25° heiter\nMo 11/18° Regen',
   widget_news: 'Stadtbücherei öffnet wieder\nNeue Radbrücke fertig\nStorchenpaar zurück im Moor', widget_hass: '21,5 °C',
 };
-const lacks = { widget_calendar: (p) => !p.icalUrl, widget_weather: (p) => p.latitude === undefined, widget_forecast: (p) => p.latitude === undefined, widget_news: (p) => !p.feedUrl, widget_hass: (p) => !p.entityId };
+const lacks = { widget_calendar: (p) => !p.icalUrl, widget_weather: (p) => p.latitude === undefined, widget_forecast: (p) => p.latitude === undefined, widget_umbrella: (p) => p.latitude === undefined, widget_news: (p) => !p.feedUrl, widget_hass: (p) => !p.entityId };
 /** Nur für die Vorschau: Beispieltext und Beispielcode, wo noch keine Daten da sind. Wird nie gespeichert. */
 export const withSamples = (elements) => (elements.some((el) => el.type === 'widget_qr' && !el.properties.wifi?.ssid) ? drawQr(elements.map((el) => (el.type === 'widget_qr' && !el.properties.wifi?.ssid ? setProps(el, { wifi: { ssid: 'Beispiel', password: 'beispiel' } }) : el))) : elements).map((el) => (lacks[el.type]?.(el.properties) ? setProps(el, { whenEmpty: 'text', emptyText: SAMPLE[el.type] }) : el));
 

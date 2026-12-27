@@ -1,0 +1,16 @@
+{
+ "name": "Erinnerungen",
+ "about": "Fotos vom selben Tag früherer Jahre",
+ "purposes": ["fotos","familie"],
+ "family": "persoenlich",
+ "style": "schlicht",
+ "preview": {"photos":["meer"]},
+ "version": 2,
+ "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
+ "elements": [
+  {"id":"ohne-foto","type":"text","x":100,"y":60,"width":600,"height":240,"properties":{"text":"Hier erscheinen Fotos vom selben Tag früherer Jahre.\nÖffne die Oberfläche und tippe auf „Fotos hinzufügen“.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"foto","type":"image","x":0,"y":0,"width":800,"height":396,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"erinnerungen","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
+  {"id":"titel","type":"text","x":24,"y":404,"width":372,"height":68,"properties":{"text":"Weißt du noch?","fontFamily":"Eink Handschrift","fontSize":52,"verticalAlign":"middle","minFontSize":30,"fit":"shrink","onColor":{"color":"#0000FF"}}},
+  {"id":"tag","type":"widget_clock","x":408,"y":404,"width":368,"height":68,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%, %dd%. %MONTH_NAME%","fontSize":32,"textAlign":"right","verticalAlign":"middle","minFontSize":24,"fit":"shrink"}}
+ ]
+}

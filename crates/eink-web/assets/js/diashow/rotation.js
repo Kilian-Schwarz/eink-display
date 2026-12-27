@@ -1,7 +1,8 @@
 // Regeln der Diashow, ohne Dokument und Netz. Welches Foto wann dran ist, rechnet eink-render (page.rs, pick) genauso;
 // Test mit Werten aus dem Rust-Programm: .test/rotation.test.mjs
-import { wallNow } from '../plan/model.js';
+import { wallNow } from '../core/format.js';
 import { isVisible, paintOrder, setProps } from '../pages/model.js';
+import { memories, memoriesOf, memoryDays } from './erinnerungen.js';
 
 export const ALL = 'alle';
 export const EVERY = [[1440, 'Jeden Tag'], [180, 'Alle 3 Stunden'], [60, 'Jede Stunde'], [10080, 'Jede Woche']];
@@ -27,7 +28,7 @@ export function photosOf(id, { photos, albums }, order = 'name') {
 }
 
 /** Minuten der Wanduhr seit 1970 (Vertrag 4.2). */
-function wallMinutes(zone, now) {
+export function wallMinutes(zone, now) {
   const { date, time } = wallNow(zone, now);
   return Date.parse(`${date}T${time}:00Z`) / 6e4;
 }
@@ -53,8 +54,47 @@ function shuffled(n, id, cycle) {
   for (let i = n - 1; i > 0; i--) { const k = Number(next() % BigInt(i + 1)); [order[i], order[k]] = [order[k], order[i]]; }
   return order;
 }
-/** Stelle (0..n-1) in der Liste aus photosOf, die in dieser Runde dran ist. */
-export function position(n, { album, every, order, round, shift = 0 }) {
+const FRESH_MAX = 10;
+/** Runden bis last, die neuen Fotos gehören. photos: [Runde, Zeit, Stelle], nach Zeit sortiert. */
+function turnsOf(photos, last) {
+  const out = []; const queue = [];
+  let next = 0; let turn = -Infinity;
+  for (;;) {
+    if (!queue.length) {
+      if (next >= photos.length) return out;
+      turn = Math.max(turn, photos[next][0] + 1);
+    }
+    while (next < photos.length && photos[next][0] < turn) queue.push(photos[next++][2]);
+    if (queue.length > FRESH_MAX) queue.splice(0, queue.length - FRESH_MAX);
+    if (turn > last) return out;
+    out.push([turn, queue.shift()]);
+    turn++;
+  }
+}
+/** Neue Fotos zuerst, jedes einmal. Gleiche Regel wie eink-core/src/fresh.rs. added: [[Runde, Zeit]] in Reihenfolge der Liste. */
+export function freshFirst(added, round, ahead, mixed) {
+  const known = added.map((_, i) => i).filter((i) => added[i][0] !== round); // Zukunft: falsche Uhr, gilt als alt
+  const slot = round + ahead;
+  const byTime = (list) => list.sort((a, b) => added[a][1] - added[b][1] || a - b);
+  if (!known.length) return byTime(added.map((_, i) => i)).reverse()[ahead % added.length];
+  const turns = turnsOf(byTime(known.filter((i) => added[i][0] < round)).map((i) => [...added[i], i]), slot);
+  if (turns.at(-1)?.[0] === slot) return turns.at(-1)[1];
+  const n = known.length;
+  const recent = turns.filter(([t]) => slot - t < n).reverse();
+  let pick = known[mixed(n, slot)];
+  for (let k = 0; k < n; k++) {
+    const hit = recent.find(([, i]) => i === pick);
+    if (!hit) break;
+    pick = known[mixed(n, hit[0])];
+  }
+  return pick;
+}
+/** Runde und Zeitpunkt des Hinzufügens, für position(). */
+export const addedOf = (photos, every, zone) => photos.map((p) => { const at = new Date(Date.parse(p.uploaded_at) || 0); return [Math.floor(wallMinutes(zone, at) / every), at.getTime()]; });
+
+/** Stelle (0..n-1) in der Liste aus photosOf, die in dieser Runde dran ist. Mit added (aus addedOf) kommen neue Fotos vorab. */
+export function position(n, { album, every, order, round, shift = 0, added }) {
+  if (added && !['date', 'name', 'listed'].includes(order)) return freshFirst(added, round, shift, (m, r) => position(m, { album, every, order, round: r }));
   const r = round + shift;
   const cycle = Math.floor(r / n);
   const at = r - cycle * n;
@@ -68,21 +108,27 @@ export const roundAt = (every, zone, now = new Date()) => Math.floor(wallMinutes
 /** Mehrere Felder mit demselben Album: Das zweite zeigt das übernächste Foto. Zählweise wie der Renderer. */
 export const sharing = (elements, el) => paintOrder(elements).filter((x) => isVisible(x) && x.type === 'image' && x.properties?.source?.album === el.properties.source.album);
 
-/** Stand eines Diashow-Felds: { photos, at, photo, next, gone, fields } */
+/** Stand eines Diashow-Felds: { photos, at, photo, next, gone, fields }, bei Erinnerungen dazu memory { fits, days, line, spare }. */
 export function slideState(el, elements, context, zone, now = new Date()) {
   const { album, everyMinutes = 180, order = 'shuffle' } = el.properties.source;
-  const photos = photosOf(album, context, order);
+  const memory = memoriesOf(album);
+  const fits = memory ? memories(photosOf(ALL, context), zone, now) : [];
+  const spare = memory && photosOf(memory.spare, context, order);
+  const photos = fits.length ? fits.map((x) => x.photo) : spare?.length ? spare : photosOf(memory ? ALL : album, context, order);
+  const rule = fits.length ? { album, order: 'shuffle' } : { album: memory?.spare ?? album, order };
   const fields = sharing(elements, el);
   const shift = Math.max(0, fields.findIndex((x) => x.id === el.id));
-  const at = photos.length ? position(photos.length, { album, every: everyMinutes, order, round: roundAt(everyMinutes, zone, now), shift }) : -1;
-  return { photos, at, photo: photos[at] || null, next: nextChange(everyMinutes, zone, now), gone: album !== ALL && !context.albums.some((a) => a.id === album), fields };
+  const at = photos.length ? position(photos.length, { ...rule, every: everyMinutes, round: roundAt(everyMinutes, zone, now), shift, added: addedOf(photos, everyMinutes, zone) }) : -1;
+  const known = (id) => id === ALL || context.albums.some((a) => a.id === id);
+  return { photos, at, photo: photos[at] || null, next: nextChange(memory ? Math.min(everyMinutes, 1440) : everyMinutes, zone, now), gone: !memory && !known(album), fields, memory: memory && { fits: fits.length, days: memoryDays(photosOf(ALL, context), zone, now), line: memory.line ? fits[at]?.line || '' : '', spare: known(memory.spare) ? memory.spare : ALL } };
 }
 
 /** Warum die Diashow gerade nicht wechselt oder doppelt zeigt; null = alles in Ordnung. */
 export function slideNote(state) {
   if (state.gone) return { kind: 'warning', text: 'Diese Fotosammlung wurde gelöscht. Bis du andere Fotos wählst, bleibt ein Foto stehen.' };
   if (!state.photos.length) return { kind: 'warning', text: 'Hier ist kein sichtbares Foto dabei. Wähle andere Fotos oder füge welche hinzu.' };
-  if (state.photos.length === 1) return { kind: 'info', text: 'Es ist nur ein Foto dabei, darum wechselt nichts. Nimm weitere dazu.' };
+  if (state.memory && !state.memory.fits) return { kind: 'info', text: state.memory.days ? 'Heute gibt es kein passendes Foto. Bis dahin zeigt der Rahmen deine Ersatzfotos.' : 'Noch passt keines deiner Fotos zu einem Tag. Der Rahmen zeigt darum deine Ersatzfotos.' };
+  if (state.photos.length === 1 && !state.memory) return { kind: 'info', text: 'Es ist nur ein Foto dabei, darum wechselt nichts. Nimm weitere dazu.' };
   const timing = (x) => `${x.properties.source.everyMinutes ?? 180}|${x.properties.source.order ?? 'shuffle'}`;
   if (state.fields.length > state.photos.length) return { kind: 'info', text: `${state.fields.length} Felder teilen sich ${state.photos.length} Fotos. Einige zeigen darum dasselbe.` };
   if (new Set(state.fields.map(timing)).size > 1) return { kind: 'info', text: 'Mehrere Felder nutzen dieselben Fotos, wechseln aber verschieden. Mit gleichem Wechsel und gleicher Reihenfolge zeigen sie verschiedene Fotos.' };

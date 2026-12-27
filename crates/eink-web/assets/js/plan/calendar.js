@@ -3,12 +3,12 @@ import { api, isAborted } from '../core/api.js';
 import { can } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { dateField } from '../core/fields.js';
-import { time } from '../core/format.js';
+import { time, wallNow } from '../core/format.js';
 import { panelView, renderPage } from '../core/panel.js';
 import { hint } from '../core/thumbs.js';
 import { pageTitle } from '../core/start.js';
 import { autoLoad, button, load, openDialog, problem, row, section, skeleton } from '../core/ui.js';
-import { addDays, fullDate, minuteOf, skipReason, upcoming, wallNow, why, nearDay } from './model.js';
+import { addDays, fullDate, minuteOf, skipReason, upcoming, why, nearDay } from './model.js';
 import { thumb } from './thumb.js';
 
 const FIRST = 12;

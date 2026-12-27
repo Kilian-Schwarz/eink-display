@@ -12,6 +12,7 @@ export const UNITS = [{ value: 'days', label: 'Tage' }, { value: 'weeks', label:
 export const ROUND = { label: 'Runde Zahlen feiern', hint: 'Für einen Tag steht dort „1000 Tage!“. Bei 100 und allen 500 Tagen und an jedem Jahrestag.', text: 'Satz an diesem Tag', example: 'Zum Beispiel „Heute gibt es Kuchen“' };
 const COUNT = (key, label, def, max, unit) => ({ key, kind: 'number', label, def, min: 1, max, unit });
 const PLACE = { kind: 'place' };
+const HOUR = (key, label, def, from, to, hint) => ({ key, kind: 'select', number: true, label, def, hint, options: Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: `${from + i} Uhr` })) });
 const CHECK = (label) => ({ kind: 'check', label });
 const ZONE = { key: 'timezone', kind: 'zone', label: 'Zeitzone', def: '', more: true };
 
@@ -72,6 +73,8 @@ export const ELEMENTS = {
   widget_progress: { name: 'Fortschritt', icon: 'battery', group: 'Zeit', about: 'Wie viel vom Jahr schon vorbei ist', size: [360, 70], font: 18, start: { period: 'year', layout: 'bar_percent', fontSize: 24, fit: 'shrink' }, fields: [{ key: 'period', kind: 'choice', label: 'Zeitraum', def: 'year', options: [{ value: 'year', label: 'Jahr' }, { value: 'month', label: 'Monat' }, { value: 'week', label: 'Woche' }, { value: 'day', label: 'Tag' }] }, LAYOUT('bar_percent'), CUSTOM, { key: 'barWidth', kind: 'number', label: 'Länge des Balkens', def: 20, min: 5, max: 60, more: true }, ZONE] },
   widget_weather: { name: 'Wetter', icon: 'cloud-sun', group: 'Von draußen', about: 'Temperatur und Wetterlage jetzt', size: [240, 90], font: 18, start: { layout: 'compact', fontSize: 32, fit: 'shrink' }, fields: [PLACE, CHECK('Wetter prüfen'), LAYOUT('compact'), CUSTOM, ...EMPTY, AGE(6)] },
   widget_forecast: { name: 'Wettervorhersage', icon: 'sun', group: 'Von draußen', about: 'Die nächsten Tage', size: [360, 160], font: 13, start: { layout: 'vertical', days: 4, fontSize: 20, fit: 'shrink' }, fields: [PLACE, CHECK('Vorhersage prüfen'), COUNT('days', 'Tage', 3, 7), LAYOUT('vertical'), CUSTOM, ...EMPTY, AGE(6)] },
+  widget_umbrella: { name: 'Schirm-Hinweis', icon: 'umbrella', group: 'Von draußen', about: 'Erscheint nur, wenn heute Regen erwartet wird', size: [460, 56], font: 18, start: { fromHour: 7, toHour: 20, fontSize: 24, fit: 'shrink', verticalAlign: 'middle' },
+    fields: [PLACE, HOUR('fromHour', 'Regen beachten ab', 7, 0, 12), HOUR('toHour', 'Regen beachten bis', 20, 13, 24, 'Der Hinweis erscheint nur, wenn heute in dieser Zeit Regen erwartet wird. Sonst bleibt das Feld leer.')] },
   widget_news: { name: 'Nachrichten', icon: 'newspaper', group: 'Von draußen', about: 'Schlagzeilen einer Nachrichtenseite', size: [380, 220], font: 13, start: { layout: 'headlines', feedUrl: '', maxItems: 4, title: 'Nachrichten', fontSize: 18, fit: 'shrink', minFontSize: 14 },
     fields: [{ key: 'feedUrl', kind: 'url', label: 'Adresse des Feeds', def: '', hint: 'Viele Nachrichtenseiten bieten sie unter „RSS“ an.' }, CHECK('Nachrichten prüfen'), { key: 'title', kind: 'text', label: 'Überschrift', def: '' }, LAYOUT('headlines'), CUSTOM, COUNT('maxItems', 'Höchstens so viele Meldungen', 3, 10), { key: 'showDescription', kind: 'switch', label: 'Mit kurzem Text', def: false, when: (p) => (p.layout || 'headlines') === 'headlines' }, ...EMPTY, AGE(24)] },
   widget_hass: { name: 'Home Assistant', icon: 'house', group: 'Technik', about: 'Temperatur, Alarm oder Anwesenheit', size: [280, 90], font: 18, start: { hassMode: 'temperature', entityId: '', label: '', fontSize: 24, fit: 'shrink' },
@@ -84,7 +87,7 @@ export const ELEMENTS = {
 export const VARIANTS = { zaehler: { type: 'widget_timer', name: 'Zähler seit …', icon: 'timer', group: 'Zeit', about: 'So viele Tage, Monate oder Jahre seit …' }, gruss: { type: 'text', name: 'Gruß zur Tageszeit', icon: 'sun', group: 'Eigenes', about: 'Guten Morgen, gute Nacht und mehr, von selbst' }, diashow: { type: 'image', name: 'Diashow', icon: 'images', group: 'Eigenes', about: 'Fotos, die von selbst wechseln' } };
 export const hasText = (type) => !['image', 'shape'].includes(type);
 export const defaultFont = (type) => ELEMENTS[type]?.font ?? 24;
-export const DATA_TYPES = ['widget_calendar', 'widget_weather', 'widget_forecast', 'widget_news', 'widget_hass', 'widget_custom'];
+export const DATA_TYPES = ['widget_calendar', 'widget_weather', 'widget_forecast', 'widget_umbrella', 'widget_news', 'widget_hass', 'widget_custom'];
 
 /** Farben beider Displayarten. Auf Schwarz-Weiß werden die bunten zu Grau oder Schwarz. */
 export const COLORS = [
@@ -102,6 +105,7 @@ export const ARRANGE = {
   widget_clock: { stacked: ['Untereinander'], row: ['Nebeneinander'], beside: ['Datum zweizeilig daneben'], narrow: ['Schmal, Datum zweizeilig'], line: ['Fortlaufend'], two_lines: ['Zwei Zeilen'] },
   widget_weather: { line: ['In einer Zeile', 'weather_line'], beside: ['Symbol links', 'weather_beside'], stacked: ['Symbol oben', 'weather_stacked'], icon_only: ['Ohne Text', 'weather_bare'], wide: ['Breit', 'weather_wide'] },
   widget_forecast: { ...LISTED, one: ['Zeilen'], cards: ['Tage nebeneinander'], cards_text: ['Nebeneinander, mit Text'], short: ['Zeilen ohne Text'] },
+  widget_umbrella: { line: ['In einer Zeile', 'weather_line'], beside: ['Symbol links', 'weather_beside'], stacked: ['Symbol oben', 'weather_stacked'], icon_only: ['Kurz', 'weather_bare'] },
   widget_timer: ABOVE,
   widget_hass: { ...LISTED, ...ABOVE },
   widget_holidays: { ...LISTED, stacked: ['Untereinander'], row: ['Nebeneinander'], narrow: ['Schmal'] },
@@ -113,8 +117,8 @@ export const STATE_TEXT = {
   shrunk: { level: 'info', text: (b, el) => (el?.properties?.fontSize > b.font_size ? `Damit alles passt, ist die Schrift ${b.font_size} statt ${el.properties.fontSize} Punkte groß.` : `Die Schrift ist auf ${b.font_size} Punkte verkleinert, damit alles passt.`) },
   grown: { level: 'info', text: () => 'Das Feld ist nach unten gewachsen, damit alles passt.' },
   truncated: { level: 'warning', text: () => 'Nicht alles passt hinein. Mach das Feld größer oder die Schrift kleiner.' },
-  hidden: { level: 'info', text: () => 'Gerade gibt es nichts zu zeigen, deshalb ist das Element unsichtbar.' },
-  stale: { level: 'warning', text: () => 'Neue Daten kommen gerade nicht an. Du siehst den letzten Stand.' },
+  hidden: { level: 'info', text: (_, el) => (el?.type === 'widget_umbrella' ? (el.properties?.latitude === undefined ? 'Es fehlt noch ein Ort. Bis dahin ist das Element unsichtbar.' : 'Heute wird in deinem Zeitfenster kein Regen mehr erwartet. Deshalb ist das Element unsichtbar.') : 'Gerade gibt es nichts zu zeigen, deshalb ist das Element unsichtbar.') },
+  stale: { level: 'warning', text: (b) => (b.font_size ? 'Neue Daten kommen gerade nicht an. Du siehst den letzten Stand.' : 'Die Daten sind zu alt. Deshalb ist das Element unsichtbar.') },
   failed: { level: 'warning', text: () => 'Die Daten lassen sich nicht laden. Prüfe die Angaben unter „Inhalt“.' },
   loading: { level: 'info', text: () => 'Die Daten werden gerade geladen.' },
   missing_image: { level: 'warning', text: () => 'Hier fehlt noch ein Foto.' },

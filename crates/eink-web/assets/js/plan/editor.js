@@ -1,8 +1,9 @@
 // Eintrag und Abfolge bearbeiten.
+import { wallNow } from '../core/format.js';
 import { h, fill } from '../core/dom.js';
 import { textField, switchField, selectField, choiceField } from '../core/fields.js';
 import { button, buttonRow, card, confirmDialog, emptyState, notice, saveBar, undoBar } from '../core/ui.js';
-import { PERIODS, ORDERS, conflicts, conflictText, entryProblems, insertEntry, isOccasion, showText, theShow, skipReason, wallNow, whenText, suggestion } from './model.js';
+import { PERIODS, ORDERS, conflicts, conflictText, entryProblems, insertEntry, isOccasion, showText, theShow, skipReason, whenText, suggestion } from './model.js';
 import { showImage } from './thumb.js';
 import { pickDialog } from './pick.js';
 import * as way from '../core/way.js';

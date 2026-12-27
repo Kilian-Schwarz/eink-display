@@ -197,8 +197,9 @@ fn merged(old: &PhotoExtra, patch: &Map<String, Value>) -> ApiResult<PhotoExtra>
     let Value::Object(mut all) = serde_json::to_value(old).map_err(ApiError::internal)? else {
         return Err(bad());
     };
-    // Ein leerer Titel wird nicht mitgeschrieben.
+    // Vorgaben werden nicht mitgeschrieben.
     all.entry("title").or_insert_with(|| "".into());
+    all.entry("no_memory").or_insert(false.into());
     for (key, value) in patch {
         if !all.contains_key(key) {
             return Err(bad());

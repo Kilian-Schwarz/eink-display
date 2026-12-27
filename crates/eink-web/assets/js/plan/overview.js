@@ -1,9 +1,10 @@
 // "Mein Plan": drei Gruppen in der Reihenfolge, in der sie gelten.
+import { wallNow } from '../core/format.js';
 import { can } from '../core/basis.js';
 import { h, fill, icon } from '../core/dom.js';
 import { switchField } from '../core/fields.js';
 import { button, buttonRow, problem, row, section, undoBar } from '../core/ui.js';
-import { conflicts, conflictText, isOccasion, isPast, move, moveBefore, periodText, showText, skipReason, suggestion, whenText, wallNow, lower } from './model.js';
+import { conflicts, conflictText, isOccasion, isPast, move, moveBefore, periodText, showText, skipReason, suggestion, whenText, lower } from './model.js';
 import * as way from '../core/way.js';
 import { pickDialog } from './pick.js';
 import { defaultShow, setDefault } from './store.js';

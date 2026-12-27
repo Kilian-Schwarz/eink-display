@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::Store;
 use crate::decode::{decode_image, Decoded};
+use crate::memories::Memories;
 use crate::photos::PhotoExtra;
 use crate::plan::{Catalog, PhotoKey, ALBUM_ALL};
 use crate::view::MediaView;
@@ -11,7 +12,9 @@ use crate::view::MediaView;
 impl Store {
     fn album_photos(&self, id: &str) -> Vec<PhotoKey> {
         let book = self.photos();
-        let members = if id == ALBUM_ALL {
+        // Welche davon heute passen, entscheidet `memories`.
+        let past = Memories::of(id).is_some();
+        let members = if id == ALBUM_ALL || past {
             None
         } else {
             match book.albums.iter().find(|a| a.id == id) {
@@ -24,7 +27,8 @@ impl Store {
             .filter(|m| members.is_none_or(|names| names.contains(&m.filename)))
             .filter_map(|m| {
                 let extra = book.photos.get(&m.filename);
-                if extra.is_some_and(|e| e.hidden) {
+                let fits = |e: &PhotoExtra| !e.hidden && !(past && e.no_memory);
+                if !extra.map_or(!past, |e| fits(e) && (!past || e.taken_at.is_some())) {
                     return None;
                 }
                 Some(PhotoKey {

@@ -40,6 +40,9 @@ pub struct PhotoExtra {
     pub fit: PhotoFit,
     #[serde(default)]
     pub hidden: bool,
+    /// Nicht als Erinnerung zeigen, sonst schon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_memory: bool,
     #[serde(default)]
     pub adjust: Option<AdjustProps>,
     #[serde(default)]

@@ -1,8 +1,8 @@
 //! Seiten aus einem Design: Elemente in Reihenfolge, Boxen, Gültigkeit.
 
 use eink_core::{
-    BoxState, Design, Element, ElementBox, Fitted, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
-    RenderInput, SourceKey, Validity, Weight,
+    fresh_first, memories, BoxState, Design, Element, ElementBox, Fitted, Memories, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
+    RenderInput, SourceKey, Validity, Weight, ALBUM_ALL,
 };
 use jiff::{SignedDuration, Timestamp, Zoned};
 
@@ -15,6 +15,7 @@ use crate::daytime;
 use crate::font::Fonts;
 use crate::layout::{Align, Block, Fit, Mark, Outcome, Role, Setter, Style, VAlign};
 use crate::paint::{qr_field, shape, Pen, Pivot, ShapeSpec, Tints};
+use crate::screens::label;
 use crate::photo::{Pictures, Scale, Sort, Spec};
 use crate::widgets::{default_size, fill, keys, midnight, Context};
 
@@ -170,7 +171,7 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             "shape" => shape(&mut canvas, pivot, size, &shape_spec(p, k)),
             "image" => {
                 entry.state = image(
-                    p, pivot, size, input, &pictures, &mut canvas, &mut albums, &mut out,
+                    p, pivot, size, input, &pictures, fonts, &mut canvas, &mut albums, &mut out,
                     &mut still,
                 );
             }
@@ -508,20 +509,46 @@ fn image(
     size: (i32, i32),
     input: &RenderInput<'_>,
     pictures: &Pictures<'_>,
+    fonts: &mut Fonts<'_>,
     canvas: &mut Canvas,
     albums: &mut Vec<String>,
     out: &mut Result,
     still: &mut DefaultHasher,
 ) -> BoxState {
     let mut names = Vec::new();
+    let mut line = String::new();
     if let Some(src) = p.get("source").and_then(|s| s.as_object()) {
         let id = src.str_or("album", "").into_owned();
         // Mehrere Bilder aus einem Album auf einer Seite zeigen verschiedene.
         let shift = albums.iter().filter(|a| **a == id).count() as i64;
         let every = src.i64_or("everyMinutes", 180).max(1);
-        let photos = pictures.media.album(&id);
+        let mut photos = pictures.media.album(&id);
         albums.push(id.clone());
-        names.extend(pick(photos, &id, &src.str_or("order", "shuffle"), every, shift, input.at));
+        let past = Memories::of(&id);
+        if let Some(m) = past {
+            photos.sort_by(|a, b| a.name.cmp(&b.name));
+            // Ohne gestellte Uhr ist jeder Jahrestag geraten.
+            let fit = if input.clock_ok { memories(&photos, input.at) } else { Vec::new() };
+            if fit.is_empty() {
+                photos = pictures.media.album(m.spare);
+                if photos.is_empty() {
+                    photos = pictures.media.album(ALBUM_ALL);
+                }
+            } else {
+                let keys: Vec<_> = fit.iter().map(|(i, _)| &photos[*i]).collect();
+                let (i, text) = &fit[mixed_fresh(&keys, &id, every, shift, input.at)];
+                names.push(photos[*i].name.clone());
+                if m.line {
+                    line.clone_from(text);
+                }
+            }
+            // Morgen passen andere Fotos.
+            out.until.extend(midnight(input.at).filter(|_| input.clock_ok).map(|at| Validity { at, weight: Weight::Content }));
+        }
+        if names.is_empty() {
+            let id = past.map_or(&*id, |m| m.spare);
+            names.extend(pick(photos, id, &src.str_or("order", "shuffle"), every, shift, input.at));
+        }
         if !names.is_empty() && input.clock_ok {
             out.until.extend(
                 next_round(input.at, every)
@@ -538,10 +565,15 @@ fn image(
     if names.is_empty() {
         return BoxState::Hidden;
     }
-    for name in names {
+    line.hash(still);
+    for (i, name) in names.into_iter().enumerate() {
         let extra = pictures.media.photo(&name);
         (&name, format!("{extra:?}"), pictures.media.stamp(&name)).hash(still);
         if pictures.draw(canvas, &name, pivot, size, &spec(p, &extra)) {
+            if i == 0 && !line.is_empty() {
+                let field = pivot.bounds(Area { x: 0, y: 0, w: size.0, h: size.1 });
+                label(canvas, fonts, &line, field);
+            }
             return BoxState::Ok;
         }
     }
@@ -609,21 +641,39 @@ fn pick(
         return None;
     }
     let round = wall_minutes(now) / every + shift;
-    let (cycle, at) = (round.div_euclid(n), round.rem_euclid(n) as usize);
+    let at = round.rem_euclid(n) as usize;
     match order {
         "date" => photos.sort_by_key(|k| (k.taken_at.unwrap_or(k.uploaded_at), k.name.clone())),
         "name" | "listed" => photos.sort_by(|a, b| a.name.cmp(&b.name)),
         _ => {
             photos.sort_by(|a, b| a.name.cmp(&b.name));
-            let last = shuffled(photos.len(), id, cycle - 1).last().copied();
-            let mut order = shuffled(photos.len(), id, cycle);
-            if order.len() > 1 && order.first().copied() == last {
-                order.swap(0, 1);
-            }
-            return photos.get(order[at]).map(|k| k.name.clone());
+            let i = mixed_fresh(&photos.iter().collect::<Vec<_>>(), id, every, shift, now);
+            return photos.get(i).map(|k| k.name.clone());
         }
     }
     photos.get(at).map(|k| k.name.clone())
+}
+
+/// Stelle in der gemischten Reihenfolge, neue Fotos vorab.
+fn mixed_fresh(photos: &[&PhotoKey], id: &str, every: i64, shift: i64, now: &Zoned) -> usize {
+    let added: Vec<_> = photos
+        .iter()
+        .map(|k| {
+            let round = wall_minutes(&k.uploaded_at.to_zoned(now.time_zone().clone())).div_euclid(every);
+            (round, k.uploaded_at.as_millisecond())
+        })
+        .collect();
+    fresh_first(&added, wall_minutes(now).div_euclid(every), shift, |n, round| mixed(id, n, round))
+}
+
+/// Stelle in der gemischten Reihenfolge, nie zweimal dieselbe hintereinander.
+fn mixed(id: &str, n: usize, round: i64) -> usize {
+    let (cycle, at) = (round.div_euclid(n as i64), round.rem_euclid(n as i64) as usize);
+    let mut order = shuffled(n, id, cycle);
+    if n > 1 && order.first() == shuffled(n, id, cycle - 1).last() {
+        order.swap(0, 1);
+    }
+    order[at]
 }
 
 fn shuffled(n: usize, id: &str, cycle: i64) -> Vec<usize> {
