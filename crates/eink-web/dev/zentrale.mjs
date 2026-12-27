@@ -1,20 +1,33 @@
-// Zugang über die Zentrale: Antworten wie api/zentrale.rs, dazu "away" wie src/away.rs.
-// GET /dev/geraet?zentrale=aus|neu|verbindet|verbunden|wartet|abgelehnt|ohne-passwort|fehlt&away=an|aus
-const empty = { an: false, server: '', kennung: '', zustand: 'off', text: '', adresse: null, password_set: true };
-const KEY = '3f9a1c7be04d5268a1b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6e7f809';
-const on = (zustand, more) => ({ ...empty, an: true, server: 'geraete.rahmen.example', kennung: KEY, zustand, ...more });
+// „Von unterwegs nutzen“: Antworten wie api/zentrale.rs.
+// GET /dev/geraet?zentrale=neu|umstieg|verbindet|link|frage|verbunden|gesichert|diagnose|aus|wartet|gesperrt|falsch|unbekannt|ohne-passwort|fehlt&away=an|aus
+const empty = { an: false, server: 'eink.portal.example', vorgabe: 'eink.portal.example', umstieg: false, zustand: 'off', text: '', merkmal: null, password_set: true, link: null, frage: null, sichern: { an: false, gemeldet: null }, diagnose: { bis: null, geholt: null }, personen: [] };
+const people = [
+  { person: '01'.repeat(16), name: 'Anna', rolle: 'besitzer', geraete: [{ id: 'a1', geraet: 'iPhone' }, { id: 'a2', geraet: 'Computer' }] },
+  { person: '02'.repeat(16), name: 'Hugo Maximilian von und zu Beispielhausen', rolle: 'mitglied', geraete: [] },
+];
+const on = (zustand, more) => ({ ...empty, an: true, merkmal: '8139770ea87d175f', personen: people, zustand, ...more });
+const link = (n = 1) => ({ adresse: `https://eink.portal.example/einrichten#1.${String(n).padEnd(43, 'x')}`, art: 'neu', sekunden: 860 });
 const CASES = {
   neu: empty,
-  aus: { ...empty, server: 'geraete.rahmen.example', kennung: KEY },
-  verbindet: on('connecting'),
-  verbunden: on('connected', { adresse: 'k7m2x9qa.rahmen.example' }),
-  wartet: on('waiting', { text: 'Die Zentrale ist nicht erreichbar.' }),
-  abgelehnt: on('refused', { text: 'Die Zentrale kennt diesen Rahmen nicht.' }),
+  umstieg: { ...empty, umstieg: true },
+  verbindet: on('connecting', { personen: [], link: link() }),
+  link: on('vorraum', { personen: [], link: link() }),
+  frage: on('vorraum', { personen: [], frage: { nr: 1, name: 'Anna', geraet: 'iPhone', art: 'neu' } }),
+  verbunden: on('connected'),
+  gesichert: on('connected', { sichern: { an: true, gemeldet: Math.floor(Date.now() / 1000) - 7200 } }),
+  diagnose: on('connected', { diagnose: { bis: Math.floor(Date.now() / 1000) + 5 * 86400, geholt: Math.floor(Date.now() / 1000) - 7200 } }),
+  aus: { ...on('off'), an: false },
+  wartet: on('waiting', { text: 'Der Server antwortet nicht.' }),
+  gesperrt: on('refused', { text: 'Dieser Rahmen ist auf dem Server gesperrt. Zu Hause ändert sich nichts.' }),
+  falsch: on('falsch', { text: 'Der Server hat sich nicht ausgewiesen. Es wurde nichts übertragen.' }),
+  unbekannt: on('unbekannt', { text: 'Der Server kennt diesen Rahmen nicht mehr. Richte ihn neu ein.' }),
   'ohne-passwort': { ...empty, password_set: false },
   fehlt: null,
 };
 let state = { ...empty };
-let until = 0;
+/** Was nach einer Weile von selbst passiert. */
+let later = [];
+let links = 0;
 export let away = false;
 export const log = [];
 
@@ -23,23 +36,43 @@ export function set(q) {
   if (!q.has('zentrale')) return;
   const next = CASES[q.get('zentrale')];
   state = next === null ? null : { ...(next || empty) };
-  until = 0;
+  later = [];
   log.length = 0;
 }
 
+const soon = (ms, change) => later.push({ at: Date.now() + ms, change });
+
 export function answer(method, path, data) {
-  if (path === '/api/zentrale/off') { if (method !== 'POST') return [405, {}]; log.push('aus'); state = { ...state, an: false, zustand: 'off', text: '', adresse: null }; return { ok: true }; }
   if (!state) return [503, { code: 'unavailable', message: 'Das gibt es auf diesem Rahmen nicht.' }];
-  if (until && Date.now() > until) { until = 0; state = on('connected', { server: state.server, adresse: 'k7m2x9qa.rahmen.example' }); }
-  if (method === 'PATCH') {
-    log.push(data);
-    const server = (data.server ?? state.server).trim();
-    if (data.an === true) {
-      if (!state.password_set) return [409, { code: 'password_first', message: 'Lege zuerst ein Passwort für den Rahmen fest.' }];
-      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(server)) return [400, { code: 'invalid', message: 'Das ist keine Adresse. Beispiel: geraete.rahmen.example' }];
-      state = on('connecting', { server });
-      until = Date.now() + 2500;
-    } else if (data.an === false) { state = { ...state, an: false, server, zustand: 'off', text: '', adresse: null }; until = 0; } else state = { ...state, server };
+  for (const l of later.filter((l) => l.at <= Date.now())) state = { ...state, ...l.change };
+  later = later.filter((l) => l.at > Date.now());
+  const what = path.slice('/api/zentrale'.length);
+  if (what === '/diagnose') {
+    const today = Math.floor(Date.now() / 86400000) * 86400;
+    return { fassung: '2.1.0', eintraege: [{ zeit: today - 172800, art: 'start', anzahl: 1 }, { zeit: today, art: 'start', anzahl: 2 }, { zeit: today, art: 'display_antwortet_nicht', anzahl: 1 }, { zeit: today, art: 'leitung_abgerissen', anzahl: 14 }] };
+  }
+  if (method !== 'GET') log.push({ method, what, data });
+  if (what === '/einrichten' && method === 'POST') {
+    const was = state;
+    state = { ...state, an: true, umstieg: false, zustand: was.zustand === 'connected' ? 'connected' : 'connecting', frage: null, link: { ...link(++links), art: data.neu || !was.personen.length ? 'neu' : 'dazu' } };
+    if (was.zustand !== 'connected') soon(1500, { zustand: 'vorraum' });
+  } else if (what === '/einrichten') {
+    later = [];
+    state = state.personen.length ? { ...state, link: null, frage: null } : { ...state, an: false, zustand: 'off', link: null, frage: null };
+  } else if (what === '/antwort') {
+    if (state.frage?.nr !== data.nr) return [410, { code: 'vorbei', message: 'Diese Anfrage gibt es nicht mehr. Erzeuge einen neuen Link.' }];
+    if (data.ja) { state = { ...state, frage: null, zustand: 'connecting', merkmal: '8139770ea87d175f', sichern: { an: !!data.sichern, gemeldet: null }, personen: [people[0]] }; soon(1500, { zustand: 'connected' }); } else state = { ...empty };
+  } else if (method === 'DELETE') {
+    const id = what.split('/')[2];
+    const personen = state.personen.filter((p) => p.person !== id).map((p) => ({ ...p, geraete: p.geraete.filter((g) => g.id !== id) }));
+    state = { ...state, personen, ...(!personen.length && { an: false, zustand: 'off' }) };
+  } else if (method === 'PATCH') {
+    const server = data.server === undefined ? state.server : data.server.trim() || state.vorgabe;
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(server)) return [400, { code: 'invalid', message: 'Das ist keine Serveradresse. Sie sieht aus wie eink.meine-seite.example.' }];
+    state = { ...state, server, ...(data.an !== undefined && { an: data.an, zustand: data.an ? 'connecting' : 'off' }) };
+    if (data.sichern !== undefined || data.an === false) state.sichern = { an: !!data.sichern, gemeldet: null };
+    if (data.diagnose !== undefined || data.an === false) state.diagnose = { ...state.diagnose, bis: data.diagnose ? Math.floor(Date.now() / 1000) + 7 * 86400 : null };
+    if (data.an) soon(1500, { zustand: 'connected' });
   }
   return state;
 }

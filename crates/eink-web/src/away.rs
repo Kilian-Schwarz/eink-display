@@ -1,25 +1,63 @@
-//! Anfragen, die über die Zentrale von unterwegs kommen: was dort geht und was
-//! nicht. Alles ist zu, was nicht in [`AWAY`] steht.
+//! Anfragen über den Server von unterwegs: was dort geht und was nicht. Alles
+//! ist zu, was nicht in `eink_tunnel::routen::ROUTEN` steht. Der Rahmen prüft
+//! jede Anfrage selbst, auch wenn der Server sie schon geprüft hat.
 
-use std::net::IpAddr;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{MatchedPath, Request};
-use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use eink_tunnel::routen::{self, Recht};
+use serde_json::Value;
 use tower_service::Service;
 
 use crate::api::Ctx;
+use crate::gaeste::Rolle;
 use crate::http::ApiError;
 
 /// Herkunft einer durchgereichten Anfrage. Hängt der Aufrufer von
 /// [`answer_away`] an; aus einem Kopf entsteht sie nie.
 #[derive(Clone, Debug)]
 pub struct Via {
-    /// Die eine Adresse des Rahmens bei der Zentrale, ohne Port.
+    /// Angewählter Server, ohne Port.
     pub host: String,
-    /// Wer dort anfragt, von der Zentrale geprüft.
-    pub sender: IpAddr,
+    /// Der Rahmen gehört noch zu keinem Haushalt.
+    pub vorraum: bool,
+}
+
+/// So oft in einer Stunde wechseln „Jetzt zeigen“ und ein geänderter Plan
+/// zusammen von unterwegs das Bild. Zu
+/// Hause gibt es keine Grenze: Dort sieht man, was am Display passiert.
+pub const JETZT_JE_STUNDE: usize = 30;
+const STUNDE: Duration = Duration::from_secs(3600);
+
+/// Zeitpunkte (`Clock::mono`) der letzten Wechsel von unterwegs. Ein Neustart
+/// beginnt von vorn.
+#[derive(Default)]
+pub struct Bremse(Mutex<VecDeque<Duration>>);
+
+impl Bremse {
+    /// Zählt mit oder lehnt ab und sagt, wann es wieder geht.
+    pub fn nehmen(&self, now: Duration) -> Result<(), ApiError> {
+        let mut q = crate::auth::lock(&self.0);
+        while q.front().is_some_and(|t| now.saturating_sub(*t) >= STUNDE) {
+            q.pop_front();
+        }
+        if q.len() < JETZT_JE_STUNDE {
+            q.push_back(now);
+            return Ok(());
+        }
+        let rest = STUNDE.saturating_sub(now.saturating_sub(q[0])).as_secs().div_ceil(60).max(1);
+        let wann = if rest == 1 { "In einer Minute".into() } else { format!("In {rest} Minuten") };
+        Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "zu_oft",
+            format!("Von unterwegs lässt sich das Bild höchstens {JETZT_JE_STUNDE}-mal in der Stunde wechseln, auch über den Plan. Das schont das Display. {wann} geht es wieder. Zu Hause gibt es keine Grenze."),
+        ))
+    }
 }
 
 /// Beantwortet eine durchgereichte Anfrage mit demselben Router wie zu Hause,
@@ -37,104 +75,19 @@ where
     }
 }
 
-/// Was unterwegs geht: Route wie in `api::router`, dazu die Methoden.
-const AWAY: &[(&str, &str)] = &[
-    ("/", "GET"),
-    ("/designer", "GET"),
-    ("/media", "GET"),
-    ("/login", "GET"),
-    ("/static/{*path}", "GET"),
-    ("/favicon.ico", "GET"),
-    ("/health", "GET"),
-    ("/api/auth/login", "POST"),
-    ("/api/auth/logout", "POST"),
-    ("/api/auth/status", "GET"),
-    ("/api/designs", "GET POST"),
-    ("/api/designs/active", "GET"),
-    ("/api/gone-designs", "GET"),
-    ("/api/gone-designs/{id}", "DELETE"),
-    ("/api/gone-designs/{id}/restore", "POST"),
-    ("/api/templates", "GET POST"),
-    ("/api/templates/{id}", "GET PATCH DELETE"),
-    ("/api/templates/{id}/duplicate", "POST"),
-    ("/api/gone-templates", "GET"),
-    ("/api/gone-templates/{id}", "DELETE"),
-    ("/api/gone-templates/{id}/restore", "POST"),
-    ("/api/page-folders", "GET POST"),
-    ("/api/page-folders/move", "POST"),
-    ("/api/page-folders/{id}", "PATCH DELETE"),
-    ("/api/designs/{id}", "GET PUT PATCH DELETE"),
-    ("/api/designs/{id}/activate", "POST"),
-    ("/api/designs/{id}/duplicate", "POST"),
-    ("/api/designs/{id}/file", "GET"),
-    ("/api/designs/{id}/file/info", "GET"),
-    ("/api/page-file/check", "POST"),
-    ("/api/page-file/import", "POST"),
-    ("/api/designs/{id}/history", "GET"),
-    ("/api/designs/{id}/history/{ts}", "GET"),
-    ("/api/designs/{id}/history/{ts}/restore", "POST"),
-    ("/api/media/images", "GET"),
-    ("/api/media/images/thumb/{f}", "GET"),
-    ("/api/media/images/upload", "POST"),
-    ("/api/media/images/{f}", "DELETE"),
-    ("/api/media/fonts", "GET"),
-    ("/api/media/fonts/upload", "POST"),
-    ("/api/media/fonts/{f}", "DELETE"),
-    ("/image/{f}", "GET"),
-    ("/font/{f}", "GET"),
-    ("/location_search", "GET"),
-    ("/preview", "GET"),
-    ("/api/preview_live", "POST"),
-    ("/api/render", "POST"),
-    ("/api/status", "GET"),
-    ("/api/shown.png", "GET"),
-    ("/api/thumbs", "GET"),
-    ("/api/thumbs/image", "GET"),
-    ("/api/show_now", "POST DELETE"),
-    ("/api/widget_content", "POST"),
-    ("/api/clock/seconds", "POST DELETE"),
-    ("/api/widget_layouts/{type}", "GET"),
-    ("/settings", "GET"),
-    ("/update_settings", "POST"),
-    ("/display_profiles", "GET"),
-    ("/api/trigger_refresh", "POST"),
-    ("/api/hass/config", "GET"),
-    ("/api/hass/entities", "GET"),
-    ("/api/prefs", "GET PATCH"),
-    ("/api/plan", "GET PUT"),
-    ("/api/plan/timeline", "GET"),
-    ("/api/plan/history", "GET"),
-    ("/api/plan/history/{ts}", "GET"),
-    ("/api/photos", "GET POST"),
-    ("/api/photos/bulk", "POST"),
-    ("/api/photos/{f}", "PATCH"),
-    ("/api/photos/{f}/panel.png", "GET"),
-    ("/api/trash", "GET DELETE"),
-    ("/api/trash/erase", "POST"),
-    ("/api/trash/{f}/restore", "POST"),
-    ("/api/photos/{f}/history", "GET"),
-    ("/api/albums", "GET POST"),
-    ("/api/albums/{id}", "PATCH DELETE"),
-    ("/api/panel", "GET"),
-    ("/api/panel/detect", "POST"),
-    ("/api/panel/choose", "POST"),
-    ("/api/panel/confirm", "POST"),
-    ("/api/device/update", "GET"),
-    ("/api/device/update/check", "POST"),
-    ("/api/device/update/install", "POST"),
-    ("/api/device/energy", "GET PATCH"),
-    ("/api/device/storage", "GET"),
-    ("/api/device/storage/clear", "POST"),
-    ("/api/device/storage/optimize", "POST DELETE"),
-    ("/api/device/diary", "GET"),
-    ("/api/device/restart", "POST"),
-    ("/api/device/power_off", "POST"),
-    ("/api/zentrale", "GET"),
-    // Nur aus. Einschalten geht allein zu Hause, über PATCH.
-    ("/api/zentrale/off", "POST"),
-    ("/api/frames", "GET"),
-    ("/api/frames/lost/{id}", "DELETE"),
-    ("/api/frames/lost/{id}/restore", "POST"),
+/// Fragen des Servers selbst, ohne Person. Die zweite Angabe: auch im Vorraum.
+const LEITUNG: &[(&str, &str, bool)] = &[
+    ("/leitung/stand", "GET", true),
+    ("/leitung/vorstellen", "POST", true),
+    ("/leitung/entfernen", "POST", false),
+    ("/leitung/rolle", "POST", false),
+    ("/leitung/abmelden", "POST", false),
+    ("/leitung/abschied", "POST", false),
+    ("/leitung/ausweis", "POST", false),
+    ("/leitung/leben", "POST", false),
+    ("/leitung/einladung", "POST", false),
+    ("/leitung/einladung/{nr}", "DELETE", false),
+    ("/leitung/diagnose", "GET", false),
 ];
 
 /// Was nur zu Hause geht. Zählt nicht zur Entscheidung, sondern zwingt jede
@@ -170,6 +123,7 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/remote/qr/{what}", "GET"),
     ("/api/zentrale", "PATCH"),
     ("/api/frames/search", "POST"),
+    ("/api/frames/allow", "POST DELETE"),
     ("/api/frames/pair", "POST DELETE"),
     ("/api/frames/pair/code", "POST"),
     ("/api/frames/pair/keep", "POST"),
@@ -177,20 +131,104 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/peer/hello", "GET"),
     ("/api/peer/pair", "POST"),
     ("/api/peer/x", "POST"),
+    ("/", "GET"),
+    ("/designer", "GET"),
+    ("/media", "GET"),
+    ("/login", "GET"),
+    ("/static/{*path}", "GET"),
+    ("/favicon.ico", "GET"),
+    ("/health", "GET"),
+    ("/api/auth/login", "POST"),
+    ("/api/auth/logout", "POST"),
+    ("/api/auth/status", "GET"),
+    ("/api/designs", "POST"),
+    ("/api/designs/active", "GET"),
+    ("/api/gone-designs", "GET"),
+    ("/api/gone-designs/{id}", "DELETE"),
+    ("/api/gone-designs/{id}/restore", "POST"),
+    ("/api/templates", "GET POST"),
+    ("/api/templates/{id}", "GET PATCH DELETE"),
+    ("/api/templates/{id}/duplicate", "POST"),
+    ("/api/gone-templates", "GET"),
+    ("/api/gone-templates/{id}", "DELETE"),
+    ("/api/gone-templates/{id}/restore", "POST"),
+    ("/api/page-folders", "POST"),
+    ("/api/page-folders/move", "POST"),
+    ("/api/page-folders/{id}", "PATCH DELETE"),
+    ("/api/designs/{id}", "GET PUT PATCH DELETE"),
+    ("/api/designs/{id}/activate", "POST"),
+    ("/api/designs/{id}/duplicate", "POST"),
+    ("/api/designs/{id}/file", "GET"),
+    ("/api/designs/{id}/file/info", "GET"),
+    ("/api/page-file/check", "POST"),
+    ("/api/page-file/import", "POST"),
+    ("/api/designs/{id}/history", "GET"),
+    ("/api/designs/{id}/history/{ts}", "GET"),
+    ("/api/designs/{id}/history/{ts}/restore", "POST"),
+    ("/api/media/images", "GET"),
+    ("/api/media/images/upload", "POST"),
+    ("/api/media/images/{f}", "DELETE"),
+    ("/api/media/fonts", "GET"),
+    ("/api/media/fonts/upload", "POST"),
+    ("/api/media/fonts/{f}", "DELETE"),
+    ("/font/{f}", "GET"),
+    ("/location_search", "GET"),
+    ("/preview", "GET"),
+    ("/api/preview_live", "POST"),
+    ("/api/render", "POST"),
+    ("/api/widget_content", "POST"),
+    ("/api/clock/seconds", "POST DELETE"),
+    ("/api/widget_layouts/{type}", "GET"),
+    ("/settings", "GET"),
+    ("/update_settings", "POST"),
+    ("/display_profiles", "GET"),
+    ("/api/trigger_refresh", "POST"),
+    ("/api/hass/config", "GET"),
+    ("/api/hass/entities", "GET"),
+    ("/api/prefs", "GET PATCH"),
+    ("/api/plan/history", "GET"),
+    ("/api/plan/history/{ts}", "GET"),
+    ("/api/trash", "DELETE"),
+    ("/api/trash/erase", "POST"),
+    ("/api/photos/{f}/history", "GET"),
+    ("/api/albums/{id}", "DELETE"),
+    ("/api/panel/detect", "POST"),
+    ("/api/panel/choose", "POST"),
+    ("/api/panel/confirm", "POST"),
+    ("/api/device/update", "GET"),
+    ("/api/device/update/check", "POST"),
+    ("/api/device/update/install", "POST"),
+    ("/api/device/energy", "GET PATCH"),
+    ("/api/device/storage", "GET"),
+    ("/api/device/storage/clear", "POST"),
+    ("/api/device/storage/optimize", "POST DELETE"),
+    ("/api/device/diary", "GET"),
+    ("/api/device/restart", "POST"),
+    ("/api/device/power_off", "POST"),
+    ("/api/zentrale", "GET"),
+    ("/api/frames", "GET"),
+    ("/api/frames/lost/{id}", "DELETE"),
+    ("/api/frames/lost/{id}/restore", "POST"),
+    ("/api/zentrale/einrichten", "POST DELETE"),
+    ("/api/leben/neu", "POST DELETE"),
+    ("/api/zentrale/antwort", "POST"),
+    ("/api/zentrale/diagnose", "GET"),
+    ("/api/zentrale/personen/{id}", "DELETE"),
+    ("/api/zentrale/geraete/{id}", "DELETE"),
 ];
-
-fn listed(route: &str, method: &Method) -> bool {
-    let method = if method == Method::HEAD { "GET" } else { method.as_str() };
-    AWAY.iter().any(|(r, methods)| *r == route && methods.split(' ').any(|m| m == method))
-}
 
 fn refuse(status: StatusCode, code: &str, message: &str) -> Response {
     ApiError::new(status, code, message).into_response()
 }
 
+fn at_home() -> Response {
+    refuse(StatusCode::FORBIDDEN, "nur_zuhause", "Das geht nur zu Hause, im WLAN des Rahmens.")
+}
+
 /// Der Wächter für unterwegs. Freigaben fürs Heimnetz (fremde Namen, Hotspot,
-/// Client-Token, CORS, Betrieb ohne Passwort) gelten hier nicht.
-pub fn check(ctx: &Ctx, via: &Via, request: &Request) -> Result<(), Response> {
+/// Client-Token, CORS, Betrieb ohne Passwort) gelten hier nicht, und die
+/// Anmeldung von zu Hause auch nicht. `true`: Die Antwort noch filtern.
+pub fn check(ctx: &Ctx, via: &Via, request: &mut Request) -> Result<bool, Response> {
     let headers = request.headers();
     let host = only(headers, header::HOST);
     let named = request.uri().authority().is_none_or(|a| a.as_str().eq_ignore_ascii_case(&via.host));
@@ -204,32 +242,87 @@ pub fn check(ctx: &Ctx, via: &Via, request: &Request) -> Result<(), Response> {
             "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat. Lege es zu Hause unter Gerät fest.",
         ));
     }
-    // Die Route, die auch bedient wird: kein zweites Zerlegen des Pfads.
-    let method = request.method();
-    let route = request.extensions().get::<MatchedPath>().map_or("", |m| m.as_str());
-    if !listed(route, method) {
-        return Err(refuse(
-            StatusCode::FORBIDDEN,
-            "nur_zuhause",
-            "Das geht nur zu Hause, im WLAN des Rahmens.",
-        ));
+    // Die Route, die auch bedient wird, und die aus der Liste müssen dieselbe sein.
+    let method = request.method().as_str();
+    let matched = request.extensions().get::<MatchedPath>().map_or("", |m| m.as_str());
+    if matched.starts_with("/leitung/") {
+        let known = LEITUNG.iter().any(|(r, m, vorraum)| *r == matched && *m == method && (*vorraum || !via.vorraum));
+        return if known { Ok(false) } else { Err(at_home()) };
     }
-    let get = method == Method::GET || method == Method::HEAD;
-    let public = matches!(
-        route,
-        "/health" | "/login" | "/favicon.ico" | "/static/{*path}" | "/api/auth/status" | "/api/auth/login"
-    );
-    if !public && !ctx.sessions.check(headers, ctx.app.clock.now(), ctx.app.clock.synced(), true) {
-        return Err(if get && matches!(route, "/" | "/designer" | "/media") {
-            (StatusCode::FOUND, [(header::LOCATION, "/login")]).into_response()
-        } else {
-            ApiError::old(StatusCode::UNAUTHORIZED, "authentication required").into_response()
-        });
+    let route = routen::finden(method, request.uri().path()).filter(|r| r.pfad == matched && !via.vorraum);
+    let Some(route) = route else { return Err(at_home()) };
+    let clock = &ctx.app.clock;
+    let guest = only(headers, eink_tunnel::SITZUNG).and_then(|t| ctx.gaeste.wer(t, clock.now(), clock.synced()));
+    let Some(guest) = guest else {
+        return Err(refuse(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen."));
+    };
+    if route.recht == Recht::Aendern && guest == Rolle::Gast {
+        return Err(refuse(StatusCode::FORBIDDEN, "nur_ansehen", "Du kannst diesen Rahmen ansehen, aber nichts ändern."));
     }
-    if !get && !own_page(headers, &via.host) {
-        return Err(ApiError::old(StatusCode::FORBIDDEN, "cross-origin request rejected").into_response());
+    Ok(LEAKY.contains(&route.pfad))
+}
+
+/// Antworten, in denen Heimadressen, Quellen oder Orte stehen könnten.
+const LEAKY: [&str; 8] = [
+    "/api/status",
+    "/api/panel",
+    "/api/leben",
+    "/api/thumbs",
+    "/api/designs",
+    "/api/page-folders",
+    "/api/plan",
+    "/api/plan/timeline",
+];
+/// Felder, die unterwegs immer leer sind, gleich wo sie stehen.
+const SECRET_FIELDS: [&str; 13] = [
+    "ssid", "ip", "icalUrl", "icalurl", "url", "feedUrl", "base_url", "token", "key_label", "location", "latitude", "longitude", "host",
+];
+
+/// Leert die Felder oben und jeden Text, der eine Adresse enthält. Die zweite
+/// Regel fängt, was jemand später an ein Feld anbaut, das hier niemand kennt.
+pub async fn filter(response: Response) -> Response {
+    let (mut head, body) = response.into_parts();
+    let json = head.headers.get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"application/json"));
+    let bytes = match axum::body::to_bytes(body, 8 << 20).await {
+        Ok(b) => b,
+        Err(e) => return ApiError::internal(e).into_response(),
+    };
+    let Some(mut v) = json.then(|| serde_json::from_slice::<Value>(&bytes).ok()).flatten() else {
+        // 304 und Ähnliches ohne Inhalt; alles andere ginge ungeprüft hinaus.
+        return if bytes.is_empty() { Response::from_parts(head, Body::empty()) } else { ApiError::internal("Antwort nicht prüfbar").into_response() };
+    };
+    clean(&mut v);
+    head.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(head, Body::from(v.to_string()))
+}
+
+fn clean(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            for (k, v) in m {
+                if SECRET_FIELDS.contains(&k.as_str()) && !v.is_null() {
+                    *v = Value::Null;
+                } else {
+                    clean(v);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(clean),
+        Value::String(s) if address(s) => *s = String::new(),
+        _ => {}
     }
-    Ok(())
+}
+
+/// Webadresse, Zahlenadresse oder ein Name, den es nur im Heimnetz gibt.
+fn address(s: &str) -> bool {
+    s.contains("://")
+        || s.split(|c: char| c.is_whitespace() || "/()[],;\"'<>".contains(c)).any(|w| {
+            let host = w.rsplit_once(':').filter(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())).map_or(w, |(h, _)| h);
+            let l = host.trim_end_matches('.').to_ascii_lowercase();
+            l.parse::<std::net::Ipv4Addr>().is_ok()
+                || (w.matches(':').count() > 1 && w.parse::<std::net::Ipv6Addr>().is_ok())
+                || crate::guard::LOCAL_SUFFIXES.iter().any(|e| l.len() > e.len() && l.ends_with(e))
+        })
 }
 
 /// Der Wert eines Kopfs, der genau einmal da sein muss.
@@ -237,24 +330,6 @@ fn only(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
     let mut all = headers.get_all(name).iter();
     let first = all.next()?.to_str().ok()?;
     all.next().is_none().then_some(first)
-}
-
-/// Strenger als zu Hause: Sagt der Browser nichts über die Herkunft, gilt sie
-/// als fremd.
-fn own_page(headers: &HeaderMap, host: &str) -> bool {
-    if !headers.contains_key(header::ORIGIN) {
-        return headers.get("sec-fetch-site").is_some_and(|v| v.as_bytes() == b"same-origin");
-    }
-    let Some(origin) = only(headers, header::ORIGIN) else { return false };
-    if origin.strip_prefix("https://") == Some(host) {
-        return true;
-    }
-    // Nur der eigene Rechner, für Tests.
-    host.ends_with(".localhost")
-        && origin.strip_prefix("http://").and_then(|o| o.strip_prefix(host)).is_some_and(|port| {
-            port.is_empty()
-                || port.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-        })
 }
 
 /// Kein Zwischenspeicher auf dem Weg darf Fotos oder Antworten behalten, und
@@ -274,6 +349,8 @@ pub fn seal(path: &str, response: &mut Response) {
 
 #[cfg(test)]
 pub mod tests {
+    use eink_tunnel::routen::ROUTEN;
+
     use super::*;
 
     /// Alle Routen samt Methoden, aus dem Quelltext gelesen.
@@ -303,11 +380,23 @@ pub mod tests {
     }
 
     #[test]
+    fn addresses_are_found_and_names_are_not() {
+        for bad in ["http://a.example/x.ics", "webcal://x", "192.168.7.20", "Fehler (10.0.0.4:8123)", "homeassistant.local", "nas.fritz.box:80", "fe80::1"] {
+            assert!(address(bad), "{bad}");
+        }
+        for good in ["", "Küche", "Oma & Opa", "12:30", "2.1.0", "Bild 1.jpg", "Montag, 4.5.", "2027-01-01T00:00:00Z", "a.b.c"] {
+            assert!(!address(good), "{good}");
+        }
+    }
+
+    #[test]
     fn every_route_is_in_exactly_one_list() {
         let flat = |list: &[(&str, &str)]| -> Vec<(String, String)> {
             list.iter().flat_map(|(r, ms)| ms.split(' ').map(|m| (r.to_string(), m.to_string()))).collect()
         };
-        let mut listed = [flat(AWAY), flat(HOME)].concat();
+        let away = ROUTEN.iter().map(|r| (r.pfad.to_string(), r.methode.to_string()));
+        let server = LEITUNG.iter().map(|(r, m, _)| (r.to_string(), m.to_string()));
+        let mut listed: Vec<_> = flat(HOME).into_iter().chain(away).chain(server).collect();
         let mut real = routes();
         assert!(real.len() > 120, "{}", real.len());
         listed.sort();

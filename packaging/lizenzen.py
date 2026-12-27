@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Sammelt die Lizenztexte aller Pakete, Schriften und Symbole in eine Datei.
+"""Sammelt die Lizenztexte aller Pakete, Schriften und Symbole, je Programm in
+eine eigene Datei: eine für den Rahmen, eine für den Server.
 
 Aufruf nach jeder Änderung an Cargo.lock:  python3 packaging/lizenzen.py
 Braucht nur cargo (offline, Quellen aus dem lokalen Vorrat). Ein Test in
-eink-web schlägt fehl, wenn ein Paket aus Cargo.lock hier fehlt.
+eink-web schlägt fehl, wenn in einer Datei ein Paket fehlt oder zu viel steht.
 """
 import json
 import pathlib
@@ -11,8 +12,16 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "crates/eink-web/assets/lizenzen.txt"
-TARGETS = ["arm-unknown-linux-musleabihf", "aarch64-unknown-linux-musl"]
+OFL_DISPLAY = ("Schriften auf dem Display", ROOT / "crates/eink-render/fonts/OFL.txt")
+SURFACE = [("Schrift der Oberfläche", ROOT / "crates/eink-web/assets/css/fonts/OFL.txt"),
+           ("Symbole der Oberfläche (Lucide)", ROOT / "crates/eink-web/assets/js/core/icons.LICENSE.txt")]
+# Programm, Ziele, Datei, weitere Zeilen, fremde Dateien. Der Test liest die ersten beiden mit.
+PROGRAMS = [
+    ("eink-app", ["arm-unknown-linux-musleabihf", "aarch64-unknown-linux-musl"],
+     ROOT / "crates/eink-web/assets/lizenzen.txt", [], [OFL_DISPLAY, *SURFACE]),
+    ("eink-zentrale", ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"],
+     ROOT / "crates/eink-zentrale/assets/portal/lizenzen.txt", ["  SQLite (in libsqlite3-sys): gemeinfrei"], SURFACE),
+]
 WANTED = re.compile(r"^(licen[cs]e|copying|copyright|notice|unlicense)", re.I)
 RULE = "=" * 72
 MIT = """Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,33 +48,18 @@ BUILT_IN = [("Ansteuerung der Displays (Befehlsfolgen und Wellenform GRAY4_DEMO)
             ("Rust (Standardbibliothek)", "Copyright (c) The Rust Project Contributors\n\n" + MIT)]
 
 
-def metadata(target=None):
-    cmd = ["cargo", "metadata", "--format-version", "1", "--offline", "--locked"]
-    if target:
-        cmd += ["--filter-platform", target]
-    return json.loads(subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True).stdout)
+def cargo(*args):
+    return subprocess.run(["cargo", *args, "--offline", "--locked"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
-def shipped():
-    """Pakete, deren Code im fertigen Programm landet."""
-    found = {}
-    for target in TARGETS:
-        meta = metadata(target)
-        packages = {p["id"]: p for p in meta["packages"]}
-        nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-        todo = list(meta["workspace_members"])
-        seen = set()
-        while todo:
-            at = todo.pop()
-            if at in seen:
-                continue
-            seen.add(at)
-            if packages[at]["source"]:
-                found[at] = packages[at]
-            for dep in nodes[at]["deps"]:
-                if any(k["kind"] is None for k in dep["dep_kinds"]):
-                    todo.append(dep["pkg"])
-    return found
+def shipped(everything, crate, targets):
+    """Pakete, deren Code im fertigen Programm dieser Crate landet. `cargo metadata`
+    allein mischt die Merkmale aller Crates und nennt deshalb zu viel."""
+    lines = set()
+    for target in targets:
+        lines.update(cargo("tree", "-p", crate, "-e", "normal", "--target", target, "--prefix", "none", "--format", "{p}").splitlines())
+    names = {tuple(l.split()[:2]) for l in lines if l.strip()}
+    return {p["id"]: p for p in everything if (p["name"], "v" + p["version"]) in names}
 
 
 def texts(package):
@@ -81,32 +75,25 @@ def texts(package):
     return out
 
 
-def main():
-    parts = shipped()
-    names = lambda ps: sorted(f"{p['name']} {p['version']}" for p in ps)
+def write(everything, crate, targets, out_file, extra, files):
+    parts = sorted(shipped(everything, crate, targets).values(), key=lambda p: (p["name"], p["version"]))
     known = {}   # Text -> Pakete
     missing = []
-    for p in sorted(parts.values(), key=lambda p: (p["name"], p["version"])):
+    for p in parts:
         own = texts(p)
         if not own:
             missing.append(p)
         for body in own:
             known.setdefault(body, []).append(f"{p['name']} {p['version']}")
-    everything = [p for p in metadata()["packages"] if p["source"]]
-    other = names(p for p in everything if p["id"] not in parts)
 
     out = ["Lizenzen", "",
            "Dieses Programm steht unter der PolyForm Noncommercial License 1.0.0.", "Required Notice: Copyright 2026 Kilian Schwarz", "", "Es enthält fremde",
            "Programmteile, Schriften und Symbole. Deren Lizenzen stehen hier.", "",
            "Schriften: SIL Open Font License 1.1. Symbole der Oberfläche: Lucide, ISC-Lizenz.", "",
            "Programmteile:", ""]
-    for p in sorted(parts.values(), key=lambda p: (p["name"], p["version"])):
-        out.append(f"  {p['name']} {p['version']}: {p['license'] or 'siehe Text'}")
-    own = [("Dieses Programm", ROOT / "LICENSE"),
-           ("Schriften auf dem Display", ROOT / "crates/eink-render/fonts/OFL.txt"),
-           ("Schrift der Oberfläche", ROOT / "crates/eink-web/assets/css/fonts/OFL.txt"),
-           ("Symbole der Oberfläche (Lucide)", ROOT / "crates/eink-web/assets/js/core/icons.LICENSE.txt")]
-    for title, path in own:
+    out += [f"  {p['name']} {p['version']}: {p['license'] or 'siehe Text'}" for p in parts]
+    out += extra
+    for title, path in [("Dieses Programm", ROOT / "LICENSE"), *files]:
         out += ["", RULE, title, RULE, "", path.read_text("utf-8").strip()]
     for title, body in BUILT_IN:
         out += ["", RULE, title, RULE, "", body]
@@ -118,11 +105,16 @@ def main():
         for p in missing:
             who = ", ".join(re.sub(r"\s*<[^>]*>", "", a) for a in p["authors"])
             out.append(f"  {p['name']} {p['version']}: {p['license']}{', ' + who if who else ''}")
-    out += ["", RULE, "Nicht im Programm", RULE, "",
-            "Nur beim Bauen und Prüfen benutzt oder für andere Systeme:", ""]
-    out += [f"  {n}" for n in other]
-    OUT.write_text("\n".join(out) + "\n", "utf-8")
-    print(f"{len(parts)} Pakete, {len(known)} Texte, ohne Text: {', '.join(names(missing)) or 'keine'}, {OUT.stat().st_size // 1024} KB")
+    out_file.write_text("\n".join(out) + "\n", "utf-8")
+    print(f"{crate}: {len(parts)} Pakete, {len(known)} Texte, ohne Text: {', '.join(p['name'] for p in missing) or 'keine'}, {out_file.stat().st_size // 1024} KB")
+
+
+def main():
+    everything = [p for p in json.loads(cargo("metadata", "--format-version", "1"))["packages"] if p["source"]]
+    for program in PROGRAMS:
+        # Der Server liegt in einem eigenen Projekt und fehlt hier vielleicht.
+        if (ROOT / "crates" / program[0]).is_dir():
+            write(everything, *program)
 
 
 if __name__ == "__main__":

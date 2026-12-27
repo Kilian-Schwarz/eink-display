@@ -16,6 +16,8 @@ mod settings;
 mod storage;
 mod templates;
 mod share;
+mod leben;
+mod leitung;
 mod zentrale;
 
 use std::sync::Arc;
@@ -38,6 +40,12 @@ use crate::{assets, AppState};
 pub struct Inner {
     pub app: AppState,
     pub sessions: Sessions,
+    /// Personen und Sitzungen von unterwegs.
+    pub gaeste: crate::gaeste::Gaeste,
+    /// Offener Einrichtungslink und die Rückfrage dazu.
+    pub tuer: crate::tuer::Tuer,
+    /// „Jetzt zeigen“ von unterwegs.
+    pub bremse: crate::away::Bremse,
     /// Weckt wartende `GET /api/refresh_status`.
     pub trigger: watch::Sender<u64>,
     /// Bilder, die gerade im Speicher gepuffert werden.
@@ -57,7 +65,10 @@ pub fn router(app: AppState) -> Router {
 
     let ctx: Ctx = Arc::new(Inner {
         sessions: Sessions::new(app.store.clone()),
+        gaeste: crate::gaeste::Gaeste::new(app.store.dir()),
+        tuer: crate::tuer::Tuer::new(),
         app,
+        bremse: crate::away::Bremse::default(),
         trigger: watch::Sender::new(0),
         uploads: Semaphore::new(2),
         decoding: Semaphore::new(1),
@@ -183,7 +194,24 @@ pub fn router(app: AppState) -> Router {
         .route("/api/remote/remove", post(remote::remove))
         .route("/api/remote/qr/{what}", get(remote::qr))
         .route("/api/zentrale", get(zentrale::get).patch(zentrale::patch))
-        .route("/api/zentrale/off", post(zentrale::off))
+        .route("/api/zentrale/einrichten", post(zentrale::einrichten).delete(zentrale::abbrechen))
+        .route("/api/zentrale/diagnose", get(zentrale::diagnose))
+        .route("/api/zentrale/antwort", post(zentrale::antwort))
+        .route("/api/zentrale/personen/{id}", delete(zentrale::person_entfernen))
+        .route("/api/zentrale/geraete/{id}", delete(zentrale::geraet_entfernen))
+        .route("/api/leben", get(leben::get))
+        .route("/api/leben/neu", post(leben::getauscht).delete(leben::zurueck))
+        .route("/leitung/leben", post(leben::vom_server))
+        .route("/leitung/stand", get(leitung::stand))
+        .route("/leitung/vorstellen", post(leitung::vorstellen))
+        .route("/leitung/entfernen", post(leitung::entfernen))
+        .route("/leitung/rolle", post(leitung::rolle))
+        .route("/leitung/abmelden", post(leitung::abmelden))
+        .route("/leitung/abschied", post(leitung::abschied))
+        .route("/leitung/einladung", post(leitung::einladen))
+        .route("/leitung/einladung/{nr}", delete(leitung::ausladen))
+        .route("/leitung/diagnose", get(leitung::diagnose))
+        .route("/leitung/ausweis", post(leitung::ausweis))
         .route("/api/device/restart", post(device::restart))
         .route("/api/device/power_off", post(device::power_off))
         .route("/api/device/reset", post(device::reset))
@@ -274,12 +302,12 @@ struct Password {
     password: String,
 }
 
-async fn start_session(ctx: &Ctx, away: bool) -> ApiResult {
-    let token = ctx.sessions.create(ctx.app.clock.now(), ctx.app.clock.synced(), away).map_err(ApiError::internal)?;
+async fn start_session(ctx: &Ctx) -> ApiResult {
+    let token = ctx.sessions.create(ctx.app.clock.now(), ctx.app.clock.synced()).map_err(ApiError::internal)?;
     let mut response = ok(&json!({ "ok": true }))?;
     response.headers_mut().insert(
         header::SET_COOKIE,
-        auth::cookie(&token, auth::COOKIE_AGE, ctx.app.config.cookie_secure, away),
+        auth::cookie(&token, auth::COOKIE_AGE, ctx.app.config.cookie_secure),
     );
     Ok(response)
 }
@@ -296,7 +324,7 @@ async fn login(
     let Some(hash) = ctx.app.store.auth_hash() else {
         return Err(ApiError::old(StatusCode::BAD_REQUEST, "no password set"));
     };
-    if !ctx.sessions.verify(from, body.password, hash).await? {
+    if !ctx.sessions.verify(body.password, hash).await? {
         log::warn!("Anmeldung mit falschem Passwort von {}", from.ip);
         return Err(ApiError::old(StatusCode::UNAUTHORIZED, "invalid password"));
     }
@@ -304,19 +332,18 @@ async fn login(
     if here {
         ctx.app.device.hotspot_used();
     }
-    start_session(&ctx, from.away).await
+    start_session(&ctx).await
 }
 
 async fn logout(
     State(ctx): State<Ctx>,
-    Extension(from): Extension<Remote>,
     headers: HeaderMap,
 ) -> ApiResult {
-    ctx.sessions.end(&headers, from.away);
+    ctx.sessions.end(&headers);
     let mut response = ok(&json!({ "ok": true }))?;
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, auth::cookie("", 0, ctx.app.config.cookie_secure, from.away));
+        .insert(header::SET_COOKIE, auth::cookie("", 0, ctx.app.config.cookie_secure));
     Ok(response)
 }
 
@@ -338,6 +365,7 @@ async fn setup(
     match blocking(move || store.set_auth_hash(&hash, true)).await? {
         Ok(()) => {
             log::info!("Passwort gesetzt von {}", from.ip);
+            crate::frames::renew(&ctx).await;
             ok(&json!({ "ok": true }))
         }
         Err(StoreError::Conflict) => Err(taken()),
@@ -348,15 +376,15 @@ async fn setup(
 async fn status(
     State(ctx): State<Ctx>,
     Extension(AtHotspot(here)): Extension<AtHotspot>,
-    Extension(from): Extension<Remote>,
     headers: HeaderMap,
 ) -> ApiResult {
     ok(&json!({
         "password_set": ctx.app.store.auth_hash().is_some(),
-        "authenticated": ctx.sessions.check(&headers, ctx.app.clock.now(), ctx.app.clock.synced(), from.away),
+        "authenticated": ctx.sessions.check(&headers, ctx.app.clock.now(), ctx.app.clock.synced()),
         // Nur dort lässt sich ein vergessenes Passwort neu setzen.
         "hotspot": here,
-        "away": from.away,
+        // Die Seite selbst kommt immer aus dem Heimnetz.
+        "away": false,
     }))
 }
 
@@ -379,7 +407,7 @@ async fn password(
     }
     auth::check_new_password(&body.new)?;
     if let Some(hash) = ctx.app.store.auth_hash() {
-        if !ctx.sessions.verify(from, body.old, hash).await? {
+        if !ctx.sessions.verify(body.old, hash).await? {
             return Ok(ApiError::new(
                 StatusCode::UNAUTHORIZED,
                 "wrong_password",
@@ -390,7 +418,8 @@ async fn password(
     }
     let hash = ctx.sessions.hash(body.new, ctx.app.config.bcrypt_cost).await?;
     ctx.write(move |s| s.set_auth_hash(&hash, false)).await?;
+    crate::frames::renew(&ctx).await;
     ctx.sessions.forgive(from);
-    ctx.sessions.end_others(&headers, from.away);
+    ctx.sessions.end_others(&headers);
     ok(&json!({ "ok": true }))
 }

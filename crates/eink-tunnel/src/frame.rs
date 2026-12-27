@@ -1,4 +1,7 @@
 //! Seite des Rahmens: anwählen, bedienen, nach einem Abbruch neu anwählen.
+//!
+//! Fassung 1: [`Target`], [`run`]. Fassung 2, mit Ausweis des Servers und
+//! Vorraum: [`Ziel`], [`laufen`].
 
 use std::future::Future;
 use std::io;
@@ -19,17 +22,23 @@ use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout, Instant};
 
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::WebSocketStream;
+
+use crate::anmeldung::{self, Antwort, Fehler, Nein, Rahmen};
 use crate::login::{self, Identity, Refusal};
 use crate::pipe::{self, Pipe};
+use crate::server::{Ausweis, AusweisFehler, PFAD};
 use crate::{strip_hop_headers, MAX_STREAMS, PATIENCE, PATH, SENDER};
 
 /// Vom Anwählen bis zur Anmeldung.
 const DIAL: Duration = Duration::from_secs(30);
 /// Pausen zwischen den Versuchen; dazu kommt noch einmal bis zu so viel Zufall.
-const PAUSES: [u64; 4] = [2, 10, 60, 300];
-/// Abgelehnt: Das ändert sich nur, wenn jemand etwas tut.
+/// Samt [`DIAL`] beginnt der nächste Versuch spätestens nach 5 Minuten.
+const PAUSES: [u64; 4] = [2, 10, 60, 135];
+/// Abgelehnt: Das ändert sich nur, wenn jemand etwas tut. Samt [`DIAL`] höchstens 15 Minuten.
 const REFUSED: u64 = 60;
-const REFUSED_MAX: u64 = 3 * 3600;
+const REFUSED_MAX: u64 = 435;
 /// Hielt die Verbindung so lange, zählt der nächste Versuch wieder als erster.
 const STEADY: Duration = Duration::from_secs(60);
 
@@ -157,7 +166,8 @@ pub async fn run<F, R, B>(
                 }
                 Err(_) => return State::Waiting { why: "Die Zentrale antwortet nicht." },
             };
-            let r = attend(io.0, io.1, serve.clone()).await;
+            let (io, address) = io;
+            let r = attend(io, move |q| accept(q, &address), serve.clone()).await;
             log::info!("Zentrale: getrennt{}", r.err().map(|e| format!(", {e}")).unwrap_or_default());
             State::Waiting { why: "Die Verbindung zur Zentrale ist abgerissen." }
         };
@@ -216,41 +226,54 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
 type Dialled = Result<(Pipe<Box<dyn Io>>, String), Refusal>;
 
-async fn dial(t: &Target, me: &Identity, version: &str, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<Dialled> {
-    let tcp = if t.local() {
-        TcpStream::connect(("127.0.0.1", t.port)).await?
+async fn oeffnen(host: &str, port: u16, path: &str, agent: &str, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<WebSocketStream<Box<dyn Io>>> {
+    let local = host.ends_with(".localhost");
+    let tcp = if local {
+        TcpStream::connect(("127.0.0.1", port)).await?
     } else {
-        let all: Vec<_> = tokio::net::lookup_host((t.host.as_str(), t.port))
+        let all: Vec<_> = tokio::net::lookup_host((host, port))
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::AddrNotAvailable))?
             .collect();
         TcpStream::connect(&all[..]).await?
     };
     tcp.set_nodelay(true)?;
-    let io: Box<dyn Io> = if t.local() {
+    let io: Box<dyn Io> = if local {
         Box::new(tcp)
     } else {
-        let name = ServerName::try_from(t.host.clone()).map_err(io::Error::other)?;
+        let name = ServerName::try_from(host.to_string()).map_err(io::Error::other)?;
         Box::new(tokio_rustls::TlsConnector::from(tls()).connect(name, tcp).await?)
     };
-    let scheme = if t.local() { "ws" } else { "wss" };
-    let standard = !t.local() && t.port == 443;
-    let port = if standard { String::new() } else { format!(":{}", t.port) };
-    let url = format!("{scheme}://{}{port}{PATH}", t.host);
-    let (mut ws, _) = tokio_tungstenite::client_async_with_config(url, io, Some(pipe::config()))
-        .await
-        .map_err(io::Error::other)?;
-    let takt = u16::try_from(t.beat.as_secs().max(1)).unwrap_or(u16::MAX);
-    Ok(match login::sign_in(&mut ws, &t.host, me, version, takt).await? {
+    let scheme = if local { "ws" } else { "wss" };
+    let port = if !local && port == 443 { String::new() } else { format!(":{port}") };
+    let mut request = format!("{scheme}://{host}{port}{path}").into_client_request().map_err(io::Error::other)?;
+    if let Ok(v) = HeaderValue::from_str(agent) {
+        request.headers_mut().insert(header::USER_AGENT, v);
+    }
+    let (ws, _) = tokio_tungstenite::client_async_with_config(request, io, Some(pipe::config())).await.map_err(io::Error::other)?;
+    Ok(ws)
+}
+
+fn takt(beat: Duration) -> u16 {
+    u16::try_from(beat.as_secs().max(1)).unwrap_or(u16::MAX)
+}
+
+async fn dial(t: &Target, me: &Identity, version: &str, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<Dialled> {
+    let mut ws = oeffnen(&t.host, t.port, PATH, &format!("eink-display/{version}"), tls).await?;
+    Ok(match login::sign_in(&mut ws, &t.host, me, version, takt(t.beat)).await? {
         Ok(address) if t.owns(&address) => Ok((Pipe::asking(ws, t.beat, PATIENCE), address)),
         Ok(_) => return Err(io::Error::other("unzulässige Adresse zugeteilt")),
         Err(r) => Err(r),
     })
 }
 
-async fn attend<F, R, B>(io: Pipe<Box<dyn Io>>, address: String, serve: F) -> hyper::Result<()>
+async fn attend<W, F, R, B>(
+    io: Pipe<Box<dyn Io>>,
+    accept: impl Fn(Request<Incoming>) -> Result<(W, Request<Incoming>), StatusCode>,
+    serve: F,
+) -> hyper::Result<()>
 where
-    F: Fn(Away, Request<Incoming>) -> R + Clone + Send + 'static,
+    F: Fn(W, Request<Incoming>) -> R + Clone + Send + 'static,
     R: Future<Output = Response<B>> + Send + 'static,
     B: Body + Send + 'static,
     B::Data: Send,
@@ -266,7 +289,7 @@ where
         .serve_connection(
             TokioIo::new(io),
             service_fn(move |q| {
-                let work = accept(q, &address).map(|(away, q)| serve(away, q));
+                let work = accept(q).map(|(away, q)| serve(away, q));
                 async move {
                     match work {
                         Ok(work) => Ok(work.await),
@@ -297,18 +320,258 @@ fn accept(q: Request<Incoming>, address: &str) -> Result<(Away, Request<Incoming
     Ok((Away { host: address.into(), sender }, Request::from_parts(p, body)))
 }
 
+/// Fassung 2: wohin und woran der Server zu erkennen ist.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ziel {
+    pub server: String,
+    pub port: u16,
+    /// Bisherige Adresse nach einem Umzug, nur nach Fehlschlägen.
+    pub ausweich: Option<String>,
+    pub beat: Duration,
+    pub gemerkt: Option<Ausweis>,
+    pub vorgabe: Option<String>,
+    /// Zählt hoch, wenn sofort neu versucht werden soll.
+    pub kick: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lage {
+    Aus,
+    Waehlt,
+    /// Verbunden, gehört aber noch zu keinem Haushalt.
+    Vorraum,
+    Verbunden { kennung: String },
+    /// Getrennt, der nächste Versuch kommt von selbst.
+    Wartet { warum: &'static str },
+    Abgelehnt(Nein),
+    /// Der Server hat sich nicht ausgewiesen, es ging nichts an ihn.
+    Falsch(AusweisFehler),
+    /// Der Server kennt den Rahmen nicht, und niemand richtet ihn gerade ein.
+    /// Weiter geht es erst, wenn sich das Ziel ändert.
+    Unbekannt,
+}
+
+/// Was das Programm für [`laufen`] weiß und behält.
+pub trait Gedaechtnis: Send + Sync {
+    /// Speichert den geprüften Ausweis. `false`: Ziel nicht mehr aktuell oder
+    /// nicht gespeichert, dann wird getrennt.
+    fn merken(&self, von: &Ziel, ausweis: &Ausweis) -> bool;
+    /// Bis wann jemand den Rahmen einrichtet. Ohne das bleibt er nicht im Vorraum.
+    fn einrichten_bis(&self) -> Option<std::time::Instant>;
+}
+
+/// Woher eine Anfrage der Fassung 2 kommt. Entsteht nur hier.
+#[derive(Clone, Debug)]
+pub struct Woher {
+    pub server: String,
+    pub vorraum: bool,
+}
+
+/// Wie [`run`], für Fassung 2.
+pub async fn laufen<F, R, B>(
+    mut will: watch::Receiver<Option<Ziel>>,
+    lage: watch::Sender<Lage>,
+    ich: Arc<Identity>,
+    fassung: String,
+    tls: impl Fn() -> Arc<ClientConfig>,
+    kopf: Arc<dyn Gedaechtnis>,
+    serve: F,
+) where
+    F: Fn(Woher, Request<Incoming>) -> R + Clone + Send + 'static,
+    R: Future<Output = Response<B>> + Send + 'static,
+    B: Body + Send + 'static,
+    B::Data: Send,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let mut tries = 0u32;
+    // Nach dem Ja schließt der Server den Vorraum: einmal ohne Pause neu wählen.
+    let mut sofort = true;
+    loop {
+        let ziel = will.borrow_and_update().clone();
+        let Some(ziel) = ziel else {
+            lage.send_replace(Lage::Aus);
+            tries = 0;
+            sofort = true;
+            if will.changed().await.is_err() {
+                return;
+            }
+            continue;
+        };
+        let begin = Instant::now();
+        lage.send_replace(Lage::Waehlt);
+        let host = ziel.ausweich.as_ref().filter(|_| tries % 2 == 1).unwrap_or(&ziel.server).clone();
+        let sitzung = async {
+            let (io, antwort) = match timeout(DIAL, waehlen(&ziel, &host, &ich, &fassung, &tls, &*kopf)).await {
+                Ok(Ok(v)) => v,
+                Ok(Err(Fehler::Leitung(e))) => {
+                    log::info!("Server nicht erreicht: {e}");
+                    return Lage::Wartet { warum: grund(&e) };
+                }
+                Ok(Err(Fehler::Protokoll)) => return Lage::Wartet { warum: "Rahmen und Server verstehen sich nicht. Einer von beiden braucht ein Update." },
+                Ok(Err(Fehler::Ausweis(f))) => return Lage::Falsch(f),
+                Ok(Err(Fehler::Unterschrift)) => return Lage::Falsch(AusweisFehler::Fremd),
+                Err(_) => return Lage::Wartet { warum: "Der Server antwortet nicht." },
+            };
+            let vorraum = match antwort {
+                Antwort::Nein(n) => return Lage::Abgelehnt(n),
+                Antwort::Vorraum { .. } if kopf.einrichten_bis().is_none() => return Lage::Unbekannt,
+                Antwort::Vorraum { .. } => {
+                    lage.send_replace(Lage::Vorraum);
+                    true
+                }
+                Antwort::Verbunden { kennung } => {
+                    lage.send_replace(Lage::Verbunden { kennung });
+                    false
+                }
+            };
+            log::info!("Server: verbunden{}", if vorraum { ", noch nicht eingerichtet" } else { "" });
+            let name = host.clone();
+            let bedient = attend(io, move |q| annehmen(q, &name, vorraum), serve.clone());
+            let ablauf = async {
+                while let Some(bis) = kopf.einrichten_bis().filter(|_| vorraum) {
+                    tokio::time::sleep_until(bis.into()).await;
+                }
+                if !vorraum {
+                    std::future::pending::<()>().await;
+                }
+            };
+            tokio::select! {
+                r = bedient => log::info!("Server: getrennt{}", r.err().map(|e| format!(", {e}")).unwrap_or_default()),
+                () = ablauf => return Lage::Unbekannt,
+            }
+            if vorraum && kopf.einrichten_bis().is_none() {
+                return Lage::Unbekannt;
+            }
+            Lage::Wartet { warum: if vorraum { "" } else { "Die Verbindung zum Server ist abgerissen." } }
+        };
+        let ende = tokio::select! {
+            l = sitzung => l,
+            c = will.changed() => {
+                if c.is_err() { return }
+                tries = 0;
+                sofort = true;
+                continue;
+            }
+        };
+        if ende == Lage::Unbekannt {
+            lage.send_replace(ende);
+            if will.changed().await.is_err() {
+                return;
+            }
+            tries = 0;
+            continue;
+        }
+        let abriss = matches!(ende, Lage::Wartet { .. });
+        if begin.elapsed() > STEADY && abriss {
+            tries = 0;
+        }
+        let vom_vorraum = abriss && *lage.borrow() == Lage::Vorraum;
+        let warte = if vom_vorraum && std::mem::take(&mut sofort) {
+            tries = 0;
+            Duration::from_millis(200)
+        } else {
+            pause(tries, !abriss)
+        };
+        if let Lage::Abgelehnt(_) | Lage::Falsch(_) = &ende {
+            log::warn!("Server: {ende:?}");
+        }
+        // Zwischen Vorraum und eingetragener Verbindung ist nichts abgerissen.
+        lage.send_replace(if vom_vorraum { Lage::Waehlt } else { ende });
+        tries = tries.saturating_add(1);
+        tokio::select! {
+            () = sleep(warte) => {}
+            c = will.changed() => {
+                if c.is_err() { return }
+                tries = 0;
+                sofort = true;
+            }
+        }
+    }
+}
+
+type Gewaehlt = (Pipe<Box<dyn Io>>, Antwort);
+
+async fn waehlen(z: &Ziel, host: &str, ich: &Identity, fassung: &str, tls: &impl Fn() -> Arc<ClientConfig>, kopf: &dyn Gedaechtnis) -> Result<Gewaehlt, Fehler> {
+    let mut ws = oeffnen(host, z.port, PFAD, &format!("eink-display/{fassung}"), tls).await?;
+    let r = Rahmen { ich, fassung, takt: takt(z.beat), server: host, gemerkt: z.gemerkt.as_ref(), vorgabe: z.vorgabe.as_deref() };
+    let (antwort, ausweis) = anmeldung::anmelden(&mut ws, &r).await?;
+    if z.gemerkt.as_ref() != Some(&ausweis) && !kopf.merken(z, &ausweis) {
+        return Err(io::Error::other("Ausweis nicht gemerkt").into());
+    }
+    Ok((Pipe::asking(ws, z.beat, PATIENCE), antwort))
+}
+
+fn grund(e: &io::Error) -> &'static str {
+    let tls = e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>());
+    match tls {
+        Some(rustls::Error::InvalidCertificate(_)) => "Die sichere Verbindung klappt nicht. Prüfe, ob die Uhr des Rahmens stimmt.",
+        _ if e.kind() == io::ErrorKind::AddrNotAvailable => "Der Server ist nicht zu finden. Vielleicht hat der Rahmen gerade kein Internet.",
+        _ => "Der Server antwortet nicht.",
+    }
+}
+
+fn annehmen(q: Request<Incoming>, server: &str, vorraum: bool) -> Result<(Woher, Request<Incoming>), StatusCode> {
+    let (mut p, body) = q.into_parts();
+    if p.uri.authority().is_none_or(|a| a.as_str() != server) || p.method == hyper::Method::CONNECT {
+        return Err(StatusCode::MISDIRECTED_REQUEST);
+    }
+    p.headers.remove(SENDER);
+    strip_hop_headers(&mut p.headers);
+    p.headers.insert(header::HOST, HeaderValue::from_str(server).map_err(|_| StatusCode::BAD_REQUEST)?);
+    let path = p.uri.path_and_query().map_or("/", |p| p.as_str());
+    p.uri = path.parse::<Uri>().map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok((Woher { server: server.into(), vorraum }, Request::from_parts(p, body)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn pauses_grow_and_scatter() {
-        for (n, base) in [2u64, 10, 60, 300, 300].iter().enumerate() {
+        for (n, base) in [2u64, 10, 60, 135, 135].iter().enumerate() {
             let all: Vec<_> = (0..50).map(|_| pause(n as u32, false)).collect();
             assert!(all.iter().all(|p| (*base * 1000..=2 * base * 1000).contains(&(p.as_millis() as u64))), "{all:?}");
             assert!(all.iter().any(|p| *p != all[0]));
         }
-        assert!(pause(0, true) >= Duration::from_secs(60) && pause(40, true) <= Duration::from_secs(6 * 3600));
+        for n in 0..50 {
+            assert!(pause(n, false) + DIAL <= Duration::from_secs(5 * 60));
+            let p = pause(n, true);
+            assert!(p >= Duration::from_secs(60) && p + DIAL <= Duration::from_secs(15 * 60), "{p:?}");
+        }
+    }
+
+    struct Nichts;
+    impl Gedaechtnis for Nichts {
+        fn merken(&self, _: &Ziel, _: &Ausweis) -> bool {
+            false
+        }
+        fn einrichten_bis(&self) -> Option<std::time::Instant> {
+            None
+        }
+    }
+
+    /// Ein ganzer Tag ohne Server, mit gestellter Uhr.
+    #[tokio::test(start_paused = true)]
+    async fn after_a_long_outage_the_next_try_is_never_far() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let ziel = Ziel { server: "eink.localhost".into(), port, ausweich: None, beat: crate::BEAT, gemerkt: None, vorgabe: None, kick: 0 };
+        let (_will, will) = watch::channel(Some(ziel));
+        let (lage, mut sieht) = watch::channel(Lage::Aus);
+        let ich = Arc::new(Identity::from_seed(&[7; 32]));
+        let antwort = |_: Woher, _: Request<Incoming>| async { Response::new(http_body_util::Empty::<hyper::body::Bytes>::new()) };
+        tokio::spawn(laufen(will, lage, ich, "1".into(), tls_config, Arc::new(Nichts), antwort));
+        let (beginn, mut vorher, mut abstaende) = (Instant::now(), None, Vec::new());
+        while beginn.elapsed() < Duration::from_secs(24 * 3600) {
+            sieht.changed().await.unwrap();
+            if *sieht.borrow_and_update() == Lage::Waehlt {
+                abstaende.extend(vorher.replace(Instant::now()).map(|v: Instant| v.elapsed()));
+            }
+        }
+        assert!(abstaende.iter().all(|a| *a <= Duration::from_secs(301)), "{abstaende:?}");
+        // Gestreut, und nicht im Dauerlauf.
+        let ruhig = &abstaende[3..];
+        assert!(ruhig.iter().all(|a| *a >= Duration::from_secs(135)) && ruhig.iter().any(|a| *a != ruhig[0]) && ruhig.len() < 24 * 60, "{ruhig:?}");
     }
 
     #[test]

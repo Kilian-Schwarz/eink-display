@@ -2,7 +2,8 @@
 import { h, fill } from '../core/dom.js';
 import { api } from '../core/api.js';
 import { choiceField, switchField } from '../core/fields.js';
-import { button, card, notice, section, spinner } from '../core/ui.js';
+import { date } from '../core/format.js';
+import { button, card, confirmDialog, notice, section, spinner } from '../core/ui.js';
 import { PANELS, panelName, wearText } from './text.js';
 
 const SOURCE = { detected: 'vom Rahmen selbst erkannt', confirmed: 'von dir bestätigt', fixed: 'fest eingestellt' };
@@ -21,7 +22,7 @@ export function displaySection({ draft, found, wear, changed, signal }) {
     await api.post('/api/panel/choose', { display_type: type }, { timeout: 90000, signal });
     fill(box, card(
       h('h3', null, 'Siehst du das Testbild?'),
-      h('p', null, `Auf dem Bilderrahmen sollte jetzt ein Testbild erscheinen. Das dauert ${PANELS[type].takes}.`),
+      h('p', null, `Auf dem Rahmen sollte jetzt ein Testbild erscheinen. Das dauert ${PANELS[type].takes}.`),
       h('div', { class: 'knopfreihe' },
         button({ label: 'Ja, ich sehe es richtig', kind: 'main', busy: 'Wird gespeichert', onClick: async () => { await api.post('/api/panel/confirm', { ok: true }, { signal }); await reload(); } }),
         button({ label: 'Nein, nichts oder falsch', busy: 'Einen Moment', onClick: async () => { await api.post('/api/panel/confirm', { ok: false }, { signal }); set({ state: 'choose', reason: 'Dieses war es nicht. Wähle das andere oder prüfe das Kabel.' }); } }))));
@@ -71,15 +72,33 @@ export function displaySection({ draft, found, wear, changed, signal }) {
   });
   draft.onReset(() => { gray.value = draft.value.panel_mode; });
 
+  // „Display getauscht“ und der Rückweg; ohne Antwort des Rahmens fehlt beides.
+  const swap = h('div', { class: 'stapel' });
+  const showSwap = (l) => fill(swap,
+    l.frueher.voll + l.frueher.grau + l.frueher.schnell + l.frueher.teil > 0 && h('p', { class: 'feld__hinweis' }, 'Mitgezählt ist, was dieses Display mit einer früheren Speicherkarte gezeigt hat.'),
+    l.rueckgaengig_bis && notice({ kind: 'info', title: 'Der Zähler hat neu angefangen', text: `Hängt doch noch das alte Display am Rahmen? Bis ${date(l.rueckgaengig_bis * 1000)} kannst du das rückgängig machen.`,
+      actions: button({ label: 'Rückgängig machen', small: true, busy: 'Einen Moment', onClick: () => told(api.delete('/api/leben/neu', { signal })) }) }),
+    h('div', { class: 'knopfreihe' }, button({ label: 'Display getauscht', icon: 'refresh-cw', onClick: () => {
+      confirmDialog({ title: 'Hast du ein neues Display eingebaut?', text: 'Der Zähler beginnt dann wieder bei null und der Rahmen zeichnet das Bild neu. Eine neue Speicherkarte zählt nicht als neues Display.',
+        confirm: 'Ja, neues Display', busy: 'Einen Moment', onConfirm: () => told(api.post('/api/leben/neu', {}, { signal })) });
+    } })));
+  const told = async (request) => {
+    showSwap(await request);
+    showWear((await api.get('/api/status', { signal })).wear);
+  };
+  const loadSwap = () => api.get('/api/leben', { signal }).then(showSwap, () => {});
+
   const showWear = (w) => {
     const t = wearText(w);
     fill(wearBox, t.level && notice(t.level), card(
       h('div', null, h('h3', null, 'Beanspruchung'), h('p', { class: 'feld__hinweis' }, 'E-Paper nutzt sich nur ab, wenn das Bild wechselt. Ein stehendes Bild kostet nichts.')),
       h('dl', { class: 'device-zahlen' }, t.rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
-      t.outlook && h('p', null, t.outlook)));
+      t.outlook && h('p', null, t.outlook),
+      swap));
   };
   show();
   showWear(wear);
+  loadSwap();
   // Ohne Antwort zur Erkennung bleibt wenigstens die Drehung bedienbar.
   if (!found) fill(box, card(rotate));
   const el = section({ title: 'Display', children: h('div', { class: 'stapel' }, box, wearBox) });

@@ -12,7 +12,7 @@ use crate::System;
 
 const MARK: &str = "zuruecksetzen.json";
 /// Gehört zum Gerät, nicht zum Besitzer: Verschleiß und Art des Displays.
-const HARDWARE: [&str; 2] = ["wear.json", "panel.json"];
+const HARDWARE: [&str; 3] = ["wear.json", "leben.json", "panel.json"];
 const PHOTOS: [&str; 3] = ["uploaded_images", "photos.json", "media_meta.json"];
 
 /// Sucht und installiert neue Versionen (`update.rs`).

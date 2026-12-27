@@ -15,7 +15,8 @@ use super::photos::{
     TRASH, TRASH_THUMBS,
 };
 use super::{fs, safe_name, PageBook, Store, StoreError};
-use crate::decode::{decode_image, thumbnail};
+use crate::decode::thumbnail;
+use crate::intake::decode_small;
 use crate::design::{Design, Props};
 use crate::frame::Fnv;
 use crate::media::{FontMeta, ImageMeta, MediaMeta};
@@ -634,7 +635,7 @@ fn only_untouched<'a>(mut designs: impl Iterator<Item = &'a Design>) -> bool {
 /// Vorschaubild; ein für uns unlesbares Bild bekommt keins.
 fn make_thumb(path: &Path) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
-    match decode_image(&bytes) {
+    match decode_small(&bytes) {
         Ok(d) => Some(thumbnail(&d, THUMB)),
         Err(e) => {
             log::warn!("übertragenes Bild ohne Vorschau: {e}");
@@ -654,5 +655,28 @@ fn place(blob: Option<&Path>, to: &Path) -> Result<(), StoreError> {
         }
         _ if to.is_file() => Ok(()),
         _ => Err(StoreError::NotFound),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Beide Bilder bräuchten entpackt mehr, als der Dienst haben darf.
+    #[test]
+    fn a_partners_picture_keeps_to_the_memory_limit() {
+        let dir = std::env::temp_dir().join(format!("eink-vorschau-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("gross.png");
+        let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&big).unwrap()), 5200, 5000);
+        e.set_color(png::ColorType::Grayscale);
+        e.set_depth(png::BitDepth::One);
+        e.write_header().unwrap().write_image_data(&vec![0; 650 * 5000]).unwrap();
+        assert!(make_thumb(&big).is_some(), "große PNG werden zeilenweise gelesen");
+        // Kopf eines progressiven JPEG mit 4800 x 4900 Punkten in voller Farbauflösung.
+        let (w, h) = (4800u16.to_be_bytes(), 4900u16.to_be_bytes());
+        let jpeg = [&[0xff, 0xd8, 0xff, 0xc2, 0, 17, 8, h[0], h[1], w[0], w[1], 3][..], &[1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0], &[0xff, 0xda, 0, 12, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0, 0xff, 0xd9]].concat();
+        assert!(matches!(decode_small(&jpeg), Err(crate::ImageError::TooLarge)), "{:?}", decode_small(&jpeg).err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

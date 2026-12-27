@@ -101,6 +101,7 @@ impl Meter {
             _ => Mark { up_s, cpu_s, plug: None },
         };
         let (on, cpu) = ((up_s - from.up_s).floor(), (cpu_s - from.cpu_s).floor());
+        self.store.leben_an(on as u64);
         // Ein sendender Hotspot kennt kein Stromsparen, die Einstellung ruht dann.
         let fast = self.store.prefs().fast_wifi && !self.own.sure();
         for (day, share) in split(now, on) {

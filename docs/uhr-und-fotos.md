@@ -10,6 +10,10 @@ Sekunden gibt es nur auf dem Schwarz-Weiß-Display. Du schaltest sie für 10 Min
 
 Auf dem Farbdisplay steht statt der Uhrzeit das Datum. Eine Uhrzeit alle 15, 30 oder 60 Minuten lässt sich einschalten, dabei flackert jedes Mal das ganze Bild.
 
+## Wetter, Kalender und anderes
+
+Auf dem Schwarz-Weiß-Display wechseln diese Angaben einzeln, zusammen mit dem nächsten Schritt der Uhr. Fotos und feste Texte bleiben dabei stehen. Liegt eine Angabe auf einem Foto oder auf Grau, kommt die Änderung erst mit dem nächsten vollen Bildwechsel, spätestens nach etwa einer Stunde. Ab und zu wechselt trotzdem das ganze Bild, denn sonst blieben mit der Zeit Schatten stehen. Am echten Rahmen haben wir das bisher nur mit der Uhr gesehen.
+
 ## Fotos
 
-„Automatisch verbessern“ passt Helligkeit und Schärfe an das Display an. Ist ein Foto trotzdem zu dunkel, zieh den Regler „Dunkle Fotos aufhellen“ weiter nach rechts. Der Titel hilft dir beim Wiederfinden und erscheint nicht auf dem Display. Der „Text im Bild“ steht unten links im Foto.
+„Automatisch verbessern“ ist eingeschaltet: Es hellt dunkle Fotos auf und passt die Schärfe an das Display an. Ist ein Foto trotzdem zu dunkel, zieh den Regler „Dunkle Fotos aufhellen“ weiter nach rechts. Der Titel hilft dir beim Wiederfinden und erscheint nicht auf dem Display. Der „Text im Bild“ steht unten links im Foto.

@@ -57,6 +57,7 @@ pub struct Server {
     pub remote: FakeHelper,
     pub clock: Arc<FakeClock>,
     pub router: axum::Router,
+    pub state: AppState,
     pub dir: PathBuf,
     pub cookie: String,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -122,6 +123,25 @@ fn seed(dir: &std::path::Path) {
     .unwrap();
 }
 
+fn listen(inner: axum::Router, port: u16) -> (std::net::SocketAddr, tokio::sync::oneshot::Sender<()>) {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        let runtime =
+            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            // Ohne sanftes Ende: Offene Testverbindungen sollen nicht warten lassen.
+            let server = tokio::spawn(crate::serve(listener, inner, std::future::pending()));
+            let _ = stopped.await;
+            server.abort();
+        });
+    });
+    (addr, stop)
+}
+
 impl Server {
     pub fn start(setup: Setup) -> Server {
         static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -152,24 +172,16 @@ impl Server {
             zentrale: Arc::new(eink_core::FakeZentrale::default()),
             peers: Arc::new(eink_core::FakePeers::default()),
         };
-        let router = crate::router(state);
-        let inner = router.clone();
-        let listener = std::net::TcpListener::bind(("127.0.0.1", setup.port)).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let addr = listener.local_addr().unwrap();
-        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        std::thread::spawn(move || {
-            let runtime =
-                tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            runtime.block_on(async move {
-                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                // Ohne sanftes Ende: Offene Testverbindungen sollen nicht warten lassen.
-                let server = tokio::spawn(crate::serve(listener, inner, std::future::pending()));
-                let _ = stopped.await;
-                server.abort();
-            });
-        });
-        Server { addr, store, engine, device, remote, clock, dir, router, cookie: String::new(), stop: Some(stop) }
+        let router = crate::router(state.clone());
+        let (addr, stop) = listen(router.clone(), setup.port);
+        Server { addr, store, engine, device, remote, clock, dir, router, state, cookie: String::new(), stop: Some(stop) }
+    }
+
+    /// Neustart des Programms mit demselben Datenordner.
+    pub fn reload(&mut self) {
+        self.router = crate::router(self.state.clone());
+        let (addr, stop) = listen(self.router.clone(), 0);
+        (self.addr, self.stop) = (addr, Some(stop));
     }
 
     /// Mit Passwort und angemeldeter Sitzung.

@@ -1,6 +1,8 @@
 // Rückweg: aus einer Auswahl heraus eine neue Seite anlegen und danach genau dorthin zurück.
 // Liegt im Tab-Speicher, damit auch ein Neuladen unterwegs nichts verliert.
-const KEY = 'rueckweg';
+import { key } from './basis.js';
+
+const KEY = key('rueckweg');
 const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { return null; } };
 const write = (value) => { try { if (value) sessionStorage.setItem(KEY, JSON.stringify(value)); else sessionStorage.removeItem(KEY); } catch { /* gesperrt: dann ohne Rückweg */ } };
 

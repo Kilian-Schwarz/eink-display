@@ -10,6 +10,7 @@ description = "Outgoing connection from a frame to the Zentrale, HTTP/2 inside a
 frame = ["hyper/server", "dep:tokio-rustls", "dep:rustls", "dep:webpki-roots"]
 
 [dependencies]
+base64.workspace = true
 futures-util.workspace = true
 hyper = { workspace = true, features = ["http2"] }
 hyper-util.workspace = true
@@ -27,4 +28,5 @@ webpki-roots = { workspace = true, optional = true }
 http-body-util.workspace = true
 eink-tunnel = { path = ".", features = ["frame"] }
 hyper = { workspace = true, features = ["client", "http1", "server"] }
+tokio = { workspace = true, features = ["test-util"] }
 rcgen = { version = "0.13", default-features = false, features = ["ring"] }

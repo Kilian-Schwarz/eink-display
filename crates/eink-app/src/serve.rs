@@ -157,6 +157,12 @@ impl Engine for Handle {
         rx.wait(Duration::from_secs(60)).ok_or_else(PortError::unavailable)?
     }
 
+    fn display_getauscht(&self, zurueck: bool) -> Result<(), PortError> {
+        let (reply, rx) = Reply::channel();
+        self.send(Msg::Getauscht { zurueck, reply });
+        rx.wait(Duration::from_secs(60)).ok_or_else(PortError::unavailable)?
+    }
+
     fn show_now(&self, ov: Option<Override>) -> ShowAck {
         if let Some(Override { show: OverrideShow::Show(s), .. }) = &ov {
             if !self.exists(s) {
@@ -242,6 +248,10 @@ impl Engine for Handle {
 
     fn shown(&self) -> Option<Arc<Frame>> {
         lock(&self.shared.view).shown.clone()
+    }
+
+    fn shown_private(&self) -> bool {
+        lock(&self.shared.view).private
     }
 }
 

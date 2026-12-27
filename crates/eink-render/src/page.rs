@@ -4,9 +4,10 @@ use eink_core::{
     BoxState, Design, Element, ElementBox, Fitted, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
     RenderInput, SourceKey, Validity, Weight,
 };
-use jiff::{Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, Zoned};
 
 use std::borrow::Cow;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::arrange;
 use crate::canvas::{luma, parse_color, Area, Canvas, Rgb, BLACK, WHITE};
@@ -31,7 +32,17 @@ pub struct Result {
     pub boxes: Vec<ElementBox>,
     pub used: Vec<SourceKey>,
     until: Vec<Validity>,
+    /// Wechsel in Widgets. Läuft auf der Seite eine Uhr, warten sie auf deren
+    /// nächsten Takt, damit beides zusammen aufs Display kommt.
+    data_until: Vec<Timestamp>,
+    /// Kürzester Takt einer Uhr in Minuten.
+    every: Option<i64>,
+    /// Siehe [`eink_core::Rendered::still`].
+    pub still: Option<u64>,
 }
+
+/// So lange warten geänderte Daten höchstens auf die Uhr, in Minuten.
+const DATA_STEP: i64 = 5;
 
 impl Result {
     pub fn content(&mut self, at: Timestamp) {
@@ -39,12 +50,20 @@ impl Result {
     }
 
     /// Frühester Zeitpunkt nach `now`; bei Gleichstand zählt der Inhalt.
-    pub fn valid_until(&self, now: Timestamp) -> Option<Validity> {
+    pub fn valid_until(&self, now: &Zoned) -> Option<Validity> {
+        let data = self.data_until.iter().filter(|at| **at > now.timestamp()).map(|&at| {
+            let step = self.every.map(|e| on_step(at, now, e.min(DATA_STEP)));
+            match step.flatten().filter(|s| *s != at) {
+                Some(at) => Validity { at, weight: Weight::Tick },
+                None => Validity { at, weight: Weight::Content },
+            }
+        });
         self.until
             .iter()
-            .filter(|v| v.at > now)
-            .min_by_key(|v| (v.at, v.weight == Weight::Tick))
             .copied()
+            .chain(data)
+            .filter(|v| v.at > now.timestamp())
+            .min_by_key(|v| (v.at, v.weight == Weight::Tick))
     }
 }
 
@@ -96,6 +115,9 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
     let mut albums = Vec::new();
     let color = input.panel.mode == PanelMode::Color6;
     let elements = ordered(d);
+    let mut still = DefaultHasher::new();
+    format!("{:?}", input.panel).hash(&mut still);
+    (input.quiet, input.clock_ok, d.canvas.width, d.canvas.height, &d.canvas.background).hash(&mut still);
     let codes: Vec<&str> = elements
         .iter()
         .filter(|e| kind(e) == "widget_qr" && !qr_content(&e.properties).is_empty())
@@ -107,6 +129,9 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             continue;
         }
         let p = &*styled(&e.properties, color);
+        // Text, Bilder und Formen melden keine Fläche.
+        let fixed = matches!(kind(e), "shape" | "image" | "widget_qr" | "text");
+        serde_json::to_string(e).unwrap_or_default().hash(&mut still);
         let shown = match daytime::shown(p, input.at) {
             // Ohne gestellte Uhr ist jede Tageszeit geraten.
             Some((on, until)) if input.clock_ok => {
@@ -130,7 +155,13 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             state: BoxState::Ok,
             fitted: None,
         };
+        if fixed {
+            shown.hash(&mut still);
+        }
         if !shown {
+            if !fixed && input.panel.live {
+                canvas.add_data(pivot.bounds(Area { x: 0, y: 0, w: size.0, h: size.1 }));
+            }
             entry.state = BoxState::Hidden;
             out.boxes.push(entry);
             continue;
@@ -140,6 +171,7 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             "image" => {
                 entry.state = image(
                     p, pivot, size, input, &pictures, &mut canvas, &mut albums, &mut out,
+                    &mut still,
                 );
             }
             "widget_qr" => {
@@ -151,11 +183,12 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
                 };
             }
             k => {
-                words(p, k, pivot, size, to.k, input, fonts, &mut canvas, &mut entry, &mut out);
+                words(p, k, pivot, size, to.k, input, fonts, &mut canvas, &mut entry, &mut out, &mut still);
             }
         }
         out.boxes.push(entry);
     }
+    out.still = Some(still.finish());
     (canvas, out)
 }
 
@@ -260,6 +293,7 @@ fn words(
     canvas: &mut Canvas,
     entry: &mut ElementBox,
     out: &mut Result,
+    still: &mut DefaultHasher,
 ) {
     let filled = fill(
         kind,
@@ -271,15 +305,22 @@ fn words(
             out.used.push(key);
         }
     }
-    for at in &filled.until {
-        out.content(*at);
+    let is_text = kind == "text";
+    let data = !is_text && input.panel.live;
+    if is_text {
+        format!("{:?}", filled.block).hash(still);
+        filled.until.iter().for_each(|at| out.content(*at));
+    } else {
+        out.data_until.extend(&filled.until);
     }
     if filled.block.is_empty() {
+        if data {
+            canvas.add_data(pivot.bounds(Area { x: 0, y: 0, w: size.0, h: size.1 }));
+        }
         entry.state = filled.state.unwrap_or(BoxState::Hidden);
         return;
     }
 
-    let is_text = kind == "text";
     let pad = if is_text { (0, 0) } else { ((PAD.0 * k) as i32, (PAD.1 * k) as i32) };
     let inner = (size.0 - 2 * pad.0, size.1 - 2 * pad.1);
     let wanted = p.f64_or("fontSize", default_size(kind) as f64).clamp(4.0, 1000.0) * k;
@@ -296,7 +337,8 @@ fn words(
     };
     let steady = filled.ticks.is_some();
     let live = steady && input.panel.live;
-    let hard = live || canvas.hard_edges();
+    // Nur reines Schwarz und Weiß lässt sich einzeln aktualisieren.
+    let hard = data || canvas.hard_edges();
     let strike = p.bool_or("strikethrough", false);
     let mut setter = Setter { fonts, hard, style: style(p), least: floor, rough: false };
     if list && !p.contains_key("minFontSize") {
@@ -387,8 +429,13 @@ fn words(
     let ink = Area { x: placed.ink.x + pad.0, y: placed.ink.y + dy, ..placed.ink };
     let color = parse_color(&p.str_or("color", "#000000")).unwrap_or(BLACK);
     let behind = pivot.bounds(ink);
-    let color = canvas.line_ink(color, live, behind);
-    let tints = tints(p, canvas, live, behind, color);
+    let color = canvas.line_ink(color, data, behind);
+    let tints = tints(p, canvas, data, behind, color);
+    if data {
+        let field = Area { x: 0, y: 0, w: size.0, h: size.1 };
+        let grown = Area { x: 0, y: entry.y - pivot.y, w: size.0, h: entry.h };
+        canvas.add_data(pivot.bounds(field.union(grown).union(ink)));
+    }
     if let Some(every) = filled.ticks {
         let mut area = Area { x: 0, y: entry.y - pivot.y, w: size.0, h: entry.h };
         if area.intersect(ink) != ink {
@@ -398,6 +445,7 @@ fn words(
             area = area.union(roomy);
         }
         if live {
+            out.every = Some(out.every.map_or(every, |e| e.min(every)));
             canvas.add_live(pivot.bounds(area), if color == WHITE { BLACK } else { WHITE });
         }
         let cells = placed.marks.iter().filter_map(|m| match m {
@@ -415,6 +463,12 @@ fn words(
         }
     }
     Pen { canvas, fonts, pivot, color, hard, strike, tints }.draw(&placed, pad.0, dy);
+}
+
+/// `at` oder die nächste volle Taktminute danach.
+fn on_step(at: Timestamp, now: &Zoned, every: i64) -> Option<Timestamp> {
+    let before = at.checked_sub(SignedDuration::from_secs(1)).ok()?;
+    next_tick(&before.to_zoned(now.time_zone().clone()), every)
 }
 
 /// Nächste volle Taktminute.
@@ -457,6 +511,7 @@ fn image(
     canvas: &mut Canvas,
     albums: &mut Vec<String>,
     out: &mut Result,
+    still: &mut DefaultHasher,
 ) -> BoxState {
     let mut names = Vec::new();
     if let Some(src) = p.get("source").and_then(|s| s.as_object()) {
@@ -485,6 +540,7 @@ fn image(
     }
     for name in names {
         let extra = pictures.media.photo(&name);
+        (&name, format!("{extra:?}"), pictures.media.stamp(&name)).hash(still);
         if pictures.draw(canvas, &name, pivot, size, &spec(p, &extra)) {
             return BoxState::Ok;
         }

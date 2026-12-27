@@ -27,9 +27,19 @@ pub trait Engine: Send + Sync {
     fn status(&self) -> Status;
     /// Zuletzt am Panel bestätigtes Bild.
     fn shown(&self) -> Option<Arc<Frame>>;
+    /// Dieses Bild ist nur zu Hause zu sehen: ein WLAN-Code, ein Kopplungscode,
+    /// Hotspot oder Passwort. Im Zweifel ja.
+    fn shown_private(&self) -> bool {
+        true
+    }
     /// Sekundentakt der gezeigten Uhr einschalten, mit `None` aus. Wartet auf
     /// die Antwort der Engine.
     fn seconds(&self, _wish: Option<SecondsWish>) -> Result<ClockTicks, PortError> {
+        Err(PortError::unavailable())
+    }
+    /// Ein neues Display hängt am Rahmen: Zähler auf null. `zurueck` nimmt das
+    /// wieder zurück. Wartet auf die Antwort der Engine.
+    fn display_getauscht(&self, _zurueck: bool) -> Result<(), PortError> {
         Err(PortError::unavailable())
     }
     /// Vorhandene Vorschaubilder; was in `want` steht, entsteht als Nächstes.

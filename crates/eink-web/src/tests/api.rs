@@ -447,7 +447,7 @@ fn managed_only_and_device_calls() {
     // Sicherung geht auch ohne.
     let r = s.get("/api/device/backup");
     assert_eq!((r.status, r.text().as_str()), (200, "tar"));
-    assert!(r.header("content-disposition").contains("2027-03-01.tar"));
+    assert!(r.header("content-disposition").contains("\"eink-display-2027-03-01.tar\""));
     // Größer als jeder Puffer: kommt als Strom vollständig an.
     let big: Vec<u8> = (0..(5 << 20)).map(|i| b'a' + (i % 26) as u8).collect();
     s.device.set_backup(big.clone());

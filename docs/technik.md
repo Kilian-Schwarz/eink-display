@@ -20,6 +20,6 @@ Für den Pi braucht es `cargo-zigbuild` und Zig: `cargo zigbuild --locked --rele
 | `eink-device` | WLAN, Einrichtung, Updates |
 | `eink-sync` | mehrere Rahmen gemeinsam |
 | `eink-web` | Oberfläche und Schnittstelle |
-| `eink-tunnel` | Verbindung des Rahmens zu einer Zentrale: Protokoll und Rahmenseite (in Entwicklung) |
+| `eink-tunnel` | „Von unterwegs“: Protokoll und Rahmenseite der Leitung zum Server. Der Server selbst ist nicht dabei |
 
 `packaging/` enthält Systemdienste, SD-Image und Veröffentlichung, `fixtures/` Beispieldaten für Tests. Ablauf eines Releases: [packaging/release/README.md](../packaging/release/README.md).

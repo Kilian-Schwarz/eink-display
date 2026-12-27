@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Bilderrahmen einrichten</title>
+<title>E-Ink Display einrichten</title>
 <link rel="icon" href="data:,">
 <style>
 :root{--wand:#e6ebe9;--flaeche:#fbfcfb;--tinte:#17211f;--leise:#4a5753;--linie:#c5cfcb;--kontur:#6f7d78;--akzent:#0e5a5e;--auf:#fff;--hell:#cfe3e0;--gefahr:#a2262b;--gefahr-h:#f8e3e2;--warn-h:#f7e8c8;--rahmen:#232e2b}
@@ -50,7 +50,7 @@ li{margin-bottom:.75rem}
 </style>
 </head>
 <body>
-<main id="app"><h1>Bilderrahmen einrichten</h1><p>Einen Moment, der Rahmen wird gefragt.</p></main>
+<main id="app"><h1>E-Ink Display einrichten</h1><p>Einen Moment, der Rahmen wird gefragt.</p></main>
 <noscript><main><p>Damit die Einrichtung geht, muss JavaScript eingeschaltet sein.</p></main></noscript>
 <script>
 (function () {
@@ -200,7 +200,7 @@ function byteLength(t) { return unescape(encodeURIComponent(t)).length; }
 function minutes(t) { var p = t.split(':'); return p[0] * 60 + +p[1]; }
 function hotspotStep() {
   step = 2;
-  var name = field('Name des Hotspots', { type: 'text', id: 'hotname', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: data.hotName || 'Bilderrahmen' }, 'So heißt das WLAN dann auf deinem Handy.');
+  var name = field('Name des Hotspots', { type: 'text', id: 'hotname', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: data.hotName || 'E-Ink Display' }, 'So heißt das WLAN dann auf deinem Handy.');
   var pass = field('WLAN-Passwort', { type: 'text', id: 'hotpass', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: data.hotPassword || suggest() }, 'Ein Vorschlag, du kannst ihn ändern. Das Display zeigt es dir gleich mit QR-Code. Vergisst du es später, zeigt es das Display wieder: dreimal Stecker ziehen.');
   var from = field('Von', { type: 'time', id: 'von', value: data.from });
   var to = field('Bis', { type: 'time', id: 'bis', value: data.to });
@@ -238,9 +238,9 @@ function hotspotSummary(error) {
 }
 function hotspotDone(unsure) {
   step = 7;
-  show('Weiter am Bilderrahmen', [
+  show('Weiter am Rahmen', [
     unsure ? box('Es kam keine Antwort', 'Wahrscheinlich stellt der Rahmen schon um. Schau auf das Display.') : null,
-    h('div', { class: 'rahmen' }, h('h2', { text: 'Schau jetzt auf den Bilderrahmen' }), p('Gleich zeigt er einen QR-Code.')),
+    h('div', { class: 'rahmen' }, h('h2', { text: 'Schau jetzt auf den Rahmen' }), p('Gleich zeigt er einen QR-Code.')),
     h('ol', null,
       h('li', { text: 'Scanne den Code oder verbinde dein Handy mit dem WLAN „' + data.hotName + '“.' }),
       h('li', { text: 'Öffne http://10.42.0.1 im Browser. Fragt dein Handy, ob es ohne Internet verbunden bleiben soll, sag Ja.' }),
@@ -382,7 +382,7 @@ function summaryStep(error) {
   show('Alles richtig?', [
     error ? box('Das hat nicht geklappt', error, true) : null,
     h('dl', null, rows.map(function (r) { return h('div', null, h('dt', { text: r[0] }), h('dd', { text: r[1] })); })),
-    box('Gleich reißt die Verbindung ab', 'Nach dem Tippen verliert dein Handy das WLAN des Rahmens und diese Seite kann nicht antworten. Das ist richtig so. Schau dann auf den Bilderrahmen.'),
+    box('Gleich reißt die Verbindung ab', 'Nach dem Tippen verliert dein Handy das WLAN des Rahmens und diese Seite kann nicht antworten. Das ist richtig so. Schau dann auf den Rahmen.'),
     formStep(function () { send(go); }, [h('div', { class: 'fuss' }, go, back(pageStep))])
   ], 6);
 }
@@ -410,9 +410,9 @@ function send(button) {
 function doneStep(unsure) {
   step = 8;
   var address = 'http://' + netName(data.name) + '.local';
-  show('Weiter am Bilderrahmen', [
+  show('Weiter am Rahmen', [
     unsure ? box('Es kam keine Antwort', 'Wahrscheinlich hat der Rahmen schon mit dem Verbinden begonnen. Schau auf das Display.') : null,
-    h('div', { class: 'rahmen' }, h('h2', { text: 'Schau jetzt auf den Bilderrahmen' }), p('Nach ein bis zwei Minuten zeigt er, wie es ausgegangen ist.')),
+    h('div', { class: 'rahmen' }, h('h2', { text: 'Schau jetzt auf den Rahmen' }), p('Nach ein bis zwei Minuten zeigt er, wie es ausgegangen ist.')),
     h('ol', null,
       h('li', { text: 'Er zeigt einen QR-Code: Es hat geklappt. Verbinde dein Handy wieder mit deinem WLAN „' + data.ssid + '“ und scanne den Code mit der Kamera.' }),
       h('li', { text: 'Er zeigt wieder sein eigenes WLAN: Etwas stimmte nicht, meist das Passwort. Verbinde dein Handy noch einmal damit. Diese Seite sagt dir dann, woran es lag.' })),

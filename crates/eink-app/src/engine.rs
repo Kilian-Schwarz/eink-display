@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use eink_core::ports::{FrameDownload, PortError};
+use eink_core::store::neue_serie;
 use eink_core::*;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, Zoned};
@@ -16,7 +17,7 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 mod clockwork;
 use clockwork::{clock_tick, Clockwork};
 
-use crate::decide::{decide, Decision, WearNow, MANUAL_GAP};
+use crate::decide::{decide, patched, Decision, Shown, WearNow, MANUAL_GAP, MAX_HELD};
 use crate::detect::swapped;
 use crate::feeds::{shift, Cadence, Feeds};
 use crate::own::Own;
@@ -28,6 +29,10 @@ use crate::thumbs::{self, Prepared, Stamp, Thumbs};
 pub const MAX_SLEEP: Duration = Duration::from_secs(15 * 60);
 /// So lange wartet ein Seitenwechsel auf seine Daten.
 const SOURCE_WAIT: Duration = Duration::from_secs(25);
+/// So lange warten neue Daten höchstens auf den Takt der Uhr.
+const DATA_WAIT: Duration = Duration::from_secs(300);
+/// Jünger braucht ein Vollbild um Mitternacht keine Pflege.
+const NIGHT_CARE: Duration = Duration::from_secs(3 * 3600);
 /// Mehrere Speicherungen kurz nacheinander ergeben ein Bild.
 const SETTLE: Duration = Duration::from_secs(20);
 /// So lange ruht die Arbeit an Vorschaubildern nach einer Änderung.
@@ -68,6 +73,8 @@ pub enum Msg {
     PanelDone(Result<Refreshed, PanelError>),
     /// Sekundentakt an (`Some`) oder aus.
     Seconds(Option<SecondsWish>, Reply<Result<ClockTicks, PortError>>),
+    /// Neues Display von Hand gemeldet oder das zurückgenommen.
+    Getauscht { zurueck: bool, reply: Reply<Result<(), PortError>> },
     /// Zwischenstand im Sekundentakt, einmal je Minute.
     Ticked(Progress),
     TicksDone(Progress, Result<(), PanelError>),
@@ -80,7 +87,7 @@ pub enum Msg {
 impl Msg {
     /// Darauf wartet ein Mensch: Ein halbes Vorschaubild wird dafür verworfen.
     pub fn urgent(&self) -> bool {
-        matches!(self, Msg::Render(..) | Msg::Text(..) | Msg::Show(_) | Msg::Screen(_) | Msg::Seconds(..) | Msg::Stop)
+        matches!(self, Msg::Render(..) | Msg::Text(..) | Msg::Show(_) | Msg::Screen(_) | Msg::Seconds(..) | Msg::Getauscht { .. } | Msg::Stop)
             || matches!(self, Msg::Over { manual: true, .. })
     }
 }
@@ -110,6 +117,8 @@ pub struct Shared {
 pub struct View {
     pub status: Status,
     pub shown: Option<Arc<Frame>>,
+    /// `shown` ist nur zu Hause zu sehen.
+    pub private: bool,
     pub found: PanelFound,
     /// `Clock::mono`, ab dem ein automatischer Vollrefresh erlaubt ist.
     pub full_allowed: Duration,
@@ -143,7 +152,12 @@ struct Setup {
 struct Busy {
     frame: Arc<Frame>,
     page: Option<Resolved>,
+    private: bool,
     save: bool,
+    still: Option<u64>,
+    data: Vec<Rect>,
+    /// Etwas über Grau fehlt in `frame` noch.
+    rest: bool,
     /// Nur bei einer Uhr mit Sekunden.
     atlas: Option<(Arc<Atlas>, Digits)>,
 }
@@ -192,7 +206,19 @@ pub struct Core {
     last_full: Option<Since>,
     last_partial: Option<Since>,
     last_partial_at: Option<Timestamp>,
+    /// Aufträge seit dem letzten Vollbild; jeder treibt eine Fläche höchstens einmal.
     partials: u32,
+    /// `shown` ist nur zu Hause zu sehen; nach einem Update zunächst unbekannt.
+    private: bool,
+    /// Zu `shown`: [`Rendered::still`] und [`Rendered::data`].
+    shown_still: Option<u64>,
+    shown_data: Vec<Rect>,
+    /// Seit wann eine Änderung über Grau auf das nächste Vollbild wartet.
+    held: Option<Duration>,
+    /// Neue Daten warten bis hierhin auf den nächsten Takt der Uhr.
+    data_at: Option<Duration>,
+    /// Beim letzten Zeichnen fehlten noch Daten.
+    sparse: bool,
     /// Am Panel steht etwas anderes als in `last_frame.bin`.
     unsaved: bool,
     /// Beim Start fehlten womöglich Zählungen.
@@ -204,6 +230,7 @@ pub struct Core {
     manual: bool,
     /// Ruhezeit und Pause: das eine Bild zu Beginn ist erledigt.
     rested: bool,
+    /// Eine Uhr läuft auf der Seite. Wetter und Termine zählen nicht.
     has_live: bool,
     valid: Option<Validity>,
     change_at: Option<Duration>,
@@ -240,6 +267,7 @@ impl Core {
             view: Mutex::new(View {
                 status: empty_status(&wear),
                 shown: shown.clone(),
+                private: state.private != Some(false),
                 found: PanelFound::Checking,
                 full_allowed: Duration::ZERO,
                 manual_allowed: Duration::ZERO,
@@ -270,6 +298,7 @@ impl Core {
             born,
             setup: None,
             screen: None,
+            private: state.private != Some(false),
             since: state.last_full,
             state,
             wear,
@@ -282,6 +311,11 @@ impl Core {
             last_partial: None,
             last_partial_at: None,
             partials: 0,
+            shown_still: None,
+            shown_data: Vec::new(),
+            held: None,
+            data_at: None,
+            sparse: true,
             unsaved: false,
             lossy,
             target: None,
@@ -336,6 +370,7 @@ impl Core {
             self.save_state(Some(&f));
         }
         self.save_wear(true);
+        self.store.flush_leben();
     }
 
     pub fn handle(&mut self, msg: Msg) {
@@ -382,12 +417,16 @@ impl Core {
                         self.jobs.push(Job::Detect);
                     }
                 }
+                if matches!(what, Change::Settings | Change::Hass | Change::All) {
+                    // Entwürfe und Fotos stecken im Fingerabdruck, das hier nicht.
+                    self.shown_still = None;
+                }
                 self.clockwork.refused = None;
                 self.next = None;
                 self.change_at = Some(mono + SETTLE);
             }
             Msg::Fetched => {
-                self.dirty |= self.collect();
+                self.news();
                 // Seiten, die ohne ihre Daten gezeichnet wurden, sind jetzt überholt.
                 self.queue_thumbs();
             }
@@ -395,6 +434,11 @@ impl Core {
             Msg::PanelDone(r) => self.panel_done(r),
             Msg::Seconds(wish, reply) => {
                 let r = self.set_seconds(wish);
+                self.publish();
+                reply.send(r);
+            }
+            Msg::Getauscht { zurueck, reply } => {
+                let r = self.getauscht(zurueck);
                 self.publish();
                 reply.send(r);
             }
@@ -487,6 +531,24 @@ impl Core {
         mine
     }
 
+    /// Neue Daten: Läuft eine Uhr, gehen sie mit ihrem nächsten Takt hinaus.
+    fn news(&mut self) {
+        if !self.collect() {
+            return;
+        }
+        let waits = self.has_live
+            && !self.sparse
+            && self.shown.is_some()
+            && self.clockwork.atlas.is_none()
+            && self.limits().max_partials.is_some();
+        if waits {
+            let at = self.clock.mono() + DATA_WAIT;
+            self.data_at.get_or_insert(at);
+        } else {
+            self.dirty = true;
+        }
+    }
+
     fn found(&mut self, found: PanelFound, real: bool) {
         self.setup = None;
         if let PanelFound::Ready(record) = &found {
@@ -494,6 +556,7 @@ impl Core {
             if real {
                 if swapped(old.as_ref(), record) {
                     log::warn!("anderes Display erkannt, Zähler beginnen neu");
+                    warn(self.neue_akte());
                     self.new_panel();
                 }
                 let same = old.is_some_and(|o| PanelRecord { checked: record.checked, ..o } == *record);
@@ -535,6 +598,7 @@ impl Core {
         }
         self.wear = Wear::default();
         self.wear_unsaved = true;
+        self.lossy = false;
         self.shown = None;
         self.known = false;
         self.clockwork.show(None);
@@ -544,6 +608,43 @@ impl Core {
         self.state.last_full = None;
         self.save_state(None);
         self.save_wear(false);
+        self.dirty = true;
+    }
+
+    /// Neue Zählung in `leben.json`, immer vor [`Core::new_panel`]: Bricht der
+    /// Strom dazwischen ab, stehen die alten Zahlen noch da und ein zweites
+    /// Tippen holt es nach.
+    fn neue_akte(&mut self) -> std::result::Result<(), StoreError> {
+        let (serie, now) = (neue_serie()?, self.clock.now().as_second());
+        self.store.edit_leben(|l| {
+            l.getauscht(&self.wear, serie, now);
+            Ok(())
+        })
+    }
+
+    fn getauscht(&mut self, zurueck: bool) -> std::result::Result<(), PortError> {
+        let nicht = |e: StoreError| {
+            log::error!("leben.json nicht gespeichert: {e:?}");
+            PortError::new(500, "internal", "Das ließ sich nicht speichern.")
+        };
+        if !self.clock.synced() {
+            return Err(PortError::new(409, "no_time", "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es in einer Minute noch einmal."));
+        }
+        if !zurueck {
+            self.neue_akte().map_err(nicht)?;
+            self.new_panel();
+            self.manual = true;
+            return Ok(());
+        }
+        let now = self.clock.now().as_second();
+        let wear = self.store.edit_leben(|l| Ok(l.zurueck(&self.wear, now))).map_err(nicht)?;
+        let Some(wear) = wear else {
+            return Err(PortError::new(410, "vorbei", "Das lässt sich nicht mehr rückgängig machen."));
+        };
+        self.lossy |= wear.before > 0;
+        self.wear = Wear { clean: false, ..wear };
+        self.wear_unsaved = false;
+        self.store.restore_wear(&self.wear).map_err(nicht)
     }
 
     fn panel_done(&mut self, r: Result<Refreshed, PanelError>) {
@@ -559,6 +660,7 @@ impl Core {
             Err(e) => {
                 let wait = RETRY[(self.failures as usize).min(RETRY.len() - 1)];
                 log::error!("{e}, neuer Versuch in {} min", wait.as_secs() / 60);
+                self.store.count("panel_failed", 1);
                 self.failures += 1;
                 self.error = Some(e.to_string());
                 self.shown = None;
@@ -578,7 +680,13 @@ impl Core {
         self.page = job.page;
         self.clockwork.show(job.atlas);
         self.shown = Some(job.frame.clone());
-        lock(&self.shared.view).shown = Some(job.frame.clone());
+        self.shown_still = job.still;
+        self.shown_data = job.data;
+        self.private = job.private;
+        {
+            let mut v = lock(&self.shared.view);
+            (v.private, v.shown) = (job.private, Some(job.frame.clone()));
+        }
         // Ab jetzt gilt das Ende als unsauber, bis `shutdown` alles sichert.
         if self.wear.clean {
             self.save_wear(false);
@@ -591,13 +699,17 @@ impl Core {
                 self.wear_unsaved = true;
             }
         };
-        self.unsaved = !(job.save && refreshed == Refreshed::Full);
+        self.unsaved = !job.save;
         match refreshed {
             Refreshed::Partial(n) => {
                 count(RefreshKind::Partial, n);
-                self.partials += n;
+                self.partials += 1;
                 self.last_partial = here;
                 self.last_partial_at = Some(now);
+                if job.save {
+                    self.save_state(Some(&job.frame));
+                    self.save_wear(false);
+                }
             }
             Refreshed::Full => {
                 count(
@@ -605,6 +717,9 @@ impl Core {
                     1,
                 );
                 self.partials = 0;
+                if !job.rest {
+                    self.held = None;
+                }
                 self.last_full = here;
                 self.state.last_full = Some(now);
                 self.state.mode = Some(job.frame.mode);
@@ -623,8 +738,14 @@ impl Core {
         }
     }
 
+    fn set_private(&mut self, private: bool) {
+        self.private = private;
+        lock(&self.shared.view).private = private;
+    }
+
     fn save_state(&mut self, frame: Option<&Frame>) {
         if let Some(f) = frame {
+            self.state.private = Some(self.private);
             self.state.frame = Some(f.hash().to_string());
         }
         warn(self.store.set_state(&self.state, frame));
@@ -719,8 +840,7 @@ impl Core {
             self.rested = false;
             self.queue_thumbs();
         }
-        let mine = self.collect();
-        self.dirty |= mine;
+        self.news();
         let sleep = if self.stopping { self.halt() } else { self.ticking_turn() };
         let sleep = sleep.min(self.preview_turn()).min(self.text_turn());
         let sleep = if self.stopping { sleep } else { sleep.min(self.thumb_turn()) };
@@ -797,6 +917,11 @@ impl Core {
             (None, Some(r)) => self.page_of(&r.target),
             (None, None) => Page::Builtin,
         };
+        let private = match &page {
+            Page::Screen(_) => true,
+            Page::Design(d) => d.has_wifi_code(),
+            Page::Photo(_) | Page::Builtin => false,
+        };
         self.keys = eink_render::sources_of(&page, &self.store);
         self.feeds.touch(&self.keys);
 
@@ -840,6 +965,20 @@ impl Core {
         // Auslöser durch Zeitablauf.
         if self.valid.is_some_and(|v| v.at <= now) {
             self.dirty = true;
+        }
+        if let Some(at) = self.data_at {
+            if at <= mono {
+                self.dirty = true;
+            } else {
+                sleep = sleep.min(at - mono);
+            }
+        }
+        if let Some(left) = self.held.map(|t| MAX_HELD.saturating_sub(mono - t)) {
+            if left.is_zero() {
+                self.dirty |= self.wait_until.is_none();
+            } else {
+                sleep = sleep.min(left);
+            }
         }
         if self.clockwork.atlas.is_some() {
             // Ende des Sekundentakts und sein regelmäßiges Vollbild.
@@ -895,6 +1034,15 @@ impl Core {
             let same = self.clockwork.atlas.clone().filter(|a| a.matches(&zero));
             let (valid, saves) = (zero.valid_until.filter(|v| v.at > now), same.is_none());
             let due = self.seconds_full().is_none_or(|at| at <= now);
+            // Neue Daten kommen mit dem nächsten Vollbild, spätestens nach 15 Minuten.
+            let data = !due && !self.manual && self.clockwork.atlas.is_some() && self.page == resolved;
+            if data && same.is_none() && zero.still.is_some() && zero.still == self.shown_still {
+                self.valid = valid;
+                self.dirty = false;
+                self.data_at = None;
+                return self.sleep_valid(sleep, still, now);
+            }
+            let (zero_still, zero_data) = (zero.still, zero.data.clone());
             let atlas = match same {
                 Some(_) if !due => Ok(None),
                 _ if !left.is_zero() => Ok(None),
@@ -921,7 +1069,7 @@ impl Core {
                     let frame = Arc::new(atlas.frame(&digits));
                     let atlas = Some((atlas, digits));
                     self.jobs.push(Job::Show { frame: frame.clone(), how: How::Full, manual: self.manual });
-                    self.busy = Some(Busy { frame, page: resolved, save: saves, atlas });
+                    self.busy = Some(Busy { frame, page: resolved, private, save: saves, still: zero_still, data: zero_data, rest: false, atlas });
                     self.manual = false;
                     self.rested = true;
                     return MAX_SLEEP;
@@ -947,9 +1095,21 @@ impl Core {
         // Stehen noch Sekunden am Panel, müssen sie auch in der Ruhezeit weg.
         self.has_live = !new.live.is_empty() || color_clock || self.clockwork.atlas.is_some();
         self.dirty = false;
+        self.data_at = None;
+        self.sparse = self.feeds.loading(&self.keys);
         let decision = self.decide(&new, &z, mono);
+        let rest = matches!(decision, Decision::Hold | Decision::Partial { rest: true, .. });
         match decision {
-            Decision::Nothing => {
+            Decision::Nothing | Decision::Hold => {
+                if rest {
+                    let since = *self.held.get_or_insert(mono);
+                    sleep = sleep.min(MAX_HELD.saturating_sub(mono - since));
+                } else if self.shown.as_deref() == Some(&new.frame) {
+                    self.held = None;
+                    self.set_private(private);
+                    self.shown_still = new.still;
+                    self.shown_data = new.data;
+                }
                 if self.shown.is_some() && resolved.is_some() && self.page != resolved {
                     self.page = resolved;
                     self.since = self.since.or(Some(now));
@@ -961,18 +1121,32 @@ impl Core {
                 self.wait_until = Some(mono + d);
                 sleep = sleep.min(d);
             }
-            Decision::Partial(_) | Decision::Full(_) => {
+            Decision::Partial { .. } | Decision::Full(_) => {
+                let mut frame = new.frame;
                 let (how, save) = match decision {
-                    Decision::Partial(rects) => (How::Partial(rects), false),
+                    // Ohne Uhr sind es wenige am Tag. Gespeichert weiß der
+                    // Rahmen auch nach einem Stromausfall, was dasteht.
+                    Decision::Partial { rects, .. } => {
+                        if rest {
+                            self.held.get_or_insert(mono);
+                            if let Some(old) = &self.shown {
+                                frame = patched(old, &frame, &rects);
+                            }
+                        } else {
+                            self.held = None;
+                        }
+                        (How::Partial(rects), !self.has_live)
+                    }
                     Decision::Full(why) => {
                         log::info!("neues Bild: {why:?}");
-                        (How::Full, why != FullReason::PartialLimit && !color_clock)
+                        let clock = why == FullReason::PartialLimit && self.has_live;
+                        (How::Full, !clock && !color_clock)
                     }
                     _ => unreachable!(),
                 };
-                let frame = Arc::new(new.frame);
+                let frame = Arc::new(frame);
                 self.jobs.push(Job::Show { frame: frame.clone(), how, manual: self.manual });
-                self.busy = Some(Busy { frame, page: resolved, save, atlas: None });
+                self.busy = Some(Busy { frame, page: resolved, private: private || rest && self.private, save, still: new.still, data: new.data, rest, atlas: None });
                 self.manual = false;
                 self.rested = true;
                 return MAX_SLEEP;
@@ -1030,6 +1204,12 @@ impl Core {
         // Uhrzeit am Panel stehen.
         // Nach dem Sekundentakt immer das ganze Bild: Die Ziffern werfen Schatten.
         let shown = self.shown.as_deref().filter(|_| self.clockwork.atlas.is_none()).filter(|_| self.known || !(self.crashed && self.has_live));
+        let shown = shown.map(|frame| Shown {
+            frame,
+            same: new.still.is_some() && new.still == self.shown_still,
+            data: &self.shown_data,
+            held: self.held.map(|t| mono - t),
+        });
         // Fester Rhythmus für den Vollrefresh: bei 5 Minuten zur vollen Stunde.
         // Kurz nach einem frischen Bild fällt er aus, sonst blitzt das Panel
         // schon nach der ersten Uhrzeit wieder ganz auf.
@@ -1039,8 +1219,14 @@ impl Core {
             }
         }
         let d = decide(shown, new, &wear, &limits, self.manual);
-        if matches!(d, Decision::Partial(_)) && !self.known {
+        if matches!(d, Decision::Partial { .. } | Decision::Hold) && !self.known {
             return decide(None, new, &wear, &limits, self.manual);
+        }
+        // Ohne Uhr fehlt der Rhythmus. Die tägliche Pflege kommt deshalb mit
+        // dem neuen Datum um Mitternacht, nicht als eigenes Aufblitzen am Tag.
+        let fresh = wear.since_full.is_none_or(|d| d < NIGHT_CARE);
+        if matches!(d, Decision::Partial { .. }) && new.live.is_empty() && day_begins(z) && !fresh {
+            return Decision::Full(FullReason::Care);
         }
         d
     }
@@ -1051,7 +1237,8 @@ impl Core {
         let set = !s.sleep_start.is_empty() && !s.sleep_end.is_empty();
         let edges = if set {
             [s.sleep_start.as_str(), s.sleep_end.as_str()]
-        } else if self.store.prefs().clock_quiet && self.has_live {
+        } else if self.store.prefs().clock_quiet && (self.has_live || self.quiet(z, true).clocks) {
+            // In der Ruhe läuft keine Uhr, ihr Ende muss trotzdem wecken.
             [CLOCK_QUIET.0, CLOCK_QUIET.1]
         } else {
             return Timestamp::MAX;
@@ -1390,7 +1577,7 @@ impl Core {
             hash: out.frame.hash(),
             mode: out.frame.mode,
             bytes: panel::pack(&out.frame),
-            live: out.live,
+            live: [out.live, out.data].concat(),
             next_s: next.duration_since(z.timestamp()).as_secs().clamp(60, 900) as u32,
         };
         self.client_night = quiet.all.then(|| f.clone());
@@ -1416,7 +1603,8 @@ impl Core {
             Some(NextPage { at: *at, page: r.target.clone(), reason: r.reason.clone() })
         });
         let ticks = self.clock_ticks(&limits, now);
-        let forecast = forecast(&self.wear, &limits, now.to_zoned(tz.clone()).date());
+        let frueher = self.store.frueher();
+        let forecast = forecast_with(&self.wear, &frueher, &limits, now.to_zoned(tz.clone()).date());
         let mut v = lock(&self.shared.view);
         v.full_allowed = mono + left(limits.min_full_gap);
         v.manual_allowed = mono + left(MANUAL_GAP);
@@ -1449,8 +1637,8 @@ impl Core {
                 next_full_allowed_s: 0,
             },
             wear: WearStatus {
-                full: self.wear.before + self.wear.totals.whole(),
-                partial: self.wear.totals.partial,
+                full: self.wear.before + self.wear.totals.whole() + frueher.zaehler.whole(),
+                partial: self.wear.totals.partial + frueher.zaehler.partial,
                 at_least: self.lossy,
                 forecast,
             },
@@ -1580,6 +1768,11 @@ fn at_place(d: Arc<Design>, place: &Option<Place>) -> Arc<Design> {
         }
     }
     Arc::new(d)
+}
+
+/// Die ersten Minuten eines Tages.
+fn day_begins(z: &Zoned) -> bool {
+    z.hour() == 0 && z.minute() < 5
 }
 
 /// Liegt `z` auf dem Rhythmus der Vollrefreshs? `next` ist der nächste Takt.

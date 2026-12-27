@@ -88,6 +88,11 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
         self.path.exists()
     }
 
+    /// Liest einen Teil, ohne alles zu kopieren.
+    pub fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        f(&self.value.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
     pub fn get(&self) -> T {
         self.value
             .read()

@@ -21,7 +21,7 @@ fn first_start_to_first_picture() {
     let Seen::Show(Screen::Hotspot { ssid, password, url, problem: None, own: false, code: None }) = r.last() else {
         panic!("{:?}", r.last())
     };
-    assert!(ssid.starts_with("Bilderrahmen-") && password.len() == 10);
+    assert!(ssid.starts_with("E-Ink-Display-") && password.len() == 10);
     assert_eq!(url, "http://10.42.0.1");
     assert!(r.device.hotspot_active());
     let p = r.device.setup_progress().unwrap();
@@ -35,7 +35,7 @@ fn first_start_to_first_picture() {
     assert_eq!(r.device.setup_progress().unwrap().state, "online");
     let Seen::Show(Screen::Connected { url_ip, url_name }) = r.last() else { panic!() };
     assert_eq!(url_ip, "http://192.0.2.10");
-    assert!(url_name.starts_with("http://bilderrahmen-") && url_name.ends_with(".local"));
+    assert!(url_name.starts_with("http://eink-display-") && url_name.ends_with(".local"));
     assert_eq!(r.shows(), 2);
 
     r.drive_for(min(11));

@@ -193,6 +193,7 @@ impl<B: Bench> Line<B> {
         if let PanelFound::Ready(r) = &found {
             if let Err(e) = self.open(r) {
                 log::error!("Display: {e}");
+                self.store.count("panel_failed", 1);
                 return PanelFound::NoHardware;
             }
         }
@@ -263,6 +264,7 @@ impl<B: Bench> Line<B> {
                         Ok(()) => PanelFound::Ready(r),
                         Err(e) => {
                             log::error!("Display: {e}");
+                            self.store.count("panel_failed", 1);
                             PanelFound::NoHardware
                         }
                     }

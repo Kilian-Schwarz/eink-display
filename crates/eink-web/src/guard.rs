@@ -15,7 +15,7 @@ use crate::server::Peer;
 
 /// Nur Endungen, die niemand im Internet kaufen kann. `.box` gehört nicht dazu,
 /// `.fritz.box` ist die eine Ausnahme: Die Adresse hat AVM.
-const LOCAL_SUFFIXES: [&str; 6] =
+pub(crate) const LOCAL_SUFFIXES: [&str; 6] =
     [".local", ".fritz.box", ".lan", ".home", ".home.arpa", ".internal"];
 
 /// Wer anfragt, für die Ratenbegrenzung. `X-Forwarded-For` zählt nicht.
@@ -39,11 +39,14 @@ pub async fn guard(State(ctx): State<Ctx>, mut request: Request, next: Next) -> 
     let _busy = peer.as_ref().map(|p| p.conn.busy());
     let path = request.uri().path().to_string();
     if let Some(via) = request.extensions().get::<Via>().cloned() {
-        request.extensions_mut().insert(Remote { ip: via.sender.to_canonical(), away: true });
+        request.extensions_mut().insert(Remote { ip: IpAddr::from([0, 0, 0, 0]), away: true });
         request.extensions_mut().insert(AtHotspot(false));
         request.extensions_mut().insert(OnHotspot(false));
-        let mut response = match away::check(&ctx, &via, &request) {
-            Ok(()) => next.run(request).await,
+        let mut response = match away::check(&ctx, &via, &mut request) {
+            Ok(leaky) => {
+                let response = next.run(request).await;
+                if leaky { away::filter(response).await } else { response }
+            }
             Err(refused) => refused,
         };
         harden(&path, &mut response);
@@ -152,6 +155,10 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     let path = request.uri().path();
     let headers = request.headers();
     // Andere Rahmen weisen sich mit ihrem Schlüssel aus, nicht mit Sitzung und Namen.
+    // Fragen des Servers kommen nur durch die eigene Verbindung, nie aus dem Netz.
+    if path.starts_with("/leitung/") {
+        return Err(StatusCode::NOT_FOUND.into_response());
+    }
     if path.starts_with("/api/peer/") {
         return crate::frames::admit(hotspot, headers);
     }
@@ -211,7 +218,7 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
         .into_response());
     }
 
-    let signed_in = || ctx.sessions.check(headers, app.clock.now(), app.clock.synced(), false);
+    let signed_in = || ctx.sessions.check(headers, app.clock.now(), app.clock.synced());
     let open = public
         || setup_on_hotspot
         || (no_password && !config.manage_device)

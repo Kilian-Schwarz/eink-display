@@ -1,4 +1,5 @@
 // Alle Seiten: ansehen, zeigen, umbenennen, kopieren, löschen.
+import { can, remote } from '../core/basis.js';
 import { api, url } from '../core/api.js';
 import { fill, h, icon } from '../core/dom.js';
 import { form, textField } from '../core/fields.js';
@@ -95,6 +96,7 @@ export async function listView(root, ctx, folderId = null) {
     const folder = view?.folder;
     const add = button({ label: 'Neue Seite', icon: 'plus', kind: 'main', href: folderId ? ctx.link('seiten', 'neu', { ordner: folderId }) : ctx.link('seiten', 'neu') });
     const slides = button({ label: 'Neue Diashow', icon: 'images', onClick: async () => { const { slideshowPage } = await import('../diashow/launch.js'); await slideshowPage({ folder: folderId || undefined }); } });
+    if (remote) return ctx.setHeader({ title: folderId ? folder?.name || 'Ordner' : 'Seiten', back: folderId && { label: 'Alle Seiten', href: ctx.link('seiten') } });
     if (!folderId) return ctx.setHeader({ title: 'Seiten', actions: [slides, button({ label: 'Neuer Ordner', icon: 'folder-plus', onClick: newFolder }), add] });
     ctx.setHeader({ title: folder ? folder.name : 'Ordner', back: { label: 'Alle Seiten', href: ctx.link('seiten') }, actions: folder && [
       menu({ label: 'Ordner ändern', items: [{ label: 'Ordner umbenennen', icon: 'pencil', onSelect: act(renameFolder) }, { label: 'Ordner löschen', icon: 'trash-2', onSelect: act(removeFolder) }] }), slides, add] });
@@ -102,7 +104,7 @@ export async function listView(root, ctx, folderId = null) {
 
   const bar = selectionBar({ selection, total: () => view?.pages.length || 0, onAll: (on) => { selection.clear(); if (on) for (const p of view.pages) selection.add(p.id); mark(); }, actions: () => [button({ label: 'In Ordner legen', icon: 'folder', kind: 'main', small: true, onClick: () => sortIn([...selection]) })] });
   const mark = () => {
-    for (const cell of area.querySelectorAll('.pages-karte')) { const on = selection.has(cell.dataset.id); cell.classList.toggle('kachel--gewaehlt', on); cell.querySelector('.kachel__wahl input').checked = on; }
+    for (const cell of area.querySelectorAll('.pages-karte')) { const on = selection.has(cell.dataset.id); cell.classList.toggle('kachel--gewaehlt', on); const box = cell.querySelector('.kachel__wahl input'); if (box) box.checked = on; }
     bar.paint();
   };
   const pick = (id, on) => { if (on) selection.add(id); else selection.delete(id); mark(); };
@@ -129,10 +131,10 @@ export async function listView(root, ctx, folderId = null) {
     // Ziehen auf einen Ordner geht nur zusätzlich, der Weg für alle ist das Menü.
     const drag = (e) => e.dataTransfer.setData('text/x-seiten', JSON.stringify(selection.has(design.id) ? [...selection] : [design.id]));
     return h('li', { class: 'pages-karte', data: { id: design.id }, on: { dragstart: drag } },
-      h('a', { class: 'kachel__knopf', href: open, on: { click } }, h('span', { class: 'kachel__bild' }, view), h('span', { class: 'kachel__titel' }, design.name), h('span', { class: 'kachel__zusatz' }, inside ? `Im Ordner „${inside.name}“` : `Geändert ${dayTime(design.updated_at || design.created_at)}`)),
-      h('label', { class: 'kachel__wahl' }, h('input', { type: 'checkbox', aria: { label: `${design.name} auswählen` }, on: { change: (e) => pick(design.id, e.target.checked) } }), h('span', { aria: { hidden: 'true' } }, icon('check', { size: 18 }))),
+      h(remote ? 'div' : 'a', { class: 'kachel__knopf', href: remote ? undefined : open, on: remote ? undefined : { click } }, h('span', { class: 'kachel__bild' }, view), h('span', { class: 'kachel__titel' }, design.name), h('span', { class: 'kachel__zusatz' }, inside ? `Im Ordner „${inside.name}“` : `Geändert ${dayTime(design.updated_at || design.created_at)}`)),
+      !remote && h('label', { class: 'kachel__wahl' }, h('input', { type: 'checkbox', aria: { label: `${design.name} auswählen` }, on: { change: (e) => pick(design.id, e.target.checked) } }), h('span', { aria: { hidden: 'true' } }, icon('check', { size: 18 }))),
       (onFrame || design.active) && h('span', { class: 'kachel__marken' }, onFrame && h('span', { class: 'marke' }, 'Jetzt auf dem Rahmen'), design.active && h('span', { class: 'marke' }, 'Standardseite')),
-      h('div', { class: 'knopfreihe' }, button({ label: 'Jetzt zeigen', icon: 'send', small: true, onClick: () => show(design) }), menu({ label: `Mehr zu ${shorten(design.name, 30)}`, items, small: true })));
+      can('POST /api/show_now') && h('div', { class: 'knopfreihe' }, button({ label: 'Jetzt zeigen', icon: 'send', small: true, onClick: () => show(design) }), !remote && menu({ label: `Mehr zu ${shorten(design.name, 30)}`, items, small: true })));
   };
   const render = (a) => {
     designs = a.designs;
@@ -151,7 +153,7 @@ export async function listView(root, ctx, folderId = null) {
     return h('div', { class: 'stapel' },
       view.tiles.length > 0 && h('ul', { class: 'kacheln pages-ordner', aria: { label: 'Ordner' } }, view.tiles.map((t) => folderTile(t, { href: ctx.link('seiten', 'ordner', t.id), queue, shownId, onDrop: (ids) => act(() => move(ids, t))() }))),
       view.tiles.length > 0 && grid && h('h2', null, 'Seiten ohne Ordner und im Einsatz'),
-      grid, !folderId && buttonRow(button({ label: 'Papierkorb', icon: 'trash-2', kind: 'quiet', href: '#fotos/papierkorb?von=seiten' })), bar.el);
+      grid, remote && h('p', { class: 'hinweis' }, 'Seiten gestaltest du zu Hause, im WLAN des Rahmens.'), !remote && !folderId && buttonRow(button({ label: 'Papierkorb', icon: 'trash-2', kind: 'quiet', href: '#fotos/papierkorb?von=seiten' })), bar.el);
   };
   const refresh = () => load(area, async (s) => {
     const [{ designs: list }, all] = await Promise.all([api.get('/api/designs', { signal: s }), api.get('/api/page-folders', { signal: s })]);

@@ -1,17 +1,18 @@
 // Kleine Vorschaubilder der Seiten. Der Rahmen zeichnet sie im Voraus; hier wird nur gezeigt, was es schon gibt,
 // auch wenn es veraltet ist, und still ersetzt, sobald das neue da ist.
 import { api } from './api.js';
+import { at, key } from './basis.js';
 import { h, icon } from './dom.js';
 import { frame } from './status.js';
 
 const known = new Map(); // Seite -> { v, fresh }
 const open = new Set(); // Bilder, die gerade zu sehen sind
-const STORE = 'vorschaubilder';
+const STORE = key('vorschaubilder');
 try { for (const [page, v] of Object.entries(JSON.parse(localStorage.getItem(STORE) || '{}'))) known.set(page, { v, fresh: false }); } catch { /* dann eben leer */ }
 
 /** Name einer Seite: { design } | { photo } | { version: [id, zeit] } | 'builtin' */
 export const thumbName = (page) => (page.design ? `design:${page.design}` : page.photo ? `photo:${page.photo.name || page.photo}` : page.version ? `version:${page.version.join('/')}` : 'builtin');
-const address = (name, v) => `/api/thumbs/image?page=${encodeURIComponent(name)}&v=${v}`;
+const address = (name, v) => at(`/api/thumbs/image?page=${encodeURIComponent(name)}&v=${encodeURIComponent(v)}`);
 
 let timer = null;
 let asking = null;

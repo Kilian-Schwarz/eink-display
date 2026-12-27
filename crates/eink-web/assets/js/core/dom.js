@@ -42,7 +42,12 @@ export function icon(name, { size = 24, label } = {}) {
   if (!ICONS[name]) console.error(`Symbol "${name}" fehlt in icons.js`);
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, class: 'symbol', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
   if (label) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); } else svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = ICONS[name] || ''; // feste Zeichenketten aus icons.js
+  // Knoten statt innerHTML: So kommt die Seite ohne Ausnahme für Trusted Types aus.
+  for (const [, tag, rest] of (ICONS[name] || '').matchAll(/<(\w+)([^>]*?)\/>/g)) {
+    const part = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [, k, v] of rest.matchAll(/([\w-]+)="([^"]*)"/g)) part.setAttribute(k, v);
+    svg.append(part);
+  }
   return svg;
 }
 

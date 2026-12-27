@@ -236,7 +236,7 @@ fn sign_in_survives_a_restart_but_not_a_new_password() {
     let mut headers = HeaderMap::new();
     headers.insert("cookie", s.cookie.parse().unwrap());
     let now = eink_core::Clock::now(&*s.clock);
-    let restart = || Sessions::new(s.store.clone()).check(&headers, now, true, false);
+    let restart = || Sessions::new(s.store.clone()).check(&headers, now, true);
     assert!(restart());
 
     let path = s.store.dir().join("sessions.json");

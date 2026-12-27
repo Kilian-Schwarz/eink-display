@@ -22,6 +22,10 @@ struct Rig {
     wakes: u32,
     offline: bool,
     broken: bool,
+    /// Zahnarzt in Minuten nach Mitternacht.
+    dentist: i64,
+    /// Zuletzt am Panel.
+    frame: Option<Arc<Frame>>,
 }
 
 impl Drop for Rig {
@@ -78,7 +82,7 @@ impl Rig {
         let mut core = Core::new(store.clone(), clock.clone(), 120);
         core.handle(Msg::Found { found: PanelFound::Ready(record("a")), real: true });
         let (shown, fetched) = (vec![], vec![]);
-        Rig { core, clock, store, dir, shown, fetched, wakes: 0, offline: false, broken: false }
+        Rig { core, clock, store, dir, shown, fetched, wakes: 0, offline: false, broken: false, dentist: 15 * 60, frame: None }
     }
 
     /// Programm neu gestartet, die Dateien bleiben.
@@ -110,6 +114,8 @@ impl Rig {
                         let r = match (self.offline, &k) {
                             (true, _) => Err(FetchError::Offline),
                             (_, SourceKey::News { .. }) => Ok(SourceData::News(vec![item])),
+                            (_, SourceKey::Weather { .. }) => Ok(SourceData::Weather(self.weather())),
+                            (_, SourceKey::Calendar { .. }) => Ok(SourceData::Calendar(self.events())),
                             _ => Err(FetchError::Invalid),
                         };
                         lock(&self.core.shared().mailbox).push((k, r, None));
@@ -117,7 +123,8 @@ impl Rig {
                     self.core.handle(Msg::Fetched);
                     self.wakes += 1;
                 }
-                Job::Show { how, manual, .. } => {
+                Job::Show { how, manual, frame } => {
+                    self.check(&frame, &how);
                     self.shown.push((self.local(), how.clone(), manual));
                     self.clock.advance(Duration::from_secs(4));
                     let r = match how {
@@ -133,6 +140,45 @@ impl Rig {
             }
         }
         any
+    }
+
+    /// Jede Stunde anders.
+    fn weather(&self) -> Weather {
+        let z = self.clock.now().to_zoned(jiff::tz::TimeZone::get("Europe/Berlin").unwrap());
+        let day = |i: i64| WeatherDay {
+            date: z.date().checked_add(jiff::Span::new().days(i)).unwrap(),
+            min: 1.0, max: 9.0 + i as f64, code: 61, rain_mm: None,
+        };
+        Weather {
+            temp: 5.0 + f64::from(z.hour()), feels_like: None, code: 3, humidity: None, wind_kmh: None,
+            sunrise: None, sunset: None, daily: (0..5).map(day).collect(), hourly: vec![],
+        }
+    }
+
+    fn events(&self) -> Vec<Event> {
+        let z = self.clock.now().to_zoned(jiff::tz::TimeZone::get("Europe/Berlin").unwrap());
+        let midnight = z.start_of_day().unwrap().timestamp();
+        let event = |title: &str, minute: i64| {
+            let start = midnight + jiff::SignedDuration::from_mins(minute);
+            let when = EventTime::Timed { start, end: start + jiff::SignedDuration::from_hours(1) };
+            Event { uid: title.into(), title: title.into(), location: String::new(), when }
+        };
+        vec![event("Zahnarzt", self.dentist), event("Chor", 19 * 60 + 32), event("Müll", 24 * 60 + 7 * 60)]
+    }
+
+    /// Eine Teilaktualisierung ändert nur ihre Fenster und nie Grau, sonst
+    /// lehnt das Panel sie ab.
+    fn check(&mut self, frame: &Arc<Frame>, how: &How) {
+        if let (How::Partial(rects), Some(old)) = (how, &self.frame) {
+            let inside = |x: u32, y: u32| rects.iter().any(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+            for (i, (a, b)) in frame.pixels.iter().zip(&old.pixels).enumerate() {
+                match inside(i as u32 % 800, i as u32 / 800) {
+                    true => assert!([a, b].iter().all(|p| [0, 3].contains(*p)), "Grau im Fenster"),
+                    false => assert_eq!(a, b, "Änderung außerhalb der Fenster"),
+                }
+            }
+        }
+        self.frame = Some(frame.clone());
     }
 
     fn settle(&mut self) -> Duration {
@@ -317,6 +363,35 @@ fn several_saves_give_one_refresh_after_20_seconds() {
     assert_eq!(r.shown.len(), 2);
 }
 
+/// Was auf dem Display nur zu Hause zu sehen ist, weiß der Rahmen auch nach
+/// einem Neustart, und im Zweifel gilt es als geheim.
+#[test]
+fn the_shown_picture_knows_whether_it_is_secret() {
+    let secret = |r: &Rig| r.core.shared().view.lock().unwrap().private;
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.run(Duration::from_secs(60));
+    assert!(!secret(&r));
+    let code = eink_core::Screen::Notice { title: "4827 1935".into(), lines: vec![], qr: None };
+    r.core.handle(Msg::Screen(Some(code)));
+    r.run(Duration::from_secs(120));
+    assert!(secret(&r), "Kopplungscode");
+    r.core.handle(Msg::Screen(None));
+    r.run(Duration::from_secs(3600));
+    assert!(!secret(&r));
+    let wifi = serde_json::from_value(serde_json::json!([{ "id": "q", "type": "widget_qr", "x": 100, "y": 100, "width": 200, "height": 200,
+        "properties": { "wifi": { "ssid": "Netz", "password": "geheim" } } }])).unwrap();
+    let d = r.store.create_design("WLAN", wifi, Canvas::default(), r.clock.now()).unwrap();
+    r.show(OverrideShow::Show(Show::Design { id: d.id }), None);
+    r.run(Duration::from_secs(120));
+    assert!(secret(&r), "WLAN-Code");
+    let r = r.restart(true);
+    assert!(secret(&r) && r.store.state().private == Some(true));
+    let mut state = r.store.state();
+    state.private = None;
+    r.store.set_state(&state, None).unwrap();
+    assert!(secret(&r.restart(false)), "Stand einer älteren Fassung");
+}
+
 #[test]
 fn show_now_waits_30_seconds_and_survives_a_restart() {
     let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
@@ -390,6 +465,66 @@ fn broken_panel_is_retried_with_growing_pauses() {
     assert_eq!(r.core.wear().totals, Counts::default());
 }
 
+fn tell(r: &mut Rig, zurueck: bool) -> Result<(), eink_core::ports::PortError> {
+    let (reply, rx) = Reply::channel();
+    r.core.handle(Msg::Getauscht { zurueck, reply });
+    rx.wait(Duration::from_secs(1)).unwrap()
+}
+
+/// „Display getauscht“ von Hand: null, neues Bild, und alles wieder zurück.
+#[test]
+fn a_new_display_told_by_hand_can_be_taken_back() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.store.leben_start().unwrap();
+    r.hours(1);
+    let frueher = eink_core::leben::Frueher {
+        zaehler: Counts { full: 700, ..Counts::default() },
+        stunden: 9,
+        starts: 2,
+        seit: r.clock.now().as_second() - 40 * 86_400,
+    };
+    let (w, now) = (r.store.wear(), r.clock.now().as_second());
+    r.store.edit_leben(|l| { l.uebernehmen(&frueher, &w, now).unwrap(); Ok(()) }).unwrap();
+    r.run(Duration::from_secs(10));
+    let serie = r.store.leben().serie;
+    let full = |r: &Rig| lock(&r.core.shared().view).status.wear.full;
+    tell(&mut r, true).unwrap_err();
+    assert_eq!((r.core.wear().totals.gray, full(&r)), (1, 701), "die Anzeige rechnet mit, der eigene Zähler nicht");
+
+    tell(&mut r, false).unwrap();
+    assert_eq!((full(&r), r.store.wear().totals), (0, Counts::default()));
+    r.run(Duration::from_secs(60));
+    assert_eq!((r.shown.len(), full(&r)), (2, 1), "ein frisches Bild auf dem neuen Display");
+    let l = r.store.leben();
+    assert!(l.serie != serie && l.beginn == eink_core::leben::Beginn::Display);
+
+    // Auch nach einem Neustart noch rückgängig, das neue Bild kommt dazu.
+    let diary = |r: &Rig| r.store.diary().periods.values().filter_map(|p| Some(p.get("panel_full")?.n)).sum::<u64>();
+    let mut r = r.restart(true);
+    let counted = diary(&r);
+    tell(&mut r, true).unwrap();
+    assert_eq!((full(&r), r.core.wear().totals.gray, r.store.wear().totals.gray), (702, 2, 2));
+    assert_eq!((r.store.leben().serie, diary(&r)), (serie, counted));
+    assert_eq!(tell(&mut r, true).unwrap_err().code, "vorbei");
+}
+
+/// Neue Karte: `wear.json` und `leben.json` fehlen, der Server bringt den Rest.
+#[test]
+fn a_new_card_starts_a_series_of_its_own() {
+    let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
+    r.store.leben_start().unwrap();
+    r.hours(1);
+    let old = r.store.leben();
+    // Zurücksetzen behält beide Dateien: dieselbe Zählung geht weiter.
+    let r = r.restart(true);
+    r.store.leben_start().unwrap();
+    assert_eq!((&r.store.leben().serie, r.store.leben().starts), (&old.serie, 2));
+    let card = Rig::new("2027-03-02T10:00:00+01:00", text("Hallo"));
+    card.store.leben_start().unwrap();
+    let new = card.store.leben();
+    assert!(new.serie != old.serie && new.serie.len() == 32 && new.beginn == eink_core::leben::Beginn::Karte);
+}
+
 #[test]
 fn swapped_panel_starts_a_new_counter() {
     let mut r = Rig::new("2027-03-01T10:00:00+01:00", text("Hallo"));
@@ -399,6 +534,7 @@ fn swapped_panel_starts_a_new_counter() {
     r.run(Duration::from_secs(10));
     assert_eq!(r.core.wear().totals.gray, 1, "nur das neue Bild");
     assert_eq!(r.shown.len(), 2);
+    assert_eq!(r.store.leben().beginn, eink_core::leben::Beginn::Display);
     let old = std::fs::read_dir(&r.dir).unwrap().flatten();
     assert_eq!(old.filter(|f| f.file_name().to_string_lossy().starts_with("wear-")).count(), 1);
 }
@@ -794,4 +930,105 @@ fn an_override_from_before_the_power_cut_waits_for_the_time() {
     r.clock.set_from_phone(r.clock.now()).unwrap();
     r.run(Duration::from_secs(60));
     assert!(lock(&r.core.shared().view).status.override_.is_some());
+}
+
+/// Uhr, Wetter und Termine auf Weiß, daneben ein Foto; `weather` ist das Feld
+/// des Wetters.
+fn day_page(clock: bool, weather: [i32; 4]) -> Vec<Element> {
+    let el = |id: &str, kind: &str, b: [i32; 4], p: serde_json::Value| {
+        json!({"id": id, "type": kind, "x": b[0], "y": b[1], "width": b[2], "height": b[3], "rotation": 0,
+            "zIndex": if kind == "image" { 0 } else { 1 }, "locked": false, "visible": true, "properties": p})
+    };
+    let mut all = vec![
+        el("f", "image", [420, 0, 380, 480], json!({"image": "berge.png"})),
+        el("w", "widget_weather", weather, json!({"layout": "standard", "fontSize": 30, "latitude": 52.5, "longitude": 13.4})),
+        el("k", "widget_calendar", [10, 250, 390, 220], json!({"icalUrl": "https://example.org/k.ics", "fontSize": 24})),
+    ];
+    if clock {
+        all.push(el("u", "widget_clock", [10, 10, 390, 120], json!({"layout": "digital_large", "tickMinutes": 5, "fontSize": 90})));
+    }
+    serde_json::from_value(json!(all)).unwrap()
+}
+
+/// 24 Stunden ab `at`, mittags rückt ein Termin.
+fn day(at: &str, page: Vec<Element>, quiet: bool) -> Rig {
+    let mut r = Rig::new(at, page);
+    r.store.edit_prefs(|p| p.clock_quiet = quiet).unwrap();
+    let photo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/media/berge.png");
+    let to = r.store.dir().join("uploaded_images");
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::copy(photo, to.join("berge.png")).unwrap();
+    r.hours(4);
+    r.dentist = 16 * 60;
+    r.hours(20);
+    println!("voll {} teil {} {:?}", r.fulls().len(), r.shown.len() - r.fulls().len(), r.fulls());
+    println!("aufgewacht {}, abgerufen {}", r.wakes, r.fetched.len());
+    r
+}
+
+#[test]
+fn a_day_with_weather_and_calendar_beside_a_photo() {
+    for quiet in [false, true] {
+        let r = day("2027-03-01T10:07:00+01:00", day_page(true, [10, 140, 390, 100]), quiet);
+        let fulls = r.fulls();
+        // Nur der Stundentakt der Uhr, nachts Anfang und Ende ihrer Ruhe.
+        let odd: Vec<_> = fulls[1..].iter().filter(|t| !t.ends_with(":00:00")).collect();
+        assert!(odd.is_empty(), "{odd:?}");
+        assert_eq!(fulls.len(), if quiet { 19 } else { 25 }, "{fulls:?}");
+        // Daten gehen mit der Uhr hinaus, nie allein dazwischen.
+        let alone = r.shown[2..].iter().filter(|s| !quiet || ("06:00".."23:00").contains(&&s.0[4..9]));
+        for (t, ..) in alone {
+            assert!(t.ends_with(":00") && ["0", "5"].contains(&&t[8..9]), "{t}");
+        }
+        let mut row = 0;
+        for (_, how, _) in &r.shown {
+            row = if *how == How::Full { 0 } else { row + 1 };
+            assert!(row <= 11);
+        }
+    }
+}
+
+#[test]
+fn a_day_without_a_clock_changes_its_data_at_once() {
+    let r = day("2027-03-01T10:07:00+01:00", day_page(false, [10, 140, 390, 100]), true);
+    assert!(r.fulls().len() <= 4, "{:?}", r.fulls());
+    assert!(r.shown.len() >= 24, "{:?}", r.shown);
+    assert!(r.wakes <= 7 * 24, "{} Aufwachvorgänge", r.wakes);
+}
+
+#[test]
+fn weather_on_a_photo_waits_for_the_next_full_image() {
+    let over = [430, 100, 340, 120];
+    let r = day("2027-03-01T10:07:00+01:00", day_page(true, over), false);
+    let fulls = r.fulls();
+    assert_eq!(fulls.len(), 25, "{fulls:?}");
+    assert!(fulls[1..].iter().all(|t| t.ends_with(":00:00")), "{fulls:?}");
+
+    // Ohne Uhr höchstens eine Stunde später, ohne sich im Kreis zu drehen.
+    let r = day("2027-03-01T10:07:00+01:00", day_page(false, over), true);
+    assert!(r.fulls().len() <= 25, "{:?}", r.fulls());
+    assert!(r.wakes <= 8 * 24, "{} Aufwachvorgänge", r.wakes);
+}
+
+#[test]
+fn a_changed_design_does_not_wait() {
+    let mut r = Rig::new("2027-03-01T10:07:00+01:00", day_page(true, [10, 140, 390, 100]));
+    r.run(Duration::from_secs(1500));
+    let mut e = day_page(true, [10, 140, 390, 100]);
+    e[1].properties.insert("fontSize".into(), 50.into());
+    let id = r.store.active_id().unwrap();
+    r.store.update_design(&id, DesignPatch { elements: Some(e), ..DesignPatch::default() }, r.clock.now()).unwrap();
+    let n = r.fulls().len();
+    r.core.handle(Msg::Changed(Change::Design(id)));
+    r.run(Duration::from_secs(25));
+    assert_eq!(r.fulls().len(), n + 1, "{:?}", r.shown);
+}
+
+#[test]
+fn data_shown_without_a_clock_survives_a_crash() {
+    let mut r = Rig::new("2027-03-01T10:07:00+01:00", day_page(false, [10, 140, 390, 100]));
+    r.hours(3);
+    assert!(matches!(r.shown.last().unwrap().1, How::Partial(_)));
+    let saved = r.store.last_frame().unwrap();
+    assert_eq!(Some(&saved), r.frame.as_deref());
 }

@@ -185,7 +185,6 @@ impl Clock for SystemClock {
         Ok(())
     }
 
-    #[allow(clippy::wrong_self_convention)]
     fn from_phone(&self) -> bool {
         self.phone().is_some()
     }

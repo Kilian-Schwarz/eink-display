@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use eink_core::{Engine, FakePeers, PanelMode};
 use serde_json::{json, Value};
 
@@ -11,6 +13,8 @@ fn frames_need_a_session_and_hide_documents() {
     for (method, path) in [
         ("GET", "/api/frames"),
         ("POST", "/api/frames/search"),
+        ("POST", "/api/frames/allow"),
+        ("DELETE", "/api/frames/allow"),
         ("POST", "/api/frames/pair"),
         ("DELETE", "/api/frames/pair"),
         ("POST", "/api/frames/pair/code"),
@@ -29,6 +33,26 @@ fn frames_need_a_session_and_hide_documents() {
     assert!(!r.text().contains("geheim"), "{}", r.text());
     let found: Value = serde_json::from_str(&s.call("POST", "/api/frames/search", json!({})).text()).unwrap();
     assert_eq!(found["found"][0]["name"], "Flur");
+}
+
+#[test]
+fn letting_a_frame_in_takes_a_signed_in_person() {
+    let s = Server::signed_in();
+    let left = |m: &str| serde_json::from_str::<Value>(&s.call(m, "/api/frames/allow", json!({})).text()).unwrap()["allowed_s"].clone();
+    assert_eq!((left("POST"), left("DELETE")), (json!(600), json!(0)));
+}
+
+#[test]
+fn a_new_password_renews_the_keys_of_all_frames() {
+    let mut s = Server::signed_in();
+    let peers = Arc::new(FakePeers::default());
+    s.state.peers = peers.clone();
+    s.reload();
+    s.sign_in();
+    let renewed = || peers.calls.lock().unwrap().iter().filter(|c| *c == "renew").count();
+    let set = |old: &str| s.call("POST", "/api/auth/password", json!({ "old": old, "new": "neu-neu-neu" })).status;
+    assert_eq!((set("falsch"), renewed()), (401, 0));
+    assert_eq!((set(PASSWORD), renewed()), (200, 1));
 }
 
 #[test]

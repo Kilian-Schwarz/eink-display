@@ -158,6 +158,9 @@ pub struct Frames {
     pub peers: Vec<PeerStatus>,
     pub lost: Vec<Lost>,
     pub pairing: Option<Pairing>,
+    /// So lange darf sich noch ein anderer Rahmen verbinden, 0 = gar nicht.
+    #[serde(default)]
+    pub allowed_s: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +203,8 @@ pub enum PeerError {
     Unknown,
     /// Gerade nicht möglich, etwa weil schon gekoppelt wird.
     Busy,
+    /// Am anderen Rahmen hat niemand „Verbinden erlauben“ gedrückt.
+    NotAllowed,
     Io,
 }
 
@@ -215,6 +220,11 @@ pub trait Peers: Send + Sync {
     fn pair_code(&self, code: &str) -> Result<Pairing, PeerError>;
     fn pair_keep(&self, keep: Keep) -> Result<Pairing, PeerError>;
     fn pair_cancel(&self);
+    /// Lässt zehn Minuten lang einen anderen Rahmen anfragen, oder nicht mehr.
+    /// Antwort: Restzeit in Sekunden.
+    fn allow(&self, on: bool) -> u32;
+    /// Neue gemeinsame Schlüssel mit allen Partnern, etwa nach einem neuen Passwort.
+    fn renew(&self);
     fn unpair(&self, id: &str) -> Result<(), PeerError>;
     fn restore_lost(&self, id: u32) -> Result<(), PeerError>;
     /// Hinweis weggetippt.
@@ -315,6 +325,7 @@ mod fake {
                     doc: Some(serde_json::json!({ "geheim": true })),
                 }],
                 pairing: None,
+                allowed_s: 0,
             }
         }
         fn search(&self) -> Vec<FrameCard> {
@@ -352,6 +363,13 @@ mod fake {
         }
         fn pair_cancel(&self) {
             self.note("cancel".into());
+        }
+        fn allow(&self, on: bool) -> u32 {
+            self.note(format!("allow {on}"));
+            if on { 600 } else { 0 }
+        }
+        fn renew(&self) {
+            self.note("renew".into());
         }
         fn unpair(&self, id: &str) -> Result<(), PeerError> {
             self.note(format!("unpair {id}"));

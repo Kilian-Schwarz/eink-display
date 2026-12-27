@@ -189,7 +189,7 @@ fn read_black(levels: &[u8], w: Window) -> Vec<u8> {
 
 /// The reverse of [`read_black`].
 fn write_black(levels: &mut [u8], w: Window, black: &[u8]) {
-    let double = |n: u8| (0..4).fold(0, |v, i| (v << 2) | ((n >> (3 - i) & 1) * 3));
+    let double = |n: u8| (0..4).fold(0, |v, i| (v << 2) | (((n >> (3 - i)) & 1) * 3));
     let mut from = black.iter();
     for y in w.y0..w.y1 {
         let row = &mut levels[y * ROW + w.x0 / 4..y * ROW + w.x1 / 4];

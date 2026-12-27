@@ -1,5 +1,6 @@
 // Warteschlange zum Hochladen: ein Bild nach dem anderen. Sie lebt weiter, auch wenn man den Bereich wechselt.
 import { api, errorText, isAborted, url, reach } from '../core/api.js';
+import { can } from '../core/basis.js';
 import { h, fill, icon, announce } from '../core/dom.js';
 import { plural, shorten } from '../core/format.js';
 import { button, buttonRow, disclosure, notice, progress } from '../core/ui.js';
@@ -120,7 +121,7 @@ function itemRow(item, bars) {
       item.warnings.map((w) => h('span', { class: 'photos-zeile__hinweis' }, icon('triangle-alert', { size: 16 }), HINTS[w] || w)),
       bar),
     item.state === 'fehler' && button({ label: 'Nochmal', small: true, icon: 'refresh-cw', onClick: () => retry([item]) }),
-    item.state === 'fertig' && item.warnings.includes('duplicate') && button({
+    item.state === 'fertig' && item.warnings.includes('duplicate') && can('DELETE /api/media/images/{f}') && button({
       label: 'Kopie entfernen', small: true, busy: 'Wird entfernt',
       onClick: async () => {
         await api.delete(url`/api/media/images/${item.stored}`);

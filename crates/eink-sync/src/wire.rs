@@ -46,6 +46,9 @@ pub enum PeerMsg {
     Sources { keys: Vec<SourceKey>, fresh_since: jiff::Timestamp },
     /// "Übernimm meine Inhalte", nur direkt nach dem Koppeln.
     Adopt,
+    /// Neuer gemeinsamer Schlüssel. Ältere Fassungen antworten `bad_message`,
+    /// dann bleibt der bisherige.
+    Rekey { pk: String },
     Bye,
 }
 
@@ -73,6 +76,7 @@ pub enum PeerReply {
     /// So viel der Datei liegt schon da.
     Have { size: u64 },
     Sources { found: Vec<(SourceKey, Fetched)> },
+    Rekeyed { pk: String },
     Refused { code: String },
 }
 

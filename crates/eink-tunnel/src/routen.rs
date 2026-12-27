@@ -1,0 +1,178 @@
+//! Was von unterwegs geht. Server und Rahmen prüfen beide gegen diese Liste;
+//! was hier fehlt, gibt es nur zu Hause.
+
+/// Recht einer Person an einem Rahmen, aufsteigend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Recht {
+    Ansehen,
+    Aendern,
+}
+
+/// Was der Rahmen darauf antworten darf. Den Inhaltstyp setzt der Server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Inhalt {
+    Json,
+    /// PNG oder JPEG, siehe [`crate::bild`].
+    Bild,
+}
+
+impl Inhalt {
+    pub const fn hoechstens(self) -> u64 {
+        match self {
+            Inhalt::Json => 4 << 20,
+            Inhalt::Bild => 12 << 20,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Route {
+    pub methode: &'static str,
+    /// Wie in `eink_web::api::router`.
+    pub pfad: &'static str,
+    pub recht: Recht,
+    pub inhalt: Inhalt,
+    /// Größte Anfrage in Bytes.
+    pub anfrage: u64,
+}
+
+const KB: u64 = 1 << 10;
+/// Ein Foto (der Rahmen nimmt 10 MB) samt Rand des Formulars.
+pub const FOTO: u64 = 11 << 20;
+
+const fn sehen(pfad: &'static str) -> Route {
+    Route { methode: "GET", pfad, recht: Recht::Ansehen, inhalt: Inhalt::Json, anfrage: 0 }
+}
+
+const fn bild(pfad: &'static str) -> Route {
+    Route { methode: "GET", pfad, recht: Recht::Ansehen, inhalt: Inhalt::Bild, anfrage: 0 }
+}
+
+const fn tun(methode: &'static str, pfad: &'static str, anfrage: u64) -> Route {
+    Route { methode, pfad, recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage }
+}
+
+pub static ROUTEN: &[Route] = &[
+    sehen("/api/status"),
+    sehen("/api/panel"),
+    sehen("/api/leben"),
+    bild("/api/shown.png"),
+    sehen("/api/thumbs"),
+    bild("/api/thumbs/image"),
+    sehen("/api/photos"),
+    bild("/api/media/images/thumb/{f}"),
+    bild("/api/photos/{f}/panel.png"),
+    bild("/image/{f}"),
+    sehen("/api/albums"),
+    sehen("/api/trash"),
+    sehen("/api/designs"),
+    sehen("/api/page-folders"),
+    sehen("/api/plan"),
+    sehen("/api/plan/timeline"),
+    tun("POST", "/api/photos", FOTO),
+    tun("PATCH", "/api/photos/{f}", 64 * KB),
+    tun("POST", "/api/photos/bulk", 256 * KB),
+    tun("POST", "/api/trash/{f}/restore", KB),
+    tun("POST", "/api/albums", 16 * KB),
+    tun("PATCH", "/api/albums/{id}", 16 * KB),
+    tun("POST", "/api/show_now", 16 * KB),
+    tun("DELETE", "/api/show_now", KB),
+    tun("PUT", "/api/plan", 512 * KB),
+];
+
+/// Ein Pfadteil, der für einen Platzhalter stehen darf: entschlüsselt weder
+/// leer noch `.` oder `..`, ohne Schrägstriche und Steuerzeichen.
+fn teil(t: &str) -> bool {
+    let b = t.as_bytes();
+    let mut klar = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' => {
+                let zahl = b.get(i + 1..i + 3).filter(|z| z.iter().all(u8::is_ascii_hexdigit)).and_then(|z| std::str::from_utf8(z).ok());
+                let Some(z) = zahl.and_then(|z| u8::from_str_radix(z, 16).ok()) else { return false };
+                klar.push(z);
+                i += 3;
+            }
+            c if c.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@".contains(&c) => {
+                klar.push(c);
+                i += 1;
+            }
+            _ => return false,
+        }
+    }
+    // Ein `%` im Klartext könnte beim nächsten Entschlüsseln etwas anderes werden.
+    (1..=255).contains(&klar.len())
+        && klar != b"."
+        && klar != b".."
+        && !klar.iter().any(|c| c.is_ascii_control() || b"/\\%".contains(c))
+        && std::str::from_utf8(&klar).is_ok()
+}
+
+fn passt(muster: &str, pfad: &str) -> bool {
+    let (mut m, mut p) = (muster.split('/'), pfad.split('/'));
+    loop {
+        match (m.next(), p.next()) {
+            (None, None) => return true,
+            (Some(m), Some(p)) if m.starts_with('{') && teil(p) => {}
+            (Some(m), Some(p)) if m == p => {}
+            _ => return false,
+        }
+    }
+}
+
+/// Die Route zu einer Anfrage, `None` bei allem, was nur zu Hause geht.
+/// `pfad` ohne Abfrageteil und ohne `/r/<kennung>`. HEAD gibt es nicht.
+pub fn finden(methode: &str, pfad: &str) -> Option<&'static Route> {
+    ROUTEN.iter().find(|r| r.methode == methode && pfad.len() <= 1024 && passt(r.pfad, pfad))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_route_finds_itself_and_only_reading_is_free() {
+        for (i, r) in ROUTEN.iter().enumerate() {
+            let pfad = r.pfad.replace("{f}", "sommer%20am%20See.jpg").replace("{id}", "a1");
+            let g = finden(r.methode, &pfad).unwrap();
+            assert!(std::ptr::eq(g, &ROUTEN[i]), "{pfad} trifft {}", g.pfad);
+            assert_eq!(r.recht == Recht::Ansehen, r.methode == "GET", "{}", r.pfad);
+            assert_eq!(r.anfrage == 0, r.methode == "GET", "{}", r.pfad);
+        }
+    }
+
+    #[test]
+    fn the_rest_stays_at_home() {
+        for (m, p) in [
+            ("GET", "/"),
+            ("GET", "/settings"),
+            ("GET", "/api/designs/a1"),
+            ("GET", "/api/prefs"),
+            ("PUT", "/api/designs/a1"),
+            ("POST", "/api/render"),
+            ("POST", "/api/widget_content"),
+            ("POST", "/api/trash/erase"),
+            ("DELETE", "/api/trash"),
+            ("POST", "/api/device/power_off"),
+            ("POST", "/api/panel/choose"),
+            ("PATCH", "/api/zentrale"),
+            ("POST", "/leitung/vorstellen"),
+            ("HEAD", "/api/status"),
+            ("get", "/api/status"),
+            ("GET", "/api/status/"),
+            ("GET", "//api/status"),
+        ] {
+            assert!(finden(m, p).is_none(), "{m} {p}");
+        }
+    }
+
+    #[test]
+    fn no_way_around_through_the_path() {
+        for f in ["", ".", "..", "%2e%2e", "%2E.", "a%2fb", "a%5Cb", "a%00", "%252e%252e", "%", "%2", "%zz", "a?b", "a#b", "a b", "%ff"] {
+            assert!(finden("GET", &format!("/image/{f}")).is_none(), "{f}");
+        }
+        assert!(finden("GET", &format!("/image/{}", "a".repeat(256))).is_none());
+        assert!(finden("GET", "/image/gr%C3%BCn.jpg").is_some());
+    }
+}

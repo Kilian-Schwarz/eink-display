@@ -5,8 +5,15 @@
 //! Rollen: Die Zentrale stellt die Anfragen, der Rahmen beantwortet sie
 //! ([`frame`]). Die Zentrale selbst gehört nicht zu diesem Projekt. Einen Befehlskanal gibt es nicht.
 
+pub mod anmeldung;
+pub mod bild;
+pub mod fehler;
+pub mod link;
 pub mod login;
 pub mod pipe;
+pub mod routen;
+pub mod server;
+pub mod stand;
 
 #[cfg(feature = "frame")]
 pub mod frame;
@@ -26,6 +33,9 @@ pub const PATH: &str = "/v1";
 /// Kopf, in dem die Zentrale dem Rahmen den Absender nennt. Sie entfernt ihn
 /// aus jeder Anfrage, bevor sie ihn setzt; der Rahmen liest ihn nur hier.
 pub const SENDER: HeaderName = HeaderName::from_static("x-eink-sender");
+/// Kopf mit der Sitzung, die der Rahmen diesem Browser gegeben hat. Der Server
+/// entfernt ihn aus jeder Browseranfrage und setzt ihn aus dem Cookie.
+pub const SITZUNG: HeaderName = HeaderName::from_static("x-eink-sitzung");
 
 /// Entfernt Köpfe, die nur für eine Verbindung gelten (RFC 9110, 7.6.1).
 pub fn strip_hop_headers(headers: &mut HeaderMap) {

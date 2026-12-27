@@ -329,7 +329,7 @@ pub async fn backup(State(ctx): State<Ctx>) -> ApiResult {
     let (tx, rx) = mpsc::channel(2);
     tokio::task::spawn_blocking(move || pump(from, tx));
     let mut response = Response::new(Body::new(Download(rx)));
-    let name = format!("attachment; filename=\"bilderrahmen-{}.tar\"", ctx.local_now().date());
+    let name = format!("attachment; filename=\"eink-display-{}.tar\"", ctx.local_now().date());
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-tar"));
     if let Ok(name) = HeaderValue::from_str(&name) {

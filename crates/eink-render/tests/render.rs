@@ -1228,3 +1228,94 @@ fn elements_appear_only_in_their_hours() {
     assert_eq!((ink(&r.frame), r.boxes[0].state), (None, BoxState::Hidden));
     assert_eq!(r.valid_until.unwrap().at, when("2026-12-29T05:00:00+01:00[Europe/Berlin]"));
 }
+
+/// Dieselbe Seite mit anderen Daten: heißer, ein Termin statt vieler.
+fn other_data(s: &mut Scene) {
+    let t = s.at.timestamp();
+    let mut w = weather();
+    (w.temp, w.code) = (-11.0, 61);
+    s.sources = std::mem::take(&mut s.sources)
+        .with(SourceKey::weather(52.52, 13.41).unwrap(), SourceData::Weather(w), t)
+        .with(SourceKey::Calendar { url: CALENDAR.into() }, SourceData::Calendar(events()[2..3].to_vec()), t);
+}
+
+fn data_page(photo: bool) -> Page {
+    let mut all = vec![
+        el("widget_weather", [20.0, 20.0, 300.0, 90.0], json!({"layout": "standard", "fontSize": 24, "color": "#777777"})),
+        el("widget_forecast", [20.0, 120.0, 360.0, 100.0], json!({"layout": "compact_row", "accentColor": "#999999"})),
+        turned(el("widget_calendar", [400.0, 240.0, 380.0, 200.0], json!({"icalUrl": CALENDAR, "fontSize": 18, "fit": "grow"})), 3.0),
+    ];
+    if photo {
+        all.insert(0, el("image", [0.0, 0.0, 800.0, 480.0], json!({"image": "see.png"})));
+    }
+    page(all)
+}
+
+#[test]
+fn new_data_stays_in_its_fields_in_pure_black_and_white() {
+    for upside_down in [false, true] {
+        let mut s = Scene::new(PanelMode::Gray4);
+        s.panel.rotate180 = upside_down;
+        let a = s.render(&data_page(false));
+        other_data(&mut s);
+        let b = s.render(&data_page(false));
+        assert!(a.live.is_empty() && a.still.is_some() && a.still == b.still);
+        assert_eq!((a.data.len(), b.data.len()), (3, 3));
+        let inside = |x: u32, y: u32| {
+            let has = |r: &Rect| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+            a.data.iter().chain(&b.data).any(has)
+        };
+        assert_ne!(a.frame.hash(), b.frame.hash());
+        for (i, (p, q)) in a.frame.pixels.iter().zip(&b.frame.pixels).enumerate() {
+            assert!([0, 3].contains(p) && [0, 3].contains(q), "Stufe {p} {q}");
+            assert!(p == q || inside(i as u32 % 800, i as u32 / 800), "Pixel {i}");
+        }
+    }
+}
+
+#[test]
+fn data_on_a_photo_gets_no_white_field() {
+    let mut s = Scene::new(PanelMode::Gray4);
+    s.media = media();
+    let r = s.render(&data_page(true));
+    let a = r.data[0];
+    let gray = (a.y..a.y + a.h).flat_map(|y| (a.x..a.x + a.w).map(move |x| (y * 800 + x) as usize));
+    let gray = gray.filter(|&i| [1, 2].contains(&r.frame.pixels[i])).count();
+    assert!(gray * 4 > (a.w * a.h) as usize, "nur {gray} graue Pixel");
+}
+
+#[test]
+fn the_fingerprint_knows_what_is_not_data() {
+    let mut s = Scene::new(PanelMode::Gray4);
+    s.media = media();
+    let still = |s: &Scene, e: Vec<Element>| s.render(&page(e)).still.unwrap();
+    let text = |t: &str| vec![el("text", [0.0, 0.0, 300.0, 50.0], json!({"text": t}))];
+    let image = |n: &str| vec![el("image", [0.0, 0.0, 300.0, 200.0], json!({"image": n}))];
+    let clock = || vec![el("widget_clock", [0.0, 0.0, 300.0, 50.0], json!({}))];
+    assert_ne!(still(&s, text("a")), still(&s, text("b")));
+    assert_ne!(still(&s, image("see.png")), still(&s, image("nacht.png")));
+    let now = still(&s, clock());
+    s.at = s.at.checked_add(10.minutes()).unwrap();
+    assert_eq!(still(&s, clock()), now);
+    s.quiet = true;
+    assert_ne!(still(&s, clock()), now);
+}
+
+#[test]
+fn data_waits_for_the_clock_on_its_page() {
+    // Um 15:32 beginnt ein Termin.
+    let mut s = mono();
+    s.at = zoned("2026-12-25T15:30:10[Europe/Berlin]");
+    let mut all = events();
+    all[1].when = EventTime::Timed {
+        start: when("2026-12-25T15:32[Europe/Berlin]"),
+        end: when("2026-12-25T15:33[Europe/Berlin]"),
+    };
+    s.sources = std::mem::take(&mut s.sources).with(SourceKey::Calendar { url: CALENDAR.into() }, SourceData::Calendar(all), s.at.timestamp());
+    let calendar = || el("widget_calendar", [20.0, 100.0, 380.0, 200.0], json!({"icalUrl": CALENDAR}));
+    let alone = s.render(&page(vec![calendar()])).valid_until.unwrap();
+    assert!(alone.at < when("2026-12-25T15:35[Europe/Berlin]") && alone.weight == Weight::Content, "{alone:?}");
+    let clock = el("widget_clock", [20.0, 20.0, 300.0, 60.0], json!({"tickMinutes": 30}));
+    let both = s.render(&page(vec![calendar(), clock])).valid_until.unwrap();
+    assert_eq!((both.at, both.weight), (when("2026-12-25T15:35[Europe/Berlin]"), Weight::Tick));
+}

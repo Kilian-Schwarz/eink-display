@@ -39,6 +39,7 @@ fn strangers() -> Arc<Net> {
 fn ask(net: &Arc<Net>) -> Arc<Node> {
     let b = net.node(1).unwrap();
     let to = net.devices[0].host.id.clone();
+    net.node(0).unwrap().allow(true);
     // Der Testlink kennt nur Kennungen, `:80` hängt das Koppeln an.
     let r = b.pair(&to, false, &mut PortLink(net.link(1))).unwrap();
     assert!(matches!(r, Pairing::Waiting { .. }));
@@ -274,6 +275,7 @@ fn codes_expire_and_are_rare() {
         assert!(net.devices[0].host.code.lock().unwrap().is_none());
     }
     let to = net.devices[0].host.id.clone();
+    net.node(0).unwrap().allow(true);
     assert_eq!(b.pair(&to, false, &mut link), Err(PeerError::TooMany), "höchstens 3 je Stunde");
     net.advance(3600 * 1000);
     for _ in 0..3 {
@@ -281,6 +283,7 @@ fn codes_expire_and_are_rare() {
         b.pair_cancel(&mut link);
     }
     net.advance(3600 * 1000);
+    net.node(0).unwrap().allow(true);
     assert_eq!(b.pair(&to, false, &mut link), Err(PeerError::TooMany), "höchstens 6 am Tag");
     // Wer am Rahmen steht, kann ihn neu starten und gleich koppeln.
     net.start(0);
@@ -297,6 +300,7 @@ fn one_code_at_a_time() {
     let a = net.node(0).unwrap();
     assert_eq!(a.on_pair(start(&card, &"09".repeat(32))), Err(PeerError::TooMany));
     net.advance(601_000);
+    a.allow(true);
     // Schlüssel, die jedes Ergebnis auf null zwingen, unbrauchbare Angaben.
     assert_eq!(a.on_pair(start(&card, &"00".repeat(32))), Err(PeerError::Unknown));
     assert_eq!(a.on_pair(start(&card, "kurz")), Err(PeerError::Unknown));
@@ -349,6 +353,7 @@ fn tampering_with_the_exchange_fails() {
         let net = strangers();
         let b = net.node(1).unwrap();
         let mut evil = Evil(PortLink(net.link(1)), what);
+        net.node(0).unwrap().allow(true);
         b.pair(&net.devices[0].host.id, false, &mut evil).unwrap();
         let r = b.pair_code(&code(&net), &mut evil);
         assert!(r.is_err(), "{what}: {r:?}");
@@ -548,4 +553,127 @@ fn adopt_is_refused_later() {
     assert!(node.frames().pairing.is_none());
     work(&net, 0);
     assert!(net.devices[0].host.disk().docs.contains_key("design/a"));
+}
+
+#[test]
+fn only_someone_who_was_let_in_gets_a_code() {
+    let net = strangers();
+    let (a, b) = (net.node(0).unwrap(), net.node(1).unwrap());
+    let to = net.devices[0].host.id.clone();
+    let mut link = PortLink(net.link(1));
+    let dark = || net.devices[0].host.code.lock().unwrap().is_none();
+    let card = net.devices[1].host.card();
+    let start = PairRequest::Start { proto: 1, from: card, pk: "09".repeat(32) };
+    assert_eq!(a.on_pair(start.clone()), Err(PeerError::NotAllowed));
+    assert!(dark());
+    assert_eq!((a.allow(true), a.frames().allowed_s), (600, 600));
+    net.advance(599_000);
+    assert_eq!(a.frames().allowed_s, 1);
+    net.advance(1_000);
+    assert_eq!((a.frames().allowed_s, a.on_pair(start.clone())), (0, Err(PeerError::NotAllowed)));
+    // Zurückgenommen gilt auch ein schon gezeigter Code nicht mehr.
+    ask(&net);
+    let shown = code(&net);
+    a.allow(false);
+    assert!(dark());
+    assert_eq!(b.pair_code(&shown, &mut link), Err(PeerError::Expired));
+    // Ein neues Passwort schließt die Tür ebenso.
+    ask(&net);
+    a.renew();
+    assert!(dark());
+    assert_eq!(a.on_pair(start.clone()), Err(PeerError::NotAllowed));
+    // Einmal erlaubt ist ein Rahmen, nicht mehrere.
+    ask(&net);
+    b.pair_code(&code(&net), &mut link).unwrap();
+    assert_eq!((a.frames().allowed_s, a.on_pair(start)), (0, Err(PeerError::NotAllowed)));
+    let _ = to;
+}
+
+fn keys(net: &Net, i: usize) -> Vec<serde_json::Value> {
+    let f: serde_json::Value = serde_json::from_slice(net.devices[i].host.disk().sync.as_ref().unwrap()).unwrap();
+    f["peers"].as_array().unwrap().clone()
+}
+
+/// Kopplung aus der Zeit vor den Schlüsselwechseln.
+fn old_pair() -> Arc<Net> {
+    let net = Net::new(3, 9);
+    net.couple(0, 1);
+    net.couple(0, 2);
+    net.couple(1, 2);
+    for i in 0..3 {
+        let host = &net.devices[i].host;
+        let mut f: serde_json::Value = serde_json::from_slice(host.disk().sync.as_ref().unwrap()).unwrap();
+        for p in f["peers"].as_array_mut().unwrap() {
+            ["renew", "pending", "mine"].iter().for_each(|k| drop(p.as_object_mut().unwrap().remove(*k)));
+        }
+        host.disk().sync = Some(serde_json::to_vec(&f).unwrap());
+        net.start(i);
+    }
+    net
+}
+
+#[test]
+fn a_new_password_or_a_parting_changes_the_keys() {
+    let net = old_pair();
+    let old = json!("11".repeat(32));
+    assert_eq!(net.exchange(0, 1), Some(Outcome::Same), "bestehende Kopplungen gelten weiter");
+    assert!(keys(&net, 0).iter().all(|p| p["key"] == old));
+    net.node(0).unwrap().renew();
+    assert_eq!(net.exchange(0, 1), Some(Outcome::Same));
+    let (mine, theirs) = (keys(&net, 0)[0]["key"].clone(), keys(&net, 1)[0]["key"].clone());
+    assert_eq!(mine, theirs);
+    assert_ne!(mine, old);
+    assert!(keys(&net, 0)[0].get("pending").is_none() && keys(&net, 1)[0].get("pending").is_none());
+    // Wer nur den alten Schlüssel hat, kommt nicht mehr hinein.
+    let (a, id) = (net.node(0).unwrap(), net.devices[1].host.id.clone());
+    let sealed = eink_sync::seal(&[0x11; 32], &eink_sync::crypto::request_aad(&id, &net.devices[0].host.id), b"{}");
+    assert!(matches!(a.on_message(&id, &sealed), Err(PeerError::Unknown)));
+    // Trennen von 2 erneuert den Schlüssel mit 1.
+    a.unpair(&net.devices[2].host.id, &mut net.link(0));
+    assert_eq!(net.exchange(0, 1), Some(Outcome::Same));
+    assert_ne!(keys(&net, 0)[0]["key"], mine);
+    assert_eq!(keys(&net, 0)[0]["key"], keys(&net, 1)[0]["key"]);
+}
+
+/// Stromausfall an jeder Stelle des Wechsels, auf beiden Seiten.
+#[test]
+fn changing_keys_survives_power_cuts() {
+    use std::sync::atomic::Ordering::SeqCst;
+    for who in 0..2 {
+        for cut in 0..8 {
+            let net = old_pair();
+            net.node(0).unwrap().renew();
+            net.devices[who].host.fuse.store(cut, SeqCst);
+            net.exchange(0, 1);
+            net.devices[who].host.fuse.store(-1, SeqCst);
+            net.start(who);
+            let mut last = None;
+            for _ in 0..3 {
+                last = (net.exchange(1, 0), net.exchange(0, 1)).into();
+            }
+            assert_eq!(last, Some((Some(Outcome::Same), Some(Outcome::Same))), "{who} {cut}");
+            assert_eq!(keys(&net, 0)[0]["key"], keys(&net, 1)[0]["key"], "{who} {cut}");
+        }
+    }
+}
+
+#[test]
+fn a_deadly_job_is_not_repeated_forever() {
+    for (tries, done) in [(2, true), (3, false)] {
+        let net = old_pair();
+        net.stop(0);
+        let step = json!({ "key": "design/neu", "doc": { "v": 1 }, "blob": null, "entry": null });
+        net.devices[0].host.disk().journal = Some(serde_json::to_vec(&json!({ "seq": 99, "steps": [step], "tries": tries })).unwrap());
+        net.start(0);
+        assert_eq!(net.devices[0].host.disk().docs.contains_key("design/neu"), done, "{tries}");
+    }
+    // Der Versuch steht auf der Karte, bevor er beginnt.
+    let net = old_pair();
+    net.stop(0);
+    let step = json!({ "key": "design/neu", "doc": { "v": 1 }, "blob": null, "entry": null });
+    net.devices[0].host.disk().journal = Some(serde_json::to_vec(&json!({ "seq": 99, "steps": [step] })).unwrap());
+    net.devices[0].host.fuse.store(1, std::sync::atomic::Ordering::SeqCst);
+    net.start(0);
+    let kept: serde_json::Value = serde_json::from_slice(net.devices[0].host.disk().journal.as_ref().unwrap()).unwrap();
+    assert_eq!(kept["tries"], 1);
 }

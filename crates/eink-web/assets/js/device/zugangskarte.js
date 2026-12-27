@@ -15,7 +15,7 @@ const steps = [
 function accessCard(config, secret) {
   const line = (name, value) => h('div', null, h('dt', null, name), h('dd', null, value));
   return h('div', { class: 'zugangskarte' },
-    h('h3', null, 'So kommst du an den Bilderrahmen'),
+    h('h3', null, 'So kommst du an den Rahmen'),
     h('div', { class: 'zugangskarte__oben' },
       secret ? qrImage(wifiText(config), `QR-Code für das WLAN ${config.ssid}`) : qrImage(ADDRESS, `QR-Code für die Adresse ${ADDRESS}`),
       h('p', null, secret ? 'Mit der Handykamera scannen, verbindet mit dem WLAN. Danach die Adresse im Browser öffnen.' : 'Erst das Handy mit dem WLAN verbinden, dann diesen Code scannen. Er öffnet die Seite des Rahmens.')),

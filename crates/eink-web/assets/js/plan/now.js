@@ -1,4 +1,5 @@
 // "Gerade": was läuft, anhalten, etwas anderes bis zu einem Zeitpunkt zeigen.
+import { can } from '../core/basis.js';
 import { h, fill, icon } from '../core/dom.js';
 import { choiceField, dateField, timeField } from '../core/fields.js';
 import { dayTime } from '../core/format.js';
@@ -72,11 +73,11 @@ export function nowCard(data, signal) {
       shown && h('p', null, override?.show?.hold ? `Angehalten${override.until ? ` bis ${dayTime(override.until)}` : ''}. Dieses Bild bleibt stehen.` : reasonText(shown.reason, { plan: data.plan, override })),
       next && !override && h('p', { class: 'plan-leise' }, `Nächster Wechsel: ${dayTime(next.at)}, ${pageTitle(next.page, data.catalog.designs, next.label)}`));
     const edit = shown && editTarget(shown.page, data.catalog.designs);
-    fill(actions,
+    fill(actions, can('POST /api/show_now') && [
       override && button({ label: 'Zurück zum Plan', icon: 'play', onClick: () => run(null) }),
       edit && button(edit),
       button({ label: 'Jetzt anzeigen bis …', icon: 'clock', onClick: show }),
-      !override && shown && button({ label: 'Anhalten', icon: 'pause', onClick: pause }));
+      !override && shown && button({ label: 'Anhalten', icon: 'pause', onClick: pause })]);
   };
   signal.addEventListener('abort', onStatus(draw), { once: true });
   draw(frame.status);

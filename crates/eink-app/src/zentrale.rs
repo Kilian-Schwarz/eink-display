@@ -1,17 +1,18 @@
-//! „Von unterwegs über die Zentrale“: Einstellung, Schlüssel und Zustand. Die
-//! Verbindung selbst hält `eink_tunnel::frame`, sie läuft auf dem Faden der
-//! Weboberfläche.
+//! „Von unterwegs nutzen“: Einstellung, Schlüssel und Zustand. Die Verbindung
+//! selbst hält `eink_tunnel::frame`, sie läuft auf dem Faden der Weboberfläche.
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eink_core::ports::PortError;
 use eink_core::store::{write_atomic, SECRET};
 use eink_core::{ZentralePort, ZentraleState, ZentraleStatus};
-use eink_tunnel::frame::{self, State, Target};
-use eink_tunnel::login::{hex, random, unhex, Identity, Refusal};
+use eink_tunnel::anmeldung::Nein;
+use eink_tunnel::frame::{self, Gedaechtnis, Lage, Target, Woher, Ziel};
+use eink_tunnel::login::{hex, random, unhex, Identity};
+use eink_tunnel::server::{Ausweis, AusweisFehler, Brief, SERVER, SERVER_RESERVE};
 use eink_web::Via;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -19,21 +20,41 @@ use tokio::sync::watch;
 use crate::engine::lock;
 
 pub const FILE: &str = "zentrale.json";
+/// Nach einem Umzug des Servers bleibt die alte Adresse so lange als Ausweg.
+const ALTE_ADRESSE_S: u64 = 30 * 24 * 3600;
 
-/// Inhalt der Datei. Fehlt sie, war die Verbindung nie an.
+#[cfg(feature = "betrieb")]
+const _: () = assert!(SERVER_RESERVE.is_some(), "Für den Betrieb muss SERVER_RESERVE in eink-tunnel/src/server.rs eingetragen sein.");
+
+/// Inhalt der Datei. Fehlt sie, war die Verbindung nie an. Fassung 1 gehörte
+/// zur alten Zentrale: Davon bleibt nur der Schlüssel.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Saved {
     version: u32,
+    /// Eingetragen und gewollt. Während des Einrichtens steht hier noch nein.
     an: bool,
+    /// Wie eingegeben, mit Port, wenn er nicht 443 ist. Leer: der ab Werk ausgewählte.
     server: String,
     /// Keim des Schlüssels in Hex. Verlässt den Rahmen nie.
     #[serde(default)]
     schluessel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ausweis: Option<Ausweis>,
+    /// Bisherige Adresse und bis wann sie noch gilt, Sekunden seit 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    alt: Option<(String, u64)>,
+    /// Stand vor „Neu verbinden“, solange noch niemand Ja gesagt hat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vorher: Option<Box<Saved>>,
 }
 
 impl Saved {
     fn seed(&self) -> Option<[u8; 32]> {
         unhex(&self.schluessel)
+    }
+
+    fn server(&self) -> &str {
+        if self.version < 2 || self.server.is_empty() { SERVER } else { &self.server }
     }
 }
 
@@ -41,10 +62,12 @@ pub struct Zentrale {
     path: PathBuf,
     beat: Duration,
     saved: Mutex<Saved>,
-    want: watch::Sender<Option<Target>>,
-    state: watch::Sender<State>,
-    /// Entsteht beim ersten Einschalten; vorher läuft nichts.
-    me: watch::Sender<Option<Arc<Identity>>>,
+    /// Solange richtet jemand ein, dann verbindet sich auch ein Rahmen ohne Haushalt.
+    bis: Mutex<Option<Instant>>,
+    will: watch::Sender<Option<Ziel>>,
+    lage: watch::Sender<Lage>,
+    /// Entsteht beim ersten Einrichten; vorher läuft nichts.
+    ich: watch::Sender<Option<Arc<Identity>>>,
 }
 
 /// Abstand der Lebenszeichen aus `EINK_ZENTRALE_TAKT`.
@@ -66,7 +89,7 @@ fn load(path: &Path) -> Saved {
         }
     };
     match serde_json::from_slice::<Saved>(&raw) {
-        Ok(s) if s.version == 1 && (s.schluessel.is_empty() || s.seed().is_some()) => s,
+        Ok(s) if matches!(s.version, 1 | 2) && (s.schluessel.is_empty() || s.seed().is_some()) => s,
         _ => {
             log::warn!("{FILE} ist beschädigt, die Verbindung bleibt aus");
             Saved::default()
@@ -74,41 +97,71 @@ fn load(path: &Path) -> Saved {
     }
 }
 
+fn jetzt() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 impl Zentrale {
     pub fn new(data: &Path, beat: Duration) -> Arc<Self> {
         let path = data.join(FILE);
         let saved = load(&path);
-        let me = saved.seed().map(|s| Arc::new(Identity::from_seed(&s)));
-        let want = target(&saved, beat).filter(|_| me.is_some());
-        Arc::new(Zentrale {
+        let ich = saved.seed().map(|s| Arc::new(Identity::from_seed(&s)));
+        let z = Zentrale {
             path,
             beat,
             saved: Mutex::new(saved),
-            want: watch::Sender::new(want),
-            state: watch::Sender::new(State::Off),
-            me: watch::Sender::new(me),
-        })
+            bis: Mutex::default(),
+            will: watch::Sender::new(None),
+            lage: watch::Sender::new(Lage::Aus),
+            ich: watch::Sender::new(ich),
+        };
+        let ziel = z.ziel(&lock(&z.saved));
+        z.will.send_replace(ziel);
+        Arc::new(z)
     }
 
     /// Hält die Verbindung, solange sie gewollt ist. Schläft ohne Wecker, bis
-    /// sie jemand zum ersten Mal einschaltet.
+    /// jemand den Rahmen zum ersten Mal einrichtet.
     pub async fn run(self: Arc<Self>, router: eink_web::Router) {
-        let mut me = self.me.subscribe();
-        let me = match me.wait_for(Option::is_some).await {
-            Ok(me) => me.clone(),
-            Err(_) => return,
-        };
-        let Some(me) = me else { return };
-        let serve = move |away: frame::Away, request| {
-            eink_web::answer_away(router.clone(), Via { host: away.host, sender: away.sender }, request)
-        };
+        let mut ich = self.ich.subscribe();
+        if ich.wait_for(Option::is_some).await.is_err() {
+            return;
+        }
+        let serve = move |w: Woher, request| eink_web::answer_away(router.clone(), Via { host: w.server, vorraum: w.vorraum }, request);
         let version = env!("CARGO_PKG_VERSION").to_string();
-        frame::run(self.want.subscribe(), self.state.clone(), me, version, frame::tls_config, serve).await;
+        let mut lage = self.lage.subscribe();
+        let eintragen = async {
+            let mut war = false;
+            loop {
+                let drin = matches!(*lage.borrow_and_update(), Lage::Verbunden { .. });
+                if drin {
+                    self.eingetragen();
+                } else if war && self.will.borrow().is_some() {
+                    crate::logbook::count("line_lost");
+                }
+                war = drin;
+                if lage.changed().await.is_err() {
+                    return;
+                }
+            }
+        };
+        let halten = async {
+            // Mit einem neuen Schlüssel beginnt auch die Verbindung von vorn.
+            loop {
+                let Some(jetzt) = ich.borrow_and_update().clone() else { return };
+                let laufen = frame::laufen(self.will.subscribe(), self.lage.clone(), jetzt, version.clone(), frame::tls_config, self.clone(), serve.clone());
+                tokio::select! {
+                    () = laufen => return,
+                    r = ich.changed() => if r.is_err() { return },
+                }
+            }
+        };
+        tokio::join!(halten, eintragen, self.aufraeumen());
     }
 
     /// Das Netz ist wieder da: nicht auf den nächsten Versuch warten.
     pub fn kick(&self) {
-        self.want.send_if_modified(|t| match t {
+        self.will.send_if_modified(|t| match t {
             Some(t) => {
                 t.kick += 1;
                 true
@@ -117,35 +170,148 @@ impl Zentrale {
         });
     }
 
+    fn richtet_ein(&self) -> bool {
+        lock(&self.bis).is_some_and(|b| b > Instant::now())
+    }
+
+    fn ziel(&self, saved: &Saved) -> Option<Ziel> {
+        if !(saved.version == 2 && saved.seed().is_some() && (saved.an || self.richtet_ein())) {
+            return None;
+        }
+        let t = Target::parse(saved.server(), self.beat)?;
+        Some(Ziel {
+            vorgabe: SERVER_RESERVE.filter(|_| t.host == SERVER).map(Into::into),
+            server: t.host,
+            port: t.port,
+            ausweich: saved.alt.as_ref().filter(|(_, bis)| *bis > jetzt()).map(|(a, _)| a.clone()),
+            beat: self.beat,
+            gemerkt: saved.ausweis.clone(),
+            kick: self.will.borrow().as_ref().map_or(0, |w| w.kick) + 1,
+        })
+    }
+
+    fn write(&self, saved: &mut Saved, new: Saved) -> Result<(), PortError> {
+        if *saved != new {
+            let text = serde_json::to_vec_pretty(&new).map_err(|e| failed(e.into()))?;
+            write_atomic(&self.path, &text, SECRET).map_err(failed)?;
+            *saved = new;
+        }
+        Ok(())
+    }
+
+    /// Der Server führt den Rahmen in einem Haushalt: ab jetzt auch nach einem Neustart.
+    fn eingetragen(&self) {
+        let mut saved = lock(&self.saved);
+        // Inzwischen ausgeschaltet: Dann bleibt es aus.
+        if saved.an || self.will.borrow().is_none() {
+            return;
+        }
+        let new = Saved { an: true, ..saved.clone() };
+        if self.write(&mut saved, new).is_ok() {
+            *lock(&self.bis) = None;
+        }
+    }
+
+    /// Bricht „Neu verbinden“ ab: Der alte Schlüssel gilt wieder.
+    fn zurueck(&self, saved: &mut Saved) -> bool {
+        let Some(alt) = saved.vorher.clone() else { return false };
+        if self.write(saved, *alt).is_err() {
+            return false;
+        }
+        *lock(&self.bis) = None;
+        self.wechseln(saved);
+        true
+    }
+
+    /// Wählt mit dem Schlüssel aus `saved` neu an.
+    fn wechseln(&self, saved: &Saved) {
+        self.lage.send_replace(Lage::Aus);
+        let ziel = self.ziel(saved);
+        self.will.send_replace(ziel);
+        self.ich.send_replace(saved.seed().map(|s| Arc::new(Identity::from_seed(&s))));
+    }
+
+    /// Nimmt ein „Neu verbinden“ zurück, das niemand zu Ende gebracht hat.
+    async fn aufraeumen(&self) {
+        let mut ich = self.ich.subscribe();
+        loop {
+            let offen = {
+                let mut saved = lock(&self.saved);
+                saved.vorher.is_some() && (self.richtet_ein() || !self.zurueck(&mut saved))
+            };
+            if offen {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            } else if ich.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     fn describe(&self, saved: &Saved) -> ZentraleStatus {
-        let (zustand, text, adresse) = match (&*self.state.borrow(), saved.an) {
-            (_, false) => (ZentraleState::Off, "", None),
-            (State::Off | State::Connecting, true) => (ZentraleState::Connecting, "", None),
-            (State::Connected { address }, true) => (ZentraleState::Connected, "", Some(address.clone())),
-            (State::Waiting { why }, true) => (ZentraleState::Waiting, *why, None),
-            (State::Refused(why), true) => (
-                ZentraleState::Refused,
-                match why {
-                    Refusal::Unbekannt => "Die Zentrale kennt diesen Rahmen noch nicht. Ihr Betreiber muss die Kennung eintragen.",
-                    Refusal::Gesperrt => "Der Betreiber der Zentrale hat diesen Rahmen gesperrt.",
-                    Refusal::Protokoll => "Rahmen und Zentrale verstehen sich nicht. Eine Seite braucht ein Update.",
-                },
-                None,
-            ),
+        let an = saved.an && saved.version == 2 || self.richtet_ein();
+        use ZentraleState as Z;
+        let (zustand, text) = match &*self.lage.borrow() {
+            _ if !an => (Z::Off, ""),
+            Lage::Aus | Lage::Waehlt => (Z::Connecting, ""),
+            Lage::Vorraum => (Z::Vorraum, ""),
+            Lage::Verbunden { .. } => (Z::Connected, ""),
+            Lage::Wartet { warum } => (Z::Waiting, *warum),
+            Lage::Abgelehnt(Nein::Gesperrt) => (Z::Refused, "Dieser Rahmen ist auf dem Server gesperrt. Zu Hause ändert sich nichts."),
+            Lage::Abgelehnt(Nein::ZuAlt) => (Z::Refused, "Der Rahmen braucht zuerst ein Update. Danach verbindet er sich von selbst."),
+            Lage::Abgelehnt(Nein::Voll) => (Z::Waiting, "Auf dem Server ist gerade kein Platz frei."),
+            Lage::Abgelehnt(Nein::Pause) => (Z::Waiting, "Der Server macht gerade Pause."),
+            Lage::Falsch(AusweisFehler::Unlesbar | AusweisFehler::Fremd | AusweisFehler::Veraltet) => {
+                (Z::Falsch, "Der Server hat sich nicht ausgewiesen. Es wurde nichts übertragen.")
+            }
+            Lage::Unbekannt => (Z::Unbekannt, "Der Server kennt diesen Rahmen nicht mehr. Richte ihn neu ein."),
         };
         ZentraleStatus {
-            an: saved.an,
-            server: saved.server.clone(),
-            kennung: self.me.borrow().as_ref().map(|m| m.id()).unwrap_or_default(),
+            an,
+            server: saved.server().into(),
+            vorgabe: SERVER.into(),
+            umstieg: saved.version == 1 && saved.an,
             zustand,
             text: text.into(),
-            adresse,
+            merkmal: saved.ausweis.as_ref().map(|a| a.reserve.chars().take(16).collect()),
         }
     }
 }
 
-fn target(saved: &Saved, beat: Duration) -> Option<Target> {
-    Target::parse(&saved.server, beat).filter(|_| saved.an)
+impl Gedaechtnis for Zentrale {
+    fn merken(&self, von: &Ziel, ausweis: &Ausweis) -> bool {
+        let mut saved = lock(&self.saved);
+        let gilt = |z: &Ziel| (&z.server, z.port, &z.gemerkt) == (&von.server, von.port, &von.gemerkt);
+        if !self.will.borrow().as_ref().is_some_and(gilt) {
+            return false;
+        }
+        let mut new = Saved { ausweis: Some(ausweis.clone()), ..saved.clone() };
+        if ausweis.adresse != von.server {
+            new.server = mit_port(&ausweis.adresse, von.port);
+            new.alt = Some((von.server.clone(), jetzt() + ALTE_ADRESSE_S));
+        }
+        if self.write(&mut saved, new).is_err() {
+            return false;
+        }
+        // Gilt ab dem nächsten Anwählen, diese Verbindung bleibt.
+        self.will.send_if_modified(|z| {
+            if let Some(z) = z {
+                z.gemerkt = Some(ausweis.clone());
+                if ausweis.adresse != z.server {
+                    z.ausweich = Some(std::mem::replace(&mut z.server, ausweis.adresse.clone()));
+                }
+            }
+            false
+        });
+        true
+    }
+
+    fn einrichten_bis(&self) -> Option<Instant> {
+        lock(&self.bis).filter(|b| *b > Instant::now())
+    }
+}
+
+fn mit_port(host: &str, port: u16) -> String {
+    if port == 443 { host.into() } else { format!("{host}:{port}") }
 }
 
 fn failed(e: io::Error) -> PortError {
@@ -158,47 +324,126 @@ impl ZentralePort for Zentrale {
         Ok(self.describe(&lock(&self.saved)))
     }
 
+    fn schluessel(&self) -> Option<String> {
+        self.ich.borrow().as_ref().map(|i| i.id())
+    }
+
+    fn hardware(&self) -> Option<String> {
+        eink_device::identity::serial().map(|s| eink_tunnel::stand::hardware(&s))
+    }
+
     fn set(&self, on: Option<bool>, server: Option<String>) -> Result<ZentraleStatus, PortError> {
         let mut saved = lock(&self.saved);
-        let mut new = Saved { version: 1, ..saved.clone() };
-        new.an = on.unwrap_or(new.an);
+        let mut new = saved.clone();
         if let Some(server) = server {
-            new.server = match Target::parse(&server, self.beat) {
-                Some(t) if t.port == 443 => t.host,
-                Some(t) => format!("{}:{}", t.host, t.port),
-                None if server.trim().is_empty() && !new.an => String::new(),
-                None => {
-                    return Err(PortError::new(400, "invalid", "Das ist keine Adresse einer Zentrale. Sie sieht aus wie geraete.rahmen.example."));
-                }
+            let name = match Target::parse(&server, self.beat) {
+                Some(t) => mit_port(&t.host, t.port),
+                None if server.trim().is_empty() => SERVER.into(),
+                None => return Err(PortError::new(400, "invalid", "Das ist keine Serveradresse. Sie sieht aus wie eink.meine-seite.example.")),
             };
+            if name != saved.server() {
+                if saved.an && saved.version == 2 || self.richtet_ein() {
+                    return Err(PortError::new(409, "first_off", "Trenne den Rahmen zuerst vom jetzigen Server."));
+                }
+                new = Saved { version: 2, an: false, server: name, ausweis: None, alt: None, ..new };
+            }
         }
-        if new.an && new.server.is_empty() {
-            return Err(PortError::new(400, "invalid", "Trage zuerst die Adresse der Zentrale ein."));
+        if let Some(on) = on {
+            if on && (new.version != 2 || new.schluessel.is_empty()) {
+                return Err(PortError::new(409, "setup_first", "Richte den Rahmen zuerst ein."));
+            }
+            // Ausschalten beendet auch ein „Neu verbinden“, sonst käme mit dem alten Schlüssel die Verbindung zurück.
+            let alt = if on { None } else { new.vorher.take() };
+            new = Saved { version: 2, an: on, ..alt.map_or(new, |v| *v) };
         }
-        if new.an && new.schluessel.is_empty() {
-            new.schluessel = hex(&random::<32>().map_err(failed)?);
-        }
+        let zurueck = new.schluessel != saved.schluessel;
         let changed = new.an != saved.an || new.server != saved.server;
-        if changed || new.schluessel != saved.schluessel {
-            let text = serde_json::to_vec_pretty(&new).map_err(|e| failed(e.into()))?;
-            write_atomic(&self.path, &text, SECRET).map_err(failed)?;
-            *saved = new;
+        self.write(&mut saved, new)?;
+        if on == Some(false) {
+            *lock(&self.bis) = None;
         }
-        if changed {
-            // Der alte Zustand gehört zum alten Ziel.
-            self.state.send_replace(if saved.an { State::Connecting } else { State::Off });
-            self.want.send_replace(target(&saved, self.beat));
-        } else if on == Some(true) && !matches!(*self.state.borrow(), State::Connected { .. }) {
+        if zurueck {
+            self.wechseln(&saved);
+        } else if changed || on == Some(false) {
+            self.lage.send_replace(if saved.an { Lage::Waehlt } else { Lage::Aus });
+            let ziel = self.ziel(&saved);
+            self.will.send_replace(ziel);
+        } else if on == Some(true) && !matches!(*self.lage.borrow(), Lage::Verbunden { .. }) {
             // Sofort sichtbar, sonst zeigt die Oberfläche bis zur nächsten Nachfrage den alten Grund.
-            self.state.send_replace(State::Connecting);
+            self.lage.send_replace(Lage::Waehlt);
             self.kick();
         }
-        if self.me.borrow().is_none() {
+        Ok(self.describe(&saved))
+    }
+
+    fn neuer_schluessel(&self) -> Result<(), PortError> {
+        let mut saved = lock(&self.saved);
+        if saved.vorher.is_some() || saved.schluessel.is_empty() {
+            return Ok(());
+        }
+        let schluessel = hex(&random::<32>().map_err(failed)?);
+        let new = Saved { version: 2, an: false, schluessel, vorher: Some(Box::new(saved.clone())), ..saved.clone() };
+        self.write(&mut saved, new)?;
+        // Vor dem Wechsel, sonst räumt `aufraeumen` ihn gleich wieder weg.
+        *lock(&self.bis) = Some(Instant::now() + Duration::from_secs(60));
+        self.wechseln(&saved);
+        Ok(())
+    }
+
+    fn neuer_schluessel_gilt(&self) -> Result<(), PortError> {
+        let mut saved = lock(&self.saved);
+        let new = Saved { vorher: None, ..saved.clone() };
+        self.write(&mut saved, new)
+    }
+
+    fn einrichten(&self, sekunden: u32) -> Result<ZentraleStatus, PortError> {
+        let mut saved = lock(&self.saved);
+        let mut new = saved.clone();
+        if new.version != 2 {
+            // Von der alten Zentrale bleibt nur der Schlüssel.
+            new = Saved { version: 2, schluessel: new.schluessel, ..Saved::default() };
+        }
+        if new.schluessel.is_empty() {
+            new.schluessel = hex(&random::<32>().map_err(failed)?);
+        }
+        self.write(&mut saved, new)?;
+        *lock(&self.bis) = Some(Instant::now() + Duration::from_secs(sekunden.into()));
+        let laeuft = self.will.borrow().is_some() && matches!(*self.lage.borrow(), Lage::Waehlt | Lage::Vorraum | Lage::Verbunden { .. });
+        if !laeuft {
+            self.lage.send_replace(Lage::Waehlt);
+            let ziel = self.ziel(&saved);
+            self.will.send_replace(ziel);
+        }
+        if self.ich.borrow().is_none() {
             if let Some(seed) = saved.seed() {
-                self.me.send_replace(Some(Arc::new(Identity::from_seed(&seed))));
+                self.ich.send_replace(Some(Arc::new(Identity::from_seed(&seed))));
             }
         }
         Ok(self.describe(&saved))
+    }
+
+    fn ausweis(&self, brief: &str) -> Result<(), PortError> {
+        let falsch = || PortError::new(400, "falscher_ausweis", "Dieser Ausweis gehört nicht zum gemerkten Server.");
+        let von = self.will.borrow().clone().ok_or_else(falsch)?;
+        // Ohne gemerkten Ausweis wäre jeder recht, das entscheidet nur das Verbinden.
+        let gemerkt = von.gemerkt.as_ref().ok_or_else(falsch)?;
+        let brief: Brief = serde_json::from_str(brief).map_err(|_| falsch())?;
+        let neu = Ausweis::pruefen(&brief, Some(gemerkt), None).map_err(|_| falsch())?;
+        if self.merken(&von, &neu) { Ok(()) } else { Err(PortError::new(500, "internal", "Das ließ sich nicht speichern.")) }
+    }
+
+    fn einrichten_ende(&self) {
+        let mut saved = lock(&self.saved);
+        *lock(&self.bis) = None;
+        if self.zurueck(&mut saved) {
+            return;
+        }
+        if !saved.an {
+            self.lage.send_replace(Lage::Aus);
+            self.will.send_replace(None);
+        } else if *self.lage.borrow() == Lage::Vorraum {
+            self.kick();
+        }
     }
 }
 
@@ -219,57 +464,166 @@ mod tests {
         Zentrale::new(d, beat(""))
     }
 
+    fn ausweis(nummer: u32, adresse: &str) -> Ausweis {
+        Ausweis { nummer, adresse: adresse.into(), laufend: "1".repeat(64), reserve: "2".repeat(64) }
+    }
+
+    /// Als hätte der Server den Rahmen in einen Haushalt aufgenommen.
+    fn eingerichtet(d: &Path) -> Arc<Zentrale> {
+        let z = open(d);
+        z.einrichten(900).unwrap();
+        z.eingetragen();
+        z
+    }
+
     #[test]
-    fn nothing_exists_until_it_is_switched_on() {
+    fn nothing_exists_until_someone_sets_it_up() {
         let d = dir("aus");
         let z = open(&d);
-        assert_eq!(z.status().unwrap(), ZentraleStatus::default());
-        assert!(z.want.borrow().is_none() && z.me.borrow().is_none());
-        // Nur die Adresse eintragen erzeugt noch keinen Schlüssel.
-        z.set(None, Some(" https://Geraete.rahmen.example/ ".into())).unwrap();
-        assert!(z.me.borrow().is_none());
-        assert_eq!(z.set(None, None).unwrap().server, "geraete.rahmen.example");
+        let s = z.status().unwrap();
+        assert_eq!((s.an, s.server.as_str(), s.zustand, s.umstieg), (false, SERVER, ZentraleState::Off, false));
+        assert!(z.will.borrow().is_none() && z.schluessel().is_none() && !d.join(FILE).exists());
+        assert_eq!(z.set(Some(true), None).unwrap_err().code, "setup_first");
+        assert!(z.schluessel().is_none() && !d.join(FILE).exists());
+        // Einrichten verbindet, überlebt aber keinen Neustart, solange niemand Ja sagt.
+        assert!(z.einrichten(900).unwrap().an);
+        assert!(z.will.borrow().is_some());
+        assert!(open(&d).will.borrow().is_none());
+        z.einrichten_ende();
+        assert!(z.will.borrow().is_none() && !z.status().unwrap().an);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn starting_over_gets_a_new_key_only_with_a_yes() {
+        let d = dir("neuer-schluessel");
+        let z = eingerichtet(&d);
+        let alt = z.schluessel().unwrap();
+        let neu = || {
+            z.neuer_schluessel().unwrap();
+            z.einrichten(900).unwrap();
+            z.schluessel().unwrap()
+        };
+        let erster = neu();
+        assert_ne!(erster, alt);
+        assert_eq!(neu(), erster, "ein zweiter Link im selben Anlauf");
+        z.einrichten_ende();
+        assert_eq!(z.schluessel().unwrap(), alt, "abgebrochen: der bisherige Zugang bleibt");
+        assert!(z.will.borrow().is_some() && z.status().unwrap().an);
+        // Ausschalten mitten im Anlauf bleibt aus.
+        neu();
+        assert!(!z.set(Some(false), None).unwrap().an);
+        assert!(!z.zurueck(&mut lock(&z.saved)) && z.will.borrow().is_none());
+        assert_eq!(z.schluessel().unwrap(), alt);
+        z.set(Some(true), None).unwrap();
+        let zweiter = neu();
+        // Strom weg, bevor jemand Ja sagt.
+        let w = open(&d);
+        assert!(w.zurueck(&mut lock(&w.saved)));
+        assert_eq!(w.schluessel().unwrap(), alt);
+        w.neuer_schluessel().unwrap();
+        w.einrichten(900).unwrap();
+        w.neuer_schluessel_gilt().unwrap();
+        w.eingetragen();
+        w.einrichten_ende();
+        let fertig = w.schluessel().unwrap();
+        assert!(fertig != alt && fertig != zweiter);
+        let w = open(&d);
+        assert_eq!(w.schluessel().unwrap(), fertig);
+        assert!(!std::fs::read_to_string(d.join(FILE)).unwrap().contains("vorher"), "der alte Schlüssel ist weg");
         let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
     fn the_key_stays_the_same_and_private() {
         let d = dir("schluessel");
-        let z = open(&d);
-        assert_eq!(z.set(Some(true), None).unwrap_err().status, 400);
-        assert_eq!(z.set(Some(true), Some("10.0.0.1".into())).unwrap_err().status, 400);
-        assert!(!d.join(FILE).exists());
-        let on = z.set(Some(true), Some("geraete.rahmen.example".into())).unwrap();
-        assert!(on.an && on.kennung.len() == 64 && on.zustand == ZentraleState::Connecting);
+        let z = eingerichtet(&d);
+        let id = z.schluessel().unwrap();
         let file = d.join(FILE);
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-        assert!(!std::fs::read_to_string(&file).unwrap().contains(&on.kennung));
-        let off = z.set(Some(false), None).unwrap();
-        assert_eq!((off.zustand, off.kennung == on.kennung), (ZentraleState::Off, true));
-        assert!(z.want.borrow().is_none());
-        // Nach einem Neustart derselbe Rahmen, und er bleibt aus.
+        assert!(!std::fs::read_to_string(&file).unwrap().contains(&id));
+        assert!(open(&d).will.borrow().is_some(), "nach einem Neustart wieder verbunden");
+        assert_eq!(z.set(Some(false), None).unwrap().zustand, ZentraleState::Off);
         let z = open(&d);
-        assert_eq!(z.status().unwrap(), off);
-        assert_eq!(z.set(Some(true), None).unwrap().kennung, on.kennung);
-        assert!(open(&d).want.borrow().is_some());
+        assert!(z.will.borrow().is_none());
+        assert!(z.set(Some(true), None).unwrap().an);
+        assert_eq!(z.schluessel().unwrap(), id);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_frame_from_the_old_zentrale_keeps_its_key_and_waits() {
+        let d = dir("umstieg");
+        let alt = format!(r#"{{"version":1,"an":true,"server":"geraete.rahmen.example","schluessel":"{}"}}"#, "07".repeat(32));
+        std::fs::write(d.join(FILE), &alt).unwrap();
+        let z = open(&d);
+        let s = z.status().unwrap();
+        assert_eq!((s.umstieg, s.an, s.server.as_str()), (true, false, SERVER));
+        assert!(z.will.borrow().is_none());
+        // Bis jemand einrichtet, bleibt die alte Datei für den Rückweg.
+        assert_eq!(std::fs::read_to_string(d.join(FILE)).unwrap(), alt);
+        let s = z.einrichten(900).unwrap();
+        assert!(!s.umstieg && s.an);
+        assert_eq!(z.schluessel().unwrap(), Identity::from_seed(&[7; 32]).id());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn another_server_only_while_it_is_off() {
+        let d = dir("eigener");
+        let z = open(&d);
+        assert_eq!(z.set(None, Some("10.0.0.1".into())).unwrap_err().status, 400);
+        let s = z.set(None, Some(" https://Eink.Portal.example/ ".into())).unwrap();
+        assert_eq!((s.server.as_str(), s.an), ("eink.portal.example", false));
+        assert!(z.schluessel().is_none());
+        z.einrichten(900).unwrap();
+        let ziel = z.will.borrow().clone().unwrap();
+        assert!(ziel.vorgabe.is_none() && z.merken(&ziel, &ausweis(1, "eink.portal.example")));
+        z.eingetragen();
+        assert_eq!(z.status().unwrap().merkmal.unwrap(), "2".repeat(16));
+        assert_eq!(z.set(None, Some("anders.example".into())).unwrap_err().code, "first_off");
+        z.set(Some(false), None).unwrap();
+        // Leer heißt zurück zum vorausgewählten; der alte Ausweis ist vergessen.
+        let s = z.set(None, Some(String::new())).unwrap();
+        assert_eq!((s.server.as_str(), s.merkmal), (SERVER, None));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_move_is_kept_without_cutting_the_line() {
+        let d = dir("umzug");
+        let z = open(&d);
+        z.set(None, Some("eink.portal.example".into())).unwrap();
+        z.einrichten(900).unwrap();
+        let mut will = z.will.subscribe();
+        will.mark_unchanged();
+        let ziel = z.will.borrow().clone().unwrap();
+        assert!(z.merken(&ziel, &ausweis(2, "neu.portal.example")));
+        assert!(!will.has_changed().unwrap());
+        assert!(!z.merken(&ziel, &ausweis(3, "x.example")), "gehört zu einem alten Ziel");
+        z.eingetragen();
+        for z in [z, open(&d)] {
+            let w = z.will.borrow().clone().unwrap();
+            assert_eq!((w.server.as_str(), w.ausweich.as_deref(), w.gemerkt.unwrap().nummer), ("neu.portal.example", Some("eink.portal.example"), 2));
+        }
         let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
     fn trying_again_writes_nothing_and_keeps_a_good_connection() {
         let d = dir("nochmal");
-        let z = open(&d);
-        z.set(Some(true), Some("geraete.rahmen.example".into())).unwrap();
+        let z = eingerichtet(&d);
         std::fs::remove_file(d.join(FILE)).unwrap();
-        let kicks = || z.want.borrow().as_ref().unwrap().kick;
-        z.state.send_replace(State::Refused(Refusal::Gesperrt));
+        let kicks = || z.will.borrow().as_ref().unwrap().kick;
+        let vorher = kicks();
+        z.lage.send_replace(Lage::Abgelehnt(Nein::Gesperrt));
         assert_eq!(z.set(Some(true), None).unwrap().zustand, ZentraleState::Connecting);
-        assert_eq!(kicks(), 1);
-        z.state.send_replace(State::Connected { address: "k7q2m9.rahmen.example".into() });
-        assert_eq!(z.set(Some(true), None).unwrap().adresse.as_deref(), Some("k7q2m9.rahmen.example"));
-        assert_eq!(kicks(), 1);
+        assert_eq!(kicks(), vorher + 1);
+        z.lage.send_replace(Lage::Verbunden { kennung: "k7q2m9ac".into() });
+        assert_eq!(z.set(Some(true), None).unwrap().zustand, ZentraleState::Connected);
+        assert_eq!(kicks(), vorher + 1);
         z.kick();
-        assert_eq!(kicks(), 2);
+        assert_eq!(kicks(), vorher + 2);
         assert!(!d.join(FILE).exists());
         let _ = std::fs::remove_dir_all(d);
     }
@@ -277,8 +631,8 @@ mod tests {
     #[test]
     fn a_broken_file_means_off() {
         let d = dir("kaputt");
-        std::fs::write(d.join(FILE), r#"{"version":1,"an":true,"server":"geraete.rahmen.example","schluessel":"kurz"}"#).unwrap();
-        assert_eq!(open(&d).status().unwrap(), ZentraleStatus::default());
+        std::fs::write(d.join(FILE), r#"{"version":2,"an":true,"server":"eink.portal.example","schluessel":"kurz"}"#).unwrap();
+        assert!(!open(&d).status().unwrap().an);
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -293,17 +647,38 @@ mod tests {
     fn neither_backup_nor_reset_keeps_it() {
         use std::io::Read;
         let d = dir("weg");
-        let on = open(&d).set(Some(true), Some("geraete.rahmen.example".into())).unwrap();
+        let id = eingerichtet(&d).schluessel().unwrap();
         let secret = load(&d.join(FILE)).schluessel;
+        std::fs::write(d.join("unterwegs.json"), r#"{"version":1,"person":"geheime-person"}"#).unwrap();
         let mut all = Vec::new();
         crate::backup::backup_stream(&d).unwrap().read_to_end(&mut all).unwrap();
-        for text in [FILE, &secret, &on.kennung] {
+        for text in [FILE, "unterwegs.json", "geheime-person", &secret, &id] {
             assert!(!all.windows(text.len()).any(|w| w == text.as_bytes()), "{text}");
         }
-        assert!(String::from_utf8_lossy(&all).contains("Verbindung zur Zentrale"));
         std::fs::write(d.join("zuruecksetzen.json"), r#"{"keep_photos":true}"#).unwrap();
         assert!(eink_device::apply_pending_reset(&d).unwrap());
-        assert!(!d.join(FILE).exists());
+        assert!(!d.join(FILE).exists() && !d.join("unterwegs.json").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_new_identity_card_needs_the_reserve_key_we_know() {
+        let d = dir("ausweis");
+        let z = eingerichtet(&d);
+        let (reserve, fremd) = (Identity::from_seed(&[2; 32]), Identity::from_seed(&[3; 32]));
+        let karte = |nummer, adresse: &str, r: &Identity| Ausweis { reserve: r.id(), ..ausweis(nummer, adresse) };
+        let brief = |a: &Ausweis, r: &Identity| serde_json::to_string(&a.unterschreiben(r).unwrap()).unwrap();
+        // Noch nichts gemerkt: Über diesen Weg kommt auch nichts dazu.
+        let neu = karte(2, "neu.example", &reserve);
+        assert_eq!(z.ausweis(&brief(&neu, &reserve)).unwrap_err().code, "falscher_ausweis");
+        let von = z.will.borrow().clone().unwrap();
+        assert!(z.merken(&von, &karte(1, SERVER, &reserve)));
+        for schlecht in [brief(&karte(3, "x.example", &fremd), &fremd), brief(&neu, &fremd), "{}".into()] {
+            assert_eq!(z.ausweis(&schlecht).unwrap_err().code, "falscher_ausweis");
+        }
+        assert_eq!(z.status().unwrap().server, SERVER);
+        z.ausweis(&brief(&neu, &reserve)).unwrap();
+        assert_eq!(open(&d).status().unwrap().server, "neu.example");
         let _ = std::fs::remove_dir_all(d);
     }
 }

@@ -216,7 +216,7 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
     }
     let (title, second, hint) = match words {
         Words::Setup => ("Rahmen mit dem WLAN verbinden", "Einrichtung öffnen", "Öffnet sich meist von selbst, sonst:"),
-        Words::Own => ("Bilderrahmen ohne Internet nutzen", "Seite öffnen", "Oder im Browser eingeben:"),
+        Words::Own => ("Rahmen ohne Internet nutzen", "Seite öffnen", "Oder im Browser eingeben:"),
         Words::Code(_) => ("Passwort vergessen?", "Seite öffnen", "Oder im Browser eingeben:"),
     };
     let title = vec![Row::line(vec![bold(title)])];

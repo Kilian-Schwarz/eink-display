@@ -15,7 +15,10 @@ mod places;
 mod system;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod way_tests;
 mod text;
+mod way;
 mod weather;
 mod xml;
 
@@ -53,6 +56,12 @@ impl HttpFetcher {
             timeouts: Timeouts::default(),
             weather_url: WEATHER_URL.to_string(),
         }
+    }
+
+    #[cfg(test)]
+    fn with_http(mut self, http: http::Http) -> Self {
+        self.http = http;
+        self
     }
 
     /// Andere Zeitlimits, für Tests und sehr langsame Leitungen.

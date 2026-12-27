@@ -28,6 +28,10 @@ impl Identity {
     pub fn id(&self) -> String {
         hex(self.0.public_key().as_ref())
     }
+
+    pub(crate) fn sign(&self, text: &[u8]) -> String {
+        hex(self.0.sign(text).as_ref())
+    }
 }
 
 pub fn random<const N: usize>() -> io::Result<[u8; N]> {
@@ -95,7 +99,7 @@ fn signed(server: &str, nonce: &[u8; 32], takt: u16, version: &str) -> Vec<u8> {
     m
 }
 
-async fn send<S, T>(ws: &mut WebSocketStream<S>, v: &T) -> io::Result<()>
+pub(crate) async fn send<S, T>(ws: &mut WebSocketStream<S>, v: &T) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
     T: Serialize,

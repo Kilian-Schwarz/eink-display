@@ -1,5 +1,6 @@
 // "Was läuft wann": ein Tag, Abschnitt für Abschnitt mit echtem Panelbild und Grund.
 import { api, isAborted } from '../core/api.js';
+import { can } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { dateField } from '../core/fields.js';
 import { time } from '../core/format.js';
@@ -40,6 +41,7 @@ export function calendar(data, ctx) {
       const failed = h('div');
       hint(view, s.target, { signal: ctx.signal });
       const draw = () => {
+        if (!can('POST /api/render')) return;
         const slow = setTimeout(() => { state.hidden = false; }, 400);
         return renderPage('plan_at', { at: s.from, clientId: 'plan-kalender', signal: ctx.signal }).then((r) => { fill(failed); return view.show(r); })
           .catch((error) => { if (!isAborted(error) && error.status !== 409) fill(failed, problem(error, { title: 'Das genaue Bild klappt gerade nicht', retry: draw })); })
@@ -48,7 +50,7 @@ export function calendar(data, ctx) {
       draw();
       return [view, state, failed, h('p', null, describe(s))];
     },
-    actions: (d) => [button({ label: 'Schließen', onClick: () => d.close() }), s.reason.entry && button({ label: 'Eintrag ändern', kind: 'main', href: `#plan/${encodeURIComponent(s.reason.entry)}` })],
+    actions: (d) => [button({ label: 'Schließen', onClick: () => d.close() }), s.reason.entry && can('PUT /api/plan') && button({ label: 'Eintrag ändern', kind: 'main', href: `#plan/${encodeURIComponent(s.reason.entry)}` })],
   });
   const card = (s) => {
     const image = thumb(s.target, { alt: `Vorschau ${range(s)}: ${name(s)}`, signal: ctx.signal });

@@ -312,7 +312,7 @@ impl Host for AppHost {
         });
         FrameCard {
             id: self.id.clone(),
-            name: if name.trim().is_empty() { "Bilderrahmen".into() } else { name },
+            name: if name.trim().is_empty() { "E-Ink Display".into() } else { name },
             panel: PanelInfo {
                 model: display.kind.into(),
                 width: display.width,
@@ -363,10 +363,20 @@ impl Host for AppHost {
 
     fn apply(&self, puts: &[Put]) -> Vec<Result<Option<Doc>, StoreError>> {
         let own = |p: &Put| p.key == "override" || (p.key == "hass" && self.own_hass);
-        let rest: Vec<Put> = puts.iter().filter(|p| !own(p)).cloned().collect();
+        // Dieselbe Prüfung wie beim Hochladen. Ohne Datei liegt die Schrift schon da.
+        let broken: Vec<bool> = puts
+            .iter()
+            .map(|p| {
+                let blob = p.blob.as_deref().filter(|_| p.key.starts_with("font/")).and_then(|b| std::fs::read(b).ok());
+                blob.is_some_and(|b| eink_render::check_font(Arc::new(b)).is_err())
+            })
+            .collect();
+        let rest: Vec<Put> = puts.iter().zip(&broken).filter(|(p, broken)| !own(p) && !**broken).map(|(p, _)| p.clone()).collect();
         let mut done = self.store.sync_apply(&rest).into_iter();
         puts.iter()
-            .map(|p| match p.key.as_str() {
+            .zip(&broken)
+            .map(|(p, broken)| match p.key.as_str() {
+                _ if *broken => Err(StoreError::BadName),
                 "override" => self.put_over(p),
                 _ if own(p) => Ok(Some(no_hass())),
                 _ => done.next().unwrap_or(Err(StoreError::NotFound)),
@@ -539,6 +549,14 @@ impl Peers for Sync {
 
     fn pair_cancel(&self) {
         self.node().pair_cancel(&mut HttpLink::new());
+    }
+
+    fn allow(&self, on: bool) -> u32 {
+        self.node().allow(on)
+    }
+
+    fn renew(&self) {
+        self.node().renew();
     }
 
     fn unpair(&self, id: &str) -> Result<(), PeerError> {
@@ -762,5 +780,30 @@ mod own_hotspot {
         assert!(hub.get(&SourceKey::System, clock.now(), &clock).is_ok(), "das Gerät selbst geht");
         net.0.store(false, Ordering::SeqCst);
         assert_eq!((ask(), n.load(Ordering::SeqCst)), (5, 6));
+    }
+
+    /// Eine Schrift vom Partner durchläuft dieselbe Prüfung wie eine hochgeladene.
+    #[test]
+    fn a_broken_font_from_a_partner_is_not_kept() {
+        struct Nobody;
+        impl Fetcher for Nobody {
+            fn fetch(&mut self, _: &SourceKey, _: Timestamp) -> Result<SourceData, FetchError> {
+                Err(FetchError::Offline)
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("eink-schrift-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).unwrap();
+        let clock: Arc<dyn Clock> = Arc::new(eink_core::testing::FakeClock::at("2027-03-01T10:00:00+01:00"));
+        let shared = crate::engine::Core::new(store.clone(), clock.clone(), 0).shared();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let sync = Sync::new(store, clock, tx, shared, Box::new(Nobody), 80, 0, Own::never());
+        let blob = dir.join("neu");
+        std::fs::write(&blob, b"kein Font").unwrap();
+        let doc = json!({ "filename": "a.ttf", "original_name": "A", "uploaded_at": "2027-03-01T10:00:00Z" });
+        let put = Put { key: "font/a.ttf".into(), doc: Some(doc), blob: Some(blob.clone()), was: None, keep: false };
+        assert!(matches!(sync.host.apply(&[put])[..], [Err(StoreError::BadName)]));
+        assert!(blob.exists(), "nicht abgelegt");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

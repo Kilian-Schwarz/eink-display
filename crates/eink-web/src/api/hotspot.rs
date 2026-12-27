@@ -118,11 +118,12 @@ pub async fn reset(
             "Der Rahmen konnte das neue Passwort nicht speichern, das alte gilt weiter. Versuche es mit demselben Code noch einmal.",
         ));
     }
+    crate::frames::renew(&ctx).await;
     ctx.sessions.end_all();
     ctx.sessions.forgive(from);
     ctx.app.device.hotspot_used();
     log::info!("Passwort mit dem Code vom Display neu gesetzt");
-    start_session(&ctx, from.away).await
+    start_session(&ctx).await
 }
 
 #[derive(Deserialize)]

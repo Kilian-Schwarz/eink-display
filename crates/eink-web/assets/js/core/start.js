@@ -1,4 +1,5 @@
 // Startseite: Was hängt jetzt im Rahmen, warum, und was kommt als Nächstes.
+import { can, remote } from './basis.js';
 import { api, connection, errorText, isAborted, url } from './api.js';
 import { h, fill, icon } from './dom.js';
 import { dayTime, time, day, shorten } from './format.js';
@@ -12,6 +13,10 @@ import { button, buttonRow, load, notice, openDialog, problem, section, skeleton
 /** Name einer Zielseite: { design: id } | { photo: name } | "builtin". label kommt vom Rahmen, falls vorhanden. */
 /** Was der gezeigten Standardseite noch fehlt, sonst bliebe ihre Fläche ohne Erklärung leer. */
 async function todo(designs, signal) {
+  if (remote) { // Fehlende Einstellungen lassen sich nur zu Hause ergänzen.
+    const { total } = await api.get('/api/photos?limit=1', { signal });
+    return total ? [] : [notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: can('POST /api/photos') ? 'Schicke das erste Foto auf den Rahmen.' : 'Sobald jemand Fotos schickt, siehst du sie hier.' })];
+  }
   const active = designs?.find((d) => d.active);
   const [photos, page, prefs] = await Promise.all([
     api.get('/api/photos?limit=1', { signal }),
@@ -30,6 +35,7 @@ async function todo(designs, signal) {
 
 /** Wohin der Knopf unter dem Displaybild führt: in die gezeigte Seite oder zum gezeigten Foto. Das eingebaute Datumsbild hat keinen Editor. */
 export function editTarget(page, designs) {
+  if (remote && (!page?.photo || !can('PATCH /api/photos/{f}'))) return null;
   if (page === 'builtin') return { label: 'Eigene Seite anlegen', icon: 'plus', href: '#seiten/neu' };
   if (page?.photo) return { label: 'Dieses Foto bearbeiten', icon: 'pencil', href: `#fotos/bild/${encodeURIComponent(page.photo)}` };
   // Eine gelöschte Seite kann noch auf dem Rahmen stehen.
@@ -86,6 +92,7 @@ export async function mount(root, ctx) {
   const other = button({ label: 'Etwas anderes zeigen', icon: 'shuffle', onClick: () => { choose(); } });
   const hold = button({ label: 'Bild anhalten', icon: 'pause', busy: 'Einen Moment', onClick: () => change(held ? null : { show: { hold: true } }) });
 
+  add.hidden = !can('POST /api/photos'); other.hidden = !can('POST /api/show_now');
   hold.hidden = true; // bis bekannt ist, was gezeigt wird
   const later = section({ title: 'Als Nächstes', children: next });
   later.hidden = true;
@@ -104,7 +111,7 @@ export async function mount(root, ctx) {
     hold.querySelector('svg').replaceWith(icon(override ? 'play' : 'pause', { size: 20 }));
     fill(alerts, warnings(status));
     ticking.update(status);
-    hold.hidden = !shown;
+    hold.hidden = !shown || !can('POST /api/show_now');
     later.hidden = !shown;
     if (!shown) { fill(sign, h('h2', null, 'Noch kein Bild'), h('p', null, 'Füge Fotos hinzu oder lege eine Seite an, dann zeigt der Rahmen sie.')); return; }
     const edit = editTarget(shown.page, designs);
@@ -126,7 +133,7 @@ export async function mount(root, ctx) {
   }, {
     signal,
     placeholder: () => skeleton('zeilen', 3),
-    empty: (list) => !list.length && h('div', { class: 'stapel' }, h('p', null, 'In den nächsten 7 Tagen ist kein Wechsel geplant. Dieses Bild bleibt stehen.'), buttonRow(button({ label: 'Etwas planen', icon: 'calendar-plus', href: '#plan' }))),
+    empty: (list) => !list.length && h('div', { class: 'stapel' }, h('p', null, 'In den nächsten 7 Tagen ist kein Wechsel geplant. Dieses Bild bleibt stehen.'), can('PUT /api/plan') && buttonRow(button({ label: 'Etwas planen', icon: 'calendar-plus', href: '#plan' }))),
     render: (list) => {
       const preview = pageImage(list[0].target, { alt: 'Vorschau des nächsten Bilds', signal });
       const caption = h('div', { class: 'naechstes__text' }, h('strong', null, dayTime(list[0].from)), h('span', null, pageTitle(list[0].target, designs, list[0].label)), h('small', null, reasonText(list[0].reason, { plan })));
@@ -150,6 +157,7 @@ export async function mount(root, ctx) {
     });
   };
   const slides = button({ label: 'Neue Diashow', icon: 'images', busy: 'Einen Moment', onClick: async () => { const { launchSlideshow } = await import('../diashow/launch.js'); await launchSlideshow({ say: (node) => fill(progressLine, node) }); } });
+  slides.hidden = remote;
 
   root.append(h('div', { class: 'start' },
     alerts,

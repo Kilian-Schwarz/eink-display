@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use eink_core::settings::DISPLAY_7IN3_E;
 use eink_core::{PanelError, PanelMode, Rect, Refreshed, Rendered};
 
-use crate::decide::{decide, Decision, WearNow};
+use crate::decide::{decide, Decision, Shown, WearNow};
 use crate::panel::{unpack, How, PanelPort};
 
 /// Gehalten, solange das Panel arbeitet. Wer beendet, wartet darauf.
@@ -90,7 +90,7 @@ impl<P: PanelPort> Client<P> {
         let got: PanelMode = serde_json::from_value(head("x-eink-mode").into()).map_err(|e| e.to_string())?;
         let bytes = res.body_mut().with_config().limit(1 << 20).read_to_vec().map_err(|e| e.to_string())?;
         let frame = unpack(got, 800, 480, &bytes).ok_or("Bild hat eine falsche Länge")?;
-        let rendered = Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live, cells: vec![] };
+        let rendered = Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live, data: vec![], still: None, cells: vec![] };
         Ok(Some(Answer { rendered, etag, next }))
     }
 
@@ -104,13 +104,14 @@ impl<P: PanelPort> Client<P> {
             since_partial: self.partial_at.map(|t| t.elapsed()),
         };
         let limits = self.port.limits(a.rendered.frame.mode);
-        let how = match decide(self.shown.as_ref(), &a.rendered, &wear, &limits, false) {
+        let how = match decide(self.shown.as_ref().map(Shown::plain), &a.rendered, &wear, &limits, false) {
             Decision::Nothing => {
                 self.etag = Some(a.etag);
                 return Ok(a.next);
             }
             Decision::Wait(d) => return Ok(d),
-            Decision::Partial(r) => How::Partial(r),
+            Decision::Hold => return Ok(a.next),
+            Decision::Partial { rects, .. } => How::Partial(rects),
             Decision::Full(_) => How::Full,
         };
         let done = {
@@ -122,8 +123,8 @@ impl<P: PanelPort> Client<P> {
                 self.partials = 0;
                 self.full_at = Some(Instant::now());
             }
-            Ok(Refreshed::Partial(n)) => {
-                self.partials += n;
+            Ok(Refreshed::Partial(_)) => {
+                self.partials += 1;
                 self.partial_at = Some(Instant::now());
             }
             Err(PanelError::TooSoon(d)) => return Ok(d),

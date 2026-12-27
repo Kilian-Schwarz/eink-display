@@ -9,6 +9,7 @@ pub mod energy;
 pub mod engine;
 pub mod frame;
 pub mod intake;
+pub mod leben;
 pub mod media;
 pub mod net;
 pub mod peer;
@@ -49,6 +50,6 @@ pub use zentrale::*;
 pub use store::{OwnTemplate, TemplatePatch, OWN_TEMPLATE, Added, DesignCard, DesignPatch, Diary, DiaryEvent, GonePage, HistoryEntry, HistoryPage, HistorySnapshot, PhotoUses, Share, Storage, StorageLevel, PageBook, PageFolder, Local, LocalBlob, Put, State, Store, StoreError, TempUpload};
 pub use view::*;
 pub use wear::{
-    forecast, Counts, FullReason, PanelError, PanelLimits, RefreshKind, Refreshed, Wear, WearDay,
+    forecast, forecast_with, Counts, FullReason, PanelError, PanelLimits, RefreshKind, Refreshed, Wear, WearDay,
     WearForecast, WearLevel,
 };

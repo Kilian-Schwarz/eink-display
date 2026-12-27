@@ -505,8 +505,8 @@ def main():
     packed = out.with_suffix(".img.xz")
     # Eigene Liste für den Raspberry Pi Imager (Einstellungen, eigene Quelle).
     entry = {
-        "name": f"E-Ink-Bilderrahmen {args.version}",
-        "description": "Bilderrahmen mit E-Ink-Display. Einrichten per Handy, ohne Tastatur.",
+        "name": f"E-Ink Display {args.version}",
+        "description": "Bilder und Seiten auf einem E-Ink Display. Einrichten per Handy, ohne Tastatur.",
         "icon": "https://downloads.raspberrypi.com/raspios_armhf/Raspberry_Pi_OS_(32-bit).png",
         "url": args.url_ordner.format(version=args.version) + "/" + packed.name,
         "extract_size": out.stat().st_size,

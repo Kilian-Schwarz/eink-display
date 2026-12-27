@@ -1,0 +1,14 @@
+{
+  "nr": 412,
+  "name": "Küche",
+  "bild": "9f3a11c2d4e5f607",
+  "zustand": "gut",
+  "angebot": { "pruefsumme": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "art": "dazu", "sekunden": 840 },
+  "leben": {
+    "serie": "0123456789abcdef0123456789abcdef", "beginn": "karte", "seit": 1790000000,
+    "hardware": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "display": "epd7in5_V2", "zaehler": { "voll": 812, "grau": 240, "schnell": 0, "teil": 1930 },
+    "stunden": 2104, "starts": 17, "grad": 48
+  },
+  "diagnose_bis": 1790600000
+}

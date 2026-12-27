@@ -55,6 +55,19 @@ impl Taken {
     }
 }
 
+/// Wie [`decode_image`], aber mit der Speichergrenze des Hochladens; große PNG
+/// kommen gleich verkleinert an.
+pub(crate) fn decode_small(bytes: &[u8]) -> Result<Decoded, ImageError> {
+    let (w, h, mime) = image_size(bytes)?;
+    if mime == "image/png" {
+        return read_png(bytes).map(|(image, _)| image);
+    }
+    if memory(bytes, w, h) > MAX_MEMORY {
+        return Err(ImageError::TooLarge);
+    }
+    decode_image(bytes)
+}
+
 pub fn intake(bytes: Vec<u8>) -> Result<Intake, ImageError> {
     let (w, h, mime) = image_size(&bytes)?;
     if w == 0 || h == 0 {

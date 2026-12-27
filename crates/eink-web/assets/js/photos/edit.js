@@ -1,6 +1,7 @@
 // Ein Foto bearbeiten: Ausschnitt, Wirkung, Titel, Text im Bild; dazu Alben, Drehen, Ausblenden, Papierkorb.
 import { api, ApiError, isAborted, url } from '../core/api.js';
 import { choiceField, sliderField, switchField, textField } from '../core/fields.js';
+import { can } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { dayTime, shorten } from '../core/format.js';
 import { panelView, renderPage } from '../core/panel.js';
@@ -23,13 +24,28 @@ const describe = (v) => [v.fit === 'contain' ? 'Ganzes Foto' : v.focus ? 'Eigene
 
 export async function editView(root, ctx, name) {
   const back = ctx.route.query.album ? { label: 'Zum Album', href: ctx.link('fotos', 'album', ctx.route.query.album) } : { label: 'Alle Fotos', href: '#fotos' };
-  ctx.setHeader({ title: 'Foto bearbeiten', back });
+  const change = can('PATCH /api/photos/{f}');
+  ctx.setHeader({ title: change ? 'Foto bearbeiten' : 'Foto ansehen', back });
   const area = h('div');
   fill(root, area);
   await load(area, async (signal) => (await allPhotos(signal, `&${new URLSearchParams({ search: name })}`)).find((p) => p.filename === name) || null, {
     signal: ctx.signal, placeholder: () => skeleton('bild', 1),
-    render: (photo) => (photo ? editor(ctx, photo, back) : emptyState({ icon: 'image', title: 'Dieses Foto gibt es nicht mehr', action: button({ label: 'Alle Fotos', kind: 'main', href: '#fotos' }) })),
+    render: (photo) => (photo ? (change ? editor(ctx, photo, back) : onlyLook(ctx, photo)) : emptyState({ icon: 'image', title: 'Dieses Foto gibt es nicht mehr', action: button({ label: 'Alle Fotos', kind: 'main', href: '#fotos' }) })),
   });
+}
+
+/** Das gespeicherte Foto, wie der Rahmen es zeigt. Kein neues Zeichnen, darum auch unterwegs. */
+const saved = (name, signal) => api.blob(url`/api/photos/${name}/panel.png`, { signal, timeout: 40000 });
+
+/** Für Gäste: ansehen ohne Regler. */
+function onlyLook(ctx, photo) {
+  const view = panelView({ alt: `So zeigt der Rahmen das Foto „${titleOf(photo)}“` });
+  const failed = h('div');
+  hint(view, { photo: photo.filename }, { signal: ctx.signal });
+  const draw = () => saved(photo.filename, ctx.signal).then((b) => { fill(failed); return view.show(b); }).catch((error) => { if (!isAborted(error)) fill(failed, problem(error, { retry: draw })); });
+  draw();
+  return h('div', { class: 'photos-vorschau' }, view, failed, h('h2', null, titleOf(photo)),
+    photo.taken_at && h('p', { class: 'feld__hinweis' }, `Aufgenommen ${dayTime(photo.taken_at)}`));
 }
 
 function editor(ctx, photo, back) {
@@ -49,7 +65,9 @@ function editor(ctx, photo, back) {
   let timer;
   let asked = '';
   hint(view, { photo: name }, { signal: ctx.signal });
+  const draws = can('POST /api/render');
   const preview = (wait = 300) => {
+    if (!draws && draft.dirty) { asked = ''; state.textContent = 'Das Bild oben zeigt den gespeicherten Stand. Nach dem Speichern siehst du deine Änderung.'; return; }
     const key = JSON.stringify(extra());
     if (key === asked) return;
     clearTimeout(timer);
@@ -57,7 +75,7 @@ function editor(ctx, photo, back) {
       asked = key;
       const slow = setTimeout(() => { state.textContent = 'Wird gezeichnet'; }, 400);
       try {
-        const answer = await renderPage({ photo: { name, extra: extra() } }, { clientId: 'fotos-bearbeiten', signal: ctx.signal });
+        const answer = draws ? await renderPage({ photo: { name, extra: extra() } }, { clientId: 'fotos-bearbeiten', signal: ctx.signal }) : await saved(name, ctx.signal);
         if (key !== asked) return;
         await view.show(answer);
         state.textContent = 'So sieht es auf dem Rahmen aus';
@@ -209,7 +227,7 @@ function editor(ctx, photo, back) {
       undoBar({ text: 'Foto gedreht', undo: () => set(before) });
     },
   });
-  const earlier = button({
+  const earlier = can('GET /api/photos/{f}/history') && button({
     label: 'Frühere Einstellungen', icon: 'history', busy: 'Einen Moment',
     onClick: async () => {
       const list = (await api.get(url`/api/photos/${name}/history`, { signal: ctx.signal })).map((x) => ({ at: stamp(x.timestamp), value: settings(x.extra) }))

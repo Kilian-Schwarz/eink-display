@@ -1,4 +1,5 @@
-//! Sitzungen, Ratenbegrenzung, Passwort.
+//! Sitzungen zu Hause, Ratenbegrenzung, Passwort. Unterwegs gilt nichts davon,
+//! dort führt [`crate::gaeste`] einen eigenen Topf.
 
 use std::collections::HashMap;
 use std::fs::OpenOptions;
@@ -35,15 +36,8 @@ const REFILL: Duration = Duration::from_secs(3);
 const PAID: Duration = Duration::from_secs(15 * 60);
 const MAX_KNOWN: usize = 64;
 pub const COOKIE: &str = "eink_session";
-/// Unterwegs ein eigener Name: Mit `__Host-` nimmt der Browser ihn nur
-/// verschlüsselt und nur von genau dieser Adresse an, nie von einem Nachbarn.
-pub const COOKIE_AWAY: &str = "__Host-eink_session";
 
-const fn cookie_name(away: bool) -> &'static str {
-    if away { COOKIE_AWAY } else { COOKIE }
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -58,8 +52,8 @@ struct Session {
     /// nichts. Gilt, bis die Uhr gestellt ist, und bekommt dann ihre Frist.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     undated: bool,
-    /// Über die Zentrale entstanden; gilt nur dort, die übrigen nur zu Hause.
-    #[serde(default)]
+    /// Aus der ersten Fassung: über die alte Zentrale entstanden, gilt nirgends mehr.
+    #[serde(default, skip_serializing)]
     away: bool,
 }
 
@@ -93,27 +87,14 @@ fn counted(ip: IpAddr) -> IpAddr {
     }
 }
 
-/// Anmeldeversuche einer Seite. Zu Hause und unterwegs getrennt: Wer von
-/// außen rät, hält zu Hause niemanden auf.
-struct Door {
-    /// Zeiten hier sind `Clock::mono`.
-    attempts: Mutex<Attempts>,
-    /// bcrypt kostet auf dem Pi spürbar Rechenzeit: nie zwei zugleich.
-    hashing: Arc<Semaphore>,
-}
-
-impl Door {
-    fn new() -> Self {
-        Door { attempts: Mutex::default(), hashing: Arc::new(Semaphore::new(1)) }
-    }
-}
-
 pub struct Sessions {
     store: Store,
     /// Älteste zuerst.
     live: Mutex<Vec<Session>>,
-    home: Door,
-    away: Door,
+    /// Zeiten hier sind `Clock::mono`.
+    attempts: Mutex<Attempts>,
+    /// bcrypt kostet auf dem Pi spürbar Rechenzeit: nie zwei zugleich.
+    hashing: Arc<Semaphore>,
     /// Prüfsumme des Codes, den das Gerät schon angenommen hat, solange das
     /// neue Passwort noch nicht gespeichert ist, und bis wann er so gilt.
     paid: Mutex<Option<(String, Duration)>>,
@@ -125,19 +106,15 @@ impl Sessions {
             .ok()
             .and_then(|b| serde_json::from_slice::<SessionFile>(&b).ok())
             .filter(|f| f.version == 1 && store.auth_hash().is_some_and(|h| f.password == digest(&h)))
-            .map(|f| f.sessions)
+            .map(|f| f.sessions.into_iter().filter(|s| !s.away).collect())
             .unwrap_or_default();
         Sessions {
             store,
             live: Mutex::new(live),
-            home: Door::new(),
-            away: Door::new(),
+            attempts: Mutex::default(),
+            hashing: Arc::new(Semaphore::new(1)),
             paid: Mutex::default(),
         }
-    }
-
-    fn door(&self, from: Remote) -> &Door {
-        if from.away { &self.away } else { &self.home }
     }
 
     /// Misslingt das Schreiben, gilt die Anmeldung bis zum nächsten Neustart.
@@ -152,16 +129,14 @@ impl Sessions {
         }
     }
 
-    pub fn create(&self, now: Timestamp, synced: bool, away: bool) -> io::Result<String> {
-        let mut raw = [0u8; 32];
-        std::fs::File::open("/dev/urandom")?.read_exact(&mut raw)?;
-        let token = base64url(&raw);
+    pub fn create(&self, now: Timestamp, synced: bool) -> io::Result<String> {
+        let token = new_token()?;
         let now = seconds(now);
         let mut live = lock(&self.live);
         live.retain(|s| s.undated || s.expires > now);
         let extra = (live.len() + 1).saturating_sub(MAX_SESSIONS);
         live.drain(..extra);
-        live.push(Session { id: digest(&token), expires: now + SESSION_S, undated: !synced, away });
+        live.push(Session { id: digest(&token), expires: now + SESSION_S, undated: !synced, away: false });
         self.save(&live);
         Ok(token)
     }
@@ -169,12 +144,12 @@ impl Sessions {
     /// Verlängert die Anmeldung bei Gebrauch, schreibt aber höchstens einmal je
     /// Woche. Nur mit bekannter Uhrzeit: Nach einem Stromausfall geht sie erst
     /// falsch, und ein Sprung soll niemanden abmelden oder für immer anmelden.
-    pub fn check(&self, headers: &HeaderMap, now: Timestamp, synced: bool, away: bool) -> bool {
+    pub fn check(&self, headers: &HeaderMap, now: Timestamp, synced: bool) -> bool {
         let now = seconds(now);
         let mut live = lock(&self.live);
-        for token in tokens(headers, away) {
+        for token in tokens(headers) {
             let id = digest(token);
-            let Some(s) = live.iter_mut().find(|s| s.id == id && s.away == away) else { continue };
+            let Some(s) = live.iter_mut().find(|s| s.id == id) else { continue };
             if !s.undated && s.expires <= now {
                 continue;
             }
@@ -191,8 +166,8 @@ impl Sessions {
         false
     }
 
-    pub fn end(&self, headers: &HeaderMap, away: bool) {
-        let gone: Vec<String> = tokens(headers, away).map(digest).collect();
+    pub fn end(&self, headers: &HeaderMap) {
+        let gone: Vec<String> = tokens(headers).map(digest).collect();
         let mut live = lock(&self.live);
         live.retain(|s| !gone.contains(&s.id));
         self.save(&live);
@@ -213,8 +188,8 @@ impl Sessions {
         lock(&self.paid).as_ref().is_some_and(|(id, until)| now < *until && *id == digest(code))
     }
 
-    pub fn end_others(&self, headers: &HeaderMap, away: bool) {
-        let keep: Vec<String> = tokens(headers, away).map(digest).collect();
+    pub fn end_others(&self, headers: &HeaderMap) {
+        let keep: Vec<String> = tokens(headers).map(digest).collect();
         let mut live = lock(&self.live);
         live.retain(|s| keep.contains(&s.id));
         self.save(&live);
@@ -224,7 +199,7 @@ impl Sessions {
     pub fn attempt(&self, from: Remote, now: Duration) -> Result<(), u64> {
         let whole = |left: Duration| left.as_secs() + u64::from(left.subsec_nanos() > 0);
         let ip = counted(from.ip);
-        let mut a = lock(&self.door(from).attempts);
+        let mut a = lock(&self.attempts);
         a.by_address.retain(|_, (start, _)| now.saturating_sub(*start) < WINDOW);
         if let Some((start, n)) = a.by_address.get(&ip) {
             if *n >= ATTEMPTS {
@@ -246,7 +221,7 @@ impl Sessions {
     /// Nach einer geglückten Anmeldung: Diese Adresse gehört zum Haushalt.
     pub fn forgive(&self, from: Remote) {
         let ip = counted(from.ip);
-        let mut a = lock(&self.door(from).attempts);
+        let mut a = lock(&self.attempts);
         a.by_address.remove(&ip);
         a.known.retain(|k| *k != ip);
         if a.known.len() >= MAX_KNOWN {
@@ -255,14 +230,13 @@ impl Sessions {
         a.known.push(ip);
     }
 
-    pub async fn verify(&self, from: Remote, password: String, hash: String) -> ApiResult<bool> {
-        let _turn = self.door(from).hashing.clone().acquire_owned().await.map_err(ApiError::internal)?;
+    pub async fn verify(&self, password: String, hash: String) -> ApiResult<bool> {
+        let _turn = self.hashing.clone().acquire_owned().await.map_err(ApiError::internal)?;
         blocking(move || bcrypt::verify(password, &hash).unwrap_or(false)).await
     }
 
-    /// Neue Passwörter gibt es nur zu Hause.
     pub async fn hash(&self, password: String, cost: u32) -> ApiResult<String> {
-        let _turn = self.home.hashing.clone().acquire_owned().await.map_err(ApiError::internal)?;
+        let _turn = self.hashing.clone().acquire_owned().await.map_err(ApiError::internal)?;
         blocking(move || bcrypt::hash(password, cost))
             .await?
             .map_err(ApiError::internal)
@@ -305,11 +279,10 @@ pub fn bootstrap_password(store: &Store, password: &str, cost: u32) {
     }
 }
 
-pub fn cookie(value: &str, max_age: u64, secure: bool, away: bool) -> HeaderValue {
-    let name = cookie_name(away);
-    let secure = if secure || away { "; Secure" } else { "" };
+pub fn cookie(value: &str, max_age: u64, secure: bool) -> HeaderValue {
+    let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+        "{COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
     ))
     .unwrap_or_else(|_| HeaderValue::from_static(""))
 }
@@ -317,16 +290,16 @@ pub fn cookie(value: &str, max_age: u64, secure: bool, away: bool) -> HeaderValu
 /// Browser erlauben höchstens 400 Tage. Wann Schluss ist, entscheidet der Server.
 pub const COOKIE_AGE: u64 = 400 * DAY_S;
 
-fn seconds(t: Timestamp) -> u64 {
+pub(crate) fn seconds(t: Timestamp) -> u64 {
     u64::try_from(t.as_second()).unwrap_or(0)
 }
 
-fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     let sum = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
     sum.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn write_secret(path: &Path, file: &SessionFile) -> io::Result<()> {
+pub(crate) fn write_secret<T: serde::Serialize>(path: &Path, file: &T) -> io::Result<()> {
     let tmp = path.with_extension("json.tmp");
     let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
     f.write_all(&serde_json::to_vec(file)?)?;
@@ -334,16 +307,22 @@ fn write_secret(path: &Path, file: &SessionFile) -> io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-fn tokens(headers: &HeaderMap, away: bool) -> impl Iterator<Item = &str> {
-    let wanted = cookie_name(away);
+fn tokens(headers: &HeaderMap) -> impl Iterator<Item = &str> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|c| c.trim().split_once('='))
-        .filter(move |(name, value)| *name == wanted && !value.is_empty())
+        .filter(|(name, value)| *name == COOKIE && !value.is_empty())
         .map(|(_, value)| value)
+}
+
+/// 256 Bit Zufall als Text.
+pub(crate) fn new_token() -> io::Result<String> {
+    let mut raw = [0u8; 32];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut raw)?;
+    Ok(base64url(&raw))
 }
 
 fn base64url(data: &[u8]) -> String {
@@ -407,20 +386,6 @@ mod tests {
         assert_eq!((0..20).filter(|&n| s.attempt(at_home(from(n)), Duration::ZERO).is_ok()).count(), 5);
         let local = |n: u16| IpAddr::from([0xfe80, 0, 0, 0, 0, 0, 0, n]);
         assert_eq!((0..6).filter(|&n| s.attempt(at_home(local(n)), Duration::ZERO).is_ok()).count(), 6);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn guessing_from_away_never_locks_the_home() {
-        let (s, dir) = sessions("tueren");
-        let ip = IpAddr::from([192, 168, 7, 9]);
-        let away = |n: u8| Remote { ip: IpAddr::from([203, 0, 113, n]), away: true };
-        assert_eq!((0..200).filter(|&n| s.attempt(away(n), Duration::ZERO).is_ok()).count(), 20);
-        // Dieselbe Adresse, einmal behauptet und einmal echt.
-        let same = Remote { ip, away: true };
-        s.forgive(same);
-        assert_eq!((0..9).filter(|_| s.attempt(same, Duration::ZERO).is_ok()).count(), 5);
-        assert_eq!((0..9).filter(|_| s.attempt(at_home(ip), Duration::ZERO).is_ok()).count(), 5);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

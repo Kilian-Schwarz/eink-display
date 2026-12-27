@@ -11,10 +11,14 @@ mod assets;
 mod auth;
 mod away;
 mod config;
+mod diagnose;
 mod frames;
+mod gaeste;
 mod guard;
 mod http;
 mod server;
+mod tuer;
+mod zuhause;
 #[cfg(test)]
 mod tests;
 

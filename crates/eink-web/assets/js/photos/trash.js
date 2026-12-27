@@ -1,4 +1,5 @@
 import { api, url } from '../core/api.js';
+import { can } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { bytes, date, plural, shorten } from '../core/format.js';
 import { pageImage } from '../core/thumbs.js';
@@ -77,27 +78,27 @@ export async function trashView(root, ctx) {
   ctx.setHeader({ title: 'Papierkorb', back });
   const restore = (name) => api.post(url`/api/trash/${name}/restore`);
   const area = h('div');
-  const reload = () => load(area, async (signal) => { const [photos, pages, templates] = await Promise.all([api.get('/api/trash', { signal }), api.get('/api/gone-designs', { signal }), api.get('/api/gone-templates', { signal })]); return { photos, pages, templates }; }, {
+  const reload = () => load(area, async (signal) => { const [photos, pages, templates] = await Promise.all([api.get('/api/trash', { signal }), can('GET /api/gone-designs') ? api.get('/api/gone-designs', { signal }) : [], can('GET /api/gone-templates') ? api.get('/api/gone-templates', { signal }) : []]); return { photos, pages, templates }; }, {
     signal: ctx.signal, placeholder: () => skeleton('zeilen', 4),
-    empty: ({ photos, pages, templates }) => (photos.length || pages.length || templates.length ? null : emptyState({ icon: 'trash-2', title: 'Der Papierkorb ist leer', text: 'Gelöschte Fotos, Seiten und Vorlagen bleiben hier, bis du sie endgültig löschst.' })),
+    empty: ({ photos, pages, templates }) => (photos.length || pages.length || templates.length ? null : emptyState({ icon: 'trash-2', title: 'Der Papierkorb ist leer', text: `Gelöschte Fotos${can('GET /api/gone-designs') ? ', Seiten und Vorlagen' : ''} ${can('POST /api/trash/erase') ? 'bleiben hier, bis du sie endgültig löschst' : can('POST /api/trash/{f}/restore') ? 'bleiben hier und lassen sich zurückholen' : 'landen hier'}.` })),
     render: ({ photos, pages, templates }) => h('div', { class: 'photos-papierkorb' },
       pages.length > 0 && section({ title: 'Seiten', text: `${plural(pages.length, 'Seite', 'Seiten')} mit allen früheren Fassungen. Alles bleibt hier, bis du es endgültig löschst.`, children: h('ul', { class: 'photos-liste' }, pages.map((p) => pageRow(p, { reload, signal: ctx.signal }))) }),
       templates.length > 0 && section({ title: 'Vorlagen', text: 'Deine eigenen Vorlagen. Seiten, die daraus entstanden sind, bleiben unverändert.', children: h('ul', { class: 'photos-liste' }, templates.map((t) => templateRow(t, { reload }))) }),
       photos.length > 0 && section({ title: 'Fotos', children: photoPart(photos) })),
   });
   const photoPart = (list) => h('div', { class: 'stapel' },
-      h('p', null, `${plural(list.length, 'Foto', 'Fotos')}, ${bytes(sum(list))}. Alles bleibt hier, bis du es endgültig löschst.`),
+      h('p', null, `${plural(list.length, 'Foto', 'Fotos')}, ${bytes(sum(list))}. ${can('POST /api/trash/erase') ? 'Alles bleibt hier, bis du es endgültig löschst.' : 'Endgültig löschen kannst du sie zu Hause, dort findest du auch gelöschte Seiten.'}`),
       h('ul', { class: 'photos-liste' }, list.map((t) => h('li', { class: 'photos-zeile' },
         h('img', { class: 'photos-zeile__bild', src: thumb(t.name, t.extra?.rotate), alt: '', loading: 'lazy' }),
         h('div', { class: 'photos-zeile__text' }, h('strong', null, shorten(titleOf(t), 36)), h('span', null, `Gelöscht am ${date(t.deleted_at)}`), needed(t) && h('span', null, needed(t))),
-        button({ label: 'Zurückholen', icon: 'undo-2', small: true, busy: 'Einen Moment', onClick: async () => {
+        can('POST /api/trash/{f}/restore') && button({ label: 'Zurückholen', icon: 'undo-2', small: true, busy: 'Einen Moment', onClick: async () => {
           await restore(t.name);
           await reload();
           undoBar({ text: 'Foto zurückgeholt', undo: async () => { await api.post('/api/photos/bulk', { names: [t.name], action: 'trash' }); await reload(); } });
         } })))),
       buttonRow(
-        list.length > 1 && button({ label: 'Alle zurückholen', icon: 'undo-2', busy: 'Wird zurückgeholt', onClick: async () => { try { for (const t of list) await restore(t.name); } finally { await reload(); } } }),
-        button({ label: 'Alle Fotos endgültig löschen', icon: 'trash-2', kind: 'danger', onClick: () => emptyDialog(list, reload) })));
+        list.length > 1 && can('POST /api/trash/{f}/restore') && button({ label: 'Alle zurückholen', icon: 'undo-2', busy: 'Wird zurückgeholt', onClick: async () => { try { for (const t of list) await restore(t.name); } finally { await reload(); } } }),
+        can('POST /api/trash/erase') && button({ label: 'Alle Fotos endgültig löschen', icon: 'trash-2', kind: 'danger', onClick: () => emptyDialog(list, reload) })));
   fill(root, area);
   await reload();
 }

@@ -17,6 +17,8 @@ const STARTS: &str = "starts";
 const STARTS_LEN: usize = 64;
 /// Ohne 0/o, 1/l/i, damit sich nichts verwechseln lässt.
 const LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+/// Neue Rahmen heißen so, mit vier Zeichen dahinter. Gespeicherte Namen bleiben.
+const NEW_NAME: &str = "eink-display-";
 /// So oft hintereinander kurz eingesteckt öffnet den Hotspot.
 const RESCUE_STARTS: u32 = 3;
 
@@ -145,8 +147,8 @@ impl Identity {
         let before = (saved.name.clone(), saved.hotspot_password.clone());
         if hostname(&saved.name).as_deref() != Some(saved.name.as_str()) {
             saved.name = match serial.map(str::trim).filter(|s| !s.is_empty()) {
-                Some(s) => format!("bilderrahmen-{}", short_hash(s)),
-                None => format!("bilderrahmen-{}", random(4)?),
+                Some(s) => format!("{NEW_NAME}{}", short_hash(s)),
+                None => format!("{NEW_NAME}{}", random(4)?),
             };
         }
         saved.hotspot_name = saved.hotspot_name.filter(|n| good_ssid(n));
@@ -170,6 +172,9 @@ impl Identity {
     pub fn ssid(&self) -> String {
         if let Some(name) = &self.saved.hotspot_name {
             return name.clone();
+        }
+        if let Some(end) = self.saved.name.strip_prefix(NEW_NAME) {
+            return format!("E-Ink-Display-{end}").chars().take(32).collect();
         }
         let mut c = self.saved.name.chars();
         let name: String = c.next().map(|f| f.to_ascii_uppercase()).into_iter().chain(c).collect();

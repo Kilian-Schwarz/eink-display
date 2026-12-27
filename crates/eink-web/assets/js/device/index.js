@@ -1,6 +1,6 @@
 // Bereich "Gerät": Häufiges offen, Seltenes eingeklappt.
 // #geraet/<abschnitt> springt markiert hin: zustand, ruhezeit, name, wlan, display, rahmen, passwort,
-// unterwegs, zentrale (von unterwegs: zugang), homeassistant, schriften, speicher, energie, update, sicherung, neustart, zuruecksetzen.
+// unterwegs, zentrale, homeassistant, schriften, speicher, energie, update, sicherung, neustart, zuruecksetzen.
 // Kommt die Seite über die Zentrale, fehlen die Abschnitte in HOME_ONLY; ihre Links führen zum Satz #geraet/zuhause.
 import { h, fill, reducedMotion } from '../core/dom.js';
 import { api, ApiError, isAway } from '../core/api.js';
@@ -18,7 +18,7 @@ import { energyBody } from './energy.js';
 import { remoteBody } from './remote.js';
 import { hotspotSection } from './hotspot.js';
 import { offlineNote } from '../core/offline.js';
-import { awayBody, zentraleBody } from './zentrale.js';
+import { zentraleBody } from './zentrale.js';
 import { framesSection, loadFrames } from './frames.js';
 import { updateBody, backupBody, powerBody, resetBody } from './maintenance.js';
 
@@ -138,9 +138,8 @@ export async function mount(root, ctx) {
         !outside && part('passwort', passwordSection()),
         outside && part('zuhause', notice({ kind: 'info', text: 'Geht nur zu Hause: WLAN wechseln, Passwort ändern, Rahmen verbinden oder trennen, Home Assistant ändern, Sicherung, Zurücksetzen und Zugang von unterwegs einrichten.' })),
         h('h2', { class: 'device-selten' }, 'Seltener gebraucht'),
-        !outside && (offline ? rare('unterwegs', 'Von unterwegs erreichbar', 'Braucht Internet', offlineNote('Von unterwegs kommst du gerade nicht an den Rahmen.')) : lazySection(ctx.signal, 'unterwegs', 'Von unterwegs erreichbar', 'Den Rahmen einstellen, ohne in seinem WLAN zu sein', remoteBody)),
-        !outside && !offline && lazySection(ctx.signal, 'zentrale', 'Von unterwegs über die Zentrale', 'Im Browser öffnen, ohne VPN', zentraleBody),
-        outside && rare('zugang', 'Zugang von unterwegs', 'Eingeschaltet', awayBody({ away })),
+        !outside && (offline ? rare('unterwegs', 'Über ein VPN verbinden', 'Braucht Internet', offlineNote('Von unterwegs kommst du gerade nicht an den Rahmen.')) : lazySection(ctx.signal, 'unterwegs', 'Über ein VPN verbinden', 'Für Fortgeschrittene, mit eigener App', remoteBody)),
+        !outside && !offline && lazySection(ctx.signal, 'zentrale', 'Von unterwegs nutzen', 'Den Rahmen auch außer Haus ansehen und ändern', zentraleBody),
         !outside && hass && offline && rare('homeassistant', 'Home Assistant', 'Braucht dein WLAN', offlineNote('Home Assistant ist über den Hotspot nicht erreichbar.')),
         !outside && hass && !offline && rare('homeassistant', 'Home Assistant', hass.configured ? 'Verbunden' : 'Werte aus deinem Smart Home auf dem Rahmen zeigen', hassForm(hass, status.sources)),
         update && offline && rare('update', 'Updates', `Version ${update.current}`, offlineNote('Neue Versionen kann der Rahmen gerade nicht laden.')),

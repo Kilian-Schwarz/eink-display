@@ -7,6 +7,8 @@ use jiff::civil::Date;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::leben::Frueher;
+
 /// So viele Tage bleiben einzeln erhalten.
 pub const WEAR_DAYS: usize = 60;
 /// Über so viele Tage mittelt die Prognose.
@@ -108,6 +110,13 @@ impl Counts {
         *field += u64::from(n);
     }
 
+    fn plus(&mut self, c: &Counts) {
+        self.full += c.full;
+        self.gray += c.gray;
+        self.fast += c.fast;
+        self.partial += c.partial;
+    }
+
     /// Alle Refreshs des ganzen Bilds.
     pub fn whole(&self) -> u64 {
         self.full + self.gray + self.fast
@@ -152,6 +161,26 @@ impl Default for Wear {
 }
 
 impl Wear {
+    /// Dieselbe Zählung, ergänzt um eine zweite desselben Displays.
+    pub(crate) fn dazu(&self, w: &Wear) -> Wear {
+        let mut out = self.clone();
+        if out.since == Timestamp::UNIX_EPOCH {
+            out.since = w.since;
+        }
+        out.before += w.before;
+        out.totals.plus(&w.totals);
+        for d in &w.days {
+            match out.days.binary_search_by_key(&d.date, |o| o.date) {
+                Ok(i) => out.days[i].counts.plus(&d.counts),
+                Err(i) => out.days.insert(i, *d),
+            }
+        }
+        let extra = out.days.len().saturating_sub(WEAR_DAYS);
+        out.days.drain(..extra);
+        out.clean &= w.clean;
+        out
+    }
+
     /// Zählt `n` Refreshs. `now` trägt die Ortszeit für den Tageswert. `since`
     /// wandert nur zurück, falls die Uhr beim ersten Mal vorging.
     pub fn record(&mut self, kind: RefreshKind, n: u32, now: &jiff::Zoned) {
@@ -208,16 +237,25 @@ pub struct WearForecast {
 /// Tagen. Tage ohne Refresh zählen mit; der laufende Tag und der Tag, an dem
 /// die Zählung begann, nicht. Ohne belegten Nennwert keine Jahreszahl.
 pub fn forecast(w: &Wear, l: &PanelLimits, today: Date) -> WearForecast {
+    forecast_with(w, &Frueher::default(), l, today)
+}
+
+/// Samt dem, was frühere Speicherkarten gezählt haben. Das Tempo kommt nur aus
+/// den eigenen Tagen.
+pub fn forecast_with(w: &Wear, f: &Frueher, l: &PanelLimits, today: Date) -> WearForecast {
     let (per_day_full, per_day_partial) = per_day(w, today);
     let used_now = used(
-        (w.before + w.totals.whole()) as f64,
-        w.totals.partial as f64,
+        (w.before + w.totals.whole() + f.zaehler.whole()) as f64,
+        (w.totals.partial + f.zaehler.partial) as f64,
         l,
     );
     let used_per_day = used(per_day_full, per_day_partial, l).unwrap_or(0.0);
 
-    let begun = (w.since != Timestamp::UNIX_EPOCH)
-        .then(|| w.since.to_zoned(jiff::tz::TimeZone::UTC).date());
+    let begun = [w.since, Timestamp::from_second(f.seit).unwrap_or_default()]
+        .into_iter()
+        .filter(|t| *t != Timestamp::UNIX_EPOCH)
+        .min()
+        .map(|t| t.to_zoned(jiff::tz::TimeZone::UTC).date());
     let age_years = begun.map_or(0.0, |b| f64::from(days_between(b, today)) / DAYS_PER_YEAR);
     let rated_years = l.rated_years.filter(|&y| y > 0).map(f64::from);
     let age = rated_years.map(|y| age_years / y);

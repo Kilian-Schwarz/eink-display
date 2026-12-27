@@ -1,4 +1,4 @@
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use eink_core::{Change, Plan, Segment, Store, StoreError, Target};
 use serde::Deserialize;
@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use super::designs::{stamp, Part};
 use super::Ctx;
+use crate::away::Via;
 use crate::http::{blocking, ok, ApiError, ApiResult, Json};
 
 fn answer(plan: Plan, rev: String) -> ApiResult {
@@ -24,7 +25,7 @@ pub struct Put {
     rev: String,
 }
 
-pub async fn put(State(ctx): State<Ctx>, Json(body): Json<Put>) -> ApiResult {
+pub async fn put(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(body): Json<Put>) -> ApiResult {
     if body.plan.entries.len() > 500 || body.plan.playlists.len() > 100 {
         return Err(ApiError::invalid("Der Plan ist zu groß."));
     }
@@ -35,6 +36,11 @@ pub async fn put(State(ctx): State<Ctx>, Json(body): Json<Put>) -> ApiResult {
             "Der Plan hat noch Fehler.",
         )
         .with("problems", problems));
+    }
+    // Ein anderer Plan wechselt meist auch das Bild. Was ohnehin nichts ändert, zählt nicht.
+    let (jetzt, rev) = ctx.app.store.plan();
+    if via.is_some() && rev == body.rev && jetzt != (Plan { version: jetzt.version, ..body.plan.clone() }) {
+        ctx.bremse.nehmen(ctx.app.clock.mono())?;
     }
     let plan = body.plan.clone();
     let store = ctx.app.store.clone();

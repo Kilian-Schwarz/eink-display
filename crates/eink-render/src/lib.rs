@@ -39,8 +39,8 @@ pub fn render(input: &RenderInput<'_>) -> Rendered {
         Page::Builtin => screens::builtin(input, &mut fonts),
         Page::Screen(s) => (screens::screen(s, input, &mut fonts), page::Result::default()),
     };
-    let (frame, live, cells) = canvas.finish(input.panel);
-    let valid_until = out.valid_until(input.at.timestamp());
+    let (frame, areas) = canvas.finish(input.panel);
+    let valid_until = out.valid_until(input.at);
     let mut boxes = out.boxes;
     if input.panel.rotate180 {
         for b in &mut boxes {
@@ -48,7 +48,7 @@ pub fn render(input: &RenderInput<'_>) -> Rendered {
             b.y = frame.height as i32 - b.y - b.h;
         }
     }
-    Rendered { frame, boxes, valid_until, used: out.used, live, cells }
+    Rendered { frame, boxes, valid_until, used: out.used, live: areas.live, data: areas.data, still: out.still, cells: areas.cells }
 }
 
 /// Text, den ein Element mit diesen Eigenschaften gerade zeigt, für die Prüfung

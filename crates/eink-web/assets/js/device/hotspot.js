@@ -94,7 +94,7 @@ export function hotspotSection({ state, away, signal }) {
 
   if (!state.own) {
     // Ohne eigenen Betrieb steht hier das Passwort des Einrichtungs-Hotspots: lieber ein frischer Vorschlag.
-    const f = fields({ ssid: state.config.ssid || 'Bilderrahmen', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } });
+    const f = fields({ ssid: state.config.ssid || 'E-Ink Display', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } });
     return h('div', { class: 'stapel' }, top, disclosure({
       title: 'Ohne Internet nutzen', summary: 'Nur über den eigenen Hotspot des Rahmens',
       children: [
@@ -121,13 +121,13 @@ export function hotspotSection({ state, away, signal }) {
     title: 'Wieder mit dem WLAN zu Hause verbinden?',
     text: 'Dein Handy verliert die Verbindung zum Hotspot. Verbinde es danach wieder mit deinem WLAN. Findet der Rahmen es nicht, macht er seinen Hotspot wieder auf.',
     confirm: 'Mit WLAN verbinden', busy: 'Einen Moment',
-    onConfirm: async () => { await api.post(`${PATH}/leave`); away({ title: 'Weiter am Bilderrahmen', text: 'Der Rahmen verbindet sich mit deinem WLAN. Nach ein bis zwei Minuten zeigt das Display, unter welcher Adresse du ihn erreichst.' }); },
+    onConfirm: async () => { await api.post(`${PATH}/leave`); away({ title: 'Weiter am Rahmen', text: 'Der Rahmen verbindet sich mit deinem WLAN. Nach ein bis zwei Minuten zeigt das Display, unter welcher Adresse du ihn erreichst.' }); },
   });
   const other = () => confirmDialog({
     title: 'Ein WLAN auswählen?',
     text: 'Der Rahmen startet dafür die Einrichtung und dein Handy verliert die Verbindung. Das Display zeigt dir, wie es weitergeht.',
     confirm: 'WLAN auswählen', busy: 'Einen Moment',
-    onConfirm: async () => { await api.post('/api/device/wifi/change'); away({ title: 'Weiter am Bilderrahmen', text: 'Schau auf das Display. Nach etwa einer Minute zeigt es ein WLAN mit QR-Code. Scanne ihn und wähle auf der Seite, die sich öffnet, dein WLAN.' }); },
+    onConfirm: async () => { await api.post('/api/device/wifi/change'); away({ title: 'Weiter am Rahmen', text: 'Schau auf das Display. Nach etwa einer Minute zeigt es ein WLAN mit QR-Code. Scanne ihn und wähle auf der Seite, die sich öffnet, dein WLAN.' }); },
   });
   return section({ title: 'WLAN und Hotspot', text: 'Der Rahmen läuft ohne Internet, nur über seinen eigenen Hotspot.', children: h('div', { class: 'stapel' }, top,
     card(access(state.config), h('div', { class: 'knopfreihe' }, show, button({ label: 'Zugangskarte drucken', icon: 'qr-code', onClick: () => openAccessCard(state.config) })), done,

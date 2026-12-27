@@ -10,7 +10,7 @@ export { zentrale };
 let state;
 function reset() {
   state = { panel: 'ready', wear: 'ok', managed: true, down: 0, update: null, updateAt: 0, settings: {}, hass: null,
-    energy: { price_ct: null, plug: '', measured: null }, strom: 'jahr', setup: { lost: 0, problem: null, password: false }, log: [] };
+    getauscht: false, frueher: 0, energy: { price_ct: null, plug: '', measured: null }, strom: 'jahr', setup: { lost: 0, problem: null, password: false }, log: [] };
 }
 reset();
 
@@ -25,7 +25,7 @@ const WEAR = {
   unknown: { full: 320, partial: 0, forecast: { used_percent: null, age_percent: null, per_day_full: 24, per_day_partial: 0, years_left: null, limited_by: null, level: 'ok' } },
   new: { full: 2, partial: 0, forecast: { used_percent: 0.0002, age_percent: 0, per_day_full: 0, per_day_partial: 0, years_left: null, limited_by: null, level: 'ok' } },
 };
-export const status = (answer) => { if (WEAR[state.wear]) answer.wear = WEAR[state.wear]; return answer; };
+export const status = (answer) => { if (state.getauscht) answer.wear = WEAR.new; else if (WEAR[state.wear]) answer.wear = WEAR[state.wear]; return answer; };
 
 // Strom: erfundene Zahlen eines Zero W mit einer Lücke. GET /dev/geraet?strom=jahr|neu|unbekannt
 function energy() {
@@ -53,7 +53,7 @@ const notManaged = [409, { code: 'not_managed', message: 'Diese Funktion gibt es
 export async function device(method, path, data, fixture) {
   const key = `${method} ${path}`;
   if (path.startsWith('/api/remote')) return unterwegs.answer(method, path, data);
-  if (path === '/api/zentrale' || path === '/api/zentrale/off') return zentrale.answer(method, path, data);
+  if (path.startsWith('/api/zentrale')) return zentrale.answer(method, path, data);
   if (path.startsWith('/api/device/') && !state.managed && !['/api/device/backup', '/api/device/energy'].includes(path)) return notManaged;
   if (key === 'GET /api/device/energy') return energy();
   if (key === 'PATCH /api/device/energy') {
@@ -68,6 +68,12 @@ export async function device(method, path, data, fixture) {
   if (key === 'POST /api/panel/choose') { chosen = data.display_type; return { ok: true }; }
   if (key === 'POST /api/panel/confirm') { panel = data.ok ? record(chosen, 'confirmed') : panels.choose; return panel; }
   if (key === 'POST /api/panel/detect') { panel = null; return { ok: true }; }
+  if (path === '/api/leben' || path === '/api/leben/neu') {
+    if (method !== 'GET') state.getauscht = method === 'POST';
+    const z = (voll) => ({ voll, grau: 0, schnell: 0, teil: 0 });
+    return { zaehler: z(120), frueher: z(state.getauscht ? 0 : state.frueher), summe: z(120 + state.frueher), seit: 1767225600, stunden: 900, starts: 12, display: 'waveshare_7in5_v2', prognose: WEAR.new.forecast,
+      sichern: { an: false, gemeldet: null }, rueckgaengig_bis: state.getauscht ? Math.floor(Date.now() / 1000) + 7 * 86400 : null };
+  }
   if (key === 'GET /api/hass/config') return state.hass || fixture('hass_config');
   if (key === 'POST /api/hass/config') { state.hass = { configured: !!data.base_url, base_url: data.base_url, token_set: !!data.base_url }; return state.hass; }
   if (key === 'GET /api/device/backup') return { buffer: Buffer.alloc(2048), type: 'application/x-tar' };
@@ -95,6 +101,7 @@ export async function setup(req, res, url, body, assets, json) {
     zentrale.set(url.searchParams);
     if (url.searchParams.get('reset')) { reset(); panel = null; }
     for (const k of ['panel', 'wear']) if (url.searchParams.get(k)) { state[k] = url.searchParams.get(k); panel = null; }
+    if (url.searchParams.get('frueher')) state.frueher = Number(url.searchParams.get('frueher'));
     if (url.searchParams.get('managed')) state.managed = url.searchParams.get('managed') === '1';
     if (url.searchParams.get('strom')) state.strom = url.searchParams.get('strom');
     for (const k of ['password', 'problem']) if (url.searchParams.has(k)) state.setup[k] = url.searchParams.get(k) || null;

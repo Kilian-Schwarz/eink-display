@@ -40,6 +40,9 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
   let turn = 0;
   let asked = 0;
   let searching;
+  let until = 0; // bis dahin darf sich ein anderer Rahmen verbinden
+  let clock;
+  let left;
   const told = h('div', { class: 'stapel' });
   const area = h('div', { class: 'stapel' });
   const root = section({ title: 'Zweiter Rahmen', children: h('div', { class: 'stapel device-rahmen' }, told, area) });
@@ -78,6 +81,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     const before = state.pairing;
     const fresh = state.peers && next.peers.find((p) => !state.peers.some((o) => o.card.id === p.card.id));
     state = next;
+    setAllowed(next.allowed_s);
     if (before && !next.pairing && view.step === 'home') {
       if (fresh) {
         say({ kind: 'success', title: `${q(fresh.card.name)} ist verbunden`, text: `Ab jetzt zeigen ${both(next.peers)} dasselbe. Einstellen kannst du sie an jedem davon.` });
@@ -88,17 +92,51 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     draw();
   }
 
+  // --- Verbinden erlauben ---
+
+  const remaining = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  const setAllowed = (s = 0) => { until = Date.now() + s * 1000; clearInterval(clock); if (s) clock = setInterval(tick, 1000); };
+  function tick() {
+    const s = remaining();
+    if (left) left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (!s) { clearInterval(clock); state = { ...state, allowed_s: 0 }; draw(); schedule(); }
+  }
+  const allow = async (on) => {
+    try {
+      const { allowed_s } = await act(() => (on ? api.post('/api/frames/allow', undefined, { signal }) : api.delete('/api/frames/allow', { signal })));
+      say();
+      state = { ...state, allowed_s };
+      setAllowed(allowed_s);
+      draw(); schedule();
+    } catch (error) { sayError(error); }
+  };
+  function allowCard() {
+    const open = remaining() > 0;
+    const b = open
+      ? button({ label: 'Nicht mehr erlauben', busy: 'Einen Moment', onClick: () => allow(false) })
+      : button({ label: 'Verbinden erlauben', busy: 'Einen Moment', onClick: () => allow(true) });
+    b.dataset.fokus = 'erlauben';
+    left = open ? h('strong', { class: 'device-restzeit' }) : null;
+    const text = open
+      ? h('p', null, 'Noch ', left, ' Minuten kann sich ein anderer Rahmen mit diesem verbinden. Starte es jetzt dort.')
+      : h('p', null, 'Startest du das Verbinden am anderen Rahmen, erlaube es zuerst hier.');
+    const c = card(text, buttonRow(b));
+    if (open) tick();
+    return c;
+  }
+
   function schedule() {
     clearTimeout(timer);
     if (signal.aborted || acting || state.error) return;
     const step = state.pairing?.step;
     const busy = state.peers.some((p) => p.state === 'transferring');
-    const wait = step === 'joining' ? 2000 : step === 'waiting' ? 5000 : step === 'choose' ? 15000 : busy ? 4000 : 0;
+    const open = !step && remaining() > 0;
+    const wait = open ? 5000 : step === 'joining' ? 2000 : step === 'waiting' ? 5000 : step === 'choose' ? 15000 : busy ? 4000 : 0;
     if (wait) timer = setTimeout(() => { if (!document.hidden) refresh(); }, wait);
   }
-  const back = () => { if (!document.hidden && !acting && !state.error && (state.pairing || (state.peers.length && Date.now() - asked > 30000))) refresh(!state.pairing); };
+  const back = () => { if (!document.hidden && !acting && !state.error && (state.pairing || remaining() > 0 || (state.peers.length && Date.now() - asked > 30000))) refresh(!state.pairing && !remaining()); };
   document.addEventListener('visibilitychange', back);
-  signal.addEventListener('abort', () => { clearTimeout(timer); searching?.abort(); document.removeEventListener('visibilitychange', back); });
+  signal.addEventListener('abort', () => { clearTimeout(timer); clearInterval(clock); searching?.abort(); document.removeEventListener('visibilitychange', back); });
 
   // --- Verbinden ---
 
@@ -165,7 +203,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     field.input.setAttribute('autocapitalize', 'none');
     if (error) field.setError(error);
     return card(title('Rahmen an einem anderen Ort'),
-      h('p', null, 'Hängt der andere Rahmen in einem anderen WLAN, richte zuerst an beiden den Zugang von unterwegs ein. Nimm dann die Adresse, die dort steht. ', h('a', { href: '#geraet/unterwegs' }, 'Von unterwegs erreichbar')),
+      h('p', null, 'Hängt der andere Rahmen in einem anderen WLAN, richte zuerst an beiden den Zugang von unterwegs ein. Nimm dann die Adresse, die dort steht. ', h('a', { href: '#geraet/unterwegs' }, 'Über ein VPN verbinden')),
       form({
         fields: [field], submit: 'Rahmen verbinden',
         check: () => [!field.value.trim() && [field, 'Bitte gib die Adresse ein.']],
@@ -250,7 +288,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
   async function unpair({ card: c, state: link }, gone) {
     const yes = await confirmDialog({
       title: gone ? `${q(c.name)} entfernen?` : `${q(c.name)} trennen?`,
-      text: `Beide Rahmen behalten alle Seiten, Fotos und Einstellungen. Was du danach änderst, gilt nur noch an dem Rahmen, an dem du es änderst.${link === 'unreachable' ? ` ${q(c.name)} ist gerade nicht erreichbar und merkt es erst später.` : ''}`,
+      text: `Beide Rahmen behalten alle Seiten, Fotos und Einstellungen. Kennst du den Rahmen nicht, lösche danach auch das Token in Home Assistant. Was du danach änderst, gilt nur noch an dem Rahmen, an dem du es änderst.${link === 'unreachable' ? ` ${q(c.name)} ist gerade nicht erreichbar und merkt es erst später.` : ''}`,
       confirm: gone ? 'Rahmen entfernen' : 'Rahmen trennen', busy: 'Einen Moment',
       onConfirm: () => act(() => api.delete(url`/api/frames/${c.id}`, { signal, timeout: 60000 })),
     });
@@ -323,12 +361,13 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     const add = (label) => { if (reach.away) return null; const b = button({ label, icon: 'plus', onClick: () => { search(); } }); b.dataset.fokus = 'neu'; return buttonRow(b); };
     if (!peers.length) return [lost.length > 0 && lostCard(lost), card(
       h('p', null, 'Zwei Rahmen können immer dasselbe zeigen. Du stellst sie dann an einem von beiden ein, der andere macht mit. Einer in Schwarz-Weiß und einer in Farbe geht auch.'),
-      add('Weiteren Rahmen verbinden'))];
+      add('Weiteren Rahmen verbinden')), !reach.away && allowCard()];
     return [
       lost.length > 0 && lostCard(lost),
       peers.map(peerCard),
       h('p', { class: 'feld__hinweis' }, `Seiten, Fotos, Plan, Ruhezeit und Ort gelten für ${both(peers)}. Name, WLAN, Passwort und Display stellst du an jedem einzeln ein.`),
-      peers.length < MOST && add('Weiteren Rahmen verbinden')];
+      peers.length < MOST && add('Weiteren Rahmen verbinden'),
+      peers.length < MOST && !reach.away && allowCard()];
   }
 
   const STEPS = { searching: searchingStep, found: foundStep, address: addressStep, opening: openingStep, waiting: waitingStep, choose: chooseStep, joining: joiningStep, failed: failedStep };
@@ -340,7 +379,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     // Unterwegs gibt es die Schritte zum Verbinden nicht.
     const now = view.step === 'home' && state.pairing && !reach.away ? state.pairing : view;
     const { step } = now;
-    const key = JSON.stringify(step === 'home' ? [state.peers, state.lost] : step === 'joining' ? [step, now.total > 0] : now);
+    const key = JSON.stringify(step === 'home' ? [state.peers, state.lost, remaining() > 0] : step === 'joining' ? [step, now.total > 0] : now);
     if (key !== shown && !document.querySelector('dialog[open]')) {
       const active = area.contains(document.activeElement) && document.activeElement;
       const spot = active && active.dataset.fokus;
@@ -351,6 +390,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     if (step === 'joining' && bar && now.total) bar.set(now.done, now.total);
   }
 
+  if (!state.error) setAllowed(state.allowed_s);
   draw();
   schedule();
   if (state.peers?.length && !state.pairing) refresh(true);

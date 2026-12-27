@@ -14,6 +14,7 @@ use tokio::time::timeout;
 
 use super::{png, Ctx};
 use crate::auth::base64;
+use crate::away::Via;
 use crate::guard::Remote;
 use crate::http::{blocking, cached, file, ok, ApiError, ApiResult, Json};
 
@@ -142,12 +143,23 @@ fn label(ctx: &Ctx, page: &Target) -> String {
     }
 }
 
-pub async fn shown(State(ctx): State<Ctx>, headers: HeaderMap) -> ApiResult {
+fn nur_zuhause() -> ApiResult {
+    let mut response = file("image/png", crate::zuhause::bild()?);
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    Ok(response)
+}
+
+pub async fn shown(State(ctx): State<Ctx>, via: Option<Extension<Via>>, headers: HeaderMap) -> ApiResult {
+    let before = ctx.app.engine.shown_private();
     let frame = ctx
         .app
         .engine
         .shown()
         .ok_or_else(|| ApiError::missing("Der Rahmen hat noch nichts angezeigt."))?;
+    // Vorher und nachher gefragt, falls das Bild gerade wechselt.
+    if via.is_some() && (before || ctx.app.engine.shown_private()) {
+        return nur_zuhause();
+    }
     let etag = format!("\"{}\"", frame.hash());
     let bytes = png(&frame, Look::Panel)?;
     let mut response = cached(&headers, &etag, || file("image/png", bytes));
@@ -162,12 +174,19 @@ pub struct ThumbsQuery {
     want: String,
 }
 
-pub async fn thumbs(State(ctx): State<Ctx>, Query(q): Query<ThumbsQuery>) -> ApiResult {
+pub async fn thumbs(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Query(q): Query<ThumbsQuery>) -> ApiResult {
     let want: Vec<String> = match q.want.as_str() {
         "" => Vec::new(),
         w => serde_json::from_str(w).map_err(|_| ApiError::invalid("want ist keine Liste."))?,
     };
-    ok(&json!({ "items": ctx.app.engine.thumbs(&want) }))
+    let mut items = ctx.app.engine.thumbs(&want);
+    if via.is_some() {
+        items.retain(|page, _| !page.starts_with("version:"));
+        for (_, t) in items.iter_mut().filter(|(page, _)| crate::zuhause::gesperrt(&ctx, page)) {
+            *t = eink_core::Thumb { v: crate::zuhause::V.into(), fresh: true };
+        }
+    }
+    ok(&json!({ "items": items }))
 }
 
 #[derive(Deserialize)]
@@ -181,9 +200,13 @@ pub struct ThumbQuery {
 /// nach; jede andere Adresse bekommt das neueste Bild und wird geprüft.
 pub async fn thumb(
     State(ctx): State<Ctx>,
+    via: Option<Extension<Via>>,
     Query(q): Query<ThumbQuery>,
     headers: HeaderMap,
 ) -> ApiResult {
+    if via.is_some() && crate::zuhause::gesperrt(&ctx, &q.page) {
+        return nur_zuhause();
+    }
     let engine = ctx.app.engine.clone();
     let found = blocking(move || {
         let (v, path) = engine.thumb(&q.page)?;
@@ -247,7 +270,7 @@ fn exists(ctx: &Ctx, show: &Show) -> bool {
     }
 }
 
-pub async fn show_now(State(ctx): State<Ctx>, Json(ov): Json<Override>) -> ApiResult {
+pub async fn show_now(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(ov): Json<Override>) -> ApiResult {
     if let OverrideShow::Show(show) = &ov.show {
         if !exists(&ctx, show) {
             return Err(ApiError::missing("Das gibt es nicht mehr."));
@@ -255,6 +278,9 @@ pub async fn show_now(State(ctx): State<Ctx>, Json(ov): Json<Override>) -> ApiRe
     }
     if ov.until.is_some_and(|u| u <= ctx.now()) {
         return Err(ApiError::invalid("Dieser Zeitpunkt ist schon vorbei."));
+    }
+    if via.is_some() {
+        ctx.bremse.nehmen(ctx.app.clock.mono())?;
     }
     ok(&ctx.app.engine.show_now(Some(ov)))
 }

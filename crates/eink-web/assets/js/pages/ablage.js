@@ -1,7 +1,8 @@
 // Zwischenablage für Elemente. Sie gilt in diesem Fenster und überlebt den Wechsel zu einer anderen Seite.
+import { key } from '../core/basis.js';
 import { duplicate, setProps } from './model.js';
 
-const KEY = 'eink.elemente';
+const KEY = key('eink.elemente');
 /** { from: Seite, elements, to? }. Mit to fügt die Zielseite beim Öffnen von selbst ein. */
 export function remember(copy) { try { sessionStorage.setItem(KEY, JSON.stringify(copy)); } catch { /* voll oder gesperrt: dann gibt es nur kein Einfügen */ } }
 export function held() { try { const c = JSON.parse(sessionStorage.getItem(KEY)); return c?.elements?.length ? c : null; } catch { return null; } }

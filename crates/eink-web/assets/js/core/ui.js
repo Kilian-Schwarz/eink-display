@@ -1,6 +1,7 @@
 // Knöpfe, Meldungen, Dialoge, Lade- und Leerzustände, Speicherleiste.
 import { h, fill, append, icon, uid, announce } from './dom.js';
-import { errorText, isAborted } from './api.js';
+import { errorText, isAborted, connection } from './api.js';
+import { remote } from './basis.js';
 import { time } from './format.js';
 
 /**
@@ -58,6 +59,22 @@ export function notice({ kind = 'info', title, text, actions, onClose }) {
 /** Fehler mit nächstem Schritt. retry darf async sein. */
 export function problem(error, { retry, title } = {}) {
   return notice({ kind: 'error', title, text: errorText(error), actions: retry && button({ label: 'Erneut versuchen', icon: 'refresh-cw', busy: 'Einen Moment', onClick: retry }) });
+}
+
+/**
+ * Unterwegs steht oben schon, warum der Rahmen nicht antwortet, samt Knopf. Dann bleibt im Bereich nur ein leiser Satz,
+ * und er lädt von selbst nach, sobald der Rahmen wieder da ist. Liefert null, wenn das hier nicht gilt.
+ */
+export function standby(error, retry) {
+  if (!remote || !connection.lost || error?.uncertain) return null;
+  const el = h('p', { class: 'wartet-auf-rahmen' }, 'Der Inhalt erscheint, sobald der Rahmen wieder antwortet.');
+  const check = () => {
+    if (el.isConnected && connection.lost) return;
+    connection.removeEventListener('change', check);
+    if (el.isConnected) retry();
+  };
+  connection.addEventListener('change', check);
+  return el;
 }
 
 /**
@@ -267,7 +284,7 @@ export async function load(area, fetcher, { render, empty, placeholder = () => s
   if (keep && kept.has(keep) && area.dataset.geladen !== 'ja') { before = JSON.stringify(kept.get(keep)); draw(kept.get(keep)); }
   const hasContent = area.dataset.geladen === 'ja';
   let shownAt = 0;
-  area.querySelector(':scope > .meldung--error')?.remove();
+  for (const old of area.querySelectorAll(':scope > .meldung--error, :scope > .wartet-auf-rahmen')) old.remove();
   const timer = setTimeout(() => {
     if (!current()) return;
     shownAt = Date.now();
@@ -290,7 +307,8 @@ export async function load(area, fetcher, { render, empty, placeholder = () => s
     return data;
   } catch (error) {
     if (!(await settle()) || isAborted(error)) return undefined;
-    const box = problem(error, { retry: () => load(area, fetcher, { render, empty, placeholder, signal, keep }) });
+    const again = () => load(area, fetcher, { render, empty, placeholder, signal, keep });
+    const box = standby(error, again) || problem(error, { retry: again });
     if (hasContent) area.prepend(box); else fill(area, box);
     return undefined;
   }

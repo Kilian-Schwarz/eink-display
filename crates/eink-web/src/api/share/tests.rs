@@ -1,3 +1,6 @@
+use std::net::IpAddr;
+use std::time::Duration;
+
 use eink_core::{Element, HassConfig, Store};
 use serde_json::json;
 
@@ -466,6 +469,56 @@ fn home_addresses_wait_for_a_yes() {
     assert!(take(true).contains("192.168.7.8/schalten"));
 }
 
+/// Namen für [`is_home`]; alle übrigen gibt es nicht.
+pub(super) fn look_up(name: &str, _: Duration) -> Option<Vec<IpAddr>> {
+    let ips: &[&str] = match name {
+        "192.168.1.1.nip.example" => &["192.168.1.1"],
+        "beides.example" => &["93.184.215.14", "10.0.0.7"],
+        "sechs.example" => &["fd00::7"],
+        "verpackt.example" => &["::ffff:192.168.1.1"],
+        "kalender.example" => &["93.184.215.14", "2606:2800:21f::1"],
+        "langsam.example" => return None,
+        _ => &[],
+    };
+    Some(ips.iter().map(|ip| ip.parse().unwrap()).collect())
+}
+
+#[test]
+fn names_that_lead_home_are_asked_about() {
+    for home in ["http://192.168.1.1.nip.example/x", "https://beides.example", "http://sechs.example:81/", "http://verpackt.example/", "http://langsam.example/"] {
+        assert!(is_home(home), "{home}");
+    }
+    assert!(!is_home("https://kalender.example/x") && !is_home("https://gibtsnicht.example/"));
+    // Beim Säubern von Text wird nichts aufgelöst.
+    assert_eq!(Words::default().clean("Mehr: https://beides.example/x"), "Mehr: beides.example");
+
+    let d = frame();
+    let design = |url: &str| Design { elements: vec![element("widget_news", json!({ "feedUrl": url }))], ..d.1.create_design("x", vec![], Canvas::default(), now()).unwrap() };
+    assert_eq!(home_addresses(&mut design("http://192.168.1.1.nip.example/x"), false).len(), 1);
+    assert!(home_addresses(&mut design("https://kalender.example/x"), false).is_empty());
+}
+
+#[test]
+fn looking_up_names_has_a_limit() {
+    let public = |_: &str, _: Duration| Some(vec![IpAddr::from([93, 184, 215, 14])]);
+    let mut l = words::Lookups::new();
+    assert!((0..200).all(|n| !l.leads_home(format!("n{n}.example"), public)));
+    assert!(l.leads_home("zuviel.example".into(), public));
+    assert!(!l.leads_home("n7.example".into(), |_, _| panic!("schon bekannt")));
+
+    assert!(words::look_up("localhost", Duration::from_secs(3)).unwrap().into_iter().all(words::home_ip));
+}
+
+#[test]
+fn home_and_internet_addresses() {
+    for ip in ["0.0.0.0", "0.1.2.3", "10.1.2.3", "100.64.0.1", "100.127.255.255", "127.0.0.1", "169.254.1.1", "172.31.0.1", "192.168.0.1", "224.0.0.1", "255.255.255.255", "::", "::1", "::ffff:10.0.0.1", "64:ff9b::c0a8:101", "2002:c0a8:101::1", "fd00::1", "fe80::1", "ff02::1"] {
+        assert!(words::home_ip(ip.parse().unwrap()), "{ip}");
+    }
+    for ip in ["1.1.1.1", "100.63.255.255", "100.128.0.1", "172.32.0.1", "2003:e0::1", "::ffff:1.1.1.1", "64:ff9b::101:101", "2002:101:101::1"] {
+        assert!(!words::home_ip(ip.parse().unwrap()), "{ip}");
+    }
+}
+
 /// Die mitgelieferten Vorlagen enthalten nichts Privates. Das Filtern lässt
 /// sie deshalb, wie sie sind; Ausnahmen stehen hier.
 #[test]
@@ -523,19 +576,39 @@ fn builtin_templates_pass_unchanged() {
 /// Jedes Paket aus `Cargo.lock` steht in der Sammeldatei der Lizenzen.
 #[test]
 fn licences_cover_every_package() {
-    let texts = read_source("assets/lizenzen.txt");
-    let lock = read_source("../../Cargo.lock");
-    let lines: BTreeSet<&str> = texts.lines().collect();
-    let mut n = 0;
-    for block in lock.split("[[package]]").skip(1).filter(|b| b.contains("\nsource = ")) {
-        let value = |k: &str| block.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(" = \"")?.strip_suffix('"')).unwrap();
-        let entry = format!("  {} {}", value("name"), value("version"));
-        let found = lines.contains(entry.as_str()) || lines.iter().any(|l| l.strip_prefix(entry.as_str()).is_some_and(|r| r.starts_with(": ")));
-        assert!(found, "{entry} fehlt: python3 packaging/lizenzen.py");
-        n += 1;
+    // Jedes Programm nennt genau, was in ihm steckt. Ziele wie in lizenzen.py.
+    for (crate_, targets, file, rest) in [
+        ("eink-app", ["arm-unknown-linux-musleabihf", "aarch64-unknown-linux-musl"], "assets/lizenzen.txt", &["Schriften auf dem Display"][..]),
+        ("eink-zentrale", ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"], "../eink-zentrale/assets/portal/lizenzen.txt", &["SQLite"]),
+    ] {
+        // Der Server liegt in einem eigenen Projekt und fehlt hier vielleicht.
+        if !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join(crate_).is_dir() {
+            assert_eq!(crate_, "eink-zentrale");
+            continue;
+        }
+        let mut wanted = BTreeSet::new();
+        for target in targets {
+            let out = std::process::Command::new(env!("CARGO"))
+                .args(["tree", "-p", crate_, "-e", "normal", "--target", target, "--prefix", "none", "--format", "{p}", "--locked"])
+                .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            // Eigene Pakete zeigen ihren Ordner, `eink-app v2.0.0 (/…)`, fremde nur Name und Version.
+            for line in String::from_utf8(out.stdout).unwrap().lines().filter(|l| !l.contains(" (/")) {
+                let mut words = line.split(' ');
+                wanted.insert(format!("{} {}", words.next().unwrap(), words.next().unwrap().trim_start_matches('v')));
+            }
+        }
+        let texts = read_source(file);
+        let list = texts.split_once("Programmteile:\n\n").unwrap().1.split_once("\n\n").unwrap().0;
+        let listed: BTreeSet<String> = list.lines().filter(|l| !l.contains("SQLite")).map(|l| l.trim().split_once(':').unwrap().0.to_string()).collect();
+        let differ: Vec<_> = wanted.symmetric_difference(&listed).collect();
+        assert!(differ.is_empty(), "{file}: {differ:?} fehlt oder ist zu viel: python3 packaging/lizenzen.py");
+        assert!(listed.len() > 100);
+        for text in ["PolyForm Noncommercial License", "SIL OPEN FONT LICENSE", "Lucide", "musl", "Unicode"].iter().chain(rest) {
+            assert!(texts.contains(text), "{file}: {text}");
+        }
     }
-    assert!(n > 100);
-    for text in ["PolyForm Noncommercial License", "SIL OPEN FONT LICENSE", "Lucide", "musl", "Unicode"] {
-        assert!(texts.contains(text), "{text}");
-    }
+    assert!(!read_source("assets/lizenzen.txt").contains("rusqlite"), "Der Rahmen nennt den Server");
 }

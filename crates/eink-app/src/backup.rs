@@ -40,7 +40,7 @@ pub const NOT_INCLUDED: [&str; 6] = [
     "WLAN-Zugang des Rahmens selbst",
     "Zugang zu Home Assistant",
     "Kopplung mit anderen Rahmen",
-    "Verbindung zur Zentrale",
+    "Zugang von unterwegs",
     "Verschleißzähler und erkanntes Display",
 ];
 

@@ -11,7 +11,7 @@ const LEVELS = {
   tight: { kind: 'warning', title: 'Der Platz wird knapp', text: 'Der Rahmen leert jetzt von selbst seinen Zwischenspeicher. Fotos und Fassungen rührt er nicht an.' },
   full: { kind: 'error', title: 'Die Speicherkarte ist fast voll', text: 'Neue Fotos gehen erst wieder, wenn Platz ist. Seiten und Einstellungen kannst du weiter speichern.' },
 };
-const EVENTS = { start: 'Gestartet', update: 'Neue Version', panel_full: 'Bildwechsel', panel_partial: 'Uhr weitergestellt', photo_added: 'Fotos dazugekommen', optimized: 'Fotos kleiner gemacht', storage_low: 'Platz war knapp' };
+const EVENTS = { start: 'Gestartet', update: 'Neue Version', panel_full: 'Bildwechsel', panel_partial: 'Uhr weitergestellt', photo_added: 'Fotos dazugekommen', optimized: 'Fotos kleiner gemacht', storage_low: 'Platz war knapp', panel_failed: 'Display hat nicht geantwortet', line_lost: 'Verbindung zum Server abgerissen' };
 
 const numbers = (rows) => h('dl', { class: 'device-zahlen' }, rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
 

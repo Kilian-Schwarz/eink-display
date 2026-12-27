@@ -96,9 +96,9 @@ export function wifiSection(draft, { wifi, managed, away }) {
   draft.onReset(() => { fast.value = draft.value.fast_wifi; });
   const change = managed && button({ label: 'WLAN wechseln', icon: 'wifi', onClick: () => { confirmDialog({
     title: 'WLAN wechseln?',
-    text: 'Der Rahmen verlässt das jetzige WLAN und diese Seite funktioniert dann nicht mehr. Es geht am Bilderrahmen weiter: Er zeigt ein eigenes WLAN mit QR-Code. Verbinde dein Handy damit und wähle das neue Netz.',
+    text: 'Der Rahmen verlässt das jetzige WLAN und diese Seite funktioniert dann nicht mehr. Es geht am Rahmen weiter: Er zeigt ein eigenes WLAN mit QR-Code. Verbinde dein Handy damit und wähle das neue Netz.',
     confirm: 'Verbindung trennen und wechseln', busy: 'Einen Moment',
-    onConfirm: async () => { await api.post('/api/device/wifi/change'); away({ title: 'Weiter am Bilderrahmen', text: 'Schau auf das Display. Nach etwa einer Minute zeigt es ein eigenes WLAN mit QR-Code. Scanne ihn mit der Handykamera und folge der Seite, die sich öffnet.' }); },
+    onConfirm: async () => { await api.post('/api/device/wifi/change'); away({ title: 'Weiter am Rahmen', text: 'Schau auf das Display. Nach etwa einer Minute zeigt es ein eigenes WLAN mit QR-Code. Scanne ihn mit der Handykamera und folge der Seite, die sich öffnet.' }); },
   }); } });
   const now = wifi && (wifi.mode === 'online' ? `Verbunden mit „${wifi.ssid}“${signal(wifi.signal) ? `, ${signal(wifi.signal)}` : ''}.` : 'Gerade nicht verbunden.');
   return section({ title: 'WLAN', children: card(now && h('p', null, now), fast, change && h('div', { class: 'knopfreihe' }, change)) });

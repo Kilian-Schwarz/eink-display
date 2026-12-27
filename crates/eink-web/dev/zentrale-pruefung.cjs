@@ -1,9 +1,10 @@
-// "Von unterwegs über die Zentrale" im Browser gegen den Entwicklungsserver prüfen, mit Bildern.
-//   PLAYWRIGHT=<ordner>/node_modules/playwright node dev/zentrale-pruefung.cjs <bilderordner> [port]
+// „Von unterwegs nutzen“ im Browser gegen den Entwicklungsserver prüfen, mit Bildern.
+//   PLAYWRIGHT=<ordner>/node_modules/playwright AXE=<ordner>/axe-core/axe.min.js node dev/zentrale-pruefung.cjs <bilderordner> [port]
+// Ohne AXE entfällt die Prüfung auf Barrieren.
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
-const [shots, port = '4212'] = process.argv.slice(2);
+const [shots, port = '4261'] = process.argv.slice(2);
 if (!shots) { console.error('Aufruf: node zentrale-pruefung.cjs <bilderordner> [port]'); process.exit(2); }
 const BASE = `http://127.0.0.1:${port}`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,8 +19,7 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
     for (let i = 0; i < 100; i++) { try { await fetch(`${BASE}/health`); break; } catch { await wait(200); } }
     browser = await chromium.launch();
     const errors = [];
-    let calls = [];
-    const open = async (width, hash = 'geraet', scheme = 'light') => {
+    const open = async (width, scheme = 'light') => {
       const context = await browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 }, colorScheme: scheme });
       // Unter bin/ruhig läuft der Browser gedrosselt.
       context.setDefaultTimeout(120000);
@@ -27,167 +27,180 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
       await context.request.post(`${BASE}/api/auth/login`, { data: { password: 'rahmen' } });
       page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
       page.on('pageerror', (e) => errors.push(String(e)));
-      page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) calls.push({ path: u.pathname, method: r.request().method(), status: r.status() }); });
-      await page.goto(`${BASE}/designer#${hash}`);
-      await page.locator('#device-zustand').waitFor();
-      return page;
+      await page.goto(`${BASE}/designer#geraet/zentrale`);
+      const part = page.locator('#device-zentrale');
+      await part.waitFor();
+      if (!(await part.evaluate((el) => (el.matches('details') ? el : el.querySelector('details')).open))) await part.locator('summary').first().click();
+      return { context, page, part };
     };
-    const part = (page) => page.locator('#device-zentrale');
-    const asks = () => calls.filter((c) => c.path === '/api/zentrale').length;
-    const narrow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-    const openPart = async (page) => { await part(page).locator('summary').click(); await part(page).locator('.aufklapper__inhalt .feld, .aufklapper__inhalt .meldung').first().waitFor(); };
 
-    // Bilder je Zustand
-    await set('reset=1&away=aus');
-    for (const [name, state, dark] of [['aus', 'neu'], ['abgelehnt', 'abgelehnt', true], ['verbunden', 'verbunden', true], ['ohne-passwort', 'ohne-passwort'], ['wartet', 'wartet']]) {
+    const barriers = async (page) => {
+      if (!process.env.AXE) return [];
+      // Nicht als Skript der Seite: Das verbietet deren Sicherheitsregel zu Recht.
+      await page.evaluate(require('node:fs').readFileSync(process.env.AXE, 'utf8'));
+      const r = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }));
+      if (r.passes.length < 15) return ['axe hat kaum etwas geprüft'];
+      return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ')}`);
+    };
+
+    // Jeder Zustand: der richtige Satz, kein seitliches Rollen, ein gefüllter Knopf.
+    const cases = {
+      neu: 'Einrichten', umstieg: 'Einmal neu einrichten', verbindet: 'Schritt 1 von 3', link: 'Schritt 2 von 3', frage: 'möchte diesen Rahmen von unterwegs nutzen',
+      verbunden: 'Von unterwegs erreichbar', gesichert: 'Von unterwegs erreichbar', diagnose: 'Von unterwegs erreichbar', aus: 'Einschalten', wartet: 'Gerade nicht verbunden', gesperrt: 'gesperrt', falsch: 'nichts übertragen', unbekannt: 'Neu einrichten', 'ohne-passwort': 'Zuerst ein Passwort', fehlt: 'Das gibt es auf diesem Rahmen nicht',
+    };
+    for (const [state, text] of Object.entries(cases)) {
       await set(`zentrale=${state}`);
-      for (const width of [390, 1440]) {
-        for (const scheme of dark ? ['light', 'dark'] : ['light']) {
-          const page = await open(width, 'geraet', scheme);
-          await openPart(page);
-          await wait(300);
-          await part(page).screenshot({ path: `${shots}/${name}-${width}${scheme === 'dark' ? '-dunkel' : ''}.png`, animations: 'disabled' });
-          check(await narrow(page), `${name} ${width} ${scheme}: kein seitliches Scrollen`);
-          await page.context().close();
+      for (const [width, scheme] of [[390, 'light'], [1440, 'light'], [390, 'dark'], [1440, 'dark'], ...(['link', 'verbunden', 'diagnose'].includes(state) ? [[320, 'light']] : [])]) {
+        const { context, page, part } = await open(width, scheme);
+        await part.getByText(text).first().waitFor();
+        if (state === 'gesichert') { await part.getByText('Einzelheiten').click(); await part.getByText('Zuletzt gemeldet am').waitFor(); }
+        if (state === 'diagnose') {
+          await part.getByText('Einzelheiten').click();
+          await part.getByText('Das wird übertragen').click();
+          await part.getByText('Gestartet: 2, Display hat nicht geantwortet: 1').waitFor();
+          await part.getByText('Zuletzt abgerufen: ').waitFor();
         }
+        const found = await barriers(page);
+        check(!found.length, `${state} ${width} ${scheme}: keine Barrieren ${found.join(' | ')}`);
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        const main = await part.locator('.knopf--main:visible').count();
+        check(wide <= 0 && main <= 1, `${state} ${width} ${scheme}: Satz da, passt in die Breite, höchstens ein Hauptknopf (${wide}, ${main})`);
+        await part.screenshot({ path: path.join(shots, `${state}-${width}${scheme === 'dark' ? '-dunkel' : ''}.png`) });
+        await context.close();
       }
-      const small = await open(320);
-      await openPart(small);
-      check(await narrow(small), `${name} 320: kein seitliches Scrollen`);
-      await small.context().close();
     }
 
-    // Abfragen nur bei offenem Aufklapper
-    await set('zentrale=wartet');
-    calls = [];
-    let page = await open(390);
-    await wait(11000);
-    check(asks() === 0, `geschlossen: keine Abfrage (${asks()})`);
-    await openPart(page);
-    await wait(11000);
-    check(asks() >= 2, `offen: fragt nach (${asks()})`);
-    await part(page).locator('summary').click();
-    const before = asks();
-    await wait(11000);
-    check(asks() === before, `wieder geschlossen: keine Abfrage (${asks() - before})`);
-
-    // Einschalten, falsche Adresse, Getipptes bleibt, Erneut versuchen, Ausschalten, Kopieren
+    // Ein ganzer Durchgang.
     await set('zentrale=neu');
-    await page.reload();
-    await page.locator('#device-zustand').waitFor();
-    await openPart(page);
-    const field = page.getByLabel('Adresse der Zentrale');
-    const onButton = part(page).getByRole('button', { name: 'Einschalten' });
-    check(await field.getAttribute('placeholder') === 'geraete.rahmen.example', 'Platzhalter');
-    await onButton.click();
-    check(await part(page).getByText('Bitte gib die Adresse der Zentrale ein.').isVisible(), 'leere Adresse: Fehler am Feld');
-    await field.fill('falsch');
-    await onButton.click();
-    await part(page).getByText('Das ist keine Adresse.').waitFor();
-    check(await field.inputValue() === 'falsch', 'falsche Adresse: Fehler am Feld, Eingabe bleibt');
-    await part(page).locator('summary').click();
-    await part(page).locator('summary').click();
-    await wait(800);
-    check(await field.inputValue() === 'falsch', 'Eingabe bleibt nach erneutem Abfragen');
-    await field.fill('geraete.rahmen.example');
-    await onButton.click();
-    await part(page).getByText('Der Rahmen verbindet sich.').waitFor();
-    await part(page).getByText('Verbunden', { exact: true }).last().waitFor({ timeout: 60000 });
-    await part(page).getByRole('link', { name: 'https://k7m2x9qa.rahmen.example' }).waitFor();
-    check(true, 'Einschalten führt zu Verbunden mit Adresse');
-    await part(page).getByRole('button', { name: 'Kopieren' }).click();
-    check(await part(page).getByText('Kopiert.').isVisible(), 'Kopieren');
-    await part(page).getByRole('button', { name: 'Ausschalten' }).click();
-    await onButton.waitFor();
-    check(await field.inputValue() === 'geraete.rahmen.example', 'Ausschalten: Formular mit Adresse');
-    for (const state of ['wartet', 'abgelehnt']) {
-      await set(`zentrale=${state}`);
-      await page.reload();
-      await page.locator('#device-zustand').waitFor();
-      await openPart(page);
-      await part(page).getByRole('button', { name: 'Erneut versuchen' }).click();
-      await part(page).getByText('Der Rahmen verbindet sich.').waitFor();
-      const log = (await set('x=1')).zentrale;
-      check(log.length === 1 && log[0].an === true, `${state}: Erneut versuchen sendet an=true`);
-    }
-    await set('zentrale=fehlt');
-    await page.reload();
-    await page.locator('#device-zustand').waitFor();
-    await openPart(page);
-    check(await part(page).getByText('Das gibt es auf diesem Rahmen nicht.').isVisible(), 'ohne Zentrale (503): Meldung im Abschnitt');
-    await set('zentrale=ohne-passwort');
-    await page.reload();
-    await page.locator('#device-zustand').waitFor();
-    await openPart(page);
-    await part(page).getByRole('link', { name: 'Zum Passwort' }).click();
-    await page.locator('#device-passwort.device-teil--ziel').waitFor({ timeout: 30000 }).then(() => check(true, 'Link zum Passwort springt hin'), () => check(false, 'Link zum Passwort springt hin'));
-    await page.context().close();
+    const { page, part } = await open(390);
+    const click = (name) => part.getByRole('button', { name }).click();
+    await click('Einrichten');
+    await part.getByText('Schritt 1 von 3').waitFor();
+    await part.getByText('Schritt 2 von 3').waitFor();
+    const href = await part.getByRole('link', { name: 'Auf diesem Gerät öffnen' }).getAttribute('href');
+    check(href.includes('/einrichten#1.') && await part.locator('svg.device-qr').count() === 1, 'Link und QR-Code da');
+    await set('zentrale=frage');
+    await part.getByText('möchte diesen Rahmen von unterwegs nutzen').waitFor();
+    check(await part.locator('svg.device-qr').count() === 0, 'nach dem Einlösen kein Link mehr');
+    const tick = part.getByRole('switch', { name: 'Nutzung des Displays sichern' });
+    check(!(await tick.isChecked()), 'Haken ist von Haus aus aus');
+    await tick.click();
+    await click('Ja, erlauben');
+    await part.getByText('Wird verbunden').waitFor();
+    await part.getByText('Von unterwegs erreichbar').waitFor();
+    check(true, 'nach dem Ja: Wird verbunden, dann erreichbar');
+    await part.getByText('Einzelheiten').click();
+    check(await tick.isChecked(), 'der Haken vom Zustimmen gilt');
+    await tick.click();
+    await part.getByText('Noch nichts gemeldet.').waitFor({ state: 'detached' });
+    check(await tick.isVisible() && !(await tick.isChecked()), 'Haken entfernt, Einzelheiten bleiben offen');
+    await part.getByRole('button', { name: 'Gerät abmelden' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click();
+    await part.getByText('iPhone').waitFor({ state: 'detached' });
+    check(await part.getByText('Computer').isVisible(), 'ein Gerät einzeln abgemeldet');
+    await click('Anna entfernen');
+    check((await page.getByRole('dialog').innerText()).includes('Danach ist der Zugang von unterwegs aus'), 'letzte Person: Folge steht im Dialog');
+    await page.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click();
+    await part.getByRole('button', { name: 'Einrichten' }).waitFor();
+    check(true, 'danach wieder am Anfang');
 
-    // Unterwegs
-    await set('zentrale=verbunden&away=an');
-    await fetch(`${BASE}/dev/rahmen?stand=gleich`);
-    for (const width of [320, 390, 1440]) {
-      for (const scheme of width === 320 ? ['light'] : ['light', 'dark']) {
-        calls = [];
-        page = await open(width, 'geraet', scheme);
-        await page.locator('#device-zuhause').waitFor();
-        for (const summary of await page.locator('.device details > summary').all()) await summary.click();
-        await wait(1500);
-        const gone = ['wlan', 'passwort', 'unterwegs', 'zentrale', 'homeassistant', 'sicherung', 'zuruecksetzen'];
-        check(await page.locator(gone.map((id) => `#device-${id}`).join(',')).count() === 0, `unterwegs ${width}: gesperrte Abschnitte fehlen`);
-        check(await page.getByRole('button', { name: /verbinden|trennen|Rahmen suchen/i }).count() === 0, `unterwegs ${width}: kein Verbinden oder Trennen`);
-        check(await page.getByText('Im WLAN', { exact: true }).count() === 1 && !(await page.locator('main').innerText()).includes('null'), `unterwegs ${width}: "Im WLAN", kein null`);
-        const refused = calls.filter((c) => c.status === 403 || /\/api\/(remote|zentrale|device\/wifi)/.test(c.path));
-        check(refused.length === 0, `unterwegs ${width}: keine gesperrte Anfrage ${JSON.stringify(refused)}`);
-        check(await narrow(page), `unterwegs ${width}: kein seitliches Scrollen`);
-        if (width !== 320) {
-          await page.evaluate(() => { for (const d of document.querySelectorAll('.device details')) d.open = false; });
-          await page.evaluate(() => scrollTo(0, 0));
-          await wait(300);
-          await page.screenshot({ path: `${shots}/unterwegs-${width}${scheme === 'dark' ? '-dunkel' : ''}.png`, fullPage: true, animations: 'disabled' });
-        }
-        await page.context().close();
-      }
-    }
-    page = await open(390, 'geraet/zugang');
-    await page.getByRole('button', { name: 'Zugang ausschalten' }).click();
-    await page.getByRole('dialog').getByText('Danach erreichst du den Rahmen nur noch zu Hause').waitFor();
-    await page.getByRole('dialog').getByRole('button', { name: 'Ausschalten', exact: true }).click();
-    await page.getByText('Der Zugang von unterwegs ist aus').waitFor();
-    check((await set('x=1')).zentrale.join() === 'aus', 'unterwegs: Zugang ausgeschaltet, sonst nichts geändert');
-    await page.context().close();
-    await set('zentrale=verbunden&away=an');
-    for (const id of ['wlan', 'passwort', 'zentrale', 'sicherung']) {
-      page = await open(390, `geraet/${id}`);
-      await page.locator('#device-zuhause.device-teil--ziel').waitFor({ timeout: 30000 }).then(() => check(true, `#geraet/${id} führt zum Satz`), () => check(false, `#geraet/${id} führt zum Satz`));
-      await page.context().close();
+    await set('zentrale=frage');
+    await page.reload();
+    await part.waitFor();
+    await part.getByRole('button', { name: 'Nein, ablehnen' }).click();
+    await part.getByRole('button', { name: 'Einrichten' }).waitFor();
+    check(true, 'Nein führt ruhig zurück an den Anfang');
+
+    // Nur mit der Tastatur: Schalter und Aufklapper, der Fokus bleibt, wo er war.
+    for (const width of [390, 1440]) {
+      await set('zentrale=verbunden');
+      const { context, page, part } = await open(width);
+      await part.getByText('Von unterwegs erreichbar').waitFor();
+      const at = () => page.evaluate(() => { const e = document.activeElement; return (e.labels?.[0]?.textContent || e.textContent).trim(); });
+      const ring = () => page.evaluate(() => { const c = getComputedStyle(document.activeElement); return c.outlineStyle !== 'none' || c.boxShadow !== 'none'; });
+      const tabTo = async (text) => {
+        for (let i = 0; i < 80; i++) { if ((await at()).startsWith(text)) return ring(); await page.keyboard.press('Tab'); }
+        throw new Error(`mit Tab nicht erreicht: ${text}`);
+      };
+      await part.locator('summary').first().focus();
+      check(await tabTo('Einzelheiten'), `Tastatur ${width}: Fokus auf Einzelheiten sichtbar`);
+      await page.keyboard.press('Enter');
+      check(await tabTo('Technische Diagnose erlauben'), `Tastatur ${width}: Fokus auf dem Schalter sichtbar`);
+      const tick = part.getByRole('switch', { name: 'Technische Diagnose erlauben' });
+      check(!(await tick.isChecked()) && await part.getByText('Noch nie abgerufen.').isVisible(), 'Diagnose ist von Haus aus aus');
+      await page.keyboard.press('Space');
+      await part.getByText('Erlaubt bis').waitFor();
+      check(await tick.isChecked() && (await at()) === 'Technische Diagnose erlauben', `Tastatur ${width}: eingeschaltet, Fokus bleibt auf dem Schalter`);
+      check(await tabTo('Das wird übertragen'), `Tastatur ${width}: Fokus auf der Liste sichtbar`);
+      await page.keyboard.press('Enter');
+      await part.getByText('Gestartet: 2').waitFor();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Space');
+      await part.getByText('Erlaubt bis').waitFor({ state: 'detached' });
+      check(await part.getByText('Gestartet: 2').isVisible(), `Tastatur ${width}: ausgeschaltet, die Liste bleibt offen`);
+      await tabTo('Ausschalten').catch(() => part.locator('summary').first().focus().then(() => tabTo('Ausschalten')));
+      await page.keyboard.press('Enter');
+      await part.getByText('Ausgeschaltet').first().waitFor();
+      check(await page.evaluate(() => document.activeElement !== document.body), `Tastatur ${width}: nach dem Ausschalten geht der Fokus nicht verloren`);
+      await part.getByRole('button', { name: 'Anna entfernen' }).focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('dialog').waitFor();
+      check(await page.evaluate(() => !!document.activeElement.closest('dialog, [role=dialog]')), `Tastatur ${width}: Fokus im Dialog`);
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      check((await at()) === 'Anna entfernen', `Tastatur ${width}: Esc schließt und kehrt zum Knopf zurück`);
+      await context.close();
     }
 
-    // Unterwegs: Rahmen nicht verbunden und Netzfehler
-    page = await open(390);
-    await page.route('**/api/status', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'offline', message: 'Der Rahmen ist gerade nicht verbunden.' }) }));
-    await page.evaluate(() => import('/static/js/core/status.js').then((m) => m.refreshStatus().catch(() => {})));
-    await page.locator('#stoerung').getByRole('button', { name: 'Seite neu laden' }).waitFor();
-    await page.screenshot({ path: `${shots}/unterwegs-stoerung-390.png`, animations: 'disabled' });
-    const text = await page.evaluate(() => import('/static/js/core/api.js').then((m) => m.api.get('/api/status').catch((e) => `${e.kind}: ${e.message}`)));
-    check(text === 'offline: Der Rahmen ist gerade nicht verbunden.', `503 offline: ${text}`);
-    await page.unroute('**/api/status');
-    await page.route('**/api/status', (r) => r.abort());
-    const lost = await page.evaluate(() => import('/static/js/core/api.js').then((m) => m.api.get('/api/status').catch((e) => e.message)));
-    check(lost.includes('Lade die Seite neu'), `Netzfehler unterwegs: ${lost}`);
-    await page.context().close();
+    await set('zentrale=neu');
 
-    // Zu Hause bleibt alles da
-    await set('away=aus&zentrale=neu');
-    page = await open(390);
-    for (const id of ['wlan', 'passwort', 'unterwegs', 'zentrale', 'sicherung', 'zuruecksetzen']) check(await page.locator(`#device-${id}`).count() === 1, `zu Hause: ${id} da`);
-    check(await page.locator('#device-zuhause').count() === 0, 'zu Hause: kein Satz');
-    await page.context().close();
-    check(errors.length === 0, `keine Konsolenfehler ${errors.slice(0, 3).join(' | ')}`);
-  } finally {
+    // Eigener Server.
+    await part.getByText('Anderen Server verwenden').click();
+    await click('Diesen Server verwenden');
+    check(await part.getByText('Bitte gib die Adresse des Servers ein.').isVisible(), 'leere Adresse: Fehler am Feld');
+    await part.getByLabel('Adresse des Servers').fill('10.0.0');
+    await part.getByLabel('Adresse des Servers').fill('kein server');
+    await click('Diesen Server verwenden');
+    await part.getByText('Das ist keine Serveradresse').waitFor();
+    await part.getByLabel('Adresse des Servers').fill('eink.freunde.example');
+    await click('Diesen Server verwenden');
+    await part.getByText('Ausgewählt: eink.freunde.example').waitFor();
+    check(true, 'eigener Server ausgewählt, nicht verbunden');
+
+    // Display getauscht: Rückfrage, null, Rückweg.
+    await fetch(`${BASE}/dev/geraet?frueher=900`);
+    for (const width of [390, 1440]) {
+      const { context, page } = await open(width);
+      const shot = async (name) => {
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        check(wide <= 0, `Display ${name} ${width}: passt in die Breite`);
+        await page.screenshot({ path: path.join(shots, `display-${name}-${width}.png`) });
+      };
+      const go = page.getByRole('button', { name: 'Display getauscht' });
+      await go.scrollIntoViewIfNeeded();
+      check(await page.getByText('mit einer früheren Speicherkarte').isVisible(), 'frühere Karte wird erwähnt');
+      await shot('zaehler');
+      await go.click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+      check(await page.getByRole('button', { name: 'Rückgängig machen' }).count() === 0, 'Abbrechen ändert nichts');
+      await go.click();
+      await page.waitForTimeout(400);
+      await shot('rueckfrage');
+      await page.getByRole('dialog').getByRole('button', { name: 'Ja, neues Display' }).click();
+      const back = page.getByRole('button', { name: 'Rückgängig machen' });
+      await back.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await shot('getauscht');
+      await back.click();
+      await back.waitFor({ state: 'detached' });
+      check(true, 'rückgängig gemacht');
+      await context.close();
+    }
+    check(errors.length === 0, `keine Fehler in der Konsole ${errors.join(' | ')}`);
+  } catch (error) { bad++; console.error(error); } finally {
     await browser?.close();
     server.kill();
   }
-  console.log(bad ? `${bad} Fehler` : 'alles in Ordnung');
+  console.log(bad ? `${bad} Fehler` : 'alles gut');
   process.exit(bad ? 1 : 0);
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+})();

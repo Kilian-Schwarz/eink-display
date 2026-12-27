@@ -1,4 +1,4 @@
-// "Von unterwegs erreichbar": VPN einrichten, Adresse zeigen, trennen, entfernen.
+// "Über ein VPN verbinden": VPN einrichten, Adresse zeigen, trennen, entfernen.
 // Fragt den Rahmen erst, wenn der Abschnitt offen ist.
 import { h, fill } from '../core/dom.js';
 import { api, isAborted } from '../core/api.js';

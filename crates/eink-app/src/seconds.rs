@@ -39,8 +39,7 @@ pub fn digits(at: Timestamp, tz: &TimeZone) -> Digits {
 /// Kleinster Takt, den das Panel bei dieser Dauer hält.
 pub fn fit(step: u32, cost: Duration) -> u32 {
     let need = cost + SPARE;
-    #[allow(clippy::manual_is_multiple_of)]
-    let fits = |n: &&u32| **n % step.max(1) == 0 && Duration::from_secs(u64::from(**n)) >= need;
+    let fits = |n: &&u32| n.is_multiple_of(step.max(1)) && Duration::from_secs(u64::from(**n)) >= need;
     EVEN.iter().find(fits).copied().unwrap_or(60)
 }
 
@@ -192,7 +191,6 @@ impl Atlas {
     }
 
     /// Kleinstes Fenster um alle Ziffern, die sich ändern.
-    #[allow(clippy::chunks_exact_to_as_chunks)]
     pub fn tick(&self, from: &Digits, to: &Digits) -> Option<Tick> {
         let r = self.window(|u| from[u] != to[u]);
         if r.w == 0 {
@@ -208,7 +206,7 @@ impl Atlas {
                 x1: (r.x + r.w) as usize,
                 y1: (r.y + r.h) as usize,
             },
-            black: pixels.chunks_exact(8).map(pack).collect(),
+            black: pixels.as_chunks::<8>().0.iter().map(|c| pack(c)).collect(),
         })
     }
 }

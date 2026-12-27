@@ -81,13 +81,11 @@ impl Clockwork {
     }
 
     /// Die Uhr wurde gestellt: Zehn Minuten bleiben zehn Minuten.
-    #[allow(clippy::redundant_closure_call)]
     pub fn shift(&mut self, by: SignedDuration) {
         if let Some(w) = &mut self.wish {
-            let moved = |t: Timestamp| t.saturating_add(by).unwrap_or(t);
-            w.since = moved(w.since);
+            w.since = w.since.saturating_add(by).unwrap_or(w.since);
             if !w.evening {
-                w.until = w.until.map(moved);
+                w.until = w.until.map(|t| t.saturating_add(by).unwrap_or(t));
             }
         }
     }

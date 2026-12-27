@@ -368,3 +368,14 @@ mod v1 {
         }
     }
 }
+
+impl Design {
+    /// Zeigt den Zugang zu einem WLAN. So eine Seite ist nur zu Hause zu sehen.
+    pub fn has_wifi_code(&self) -> bool {
+        self.elements.iter().any(|e| {
+            let p = &e.properties;
+            let content = p.get("content").and_then(|c| c.as_str()).unwrap_or_default().trim_start();
+            p.contains_key("qrOf") || p.contains_key("wifi") || content.get(..5).is_some_and(|c| c.eq_ignore_ascii_case("wifi:"))
+        })
+    }
+}

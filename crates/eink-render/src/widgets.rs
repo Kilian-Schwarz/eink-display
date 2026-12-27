@@ -329,6 +329,7 @@ struct Got {
     until: Vec<Timestamp>,
 }
 
+#[allow(clippy::result_large_err)]
 fn fetch(key: &SourceKey, p: &Props, hours: i64, cx: &Context<'_>) -> Result<Got, Filled> {
     let Some(data) = cx.sources.get(key) else {
         return Err(Filled::empty(BoxState::Loading));
@@ -558,6 +559,7 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Opti
         Longest,
         LongestDay,
     }
+    #[allow(clippy::type_complexity)]
     let build = |show: Show, how: Written, make: &dyn Fn(Span, &dyn Fn(f32, bool) -> Vec<Row>) -> Block| {
         let (head, with_time, date) = match show {
             Show::Now if running => (time.clone(), true, Some(day)),
@@ -1771,6 +1773,7 @@ fn count_line(shape: &str, e: &Elapsed, unit: Unit, start: Date, label: &str) ->
 
 type CalendarGoal = (Option<(Goal, String)>, Vec<Timestamp>);
 
+#[allow(clippy::result_large_err)]
 fn calendar_goal(
     p: &Props,
     target: &Props,

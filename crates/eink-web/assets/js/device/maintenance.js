@@ -70,7 +70,7 @@ export function backupBody({ managed, reload }) {
   const result = h('div', { class: 'stapel' });
   const download = button({ label: 'Sicherung herunterladen', icon: 'download', busy: 'Wird zusammengestellt', onClick: async () => {
     const blob = await api.blob('/api/device/backup', { timeout: 180000 });
-    const a = h('a', { href: URL.createObjectURL(blob), download: `bilderrahmen-${new Date().toISOString().slice(0, 10)}.tar` });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `eink-display-${new Date().toISOString().slice(0, 10)}.tar` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     last.hidden = false;

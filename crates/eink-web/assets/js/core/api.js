@@ -1,6 +1,9 @@
 // Einziger Weg zum Rahmen. Jede Funktion liefert das Ergebnis oder wirft ApiError.
 // Es gibt bewusst kein "ok"-Feld zum Vergessen: Wer nach await weiterläuft, hat Erfolg.
 
+import { at, far, remote, STATES } from './basis.js';
+import { check, checkError } from './shape.js';
+
 export class ApiError extends Error {
   /**
    * kind: offline | timeout | session | rejected | conflict | server | invalid | aborted
@@ -22,11 +25,33 @@ export function errorText(error) {
 }
 
 /** Meldet 'change', wenn der Rahmen nicht mehr oder wieder erreichbar ist. */
-export const connection = Object.assign(new EventTarget(), { lost: false });
-function setLost(lost) {
-  if (connection.lost === lost) return;
-  connection.lost = lost;
+export const connection = Object.assign(new EventTarget(), { lost: false, code: '' });
+function setLost(lost, code = '') {
+  if (connection.lost === lost && connection.code === code) return;
+  Object.assign(connection, { lost, code });
   connection.dispatchEvent(new Event('change'));
+}
+
+/** Unterwegs: '' | 'verbindet' (noch keine Antwort seit dem Öffnen) | 'langsam' (eine Anfrage dauert ungewöhnlich lange). */
+connection.waiting = '';
+const late = new Map(); // Anfrage -> 'verbindet' | 'langsam'
+let answered = false;
+let calm;
+function setWaiting() {
+  const now = [...late.values()];
+  const next = now.includes('langsam') ? 'langsam' : now.length && !answered ? 'verbindet' : '';
+  clearTimeout(calm);
+  if (connection.waiting === next) return;
+  const apply = () => { connection.waiting = next; connection.dispatchEvent(new Event('change')); };
+  // Einmal gezeigt, bleibt der Satz kurz stehen: Folgt gleich die nächste langsame Anfrage, flackert nichts.
+  if (next) apply(); else calm = setTimeout(apply, 800);
+}
+/** Beobachtet eine Anfrage und liefert die Funktion zum Beenden; arrived: Es kam eine Antwort. */
+function watch() {
+  if (!remote) return () => {};
+  const call = {};
+  const timers = [['verbindet', 1000], ['langsam', 5000]].map(([kind, ms]) => setTimeout(() => { late.set(call, kind); setWaiting(); }, ms));
+  return (arrived) => { timers.forEach(clearTimeout); answered ||= arrived; late.delete(call); setWaiting(); };
 }
 
 let renewSession = null;
@@ -40,19 +65,91 @@ function renew() {
 }
 
 /** away: Die Seite kommt über die Zentrale, also nicht im WLAN des Rahmens. */
-export const reach = { away: false };
+export const reach = { away: remote };
 let reaching = null;
 /** Einmal je Seitenladen; wirft wie api.get und fragt dann beim nächsten Mal neu. */
 export function isAway() {
+  if (remote) return Promise.resolve(true);
   reaching ||= api.get('/api/auth/status', { session: false }).then((s) => (reach.away = !!s?.away), (error) => { reaching = null; throw error; });
   return reaching;
+}
+/** Unterwegs: Sagt das Portal, dass dieser Rahmen gerade zu benutzen ist? Die Frage geht nicht bis zum Rahmen. */
+export async function frameReady() {
+  const response = await fetch('/api/uebersicht', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!response.ok) return false;
+  const { pause, haushalte } = await response.json();
+  return !pause && haushalte.some((x) => x.zustand === 'frei' && x.rahmen.some((r) => r.kennung === far.frame && r.online && r.kennt_dich));
 }
 /** Diese Codes gibt es nur unterwegs. */
 function note(data) { if (data?.code === 'offline' || data?.code === 'nur_zuhause') reach.away = true; }
 
+/** 401 unterwegs: Nur das Portal meldet ab. Alles andere heißt, dass der Rahmen dieses Gerät nicht kennt. */
+function signedOut(data) {
+  if (data?.code === 'anmelden') { location.assign('/'); return new ApiError('aborted', 'Abgebrochen.'); }
+  setLost(true, 'kennt_dich_nicht');
+  return farFailure(403, { code: 'kennt_dich_nicht' });
+}
 const sessionError = () => new ApiError('session', 'Du bist nicht mehr angemeldet. Melde dich an und versuche es noch einmal.', { status: 401 });
 
-function failure(status, data, retryAfter) {
+/** Zustände des Portals, die die ganze Seite betreffen. Sie stehen oben, bis eine Anfrage wieder klappt. */
+const stateOf = (data) => (remote ? (typeof data?.code === 'string' && Object.hasOwn(STATES, data.code) ? data.code : '') : (data?.code === 'offline' ? 'offline' : ''));
+
+/** Fehlercodes des Rahmens, zu denen es mehr zu sagen gibt als der Status hergibt. */
+const FRAME_SAYS = {
+  bad_file: 'Diese Datei kann der Rahmen nicht lesen.',
+  too_large: 'Die Datei ist zu groß.',
+  no_space: 'Die Speicherkarte des Rahmens ist voll. Es hat sich nichts geändert. Platz schaffst du zu Hause unter „Gerät“.',
+  busy: 'Der Rahmen ist gerade beschäftigt. Versuche es gleich noch einmal.',
+  timeout: 'Die Übertragung ist stehen geblieben. Versuche es noch einmal.',
+  too_many: 'Das war sehr oft hintereinander. Warte einen Moment.',
+  zu_oft: 'Das war sehr oft hintereinander. Warte einen Moment.',
+  zu_viele: 'Es sind schon zu viele Einladungen offen.',
+  nicht_erlaubt: 'Der Rahmen erlaubt das nicht.',
+  no_time: 'Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal.',
+  nur_zuhause: 'Das geht nur zu Hause, im WLAN des Rahmens.',
+  nur_ansehen: 'Du darfst dir diesen Rahmen ansehen, aber nichts ändern.',
+};
+/** Unterwegs erscheint nie ein Satz, den der Rahmen geschrieben hat, nur unser eigener zu seinem Code. Unbekanntes: allgemeiner Satz zum Status. */
+export function frameText(status, code) {
+  if (typeof code === 'string' && Object.hasOwn(FRAME_SAYS, code)) return FRAME_SAYS[code];
+  if (status === 409) return 'Das wurde inzwischen an anderer Stelle geändert. Lade die Seite neu, um den neuen Stand zu sehen.';
+  if (status === 404) return 'Das gibt es nicht mehr. Vielleicht wurde es an einem anderen Gerät gelöscht.';
+  if (status === 413) return FRAME_SAYS.too_large;
+  if (status === 429) return FRAME_SAYS.zu_oft;
+  if (status === 503) return FRAME_SAYS.busy;
+  if (status >= 500) return 'Der Rahmen konnte das nicht ausführen. Versuche es noch einmal.';
+  return 'Der Rahmen hat das nicht angenommen. Lade die Seite neu und versuche es noch einmal.';
+}
+
+/** Unterwegs: feste Sätze zum Code. Das Portal kennzeichnet Fehler vom Rahmen mit `rahmen` und legt dessen Code daneben. */
+function farFailure(status, data, retryAfter, writing) {
+  const code = typeof data?.code === 'string' ? data.code : '';
+  const make = (kind, text, uncertain = false) => new ApiError(kind, text, { status, code, data, uncertain });
+  switch (code) {
+    case 'offline': return make('offline', writing ? 'Nicht gespeichert, der Rahmen ist gerade nicht erreichbar.' : 'Der Rahmen ist gerade nicht erreichbar.');
+    case 'zu_langsam': return writing ? make('timeout', 'Der Rahmen antwortet gerade nicht. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.', true) : make('timeout', 'Der Rahmen antwortet gerade nicht. Versuche es gleich noch einmal.');
+    case 'zu_alt': return make('rejected', 'Bitte aktualisiere den Rahmen zu Hause.');
+    case 'pause': return make('server', 'Der Zugang von unterwegs macht gerade Pause. Zu Hause läuft alles weiter.');
+    case 'gesperrt': return make('rejected', 'Dieser Zugang ist gesperrt. Zu Hause funktioniert dein Rahmen weiter.');
+    case 'wartet': return make('rejected', 'Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz.');
+    case 'kennt_dich_nicht': return make('rejected', 'Dieses Gerät kennt der Rahmen noch nicht.');
+    case 'nur_zuhause': return make('rejected', 'Das geht nur zu Hause, im WLAN des Rahmens.');
+    case 'nur_ansehen': return make('rejected', 'Du darfst dir diesen Rahmen ansehen, aber nichts ändern.');
+    case 'falsche_antwort': return make('invalid', 'Mit der Antwort des Rahmens stimmt etwas nicht. Versuche es gleich noch einmal.', writing);
+    default: break;
+  }
+  const own = code === 'rahmen' ? data.rahmen : code;
+  if (own === 'zu_oft') {
+    // Die Grenze für Bildwechsel nennt der Rahmen in seinem Satz; davon kommen nur die beiden Zahlen hier an.
+    if (data.grenze) return make('rejected', `Von unterwegs lässt sich das Bild höchstens ${data.grenze.mal}-mal in der Stunde wechseln. In ${data.grenze.minuten === 1 ? 'einer Minute' : `${data.grenze.minuten} Minuten`} geht es wieder. Zu Hause gibt es keine Grenze.`);
+    const wait = Number(retryAfter);
+    if (wait > 0 && wait <= 86400) return make('rejected', `Das war sehr oft hintereinander. In ${wait < 90 ? 'einer Minute' : `${Math.ceil(wait / 60)} Minuten`} geht es weiter.`);
+  }
+  return make(status === 409 ? 'conflict' : status >= 500 ? 'server' : 'rejected', frameText(status, own));
+}
+
+function failure(status, data, retryAfter, writing = false) {
+  if (remote) return farFailure(status, data, retryAfter, writing);
   // Neue Endpunkte liefern "code" und eine deutsche Meldung, ältere eine englische ohne "code".
   const own = data?.code && data.message;
   const make = (kind, text) => new ApiError(kind, own || text, { status, code: data?.code || '', data });
@@ -78,6 +175,14 @@ const offlineError = (writing) => {
 const timeoutError = (writing) => new ApiError('timeout', writing
   ? 'Der Rahmen hat zu lange nicht geantwortet. Es ist unklar, ob die Änderung angekommen ist.'
   : 'Der Rahmen hat zu lange nicht geantwortet.', { uncertain: writing });
+const unfitError = (writing) => new ApiError('invalid', writing
+  ? 'Mit der Antwort des Rahmens stimmt etwas nicht. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.'
+  : 'Mit der Antwort des Rahmens stimmt etwas nicht. Versuche es gleich noch einmal.', { uncertain: writing });
+/** Unterwegs geht keine Antwort eines Rahmens ungeprüft weiter. */
+function sound(method, path, data, writing) {
+  if (!remote || at(path) === path) return data;
+  try { return check(method, path, data); } catch { throw unfitError(writing); }
+}
 const abortedError = () => new ApiError('aborted', 'Abgebrochen.');
 
 async function once(method, path, { body, signal, timeout, as, reads }) {
@@ -88,21 +193,28 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
   if (signal?.aborted) stop();
   signal?.addEventListener('abort', stop);
   const writing = !reads && !['GET', 'HEAD'].includes(method);
+  const done = watch();
+  let arrived = false;
   try {
-    const response = await fetch(path, {
+    const response = await fetch(at(path), {
       method, signal: control.signal, credentials: 'same-origin', cache: 'no-cache',
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const refused = response.ok ? null : await response.json().catch(() => null);
+    arrived = true;
+    const said = response.ok ? null : await response.json().catch(() => null);
+    const refused = remote ? checkError(said) : said;
     note(refused);
-    setLost(refused?.code === 'offline');
+    setLost(!!stateOf(refused), stateOf(refused));
+    if (remote && response.status === 401) throw signedOut(refused);
     if (response.status === 401 || (response.redirected && new URL(response.url).pathname === '/login')) throw sessionError();
-    if (!response.ok) throw failure(response.status, refused, response.headers.get('Retry-After'));
+    if (!response.ok) throw failure(response.status, refused, response.headers.get('Retry-After'), writing);
     if (as === 'blob') return await response.blob();
     const text = await response.text();
-    if (!text) return null;
-    try { return JSON.parse(text); } catch { throw new ApiError('invalid', 'Der Rahmen hat unverständlich geantwortet. Lade die Seite neu.', { status: response.status, uncertain: writing }); }
+    if (!text) return sound(method, path, null, writing);
+    let data;
+    try { data = JSON.parse(text); } catch { throw new ApiError('invalid', 'Der Rahmen hat unverständlich geantwortet. Lade die Seite neu.', { status: response.status, uncertain: writing }); }
+    return sound(method, path, data, writing);
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (signal?.aborted) throw abortedError();
@@ -110,6 +222,7 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
     throw timedOut ? timeoutError(writing) : offlineError(writing);
   } finally {
     clearTimeout(timer);
+    done(arrived);
     signal?.removeEventListener('abort', stop);
   }
 }
@@ -135,17 +248,20 @@ function sendForm(path, form, { signal, onProgress, stall = 30000 }) {
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; xhr.abort(); }, stall); };
     const abort = () => xhr.abort();
     const finish = (fn, value) => { clearTimeout(timer); signal?.removeEventListener('abort', abort); fn(value); };
-    xhr.open('POST', path);
+    xhr.open('POST', at(path));
     xhr.upload.onprogress = (e) => { alive(); if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
     xhr.onload = () => {
       let data = null;
       try { data = JSON.parse(xhr.responseText); } catch { /* unten behandelt */ }
+      const good = xhr.status >= 200 && xhr.status <= 299;
+      if (remote && !good) data = checkError(data);
       note(data);
-      setLost(data?.code === 'offline');
-      if (xhr.status === 401) finish(reject, sessionError());
-      else if (xhr.status < 200 || xhr.status > 299) finish(reject, failure(xhr.status, data, xhr.getResponseHeader('Retry-After')));
+      setLost(!!stateOf(data), stateOf(data));
+      if (remote && xhr.status === 401) finish(reject, signedOut(data));
+      else if (xhr.status === 401) finish(reject, sessionError());
+      else if (!good) finish(reject, failure(xhr.status, data, xhr.getResponseHeader('Retry-After'), true));
       else if (data === null) finish(reject, new ApiError('invalid', 'Der Rahmen hat unverständlich geantwortet. Lade die Seite neu.', { uncertain: true }));
-      else finish(resolve, data);
+      else { try { finish(resolve, sound('POST', path, data, true)); } catch (error) { finish(reject, error); } }
     };
     xhr.onerror = () => { setLost(true); finish(reject, offlineError(true)); };
     xhr.onabort = () => { if (stalled) setLost(true); finish(reject, stalled ? timeoutError(true) : abortedError()); };
@@ -173,7 +289,12 @@ export const api = {
 };
 
 /** Baut eine Adresse: url`/api/photos/${name}` kodiert jeden eingesetzten Wert. */
-export const url = (parts, ...values) => parts.reduce((out, part, i) => out + encodeURIComponent(values[i - 1]) + part);
+export const url = (parts, ...values) => parts.reduce((out, part, i) => {
+  const value = String(values[i - 1] ?? '');
+  // Der Browser kürzt Punkte im Pfad, die Anfrage träfe dann eine andere Route.
+  if (!value || value === '.' || value === '..') throw new ApiError('invalid', 'Diese Adresse gibt es nicht.');
+  return out + encodeURIComponent(value) + part;
+});
 /** query({ album: 'x', page: 2, leer: undefined }) -> "?album=x&page=2" */
 export function query(params) {
   const text = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();

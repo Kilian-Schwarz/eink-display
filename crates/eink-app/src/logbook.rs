@@ -53,7 +53,17 @@ pub fn attach(store: &Store) {
     if known.is_some_and(|v| v != version) {
         store.note("update", version);
     }
+    if let Err(e) = store.leben_start() {
+        log::warn!("leben.json nicht gespeichert: {e:?}");
+    }
     let _ = STORE.set(store.clone());
+}
+
+/// Zählt ein Ereignis ohne Wortlaut. Vor [`attach`] geschieht nichts.
+pub fn count(kind: &str) {
+    if let Some(store) = STORE.get() {
+        store.count(kind, 1);
+    }
 }
 
 /// `error_eink_panel`: Der Programmteil genügt, der Wortlaut könnte Namen

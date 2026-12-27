@@ -184,6 +184,7 @@ pub struct FakeEngine {
 struct FakeState {
     status: Status,
     shown: Option<Arc<Frame>>,
+    private: bool,
     ack: ShowAck,
     drop_renders: bool,
     renders: Vec<RenderRequest>,
@@ -191,6 +192,7 @@ struct FakeState {
     changes: Vec<Change>,
     thumbs: BTreeMap<String, (String, PathBuf)>,
     wanted: Vec<String>,
+    getauscht: Vec<bool>,
 }
 
 impl Default for FakeEngine {
@@ -266,6 +268,7 @@ impl FakeEngine {
             state: Mutex::new(FakeState {
                 status,
                 shown: Some(Arc::new(frame)),
+                private: false,
                 ack: ShowAck {
                     accepted: true,
                     starts_in_s: 0,
@@ -277,6 +280,7 @@ impl FakeEngine {
                 changes: Vec::new(),
                 thumbs: BTreeMap::new(),
                 wanted: Vec::new(),
+                getauscht: Vec::new(),
             }),
         }
     }
@@ -287,6 +291,11 @@ impl FakeEngine {
 
     pub fn set_shown(&self, frame: Option<Frame>) {
         lock(&self.state).shown = frame.map(Arc::new);
+    }
+
+    /// Aufrufe von `display_getauscht`.
+    pub fn getauscht(&self) -> Vec<bool> {
+        lock(&self.state).getauscht.clone()
     }
 
     pub fn set_ack(&self, ack: ShowAck) {
@@ -308,6 +317,12 @@ impl FakeEngine {
 
     pub fn changes(&self) -> Vec<Change> {
         lock(&self.state).changes.clone()
+    }
+}
+
+impl FakeEngine {
+    pub fn set_private(&self, private: bool) {
+        lock(&self.state).private = private;
     }
 }
 
@@ -354,6 +369,11 @@ impl Engine for FakeEngine {
         });
     }
 
+    fn display_getauscht(&self, zurueck: bool) -> Result<(), PortError> {
+        lock(&self.state).getauscht.push(zurueck);
+        Ok(())
+    }
+
     /// Wie die Engine, nur ohne Uhr: Der Wunsch steht gleich im Status.
     fn seconds(&self, wish: Option<SecondsWish>) -> Result<ClockTicks, PortError> {
         let mut s = lock(&self.state);
@@ -384,6 +404,10 @@ impl Engine for FakeEngine {
 
     fn shown(&self) -> Option<Arc<Frame>> {
         lock(&self.state).shown.clone()
+    }
+
+    fn shown_private(&self) -> bool {
+        lock(&self.state).private
     }
 
     fn thumbs(&self, want: &[String]) -> BTreeMap<String, Thumb> {

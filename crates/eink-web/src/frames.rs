@@ -36,6 +36,7 @@ pub fn routes() -> Router<Ctx> {
     Router::new()
         .route("/api/frames", get(frames))
         .route("/api/frames/search", post(search))
+        .route("/api/frames/allow", post(allow).delete(forbid))
         .route("/api/frames/pair", post(pair).delete(cancel))
         .route("/api/frames/pair/code", post(code))
         .route("/api/frames/pair/keep", post(keep))
@@ -181,6 +182,11 @@ fn refused(e: PeerError) -> ApiError {
             "busy",
             "Einer der Rahmen wird gerade schon verbunden. Bitte warte kurz.",
         ),
+        PeerError::NotAllowed => new(
+            StatusCode::FORBIDDEN,
+            "not_allowed",
+            "Am anderen Rahmen ist das Verbinden noch nicht erlaubt. Öffne ihn, geh zu Gerät, Zweiter Rahmen, und tippe auf „Verbinden erlauben“.",
+        ),
         PeerError::Io => ApiError::internal("Gleichlauf"),
     }
 }
@@ -220,6 +226,21 @@ struct Address {
 
 async fn pair(State(ctx): State<Ctx>, Json(body): Json<Address>) -> ApiResult {
     ok(&peers(&ctx, move |p| p.pair(&body.addr)).await?.map_err(refused)?)
+}
+
+async fn allow(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&json!({ "allowed_s": peers(&ctx, |p| p.allow(true)).await? }))
+}
+
+async fn forbid(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&json!({ "allowed_s": peers(&ctx, |p| p.allow(false)).await? }))
+}
+
+/// Neues Rahmen-Passwort: Auch die Verbindungen zu anderen Rahmen beginnen neu.
+pub async fn renew(ctx: &Ctx) {
+    if peers(ctx, |p| p.renew()).await.is_err() {
+        log::error!("Gleichlauf: neue Schlüssel nicht vorgemerkt");
+    }
 }
 
 async fn cancel(State(ctx): State<Ctx>) -> ApiResult {

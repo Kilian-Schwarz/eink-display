@@ -11,6 +11,7 @@ const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
 const peer = (c, state, more) => ({ card: { ...c, version: '', paired: true }, state, last_ok: ago(0.05), waiting: 0, done: 0, total: 0, showing: 'Küche am Morgen', ...more });
 const LOST = [{ id: 4, key: 'plan', label: 'Der Plan', at: ago(2), won_by: 'Flur' }, { id: 3, key: 'settings', label: 'Die Einstellungen', at: ago(27), won_by: 'einem anderen Rahmen' }];
 const ERRORS = {
+  not_allowed: [403, 'Am anderen Rahmen ist das Verbinden noch nicht erlaubt. Öffne ihn, geh zu Gerät, Zweiter Rahmen, und tippe auf „Verbinden erlauben“.'],
   not_found: [404, 'Dort wurde kein Rahmen gefunden.'], unreachable: [502, 'Der andere Rahmen antwortet nicht. Ist er eingeschaltet und im selben WLAN?'],
   too_many: [429, 'Das waren zu viele Versuche. Bitte probiere es in einer Stunde noch einmal.'], needs_update: [409, 'Die beiden Rahmen haben verschiedene Programmversionen. Bitte aktualisiere erst beide.'],
   no_space: [507, 'Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.'], not_trusted: [502, 'Der andere Rahmen konnte sich nicht ausweisen. Es wurde nichts geändert.'],
@@ -46,7 +47,7 @@ function now() {
     const done = Math.floor((Date.now() - s.start) / 300);
     if (done >= 40) { s.start = 0; s.pairing = null; s.peers = [...s.peers.filter((p) => p.card.id !== FLUR.id), peer(FLUR, 'same')]; } else s.pairing = { step: 'joining', done, total: 40 };
   }
-  return { me: ME, peers: s.peers, lost: s.lost, pairing: s.pairing };
+  return { me: ME, peers: s.peers, lost: s.lost, pairing: s.pairing, allowed_s: Math.max(0, Math.ceil(((s.allowed || 0) - Date.now()) / 1000)) };
 }
 
 export async function answer(method, path, data, q) {
@@ -60,7 +61,9 @@ export async function answer(method, path, data, q) {
     await wait(s.found === 'lange' ? 30000 : 3000);
     return { found: { viele: [FLUR, LANG], keiner: [], gleiche: [FLUR, { ...LANG, name: 'Flur' }], verbunden: [{ ...FLUR, paired: true }, LANG], lange: [FLUR] }[s.found] };
   }
-  if (key === 'POST /api/frames/pair') { await wait(1200); if (data.addr === 'weg') return error('not_found'); s.left = 3; s.peers = s.peers.filter((p) => p.card.id !== FLUR.id); return s.pairing = waiting(); }
+  if (key === 'POST /api/frames/allow') { s.allowed = Date.now() + 600000; return { allowed_s: 600 }; }
+  if (key === 'DELETE /api/frames/allow') { s.allowed = 0; return { allowed_s: 0 }; }
+  if (key === 'POST /api/frames/pair') { await wait(1200); if (data.addr === 'weg') return error('not_found'); if (data.addr === 'zu') return error('not_allowed'); s.left = 3; s.peers = s.peers.filter((p) => p.card.id !== FLUR.id); return s.pairing = waiting(); }
   if (key === 'DELETE /api/frames/pair') { now(); s.pairing = null; s.start = 0; return { message: 'Das Verbinden wurde abgebrochen.' }; }
   if (key === 'POST /api/frames/pair/code') {
     await wait(1500);

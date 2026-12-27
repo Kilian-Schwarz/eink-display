@@ -130,6 +130,27 @@ fn three_short_starts_ask_for_the_hotspot() {
     assert!(!start("h") && !start("i"), "dazwischen lief er lange genug");
 }
 
+/// Entscheidung 68: Neue Rahmen heißen nach dem Produkt, eingerichtete behalten Namen, WLAN und Passwort.
+#[test]
+fn new_name_for_new_frames_only() {
+    let dir = TempDir::new();
+    let i = Identity::load(&dir.0, Some("00000000abcdef01")).unwrap();
+    let end = i.name().strip_prefix("eink-display-").unwrap().to_string();
+    assert_eq!((end.len(), i.ssid()), (4, format!("E-Ink-Display-{end}")));
+    let again = TempDir::new();
+    assert_eq!(Identity::load(&again.0, Some("00000000abcdef01")).unwrap().name(), i.name(), "neue Karte, gleicher Name");
+
+    let old = TempDir::new();
+    let file = old.0.join("device.json");
+    fs::write(&file, r#"{"version":1,"name":"bilderrahmen-ab12","hotspot_password":"abcdefghjk"}"#).unwrap();
+    let before = fs::read(&file).unwrap();
+    for _ in 0..2 {
+        let i = Identity::load(&old.0, Some("00000000abcdef01")).unwrap();
+        assert_eq!((i.name(), i.ssid().as_str(), i.password()), ("bilderrahmen-ab12", "Bilderrahmen-ab12", "abcdefghjk"));
+    }
+    assert_eq!(fs::read(&file).unwrap(), before, "die Datei wird nicht umgeschrieben");
+}
+
 #[test]
 fn network_names() {
     assert_eq!(hostname("Küche oben").as_deref(), Some("kueche-oben"));
@@ -142,7 +163,7 @@ fn data() -> TempDir {
     let dir = TempDir::new();
     fs::create_dir_all(dir.0.join("designs/history")).unwrap();
     fs::create_dir_all(dir.0.join("uploaded_images")).unwrap();
-    for f in ["auth.json", "photos.json", "wear.json", "designs/a.json", "uploaded_images/x.jpg", "device.json"] {
+    for f in ["auth.json", "photos.json", "wear.json", "leben.json", "designs/a.json", "uploaded_images/x.jpg", "device.json"] {
         fs::write(dir.0.join(f), "{}").unwrap();
     }
     dir
@@ -167,6 +188,7 @@ fn factory_reset_happens_at_the_next_start() {
             assert!(!dir.0.join(gone).exists(), "{gone}");
         }
         assert!(dir.0.join("wear.json").exists(), "Verschleiß gehört zum Display");
+        assert!(dir.0.join("leben.json").exists(), "sonst finge die Zählung beim Server neu an");
         assert_eq!(dir.0.join("uploaded_images/x.jpg").exists(), keep);
         assert_eq!(dir.0.join("photos.json").exists(), keep);
         assert!(!apply_pending_reset(&dir.0).unwrap());

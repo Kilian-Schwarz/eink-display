@@ -9,7 +9,11 @@ use std::time::Duration;
 use eink_core::FetchError;
 use ureq::config::Config;
 use ureq::tls::TlsConfig;
+use ureq::unversioned::resolver::{DefaultResolver, Resolver};
+use ureq::unversioned::transport::{Connector, DefaultConnector};
 use ureq::Agent;
+
+use crate::way::{self, Guard, Refused};
 
 const USER_AGENT: &str = concat!("eink-display/", env!("CARGO_PKG_VERSION"));
 const MAX_REDIRECTS: u32 = 5;
@@ -84,7 +88,7 @@ pub(crate) struct Request<'a> {
     pub limit: u64,
     pub limits: Limits,
     pub bearer: Option<&'a str>,
-    /// Keine Weiterleitung und kein Proxy: Die Anfrage erreicht nur den
+    /// Keine Weiterleitung: Die Anfrage erreicht nur den
     /// eingestellten Rechner.
     pub pinned: bool,
 }
@@ -101,6 +105,11 @@ pub(crate) struct Http {
 
 impl Http {
     pub fn new() -> Self {
+        Self::with_parts(DefaultConnector::new(), DefaultResolver::default())
+    }
+
+    /// Eigene Verbindung und Namensauflösung, für Tests.
+    pub(crate) fn with_parts(connector: impl Connector, resolver: impl Resolver) -> Self {
         // `ring` kennt keine Post-Quanten-Verfahren; die Alternative
         // `aws-lc-rs` baut für den Pi Zero deutlich größer (Vertrag 1.3).
         #[allow(deprecated)]
@@ -113,9 +122,12 @@ impl Http {
             .user_agent(USER_AGENT)
             .http_status_as_error(false)
             .max_redirects(MAX_REDIRECTS)
+            // Ein Proxy aus der Umgebung löste die Namen selbst auf, an der
+            // Prüfung in `way` vorbei.
+            .proxy(None)
             .build();
         Http {
-            agent: config.new_agent(),
+            agent: Agent::with_parts(config, connector, Guard(resolver)),
         }
     }
 
@@ -131,12 +143,13 @@ impl Http {
     }
 
     /// Antwort als Strom, für große Listen aus dem eigenen Netz. Nie eine
-    /// Weiterleitung, nie ein Proxy. Mit `json` ein POST.
+    /// Weiterleitung. Mit `json` ein POST.
     pub(crate) fn stream(
         &self,
         r: &Request<'_>,
         json: Option<&[u8]>,
     ) -> Result<impl Read, (FetchError, String)> {
+        way::begin();
         let auth = r.bearer.map(|t| format!("Bearer {t}")).unwrap_or_default();
         let response = match json {
             None => self
@@ -148,7 +161,6 @@ impl Http {
                 .timeout_connect(Some(r.limits.connect))
                 .max_redirects(0)
                 .max_redirects_will_error(false)
-                .proxy(None)
                 .build()
                 .call(),
             Some(body) => self
@@ -161,7 +173,6 @@ impl Http {
                 .timeout_connect(Some(r.limits.connect))
                 .max_redirects(0)
                 .max_redirects_will_error(false)
-                .proxy(None)
                 .build()
                 .send(body),
         }
@@ -174,6 +185,7 @@ impl Http {
     }
 
     fn send(&self, r: &Request<'_>) -> Result<Body, (FetchError, String)> {
+        way::begin();
         let mut request = self.agent.get(r.url);
         if let Some(token) = r.bearer {
             request = request.header("Authorization", format!("Bearer {token}"));
@@ -185,10 +197,7 @@ impl Http {
             .timeout_recv_response(Some(r.limits.response))
             .timeout_global(Some(r.limits.total));
         if r.pinned {
-            config = config
-                .max_redirects(0)
-                .max_redirects_will_error(false)
-                .proxy(None);
+            config = config.max_redirects(0).max_redirects_will_error(false);
         }
         let response = config.build().call().map_err(|e| describe(&e))?;
 
@@ -252,6 +261,7 @@ fn describe(e: &ureq::Error) -> (FetchError, String) {
         E::TooManyRedirects | E::RedirectFailed => {
             invalid("zu viele oder ungültige Weiterleitungen")
         }
+        E::Other(e) if e.is::<Refused>() => invalid(&e.to_string()),
         E::BadUri(_) | E::Http(_) => invalid("ungültige Adresse"),
         _ => offline("Übertragung abgebrochen"),
     }

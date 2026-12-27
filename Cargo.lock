@@ -272,6 +272,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
  "ureq",
 ]
 
@@ -375,6 +376,7 @@ dependencies = [
 name = "eink-tunnel"
 version = "2.0.0-dev"
 dependencies = [
+ "base64 0.22.1",
  "eink-tunnel",
  "futures-util",
  "http-body-util",
@@ -402,6 +404,7 @@ dependencies = [
  "eink-device",
  "eink-render",
  "eink-schedule",
+ "eink-tunnel",
  "flate2",
  "http-body",
  "jiff",

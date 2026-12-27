@@ -89,6 +89,23 @@ pub struct Peer {
     /// Hier muss noch jemand wählen, wessen Inhalte gelten.
     #[serde(default)]
     pub choose: bool,
+    /// Der Schlüssel soll bei nächster Gelegenheit neu entstehen.
+    #[serde(default)]
+    pub renew: bool,
+    /// Neuer Schlüssel, bis ihn beide sicher haben. Bis dahin gilt auch `key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<String>,
+    /// Dieser Rahmen hat ihn angestoßen und benutzt ihn als Erster.
+    #[serde(default)]
+    pub mine: bool,
+}
+
+impl Peer {
+    pub(crate) fn promote(&mut self) {
+        if let Some(k) = self.pending.take() {
+            (self.key, self.mine) = (k, false);
+        }
+    }
 }
 
 impl fmt::Debug for Peer {

@@ -171,6 +171,18 @@ impl Proofs {
     }
 }
 
+/// Nächster gemeinsamer Schlüssel: Wer nur den alten kennt, kennt ihn nicht,
+/// und wer sich dazwischensetzt, müsste schon den alten haben. `a` stößt an.
+pub fn renewed(old: &[u8; 32], fresh: &[u8; 32], a: &str, b: &str) -> [u8; 32] {
+    let mut out = [0; 32];
+    hkdf::Salt::new(hkdf::HKDF_SHA256, old)
+        .extract(fresh)
+        .expand(&[b"eink-gleichlauf-neu", a.as_bytes(), b.as_bytes()], hkdf::HKDF_SHA256)
+        .and_then(|okm| okm.fill(&mut out))
+        .expect("32 Byte sind zulässig");
+    out
+}
+
 pub fn sha256(bytes: &[u8]) -> String {
     hex(digest::digest(&digest::SHA256, bytes).as_ref())
 }

@@ -9,7 +9,7 @@ use eink_app::serve::{self, Options, Output};
 use eink_core::settings::DISPLAY_7IN5_V2;
 use eink_core::{PanelMode, Store};
 
-const HELP: &str = "eink, Bilderrahmen mit E-Ink-Display
+const HELP: &str = "eink, Programm für das E-Ink Display
 
 eink serve [--data ORDNER] [--port 5000] [--panel auto|none|png:ORDNER]
 eink client                       Bilder von EINK_SERVER_URL holen und zeigen

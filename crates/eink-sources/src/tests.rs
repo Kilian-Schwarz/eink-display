@@ -14,7 +14,7 @@ use crate::http::{origin, user_url};
 use crate::{json_path, value_text, HttpFetcher, PlaceSearch, Timeouts};
 
 #[derive(Clone)]
-enum Reply {
+pub(crate) enum Reply {
     /// Status, zusätzliche Kopfzeilen, Inhalt mit Längenangabe.
     Full(u16, &'static str, Vec<u8>),
     /// Ohne Längenangabe, Ende durch Schließen.
@@ -26,13 +26,13 @@ enum Reply {
     Silent,
 }
 
-struct Server {
-    url: String,
+pub(crate) struct Server {
+    pub(crate) url: String,
     seen: Arc<Mutex<Vec<String>>>,
 }
 
 impl Server {
-    fn new(route: impl Fn(&str) -> Reply + Send + Sync + 'static) -> Server {
+    pub(crate) fn new(route: impl Fn(&str) -> Reply + Send + Sync + 'static) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -55,7 +55,7 @@ impl Server {
         Server::fixed(Reply::Full(200, "", body.as_bytes().to_vec()))
     }
 
-    fn requests(&self) -> Vec<String> {
+    pub(crate) fn requests(&self) -> Vec<String> {
         self.seen.lock().unwrap().clone()
     }
 }
@@ -105,7 +105,7 @@ fn serve(stream: TcpStream, seen: &Mutex<Vec<String>>, route: &dyn Fn(&str) -> R
     };
 }
 
-struct Dir(PathBuf);
+pub(crate) struct Dir(PathBuf);
 
 impl Drop for Dir {
     fn drop(&mut self) {
@@ -124,7 +124,7 @@ fn store() -> (Dir, Store) {
     (Dir(dir), store)
 }
 
-fn fetcher() -> (Dir, HttpFetcher) {
+pub(crate) fn fetcher() -> (Dir, HttpFetcher) {
     let (dir, store) = store();
     (dir, HttpFetcher::new(store))
 }
@@ -141,11 +141,11 @@ fn quick() -> Timeouts {
     }
 }
 
-fn now() -> Timestamp {
+pub(crate) fn now() -> Timestamp {
     "2026-12-25T10:00:00Z".parse().unwrap()
 }
 
-fn calendar(url: impl Into<String>) -> SourceKey {
+pub(crate) fn calendar(url: impl Into<String>) -> SourceKey {
     SourceKey::Calendar { url: url.into() }
 }
 
@@ -153,7 +153,7 @@ fn news(url: impl Into<String>) -> SourceKey {
     SourceKey::News { url: url.into() }
 }
 
-const ICS: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\n\
+pub(crate) const ICS: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\n\
 DTSTART:20261226T180000Z\r\nDTEND:20261226T190000Z\r\nSUMMARY:Elternabend\r\n\
 END:VEVENT\r\nEND:VCALENDAR\r\n";
 

@@ -389,6 +389,9 @@ impl Net {
                 fixed_addr: false,
                 ready: true,
                 choose: false,
+                renew: false,
+                pending: None,
+                mine: false,
             });
             host.disk().sync = Some(serde_json::to_vec(&f).unwrap());
         }

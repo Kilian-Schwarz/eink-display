@@ -1,12 +1,13 @@
 // Entwurf: Kopie eines gespeicherten Stands, an der gearbeitet wird.
 // Solange ein Entwurf ungespeichert ist, fragt jeder Wechsel (Menü, Zurück, Neuladen) nach.
 import { isAborted } from './api.js';
+import { key } from './basis.js';
 import { randomId } from './dom.js';
 
 const open = new Set();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const copy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
-const storageKey = (key) => `entwurf:${key}`;
+const storageKey = (name) => key(`entwurf:${name}`);
 
 /**
  * createDraft({

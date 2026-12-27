@@ -16,6 +16,7 @@ mod views;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,7 @@ use crate::plan::{Override, Plan};
 use crate::record::PanelRecord;
 use crate::settings::{HassConfig, Prefs, Settings};
 use crate::source::{Fetched, SourceKey};
+use crate::leben::{leer, Frueher, Leben};
 use crate::wear::Wear;
 
 use designs::Designs;
@@ -97,6 +99,9 @@ pub struct State {
     /// Hash des Bilds, das am Panel steht.
     #[serde(default)]
     pub frame: Option<String>,
+    /// Ob es nur zu Hause zu sehen sein darf. Fehlt: unbekannt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
     #[serde(default)]
     pub mode: Option<PanelMode>,
     #[serde(default)]
@@ -112,6 +117,7 @@ impl Default for State {
         State {
             version: 1,
             frame: None,
+            private: None,
             mode: None,
             last_full: None,
             over: None,
@@ -141,6 +147,9 @@ struct Inner {
     hass: Doc<HassConfig>,
     state: Doc<State>,
     wear: Doc<Wear>,
+    leben: Doc<Leben>,
+    /// Betriebssekunden, die noch nicht auf der Karte stehen.
+    an_s: std::sync::atomic::AtomicU32,
     panel: Doc<Option<PanelRecord>>,
     diary: diary::Book,
     /// Anlegen und Verschieben von Bildern und Schriften, eins nach dem anderen.
@@ -258,6 +267,8 @@ impl Store {
             ),
             state: Doc::load(dir.join("state.json"), public, Some(1), State::default(), p),
             wear: Doc::load(dir.join("wear.json"), public, Some(1), Wear::default(), p),
+            leben: Doc::load(dir.join("leben.json"), public, Some(1), Leben::default(), p),
+            an_s: 0.into(),
             panel: Doc::load(dir.join("panel.json"), public, Some(1), None, p),
             diary: diary::Book::load(dir, p),
             files: Mutex::new(()),
@@ -477,8 +488,79 @@ impl Store {
             self.count("panel_partial", w.totals.partial.saturating_sub(old.totals.partial));
             old.clone_from(w);
             Ok(())
+        })?;
+        if !leer(w) && !self.0.leben.read(|l| l.gezaehlt) {
+            self.edit_leben(|l| {
+                l.gezaehlt = true;
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Frühere Zählung zurück, ohne sie im Tagebuch noch einmal zu zählen.
+    pub fn restore_wear(&self, w: &Wear) -> Result<(), StoreError> {
+        self.edit(&self.0.wear, |old| {
+            old.clone_from(w);
+            Ok(())
         })
         .map(drop)
+    }
+
+    // --- Lebensdauer über Speicherkarten hinweg ---
+
+    /// Samt den Sekunden, die noch nicht auf der Karte stehen.
+    pub fn leben(&self) -> Leben {
+        let mut l = self.0.leben.get();
+        l.sekunden += u64::from(self.0.an_s.load(Relaxed));
+        l
+    }
+
+    pub fn frueher(&self) -> Frueher {
+        self.0.leben.read(|l| l.frueher)
+    }
+
+    /// Ändert und schreibt, dabei auch die aufgelaufenen Sekunden.
+    pub fn edit_leben<R>(&self, f: impl FnOnce(&mut Leben) -> Result<R, StoreError>) -> Result<R, StoreError> {
+        let offen = self.0.an_s.swap(0, Relaxed);
+        let r = self.edit(&self.0.leben, |l| {
+            l.version = 1;
+            l.sekunden = l.sekunden.saturating_add(offen.into());
+            f(l)
+        });
+        if r.is_err() {
+            self.0.an_s.fetch_add(offen, Relaxed);
+        }
+        r.map(|(_, out)| out)
+    }
+
+    /// Einmal beim Start des Programms.
+    pub fn leben_start(&self) -> Result<(), StoreError> {
+        let (w, serie) = (self.wear(), neue_serie()?);
+        // Eine nur gerade unlesbare Zählung ist nicht verloren.
+        if self.0.wear.frozen().is_some() {
+            return Ok(());
+        }
+        self.edit_leben(|l| {
+            l.start(&w, serie);
+            Ok(())
+        })
+    }
+
+    /// Betriebszeit; auf die Karte kommt sie höchstens alle sechs Stunden.
+    pub fn leben_an(&self, sekunden: u64) {
+        let n = u32::try_from(sekunden).unwrap_or(0);
+        if self.0.an_s.fetch_add(n, Relaxed).saturating_add(n) >= 6 * 3600 {
+            self.flush_leben();
+        }
+    }
+
+    pub fn flush_leben(&self) {
+        if self.0.an_s.load(Relaxed) > 0 {
+            if let Err(e) = self.edit_leben(|_| Ok(())) {
+                log::warn!("leben.json nicht gespeichert: {e:?}");
+            }
+        }
     }
 
     // --- Zwischenspeicher der Quellen ---
@@ -521,6 +603,14 @@ fn safe_name(name: &str) -> Result<&str, StoreError> {
     } else {
         Err(StoreError::BadName)
     }
+}
+
+/// Kennzeichen einer neuen Zählung, 32 Hexziffern.
+pub fn neue_serie() -> io::Result<String> {
+    use std::io::Read;
+    let mut b = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn random_hex6() -> io::Result<String> {

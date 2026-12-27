@@ -74,6 +74,13 @@ impl Area {
     }
 }
 
+/// Was sich ändern kann, auf dem fertigen Bild.
+pub struct Areas {
+    pub live: Vec<Rect>,
+    pub data: Vec<Rect>,
+    pub cells: Vec<Cell>,
+}
+
 pub struct Canvas {
     mode: PanelMode,
     w: i32,
@@ -86,6 +93,7 @@ pub struct Canvas {
     clip: Area,
     pictures: Vec<Area>,
     live: Vec<Area>,
+    data: Vec<Area>,
     cells: Vec<(Area, u8)>,
     photos: u8,
     light_gray: u8,
@@ -106,6 +114,7 @@ impl Canvas {
             clip: Area { x: 0, y: 0, w, h },
             pictures: Vec::new(),
             live: Vec::new(),
+            data: Vec::new(),
             cells: Vec::new(),
             photos: 0,
             light_gray: gray_levels(panel)[2],
@@ -295,13 +304,10 @@ impl Canvas {
     /// Raster darunter werden zu `field`, reines Schwarz und Weiß (Rahmen,
     /// Flächen) bleibt stehen. Hängt nicht von der Uhrzeit ab.
     pub fn add_live(&mut self, a: Area, field: Rgb) {
-        let a = a.intersect(self.clip);
+        let a = self.aligned(a);
         if a.is_empty() {
             return;
         }
-        let x = a.x & !7;
-        let right = ((a.x + a.w + 7) & !7).min(self.w);
-        let a = Area { x, w: right - x, ..a };
         for y in a.y..a.y + a.h {
             for x in a.x..a.x + a.w {
                 let i = (y * self.w + x) as usize;
@@ -313,6 +319,22 @@ impl Canvas {
             }
         }
         self.live.push(a);
+    }
+
+    /// Auf die Fläche beschränkt und auf 8 Pixel ausgerichtet.
+    fn aligned(&self, a: Area) -> Area {
+        let a = a.intersect(self.clip);
+        if a.is_empty() {
+            return Area { x: 0, y: 0, w: 0, h: 0 };
+        }
+        let x = a.x & !7;
+        let right = ((a.x + a.w + 7) & !7).min(self.w);
+        Area { x, w: right - x, ..a }
+    }
+
+    /// Feld eines Widgets mit wechselndem Inhalt. Was darunter liegt, bleibt.
+    pub fn add_data(&mut self, a: Area) {
+        self.data.push(self.aligned(a));
     }
 
     /// Platz einer Ziffer der Uhr.
@@ -375,7 +397,7 @@ impl Canvas {
         }
     }
 
-    pub fn finish(mut self, panel: &PanelProfile) -> (Frame, Vec<Rect>, Vec<Cell>) {
+    pub fn finish(mut self, panel: &PanelProfile) -> (Frame, Areas) {
         let (w, h) = (self.w as usize, self.h as usize);
         self.dot_grays();
         let dither = if panel.atkinson { Dither::Atkinson } else { Dither::Auto };
@@ -413,16 +435,17 @@ impl Canvas {
         }
         let rect = |a: &Area| Rect { x: a.x as u32, y: a.y as u32, w: a.w as u32, h: a.h as u32 };
         let mut live: Vec<Rect> = self.live.iter().map(rect).collect();
+        let mut data: Vec<Rect> = self.data.iter().map(rect).collect();
         let mut cells: Vec<Cell> =
             self.cells.iter().map(|(a, unit)| Cell { rect: rect(a), unit: *unit }).collect();
         if panel.rotate180 {
             pixels.reverse();
-            for r in live.iter_mut().chain(cells.iter_mut().map(|c| &mut c.rect)) {
+            for r in live.iter_mut().chain(&mut data).chain(cells.iter_mut().map(|c| &mut c.rect)) {
                 r.x = w as u32 - r.x - r.w;
                 r.y = h as u32 - r.y - r.h;
             }
         }
-        (Frame { width: w as u32, height: h as u32, mode: panel.mode, pixels }, live, cells)
+        (Frame { width: w as u32, height: h as u32, mode: panel.mode, pixels }, Areas { live, data, cells })
     }
 }
 

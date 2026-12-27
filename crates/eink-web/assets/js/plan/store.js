@@ -2,19 +2,11 @@
 import { api, ApiError, url } from '../core/api.js';
 import { frame, refreshStatus } from '../core/status.js';
 import { randomId } from '../core/dom.js';
+import { allPhotos } from '../photos/common.js';
 
 export const newId = (prefix) => `${prefix}-${randomId().slice(0, 8)}`;
 /** Ansichten hören darauf und laden neu, auch wenn "Rückgängig" von einer anderen Seite kommt. */
 export const planChanged = new EventTarget();
-
-async function allPhotos(signal) {
-  const list = [];
-  for (let page = 1; ; page++) {
-    const answer = await api.get(`/api/photos?page=${page}&limit=200`, { signal });
-    list.push(...answer.photos);
-    if (!answer.photos.length || list.length >= answer.total) return list;
-  }
-}
 
 export async function loadData(signal) {
   const [plan, designs, albums, photos, folders] = await Promise.all([

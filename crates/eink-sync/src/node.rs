@@ -15,7 +15,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::blob::{valid_sha, Blobs};
-use crate::crypto::{base64, hex, open, random, reply_aad, request_aad, seal, unbase64, unhex, NONCE};
+use crate::crypto::{
+    base64, hex, open, random, renewed, reply_aad, request_aad, seal, unbase64, unhex, Once, NONCE,
+};
 use crate::model::{Entry, *};
 use crate::pair::{Asking, Guest};
 use crate::wire::*;
@@ -29,6 +31,8 @@ const SETTLE: Duration = Duration::from_secs(2);
 const IDLE: Duration = Duration::from_secs(6 * 3600);
 const CALL: Duration = Duration::from_secs(30);
 const ROUNDS: usize = 8;
+/// So oft holt ein Start ein unterbrochenes Übernehmen nach.
+const MAX_TRIES: u8 = 3;
 /// So viele Nachrichten gelten unter einer Kennung, danach kommt eine neue.
 const PER_RUN: usize = 1024;
 /// So lange gilt eine Kennung: Auch eine abgefangene, nie zugestellte
@@ -191,6 +195,8 @@ pub(crate) struct State {
     pub links: HashMap<DeviceId, Link>,
     pub guest: Option<Guest>,
     pub asking: Option<Asking>,
+    /// Bis dahin darf ein anderer Rahmen anfragen.
+    pub allowed: Option<Duration>,
     /// Wann zuletzt Codes gezeigt wurden.
     pub codes: Vec<Duration>,
     pub theirs: Option<Amount>,
@@ -243,6 +249,9 @@ struct Journal {
     join: bool,
     #[serde(default)]
     remove: Vec<ItemKey>,
+    /// So oft hat ihn ein Start schon nachgeholt.
+    #[serde(default)]
+    tries: u8,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -296,6 +305,7 @@ impl Node {
                 links: HashMap::new(),
                 guest: None,
                 asking: None,
+                allowed: None,
                 codes: Vec::new(),
                 theirs: None,
                 failed: None,
@@ -323,8 +333,21 @@ impl Node {
     fn recover(&self) {
         let mut st = self.lock();
         let journal = self.host.journal().and_then(|b| serde_json::from_slice::<Journal>(&b).ok());
-        if let Some(j) = journal.filter(|j| j.seq > st.file.applied && !st.file.peers.is_empty()) {
+        let due = journal.filter(|j| j.seq > st.file.applied && !st.file.peers.is_empty());
+        if let Some(mut j) = due.filter(|j| {
+            let go = j.tries < MAX_TRIES;
+            if !go {
+                log::error!("ein Übernehmen ist {MAX_TRIES}-mal gescheitert und entfällt");
+            }
+            go
+        }) {
             log::info!("hole ein unterbrochenes Übernehmen nach ({} Inhalte)", j.steps.len());
+            // Erst zählen: Stirbt das Programm daran, soll es nicht ewig so weitergehen.
+            j.tries += 1;
+            let counted = serde_json::to_vec(&j).is_ok_and(|b| self.host.set_journal(Some(&b)).is_ok());
+            if !counted {
+                log::error!("Schreibauftrag: Versuch nicht gezählt");
+            }
             self.run(&mut st, j, None);
         } else {
             self.clear_journal();
@@ -552,7 +575,7 @@ impl Node {
             return Err(StoreError::Io("Fassungen nicht gesichert".into()));
         }
         st.journal_seq += 1;
-        let j = Journal { seq: st.journal_seq, steps, join: false, remove: Vec::new() };
+        let j = Journal { seq: st.journal_seq, steps, join: false, remove: Vec::new(), tries: 0 };
         // Alles andere steht in einer einzigen Datei und ist schon unteilbar.
         if j.steps.iter().any(|s| s.blob.is_some() || s.key == "settings") {
             let bytes = serde_json::to_vec(&j).map_err(|e| StoreError::Io(e.to_string()))?;
@@ -738,8 +761,17 @@ impl Node {
     }
 
     pub fn on_message(&self, from: &str, sealed: &[u8]) -> Result<Vec<u8>, PeerError> {
-        let key = self.key_of(from).ok_or(PeerError::Unknown)?;
-        let plain = open(&key, &request_aad(from, &self.me), sealed).ok_or(PeerError::Unknown)?;
+        let (old, pending) = self.keys_of(from).ok_or(PeerError::Unknown)?;
+        let aad = request_aad(from, &self.me);
+        let (key, plain) = match (open(&old, &aad, sealed), pending) {
+            (Some(p), _) => (old, p),
+            (None, Some(new)) => {
+                let p = open(&new, &aad, sealed).ok_or(PeerError::Unknown)?;
+                self.promote(from, &new);
+                (new, p)
+            }
+            (None, None) => return Err(PeerError::Unknown),
+        };
         let nonce = sealed.get(..NONCE).and_then(|n| n.try_into().ok()).ok_or(PeerError::Unknown)?;
         let (reply, digest) = self.answer(from, &plain, nonce);
         let st = self.lock();
@@ -752,8 +784,67 @@ impl Node {
         Ok(seal(&key, &reply_aad(&self.me, from, sealed), &bytes))
     }
 
-    fn key_of(&self, id: &str) -> Option<[u8; 32]> {
-        unhex(&self.lock().file.peers.iter().find(|p| p.id == id)?.key)
+    /// Der geltende Schlüssel und, während eines Wechsels, der neue.
+    fn keys_of(&self, id: &str) -> Option<([u8; 32], Option<[u8; 32]>)> {
+        let st = self.lock();
+        let p = st.file.peers.iter().find(|p| p.id == id)?;
+        Some((unhex(&p.key)?, p.pending.as_deref().and_then(unhex)))
+    }
+
+    /// Der andere hat den neuen Schlüssel benutzt: Der alte gilt nicht mehr.
+    fn promote(&self, id: &str, new: &[u8; 32]) {
+        let mut st = self.lock();
+        let new = hex(new);
+        if let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id && p.pending.as_deref() == Some(new.as_str())) {
+            p.promote();
+            st.dirty = true;
+            self.save(&mut st);
+        }
+    }
+
+    /// Handelt einen neuen Schlüssel aus, wenn einer fällig ist.
+    fn rekey(&self, id: &str, link: &mut dyn PeerLink) -> Result<(), Fail> {
+        let old = {
+            let st = self.lock();
+            let due = st.file.peers.iter().find(|p| p.id == id && p.renew && p.ready && p.pending.is_none());
+            let Some(p) = due else { return Ok(()) };
+            unhex::<32>(&p.key).ok_or(Fail::Unknown)?
+        };
+        let once = Once::new().ok_or(Fail::Io)?;
+        let reply = match self.call(id, PeerMsg::Rekey { pk: hex(&once.public) }, link, CALL) {
+            // Eine ältere Fassung kennt das nicht. Nach ihrem Update klappt es.
+            Err(Fail::Io) => return Ok(()),
+            r => r?.reply,
+        };
+        let PeerReply::Rekeyed { pk } = reply else { return Err(Fail::Io) };
+        let fresh = unhex(&pk).and_then(|pk| once.agree(&pk)).ok_or(Fail::Io)?;
+        let mut st = self.lock();
+        for p in st.file.peers.iter_mut().filter(|p| p.id == id) {
+            (p.pending, p.mine, p.renew) = (Some(hex(&renewed(&old, &fresh, &self.me, id))), true, false);
+        }
+        st.dirty = true;
+        self.save(&mut st);
+        Ok(())
+    }
+
+    /// Lässt mit allen Partnern neue Schlüssel entstehen und niemanden mehr dazu.
+    pub fn renew(&self) {
+        let mut st = self.lock();
+        st.allowed = None;
+        let shown = st.guest.take().is_some();
+        self.renew_all(&mut st);
+        self.save(&mut st);
+        drop(st);
+        if shown {
+            self.host.show_code(None);
+        }
+        self.host.wake();
+    }
+
+    fn renew_all(&self, st: &mut State) {
+        st.file.peers.iter_mut().for_each(|p| p.renew = true);
+        st.dirty = true;
+        self.contact_all(st);
     }
 
     fn answer(&self, from: &str, plain: &[u8], nonce: [u8; NONCE]) -> (PeerReply, Option<String>) {
@@ -914,6 +1005,22 @@ impl Node {
                 self.host.wake();
                 (PeerReply::Ok, None)
             }
+            PeerMsg::Rekey { pk } => {
+                let made = Once::new().and_then(|o| {
+                    let public = hex(&o.public);
+                    Some((public, o.agree(&unhex(&pk)?)?))
+                });
+                let peer = st.file.peers.iter_mut().find(|p| p.id == from && p.ready);
+                let (Some((public, fresh)), Some(peer)) = (made, peer) else { return no("busy") };
+                let Some(old) = unhex(&peer.key) else { return no("busy") };
+                (peer.pending, peer.mine, peer.renew) = (Some(hex(&renewed(&old, &fresh, from, &self.me))), false, false);
+                st.dirty = true;
+                // Erst gespeichert, dann zugesagt: Der andere benutzt ihn gleich.
+                if !self.save(&mut st) {
+                    return no("busy");
+                }
+                (PeerReply::Rekeyed { pk: public }, None)
+            }
             PeerMsg::Bye => {
                 self.drop_peer(&mut st, from);
                 (PeerReply::Ok, None)
@@ -946,7 +1053,7 @@ impl Node {
             st.file.entries.clear();
             st.seen.clear();
         }
-        st.dirty = true;
+        self.renew_all(st);
         self.save(st);
         self.host.wake();
     }
@@ -989,7 +1096,7 @@ impl Node {
             msg: &'a PeerMsg,
         }
         let card = self.host.card();
-        let (key, addr, env) = {
+        let (key, new, addr, env) = {
             let st = self.lock();
             let peer = st.file.peers.iter().find(|p| p.id == id).ok_or(Fail::Unknown)?;
             let env = Outgoing {
@@ -1001,16 +1108,30 @@ impl Node {
                 run: st.links.get(id).map(|l| l.run.clone()).unwrap_or_default(),
                 msg,
             };
-            (unhex(&peer.key).ok_or(Fail::Unknown)?, peer.addr.clone(), env)
+            let new = peer.pending.as_deref().filter(|_| peer.mine).and_then(unhex);
+            let key = new.or_else(|| unhex(&peer.key)).ok_or(Fail::Unknown)?;
+            (key, new.is_some(), peer.addr.clone(), env)
         };
         let plain = serde_json::to_vec(&env).map_err(|_| Fail::Io)?;
         let sealed = seal(&key, &request_aad(&self.me, id), &plain);
         let bytes = link.post(&addr, "/api/peer/x", Some(&self.me), &sealed, limit).map_err(|e| match e {
+            // Zwei Wechsel haben sich gekreuzt: mit dem alten Schlüssel noch einmal.
+            LinkError::Status(401) if new => {
+                let mut st = self.lock();
+                for p in st.file.peers.iter_mut().filter(|p| p.id == id && p.mine) {
+                    (p.pending, p.mine, p.renew) = (None, false, true);
+                }
+                st.dirty = true;
+                Fail::Again
+            }
             LinkError::Status(401) => Fail::Unknown,
             _ => Fail::Unreachable,
         })?;
         // Unter der alten Adresse kann inzwischen jemand anders antworten.
         let plain = open(&key, &reply_aad(id, &self.me, &sealed), &bytes).ok_or(Fail::Unreachable)?;
+        if new {
+            self.promote(id, &key);
+        }
         #[derive(Deserialize)]
         struct Version {
             proto: u32,
@@ -1073,6 +1194,7 @@ impl Node {
     }
 
     fn try_exchange(&self, id: &str, link: &mut dyn PeerLink) -> Result<Outcome, Fail> {
+        self.rekey(id, link)?;
         let inline = {
             let mut st = self.lock();
             let (items, _) = self.refresh(&mut st)?;
@@ -1457,7 +1579,7 @@ impl Node {
             .cloned()
             .collect();
         st.journal_seq += 1;
-        Ok(Journal { seq: st.journal_seq, steps, join: true, remove })
+        Ok(Journal { seq: st.journal_seq, steps, join: true, remove, tries: 0 })
     }
 
     // --- Zeitplan ---
@@ -1681,7 +1803,7 @@ impl Node {
             .collect();
         let lost = st.file.lost.iter().rev().cloned().collect();
         let pairing = self.pairing(&st);
-        Frames { me, peers, lost, pairing }
+        Frames { allowed_s: self.allowed_s(&st), me, peers, lost, pairing }
     }
 }
 

@@ -13,6 +13,7 @@ eink-core.workspace = true
 eink-device.workspace = true
 eink-render.workspace = true
 eink-schedule.workspace = true
+eink-tunnel.workspace = true
 http-body.workspace = true
 jiff.workspace = true
 log.workspace = true

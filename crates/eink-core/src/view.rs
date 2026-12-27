@@ -163,6 +163,16 @@ pub struct Rendered {
     pub used: Vec<SourceKey>,
     /// Flächen tickender Elemente, vorbereitet für Teilaktualisierung.
     pub live: Vec<Rect>,
+    /// Felder aller Widgets mit wechselndem Inhalt, auch gerade leerer und
+    /// auch der Uhren, immer in derselben Reihenfolge. Anders als in `live`
+    /// kann darunter Grau liegen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<Rect>,
+    /// Fingerabdruck von allem außer dem Inhalt der Widgets: Aufbau, Fotos,
+    /// Texte. Ist er gleich, unterscheiden sich zwei Bilder nur durch Uhren
+    /// und Daten. `None`: unbekannt, etwa bei festen Seiten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still: Option<u64>,
     /// Ziffern der Uhren, nur mit [`RenderInput::seconds`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<Cell>,

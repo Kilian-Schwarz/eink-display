@@ -1,5 +1,6 @@
 // "Was soll zu sehen sein?": Vorschläge, Seiten, Fotosammlungen, Abfolgen und Fotos als Kacheln mit Bild.
 import { api, isAborted } from '../core/api.js';
+import { can } from '../core/basis.js';
 import { h, fill, icon, loadCss } from '../core/dom.js';
 import { textField } from '../core/fields.js';
 import { folderOf, pickGroups } from '../core/folders.js';
@@ -29,7 +30,8 @@ const loadTemplates = () => (templates ||= api.get(`${TEMPLATES}index.json`).cat
  *   ask: bei Fotosammlungen nach dem Wechsel fragen;  now: es geht um "jetzt zeigen";  playlists: Abfolgen anbieten
  *   back: { slot, label, park } – "Neue Seite" führt weg und danach mit { show } für way.take(slot) hierher zurück
  */
-export function contentPicker(data, { current, ask = true, now = false, playlists = true, back, onPick }) {
+export function contentPicker(data, { current, ask = true, now = false, playlists = true, back: wish, onPick }) {
+  const back = can('POST /api/designs') ? wish : undefined; // sonst keine neuen Seiten, auch keine aus Vorlagen
   const root = h('div', { class: 'plan-wahl' });
   const results = h('div', { class: 'plan-wahl' });
   const { catalog, plan } = data;
@@ -109,7 +111,7 @@ export function contentPicker(data, { current, ask = true, now = false, playlist
       needle && !top.length && !albums.length && !rows.length && !single.length && h('p', { role: 'status' }, 'Dazu gibt es nichts. Prüfe die Schreibweise.'));
   };
 
-  const neu = buttonRow(button({ label: 'Neue Diashow', icon: 'images', onClick: () => askSlides({}, 'Neue Diashow') }), back && button({ label: 'Neue Seite', icon: 'plus', onClick: () => newPage() }));
+  const neu = buttonRow(can('POST /api/albums') && button({ label: 'Neue Diashow', icon: 'images', onClick: () => askSlides({}, 'Neue Diashow') }), back && button({ label: 'Neue Seite', icon: 'plus', onClick: () => newPage() }));
   if (!catalog.designs.length && !photos.length) {
     fill(root, emptyState({ icon: 'image-plus', title: 'Noch nichts zum Zeigen', text: 'Lade für eine Diashow Fotos hoch oder lege eine Seite an.', action: neu }));
     return root;

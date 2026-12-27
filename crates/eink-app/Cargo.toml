@@ -9,6 +9,10 @@ description = "The eink program: engine, wiring and subcommands"
 name = "eink"
 path = "src/main.rs"
 
+[features]
+# Ausgabe für echte Rahmen: ohne eingetragenen Reserveschlüssel des Servers bricht der Bau ab.
+betrieb = []
+
 [dependencies]
 eink-core.workspace = true
 eink-device.workspace = true
@@ -31,8 +35,9 @@ ureq.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
-hyper = { workspace = true, features = ["http1", "server"] }
+hyper = { workspace = true, features = ["client", "http2"] }
 hyper-util.workspace = true
+tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 png.workspace = true
 eink-core = { workspace = true, features = ["testing"] }

@@ -65,6 +65,23 @@ impl Node {
         }
     }
 
+    /// „Verbinden erlauben“ und „Nicht mehr erlauben“. Antwort: Restzeit in Sekunden.
+    pub fn allow(&self, on: bool) -> u32 {
+        let mut st = self.lock();
+        st.allowed = on.then(|| self.mono() + VALID);
+        let shown = !on && st.guest.take().is_some();
+        let left = self.allowed_s(&st);
+        drop(st);
+        if shown {
+            self.host.show_code(None);
+        }
+        left
+    }
+
+    pub(crate) fn allowed_s(&self, st: &State) -> u32 {
+        st.allowed.map_or(0, |until| until.saturating_sub(self.mono()).as_secs_f64().ceil() as u32)
+    }
+
     fn on_start(&self, proto: u32, from: FrameCard, pk: &str) -> Result<PairResponse, PeerError> {
         let proto = common_proto(proto).ok_or(PeerError::NeedsUpdate)?;
         let pk_b: [u8; 32] = unhex(pk).ok_or(PeerError::Unknown)?;
@@ -73,6 +90,9 @@ impl Node {
         }
         let mono = self.mono();
         let mut st = self.lock();
+        if st.allowed.is_none_or(|until| until <= mono) {
+            return Err(PeerError::NotAllowed);
+        }
         if st.file.joining.is_some() || st.asking.as_ref().is_some_and(|a| a.until > mono) {
             return Err(PeerError::Busy);
         }
@@ -150,6 +170,7 @@ impl Node {
         st.guest = None;
         self.add_peer(&mut st, &guest.from, &proofs.key(), false, false)?;
         st.codes.clear();
+        st.allowed = None;
         drop(st);
         self.host.show_code(None);
         Ok(PairResponse::Finished { proof: hex(&proofs.make(b"a")) })
@@ -175,6 +196,9 @@ impl Node {
             fixed_addr,
             ready: false,
             choose,
+            renew: false,
+            pending: None,
+            mine: false,
         });
         st.failed = None;
         st.dirty = true;
@@ -254,6 +278,7 @@ impl Node {
         let r = link.post(addr, PATH, None, &bytes, limit).map_err(|e| match e {
             LinkError::Unreachable => PeerError::Unreachable,
             LinkError::Status(401) => PeerError::WrongCode { left: 0 },
+            LinkError::Status(403) => PeerError::NotAllowed,
             LinkError::Status(409) => PeerError::NeedsUpdate,
             LinkError::Status(410) => PeerError::Expired,
             LinkError::Status(429) => PeerError::TooMany,

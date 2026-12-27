@@ -175,13 +175,13 @@ fn pages() -> Vec<(&'static str, Page)> {
             Page::Screen(hotspot(Some("Das Passwort für „Heimnetz“ stimmt nicht.")))),
         ("verbunden", Page::Screen(Screen::Connected {
             url_ip: "http://192.168.178.42".into(),
-            url_name: "http://bilderrahmen.local".into(),
+            url_name: "http://eink-display-7f3a.local".into(),
         })),
-        ("hotspot-eigen", Page::Screen(own("Bilderrahmen-7F3A", "sonne-4821", None, None))),
-        ("hotspot-eigen-meldung", Page::Screen(own("Bilderrahmen-7F3A", "sonne-4821", None,
+        ("hotspot-eigen", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", None, None))),
+        ("hotspot-eigen-meldung", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", None,
             Some("Der neue Hotspot wurde nicht benutzt, es gilt wieder der alte.")))),
         ("hotspot-eigen-lang", Page::Screen(own(LONG_NAME, LONG_PASSWORD, None, None))),
-        ("hotspot-code", Page::Screen(own("Bilderrahmen-7F3A", "sonne-4821", Some("482 193"), None))),
+        ("hotspot-code", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", Some("482 193"), None))),
         ("hotspot-code-lang", Page::Screen(own(LONG_NAME, LONG_PASSWORD, Some("482 193"),
             Some("Der Hotspot startet nicht, neuer Versuch in einer Minute.")))),
         ("kopplung", notice("4827 1935",
@@ -190,7 +190,7 @@ fn pages() -> Vec<(&'static str, Page)> {
             &["Das dauert etwa zwei Minuten.", "Bitte den Stecker nicht ziehen."], None)),
         ("hinweis-qr", notice("WLAN verloren",
             &["Der Rahmen sucht weiter nach „Heimnetz“."],
-            Some("http://bilderrahmen.local/geraet"))),
+            Some("http://eink-display-7f3a.local/geraet"))),
     ]
 }
 
@@ -211,7 +211,7 @@ fn own(ssid: &str, password: &str, code: Option<&str>, problem: Option<&str>) ->
 
 fn hotspot(problem: Option<&str>) -> Screen {
     Screen::Hotspot {
-        ssid: "Bilderrahmen-7F3A".into(),
+        ssid: "E-Ink-Display-7f3a".into(),
         password: "sonne-4821".into(),
         url: "http://10.42.0.1".into(),
         problem: problem.map(Into::into),
