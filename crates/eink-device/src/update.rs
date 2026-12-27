@@ -644,14 +644,24 @@ impl Updater for SignedUpdater {
 /// Bauziel oder eine falsch beschriftete Datei vor dem Umschalten auf.
 fn run_version(program: &Path, version: &str) -> Result<(), String> {
     let broken = || "Das neue Programm startet auf diesem Rahmen nicht.".to_string();
-    let mut child = Command::new(program)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| broken())?;
     let begin = Instant::now();
+    // Startet nebenan gerade ein anderes Programm, hält es die frisch
+    // geschriebene Datei noch kurz offen (ETXTBSY). Das ist kein Fehler.
+    let mut child = loop {
+        let started = Command::new(program)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        match started {
+            Ok(child) => break child,
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && begin.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(_) => return Err(broken()),
+        }
+    };
     loop {
         match child.try_wait().map_err(|_| broken())? {
             Some(status) if status.success() => break,

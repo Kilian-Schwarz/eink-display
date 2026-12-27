@@ -18,6 +18,8 @@ First version in Rust, will be 2.0.0.
 - Two frames can only be connected after the other one has allowed it
 - The setup Wi-Fi is called `E-Ink-Display-…`. Frames that are already set up keep their name and address
 - Access from away without a VPN, off by default. The server for it is a separate, non-public project running as a trial
+- Away from home you can edit pages, schedule and most settings. Wi-Fi, password, pairing and reset stay at home
+- 16 landscape pictures come with a new frame and step aside for your own photos
 - Photos, albums, pages from templates, schedule, counters, weather, calendar
 - Birthdays and anniversaries from a list on the frame
 - Up to five calendars in one field
