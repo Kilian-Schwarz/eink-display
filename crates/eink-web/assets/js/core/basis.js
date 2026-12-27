@@ -1,6 +1,6 @@
 // Von wo läuft die Oberfläche? Zu Hause kommt sie vom Rahmen selbst, unterwegs vom Portal unter /r/<Rahmen>/.
 // Unterwegs legt portal/rahmen.js Person, Rolle und Namen ab, bevor es die übrigen Teile lädt.
-const [, frame = ''] = /^\/r\/([0-9a-z]+)(?:\/|$)/.exec(location.pathname) || [];
+const [, frame = ''] = /^\/r\/([0-9a-z]+)(?:\/|$)/.exec(globalThis.location?.pathname ?? '') || [];
 export const far = { frame, base: frame && `/r/${frame}`, person: '', role: '', name: '' };
 export const remote = !!frame;
 /** Name im Browserspeicher. Unterwegs je Rahmen und Person getrennt, zu Hause unverändert. */
