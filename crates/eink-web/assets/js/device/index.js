@@ -9,7 +9,7 @@ import { bytes } from '../core/format.js';
 import { clockHint } from '../core/seconds.js';
 import { onStatus, setStatus } from '../core/status.js';
 import { statusBlock } from './status.js';
-import { draftValue, saveDraft, sleepSection, placeSection, wifiSection } from './general.js';
+import { draftValue, saveDraft, sleepSection, peopleSection, placeSection, wifiSection } from './general.js';
 import { displaySection } from './display.js';
 import { passwordSection, hassForm } from './access.js';
 import { fontsBody } from '../fonts/fonts.js';
@@ -116,7 +116,8 @@ export async function mount(root, ctx) {
       };
       const sleep = sleepSection(draft);
       const place = placeSection(draft, ctx.signal);
-      const notes = [shared(sleep, (all) => `Gilt für ${all}.`), shared(place, (all) => `Ort, Bundesland und Zeitzone gelten für ${all}, der Name nur für diesen.`)];
+      const people = peopleSection(ctx.signal);
+      const notes = [shared(people, (all) => `Die Liste gilt für ${all}.`), shared(sleep, (all) => `Gilt für ${all}.`), shared(place, (all) => `Ort, Bundesland und Zeitzone gelten für ${all}, der Name nur für diesen.`)];
       const others = frames && !offline && framesSection({
         first: frames, signal: ctx.signal,
         onPeers: (all) => { for (const note of notes) note(all); },
@@ -130,6 +131,7 @@ export async function mount(root, ctx) {
         part('zustand', section({ title: 'Zustand', children: h('div', { class: 'stapel' }, ticking, state) })),
         part('ruhezeit', sleep),
         part('name', place),
+        part('geburtstage', people),
         !outside && (hotspot?.own
           ? part('wlan', hotspotSection({ state: hotspot, away, signal: ctx.signal }))
           : part('wlan', h('div', { class: 'stapel' }, wifiSection(draft, { wifi: wifi || null, managed, away }), hotspot && hotspotSection({ state: hotspot, away, signal: ctx.signal })))),

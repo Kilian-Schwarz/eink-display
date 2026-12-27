@@ -155,6 +155,7 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             font_size: None,
             state: BoxState::Ok,
             fitted: None,
+            ends: None,
         };
         if fixed {
             shown.hash(&mut still);
@@ -306,6 +307,7 @@ fn words(
             out.used.push(key);
         }
     }
+    entry.ends = filled.ends;
     let is_text = kind == "text";
     let data = !is_text && input.panel.live;
     if is_text {

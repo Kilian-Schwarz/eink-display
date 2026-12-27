@@ -12,10 +12,11 @@ import { toSingle, toSlides } from '../../diashow/rotation.js';
 import { kindOf } from '../catalog.js';
 import { followPlace, ownPlace, readTarget, secondPlace, setProps, setText, textOf, usesPlace } from '../model.js';
 import { fillIn, followParts, readGreeting, writeGreeting } from '../tageszeit.js';
+import { hasPickups, ownDays, pickupProps } from '../../core/pickups.js';
 import { wifiText } from './qr.js';
 import { drawQr } from './wlan.js';
 
-const KIND = { image: 'photo', widget_calendar: 'calendar', widget_timer: 'event', widget_weather: 'place', widget_forecast: 'place', widget_umbrella: 'place', widget_holidays: 'state', widget_news: 'news', widget_hass: 'hass', widget_qr: 'wifi' };
+const KIND = { image: 'photo', widget_calendar: 'calendar', widget_timer: 'event', widget_weather: 'place', widget_forecast: 'place', widget_umbrella: 'place', widget_holidays: 'state', widget_birthdays: 'people', widget_pickups: 'pickups', widget_news: 'news', widget_hass: 'hass', widget_qr: 'wifi' };
 /** Art der Angabe, die ein Element braucht, oder null. */
 export const askOf = (el) => (el.properties?.fixed ? null : kindOf(el) === 'text' ? (el.properties?.ask ? (el.properties.askDay || el.properties.askPart || el.properties.variants ? 'greeting' : 'text') : null) : kindOf(el) === 'widget_progress' ? (el.properties?.ask ? 'period' : null) : KIND[kindOf(el)] || null);
 /** Ort und Bundesland gelten für die ganze Seite, alles andere je Feld. Ein zweiter Ort zählt als Feld. */
@@ -26,6 +27,7 @@ const READ = {
   greeting: (el) => readGreeting(el),
   photo: ({ properties: p }) => (p.source?.kind === 'album' ? { album: p.source.album, everyMinutes: p.source.everyMinutes, order: p.source.order, first: p.image || '' } : { name: p.image || p.src || '' }),
   calendar: ({ properties: p }) => p.icalUrl || '',
+  pickups: ({ properties: p }) => ({ icalUrl: p.icalUrl || '', pickups: ownDays(p) }),
   event: ({ properties: p }) => {
     const t = p.target || {};
     if (t.kind === 'calendar' || t.kind === 'list') return { label: p.label || '', named: 'label' in p, other: t.kind };
@@ -35,6 +37,7 @@ const READ = {
   },
   place: ({ properties: p }) => (p.latitude === undefined || p.latitude === '' ? null : { name: p.locationName || '', lat: Number(p.latitude), lon: Number(p.longitude) }),
   state: ({ properties: p }) => p.state || '',
+  people: () => '',
   news: ({ properties: p }) => p.feedUrl || '',
   hass: ({ properties: p }) => ({ entityId: p.entityId || '', label: p.label || '', hassMode: p.hassMode || 'temperature' }),
   wifi: ({ properties: p }) => ({ ssid: '', password: '', hidden: false, ...p.wifi }),
@@ -55,7 +58,7 @@ export function questions(elements) {
     if (old) { old.ids.push(el.id); old.y = Math.min(old.y, el.y); old.ask ||= p.ask || ''; if (kind === 'event' && p.label && !old.value.label) Object.assign(old.value, { label: p.label, named: true }); if (old.value?.since) join(old.value, READ.event(el)); continue; }
     found.set(id, { id, kind, own: kind === 'place' && secondPlace(el), slot: p.slot || el.id, ask: p.ask || '', hint: p.askHint || '', rows: p.askRows || 1, list: !!p.askList, max: p.askMax || 0, pick: p.askPick || null, value: READ[kind](el), ids: [el.id], x: el.x, y: el.y });
   }
-  const order = ['event', 'greeting', 'text', 'photo', 'calendar', 'wifi', 'news', 'hass', 'period', 'place', 'state'];
+  const order = ['event', 'greeting', 'text', 'photo', 'calendar', 'wifi', 'news', 'hass', 'period', 'people', 'place', 'state'];
   const rank = (q) => order.indexOf(q.kind);
   // Erst was die Seite ausmacht, zuletzt, was für den ganzen Rahmen gilt. Texte in Lesereihenfolge (Zeilen von 40 Punkten).
   return [...found.values()].sort((a, b) => rank(a) - rank(b) || Math.round(a.y / 40) - Math.round(b.y / 40) || a.x - b.x).map(({ x, y, ...q }) => q);
@@ -72,6 +75,7 @@ function eventProps(p, { label, date, yearly, other, since, unit, round, roundTe
   return { ...name, target: { kind: 'date' }, targetDate: date ? `${date}T00:00:00` : undefined };
 }
 const WRITE = {
+  people: (el) => el,
   text: (el, v) => setText(el, v),
   greeting: (el, v) => writeGreeting(el, v),
   photo: (el, v) => {
@@ -80,6 +84,7 @@ const WRITE = {
     return el.properties.source ? setProps(el, { source: { ...el.properties.source, ...source }, image: v.first || el.properties.image || '' }) : toSlides(el, source, v.first);
   },
   calendar: (el, v) => setProps(el, { icalUrl: v }),
+  pickups: (el, v) => setProps(el, pickupProps(v)),
   event: (el, v) => setProps(el, eventProps(el.properties, v)),
   place: (el, v) => (!v ? el : secondPlace(el) ? ownPlace(el, v) : followPlace(el, v)),
   state: (el, v) => setProps(el, { state: v || el.properties.state }),
@@ -137,10 +142,12 @@ const SAMPLE = {
   widget_calendar: 'Heute\n10:30 Zahnarzt\n18:00 Elternabend\nMorgen\n15:00 Kuchen backen\nMontag\n07:00 Papiermüll',
   widget_umbrella: 'Schirm mitnehmen, Regen ab 15 Uhr', widget_weather: '21° sonnig', widget_forecast: 'Sa 12/26° sonnig\nSo 13/25° heiter\nMo 11/18° Regen',
   widget_news: 'Stadtbücherei öffnet wieder\nNeue Radbrücke fertig\nStorchenpaar zurück im Moor', widget_hass: '21,5 °C',
+  widget_pickups: (p) => (p.layout === 'list' ? 'Di 05.01. Restmüll und Papier\nFr 08.01. Bio\nDi 19.01. Restmüll' : 'Morgen: Restmüll und Papier rausstellen'),
+  widget_birthdays: 'Oma Erna in 2 Tagen\nEmil in 9 Tagen\nHochzeit in 12 Tagen',
 };
-const lacks = { widget_calendar: (p) => !p.icalUrl, widget_weather: (p) => p.latitude === undefined, widget_forecast: (p) => p.latitude === undefined, widget_umbrella: (p) => p.latitude === undefined, widget_news: (p) => !p.feedUrl, widget_hass: (p) => !p.entityId };
+const lacks = { widget_calendar: (p) => !p.icalUrl && !p.calendars?.some?.((c) => c?.icalUrl), widget_weather: (p) => p.latitude === undefined, widget_forecast: (p) => p.latitude === undefined, widget_umbrella: (p) => p.latitude === undefined, widget_news: (p) => !p.feedUrl, widget_hass: (p) => !p.entityId, widget_birthdays: () => true, widget_pickups: (p) => !hasPickups(p) };
 /** Nur für die Vorschau: Beispieltext und Beispielcode, wo noch keine Daten da sind. Wird nie gespeichert. */
-export const withSamples = (elements) => (elements.some((el) => el.type === 'widget_qr' && !el.properties.wifi?.ssid) ? drawQr(elements.map((el) => (el.type === 'widget_qr' && !el.properties.wifi?.ssid ? setProps(el, { wifi: { ssid: 'Beispiel', password: 'beispiel' } }) : el))) : elements).map((el) => (lacks[el.type]?.(el.properties) ? setProps(el, { whenEmpty: 'text', emptyText: SAMPLE[el.type] }) : el));
+export const withSamples = (elements) => (elements.some((el) => el.type === 'widget_qr' && !el.properties.wifi?.ssid) ? drawQr(elements.map((el) => (el.type === 'widget_qr' && !el.properties.wifi?.ssid ? setProps(el, { wifi: { ssid: 'Beispiel', password: 'beispiel' } }) : el))) : elements).map((el) => (lacks[el.type]?.(el.properties) ? setProps(el, { whenEmpty: 'text', emptyText: typeof SAMPLE[el.type] === 'function' ? SAMPLE[el.type](el.properties) : SAMPLE[el.type] }) : el));
 
 export const usesPlaces = (elements) => elements.some(usesPlace);
 /** Hat die Seite Felder aus einer Vorlage oder dem Baukasten? */

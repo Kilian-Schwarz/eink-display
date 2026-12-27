@@ -353,6 +353,7 @@ impl Engine for FakeEngine {
                     font_size: None,
                     state: BoxState::Ok,
                     fitted: None,
+                    ends: None,
                 })
                 .collect(),
             _ => Vec::new(),

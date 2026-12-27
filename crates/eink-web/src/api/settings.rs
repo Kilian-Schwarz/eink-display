@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
+use eink_core::people::{MAX_PEOPLE, Person};
 use eink_core::settings::valid_quiet;
 use eink_core::{
     Change, DisplayProfile, HassConfig, Prefs, Props, Settings, Store,
@@ -317,6 +318,14 @@ pub fn valid_prefs(p: &Prefs) -> Result<(), &'static str> {
     }
     if p.holiday_state.len() > 8 {
         return Err("Dieses Bundesland kennt der Rahmen nicht.");
+    }
+    if let Some(people) = &p.people {
+        if people.len() > MAX_PEOPLE {
+            return Err("Mehr als 200 Einträge passen nicht in die Liste.");
+        }
+        if !people.iter().all(Person::valid) {
+            return Err("Ein Eintrag passt nicht. Prüfe Name, Tag und Jahr.");
+        }
     }
     if !p.energy.valid() {
         return Err("Die Angaben zum Strom passen nicht.");

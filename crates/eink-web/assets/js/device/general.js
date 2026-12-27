@@ -4,6 +4,7 @@ import { h, fill } from '../core/dom.js';
 import { api, ApiError, query, reach } from '../core/api.js';
 import { selectField, switchField, textField, timeRangeField } from '../core/fields.js';
 import { button, card, confirmDialog, notice, row, section, spinner } from '../core/ui.js';
+import { peopleRow } from '../core/people.js';
 import { netName, signal } from './text.js';
 import { refreshFields, refreshPatch, refreshValue } from './refresh.js';
 
@@ -86,6 +87,9 @@ export function placeSection(draft, signalAbort) {
   draft.onReset(() => { name.value = draft.value.device_name; showAddress(); showPlace(); state.value = draft.value.holiday_state; zone.value = draft.value.timezone; box.hidden = true; });
   return section({ title: 'Name und Ort', children: card(name, h('div', { class: 'feld' }, h('p', { class: 'feld__name' }, 'Ort für das Wetter'), current, h('div', { class: 'knopfreihe' }, change)), box, state, zone) });
 }
+
+/** Speichert sofort, nicht mit der Leiste: Die Liste hat ihren eigenen Dialog mit „Rückgängig“. */
+export const peopleSection = (signalAbort) => section({ title: 'Geburtstage und Jahrestage', children: card(peopleRow({ signal: signalAbort })) });
 
 export function wifiSection(draft, { wifi, managed, away }) {
   const fast = switchField({

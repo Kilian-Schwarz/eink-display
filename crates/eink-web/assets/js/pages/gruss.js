@@ -2,6 +2,7 @@
 import { api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { choiceField, dateField, selectField, switchField, textArea, textField, timeField } from '../core/fields.js';
+import { peopleRow } from '../core/people.js';
 import { button, disclosure } from '../core/ui.js';
 import { OCCASIONS, PARTS, TONES, asleep, clash, fillIn, isFeast, lines, momentOf, sayFor } from './tageszeit.js';
 
@@ -30,10 +31,17 @@ export function greetingField({ value, onChange, preview, fixed, label = 'Text',
   };
   const tones = () => selectField({ label: 'Vorschläge im Ton', value: tone, options: TONES, onChange: (v) => { tone = v; draw(); } });
   const who = () => textField({ label: 'Für wen?', optional: true, value: g.name, maxlength: 30, hint: 'Der Name steht dort, wo du {name} schreibst. Den Tag setzt {wochentag} ein.', onChange: (v) => change({ name: v }) });
+  const fromList = () => {
+    const spot = h('div', { hidden: !g.useBirthdays }); const list = (people) => { g = { ...g, listDays: people.map((p) => p.day) }; };
+    const fillSpot = () => { spot.hidden = !g.useBirthdays; if (g.useBirthdays && !spot.firstChild) fill(spot, peopleRow({ onList: list, onChange: () => preview?.(null) })); };
+    fillSpot();
+    return [switchField({ label: 'Geburtstage aus deiner Liste', hint: 'An diesem Tag steht dort zum Beispiel „Oma Erna wird heute 80“.', value: g.useBirthdays, onChange: (v) => { change({ useBirthdays: v }); fillSpot(); } }), spot];
+  };
   const days = () => [
     isFeast(g) && h('p', { class: 'feld__hinweis' }, 'Heute ist ein besonderer Tag, darum zeigt das Bild den Glückwunsch dafür.'),
     switchField({ label: 'Festtage beachten', hint: `Weihnachten, Silvester, Neujahr und Ostern. Zum Beispiel „${OCCASIONS[0][1].replace(', {name}', '')}“.`, value: g.special, onChange: (v) => change({ special: v }) }),
-    dateField({ label: 'Geburtstag', optional: true, value: g.birthday ? `2024-${g.birthday}` : '', hint: 'An diesem Tag gratuliert der Rahmen. Das Jahr spielt keine Rolle.', onChange: (v) => change({ birthday: v ? v.slice(5) : '' }) })];
+    fromList(),
+    dateField({ label: g.name ? `Geburtstag von ${g.name}` : 'Geburtstag', optional: true, value: g.birthday ? `2024-${g.birthday}` : '', hint: 'An diesem Tag gratuliert der Rahmen. Das Jahr spielt keine Rolle.', onChange: (v) => change({ birthday: v ? v.slice(5) : '' }) })];
   const watch = () => {
     const at = (key, from) => { look = look === key ? '' : key; preview(look ? momentOf(from, g) : null); show(); };
     const row = h('div', { class: 'gruss__zeiten', role: 'group', aria: { label: 'Vorschau für eine Tageszeit' } });

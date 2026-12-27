@@ -48,7 +48,7 @@ export function readGreeting(el, { quiet } = {}) {
   let daily = '';
   for (const v of variants) { const texts = lines([...(v.texts || []), v.text || ''].join('\n')).join('\n'); if (v.part === 'taeglich') daily = texts; else if (parts[v.part]) parts[v.part] = { from: v.from, texts }; else other.push(v); }
   const occasions = Array.isArray(p.occasions) ? p.occasions : []; const born = occasions.find((o) => o.birthday);
-  return { mode: variants.length ? (daily ? 'daily' : 'parts') : 'fixed', only, text: textOf(el), name: p.name || '', parts, daily, other, special: !variants.length || occasions.some((o) => !o.birthday), birthday: born?.on || '' };
+  return { mode: variants.length ? (daily ? 'daily' : 'parts') : 'fixed', only, text: textOf(el), name: p.name || '', parts, daily, other, special: !variants.length || occasions.some((o) => !o.birthday), birthday: born?.on || '', useBirthdays: p.useBirthdays === true };
 }
 /** Beim ersten Umschalten: der bisherige Text bleibt der erste Satz seiner Tageszeit, der Rest sind Vorschläge. */
 export function fillIn(g, tone = 'liebevoll') {
@@ -68,11 +68,11 @@ export function sections(g) {
 }
 export function writeGreeting(el, g) {
   const own = sections(g); const variants = [...own, ...(g.mode === 'fixed' ? [] : g.other)];
-  if (!variants.length) return setText(setProps(el, { variants: undefined, occasions: undefined, name: g.name.trim() || undefined }), g.text);
+  if (!variants.length) return setText(setProps(el, { variants: undefined, occasions: undefined, useBirthdays: undefined, name: g.name.trim() || undefined }), g.text);
   const occasions = [...(g.birthday ? [{ on: g.birthday, birthday: true, texts: [BIRTHDAY] }] : []), ...(g.special ? OCCASIONS.map(([on, text]) => ({ on, texts: [text] })) : [])];
   // Der feste Satz bleibt für ältere Fassungen und solange die Uhr nicht gestellt ist.
   const text = g.text.trim() ? g.text : plain(own[0]?.texts[0] || '', g.name.trim());
-  return setText(setProps(el, { variants, occasions: occasions.length ? occasions : undefined, name: g.name.trim() || undefined }), text);
+  return setText(setProps(el, { variants, occasions: occasions.length ? occasions : undefined, useBirthdays: g.useBirthdays || undefined, name: g.name.trim() || undefined }), text);
 }
 /** Bilder, die zu einer Tageszeit gehören (shown.part), wechseln mit den Zeiten des Grußes. */
 export function followParts(elements, g) {
@@ -83,7 +83,7 @@ export function followParts(elements, g) {
 export function clash(g) { const seen = new Map(); for (const [key, x] of Object.entries(g.parts)) { if (!lines(x.texts).length) continue; if (seen.has(x.from)) return [seen.get(x.from), key]; seen.set(x.from, key); } return null; }
 
 const monthDay = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const feasts = (g) => [...(g.special ? OCCASIONS.map(([on]) => on) : []), g.birthday];
+const feasts = (g) => [...(g.special ? OCCASIONS.map(([on]) => on) : []), g.birthday, ...(g.useBirthdays ? g.listDays || [] : [])];
 export const isFeast = (g, now = new Date()) => feasts(g).includes(monthDay(now));
 /** Zeitpunkt für die Vorschau eines Abschnitts: heute, an Festtagen der nächste gewöhnliche Tag, sonst sähe man seine Sätze nicht. */
 export function momentOf(from, g, now = new Date()) { const d = new Date(now); d.setHours(0, minutes(from) + 5, 0, 0); while (isFeast(g, d)) d.setDate(d.getDate() + 1); return d.toISOString(); }

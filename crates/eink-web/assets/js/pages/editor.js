@@ -14,6 +14,9 @@ import { fillIn, readGreeting, writeGreeting } from './tageszeit.js';
 import { ELEMENTS, STATE_TEXT, VARIANTS, kindOf } from './catalog.js';
 import { choosePhoto } from './choose.js';
 import { knownCalendars, loadContext, picture } from './data.js';
+import { hasCalendar } from './kalender.js';
+import { endText, hasPickups } from '../core/pickups.js';
+import { todayHere } from '../core/format.js';
 import { createInspector } from './inspector.js';
 import { copyPage, deletePage } from './list.js';
 import { held, insert, remember, takeFor } from './ablage.js';
@@ -102,6 +105,10 @@ function build(ctx, id, { design, context, fonts }) {
       ed.setElements(model.movePlace(ed.elements(), before, place));
       refresh();
     },
+    /** Ändert die Auswahl als einen Schritt und bietet an, genau ihn zurückzunehmen. */
+    applyUndo(fn, text) { const before = model.content(draft.value); ed.apply(fn); offerUndo(before, text); },
+    /** Nach einer Änderung, die nicht auf der Seite steht (Liste der Geburtstage). */
+    repaint() { preview(); },
     act(what) {
       const ids = [...selection];
       const list = ed.selected();
@@ -204,7 +211,7 @@ function build(ctx, id, { design, context, fonts }) {
     const help = check(ed.elements(), ed.canvas(), boxes);
     const list = ed.elements().filter(model.isVisible).map((el) => {
       const state = boxes.get(el.id); const info = STATE_TEXT[state?.state];
-      const text = model.usesPlace(el) && model.placeState(el, context.place) === 'none' ? 'Noch kein Ort. Lege ihn unter „Inhalt“ fest.' : kindOf(el) === 'widget_calendar' && !el.properties.icalUrl ? 'Noch kein Kalender verbunden. Tippe hier und verbinde ihn unter „Inhalt“.' : el.properties.source && !context.photos.length ? 'Noch keine Fotos auf dem Rahmen. Sie erscheinen hier, sobald du welche hinzufügst.' : info?.level === 'warning' ? info.text(state) : null;
+      const text = model.usesPlace(el) && model.placeState(el, context.place) === 'none' ? 'Noch kein Ort. Lege ihn unter „Inhalt“ fest.' : kindOf(el) === 'widget_calendar' && !hasCalendar(el.properties) ? 'Noch kein Kalender verbunden. Tippe hier und verbinde ihn unter „Inhalt“.' : kindOf(el) === 'widget_pickups' && !hasPickups(el.properties) ? 'Noch kein Müllkalender. Tippe hier und verbinde ihn unter „Inhalt“.' : kindOf(el) === 'widget_pickups' && endText(el.properties, state, todayHere()) ? endText(el.properties, state, todayHere()) : el.properties.source && !context.photos.length ? 'Noch keine Fotos auf dem Rahmen. Sie erscheinen hier, sobald du welche hinzufügst.' : info?.level === 'warning' ? info.text(state, el) : null;
       return text && !(state?.state === 'truncated' && help.some((x) => x.rule === 'abgeschnitten' && x.ids[0] === el.id)) && { ids: [el.id], name: ed.name(el), text };
     }).filter(Boolean);
     list.push(...help.map((x) => ({ ...x, name: x.ids.length > 2 ? `${x.ids.length} Elemente` : x.ids.map((i) => ed.name(ed.elements().find((el) => el.id === i))).join(' und ') })));

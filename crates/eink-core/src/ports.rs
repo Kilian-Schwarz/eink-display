@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::design::Props;
+use crate::pickups::Pickup;
 use crate::frame::{FrameHash, PanelMode, Rect};
 use crate::record::PanelFound;
 use crate::settings::UpdateChannel;
@@ -268,6 +269,10 @@ pub trait LookupPort: Send + Sync {
     fn hass_entities(&self, _kind: &str) -> Result<Vec<HassEntity>, PortError> {
         Err(PortError::unavailable())
     }
+    /// Liest eine Kalenderdatei der Müllabfuhr. Gespeichert wird hier nichts.
+    fn read_pickups(&self, _file: &[u8]) -> Result<Vec<Pickup>, PortError> {
+        Err(PortError::unavailable())
+    }
     /// Bild des Plans für `eink client`.
     fn frame(&self, _mode: Option<PanelMode>) -> Result<FrameDownload, PortError> {
         Err(PortError::unavailable())
@@ -490,6 +495,13 @@ mod fake {
                 state: "21.5".into(),
                 unit: "°C".into(),
             }])
+        }
+        fn read_pickups(&self, file: &[u8]) -> Result<Vec<Pickup>, PortError> {
+            let day = jiff::civil::date(2027, 1, 4);
+            match file.starts_with(b"BEGIN:VCALENDAR") {
+                true => Ok(vec![Pickup { day, title: "Restmüll".into() }]),
+                false => Err(PortError::new(400, "no_calendar", "Das ist keine Kalenderdatei.")),
+            }
         }
         fn widget_content(&self, kind: &str, _: &Props) -> Option<String> {
             kind.starts_with("widget_").then(|| "Heute 18:00 Elternabend".to_string())

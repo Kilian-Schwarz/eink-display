@@ -83,6 +83,10 @@ pub struct ElementBox {
     /// Nur bei Elementen mit Text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fitted: Option<Fitted>,
+    /// Müllabfuhr: letzter bekannter Tag, damit die Oberfläche rechtzeitig
+    /// nach dem neuen Kalender fragt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<jiff::civil::Date>,
 }
 
 /// Wie der Inhalt im Feld angeordnet ist, für die Auswahl im Editor.

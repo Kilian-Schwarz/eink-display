@@ -9,6 +9,9 @@ use eink_core::{
 use jiff::civil::{date, Date, DateTime};
 use jiff::{SignedDuration, Timestamp, ToSpan, Zoned};
 
+use eink_core::people::{Person, PersonKind};
+use eink_core::pickups::{self, Pickup, MAX_PICKUPS};
+use serde::Deserialize;
 use crate::daytime::Greeting;
 use crate::german as de;
 use crate::holidays;
@@ -64,6 +67,8 @@ pub struct Filled {
     /// Sieht ab hier anders aus.
     pub until: Vec<Timestamp>,
     pub state: Option<BoxState>,
+    /// Siehe [`eink_core::view::ElementBox::ends`].
+    pub ends: Option<Date>,
 }
 
 impl Filled {
@@ -81,17 +86,52 @@ impl Filled {
     }
 }
 
+/// Eingetragene Adresse; `webcal://` ist https.
+fn web_address(p: &Props, name: &str) -> Option<String> {
+    let raw = p.str_or(name, "");
+    let raw = raw.trim();
+    let raw = match raw.get(..9) {
+        Some(s) if s.eq_ignore_ascii_case("webcal://") => format!("https://{}", &raw[9..]),
+        _ => raw.to_string(),
+    };
+    (!raw.is_empty()).then_some(raw)
+}
+
+/// So viele Kalender mischt ein Element höchstens.
+const MOST_CALENDARS: usize = 5;
+
+/// Ein Kalender eines Elements.
+struct Feed {
+    key: SourceKey,
+    name: String,
+    /// Kürzel vor dem Titel, leer oder ein bis drei Zeichen.
+    mark: String,
+}
+
+/// Kalender eines Elements. Der erste steht in `icalUrl`, sein Name und Kürzel
+/// im ersten Eintrag von `calendars`, die weiteren Kalender danach.
+fn feeds(p: &Props) -> Vec<Feed> {
+    let list = p.get("calendars").and_then(|v| v.as_array()).map_or(&[][..], Vec::as_slice);
+    let none = Props::new();
+    let mut all: Vec<Feed> = Vec::new();
+    for i in 0..list.len().clamp(1, MOST_CALENDARS) {
+        let entry = list.get(i).and_then(|v| v.as_object()).unwrap_or(&none);
+        let first = if i == 0 { web_address(p, "icalUrl") } else { None };
+        let Some(url) = first.or_else(|| web_address(entry, "icalUrl")) else { continue };
+        let key = SourceKey::Calendar { url };
+        if all.iter().any(|f| f.key == key) {
+            continue;
+        }
+        let name = entry.str_or("name", "").trim().to_string();
+        let mark = entry.str_or("mark", "").trim().chars().take(3).collect::<String>();
+        all.push(Feed { key, name, mark: mark.trim_end().into() });
+    }
+    all
+}
+
 /// Quellen eines Elements.
 pub fn keys(kind: &str, p: &Props) -> Vec<SourceKey> {
-    let url = |name: &str| {
-        let raw = p.str_or(name, "");
-        let raw = raw.trim();
-        let raw = match raw.get(..9) {
-            Some(s) if s.eq_ignore_ascii_case("webcal://") => format!("https://{}", &raw[9..]),
-            _ => raw.to_string(),
-        };
-        (!raw.is_empty()).then_some(raw)
-    };
+    let url = |name: &str| web_address(p, name);
     match kind {
         "widget_weather" | "widget_forecast" | "widget_umbrella" => {
             // Ohne Ort kein Wetter: Ein fremder Ort sähe richtig aus und wäre falsch.
@@ -99,7 +139,9 @@ pub fn keys(kind: &str, p: &Props) -> Vec<SourceKey> {
             let known = place.iter().all(|v| v.is_finite());
             known.then(|| SourceKey::weather(place[0], place[1])).flatten().into_iter().collect()
         }
-        "widget_calendar" => {
+        "widget_calendar" => feeds(p).into_iter().map(|f| f.key).collect(),
+        // Eine Datei geht vor; dann gibt es nichts abzurufen.
+        "widget_pickups" if own_pickups(p).is_empty() => {
             url("icalUrl").map(|url| SourceKey::Calendar { url }).into_iter().collect()
         }
         "widget_news" => url("feedUrl").map(|url| SourceKey::News { url }).into_iter().collect(),
@@ -113,7 +155,9 @@ pub fn keys(kind: &str, p: &Props) -> Vec<SourceKey> {
             .map(|e| SourceKey::Hass { entity: e.into() })
             .collect(),
         "widget_timer" => match p.get("target").and_then(|t| t.as_object()) {
-            Some(t) if t.str_or("kind", "") == "calendar" => keys("widget_calendar", t),
+            Some(t) if t.str_or("kind", "") == "calendar" => {
+                web_address(t, "icalUrl").map(|url| SourceKey::Calendar { url }).into_iter().collect()
+            }
             _ => Vec::new(),
         },
         _ => Vec::new(),
@@ -124,7 +168,8 @@ pub fn default_size(kind: &str) -> i64 {
     match kind {
         "text" | "widget_custom" | "widget_timer" => 24,
         "widget_clock" => 48,
-        "widget_forecast" | "widget_calendar" | "widget_news" | "widget_holidays" => 13,
+        "widget_forecast" | "widget_calendar" | "widget_news" | "widget_holidays" | "widget_birthdays" => 13,
+        "widget_pickups" => 24,
         "widget_system" => 12,
         _ => 18,
     }
@@ -177,10 +222,11 @@ fn percent(part: f32) -> String {
     format!("{:.0} %", part * 100.0)
 }
 
-const KINDS: [&str; 13] = [
+const KINDS: [&str; 15] = [
     "text", "widget_clock", "widget_weather", "widget_forecast", "widget_calendar",
     "widget_news", "widget_timer", "widget_custom", "widget_system", "widget_hass",
     "widget_progress", "widget_holidays", "widget_umbrella",
+    "widget_birthdays", "widget_pickups",
 ];
 
 fn content(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
@@ -192,6 +238,7 @@ fn content(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
     let timed = matches!(
         kind,
         "widget_clock" | "widget_timer" | "widget_calendar" | "widget_progress" | "widget_holidays"
+            | "widget_birthdays" | "widget_pickups"
     );
     if timed && !cx.clock_ok {
         Filled::empty(BoxState::Hidden)
@@ -230,6 +277,8 @@ fn content(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
             "widget_hass" => hass(p, cx),
             "widget_progress" => progress(p, cx),
             "widget_holidays" => holiday(p, cx),
+            "widget_birthdays" => birthdays(p, cx),
+            "widget_pickups" => bins(p, cx),
             _ => Filled::empty(BoxState::Hidden),
         }
     }
@@ -326,7 +375,8 @@ fn labelled(label: &str, value: String) -> Vec<Span> {
 
 struct Got {
     data: Arc<Fetched>,
-    note: Option<Row>,
+    /// Hinweis unter dem Inhalt, wenn neue Daten ausbleiben.
+    stale: Option<String>,
     until: Vec<Timestamp>,
 }
 
@@ -338,7 +388,7 @@ fn fetch(key: &SourceKey, p: &Props, hours: i64, cx: &Context<'_>) -> Result<Got
     if matches!(data.data, SourceData::None) {
         return Err(Filled::empty(BoxState::Failed));
     }
-    let mut got = Got { data, note: None, until: Vec::new() };
+    let mut got = Got { data, stale: None, until: Vec::new() };
     if !cx.clock_ok {
         // Wie alt der Wert ist, weiß ohne Uhr niemand.
         return if *key == SourceKey::System { Ok(got) } else { Err(Filled::empty(BoxState::Stale)) };
@@ -361,7 +411,7 @@ fn fetch(key: &SourceKey, p: &Props, hours: i64, cx: &Context<'_>) -> Result<Got
                 1..=6 => format!("Stand {} {time}", de::weekday_short(at.date())),
                 _ => format!("Stand {}", de::day_month(at.date())),
             };
-            got.note = Some(Row::line(vec![text(label).scaled(0.75)]).gap(0.15));
+            got.stale = Some(label);
         } else {
             got.until.push(from);
         }
@@ -369,9 +419,14 @@ fn fetch(key: &SourceKey, p: &Props, hours: i64, cx: &Context<'_>) -> Result<Got
     Ok(got)
 }
 
+/// Hinweis unter dem Inhalt.
+fn small(note: String) -> Row {
+    Row::line(vec![text(note).scaled(0.75)]).gap(0.15)
+}
+
 impl Got {
     fn finish(self, mut f: Filled) -> Filled {
-        if let Some(note) = self.note {
+        if let Some(note) = self.stale.map(small) {
             if !f.block.is_empty() {
                 for form in &mut f.forms {
                     let blocks = [Some(&mut form.block), form.probe.as_mut()];
@@ -941,7 +996,7 @@ fn umbrella(p: &Props, cx: &Context<'_>) -> Filled {
         Err(f) => return f,
     };
     // Für eine zweite Zeile mit dem Stand ist kein Platz.
-    if got.note.take().is_some() {
+    if got.stale.take().is_some() {
         got.until.truncate(1);
     }
     let SourceData::Weather(w) = &got.data.data else {
@@ -1206,6 +1261,101 @@ struct Shown<'a> {
     start: DateTime,
     time: String,
     event: &'a Event,
+    /// Kürzel der Kalender, in denen er steht; leer bei nur einem Kalender.
+    marks: Vec<String>,
+    /// Letzter Kalender, der ihn gebracht hat.
+    last: usize,
+}
+
+impl Shown<'_> {
+    fn mark(&mut self, mark: &str) {
+        if !mark.is_empty() && !self.marks.iter().any(|m| m == mark) {
+            self.marks.push(mark.into());
+        }
+    }
+
+    fn title(&self) -> String {
+        match self.marks.is_empty() {
+            true => self.event.title.clone(),
+            false => format!("{} {}", self.marks.join("\u{a0}"), self.event.title),
+        }
+    }
+
+    fn spans(&self) -> Vec<Span> {
+        if self.marks.is_empty() {
+            return vec![text(self.event.title.as_str())];
+        }
+        // Zwischen Kürzel und Titel bricht die Zeile nicht um.
+        vec![bold(self.marks.join("\u{a0}")), text(format!("\u{a0}\u{a0}{}", self.event.title))]
+    }
+}
+
+/// Derselbe Termin in zwei Kalendern.
+fn same(a: &Event, b: &Event) -> bool {
+    let title = |e: &Event| e.title.trim().to_lowercase();
+    a.when == b.when && ((!a.uid.is_empty() && a.uid == b.uid) || title(a) == title(b))
+}
+
+/// Was die Abrufe aller Kalender zusammen über das Element sagen.
+struct Rest {
+    got: Got,
+    state: Option<BoxState>,
+}
+
+impl Rest {
+    fn finish(self, f: Filled) -> Filled {
+        let mut f = self.got.finish(f);
+        f.state = self.state.or(f.state);
+        f
+    }
+}
+
+type Loaded = (Vec<(String, Arc<Fetched>)>, Rest);
+
+/// Holt die Stände aller Kalender. Fehlt einer, bleiben die übrigen; erst wenn
+/// keiner etwas hat, ist das ganze Element leer.
+fn load(feeds: &[Feed], p: &Props, cx: &Context<'_>) -> Result<Loaded, BoxState> {
+    let many = feeds.len() > 1;
+    let (mut loaded, mut whole, mut state) = (Vec::new(), None::<Got>, None);
+    let mut notes = Vec::new();
+    for feed in feeds {
+        let who = [&feed.name, &feed.mark].into_iter().find(|s| !s.is_empty());
+        let who = who.map_or("Ein Kalender", String::as_str);
+        let got = fetch(&feed.key, p, 72, cx).map_err(|f| f.state.unwrap_or(BoxState::Failed));
+        let got = got.and_then(|g| match g.data.data {
+            SourceData::Calendar(_) => Ok(g),
+            _ => Err(BoxState::Failed),
+        });
+        match got {
+            Ok(mut got) => {
+                loaded.push((if many { feed.mark.clone() } else { String::new() }, got.data.clone()));
+                if many {
+                    if let Some(since) = got.stale.take() {
+                        notes.push(format!("{who}: {since}"));
+                        state.get_or_insert(BoxState::Stale);
+                    }
+                }
+                match &mut whole {
+                    Some(w) => w.until.append(&mut got.until),
+                    None => whole = Some(got),
+                }
+            }
+            Err(e) => {
+                if e != BoxState::Loading {
+                    notes.push(format!("{who} fehlt gerade"));
+                }
+                // Ein Ausfall sagt mehr als ein Abruf, der noch läuft.
+                if state.is_none_or(|s| s == BoxState::Loading) {
+                    state = Some(e);
+                }
+            }
+        }
+    }
+    let Some(mut got) = whole else { return Err(state.unwrap_or(BoxState::Hidden)) };
+    if !notes.is_empty() {
+        got.stale = Some(notes.join(" · "));
+    }
+    Ok((loaded, Rest { got, state }))
 }
 
 fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timestamp>)> {
@@ -1221,7 +1371,7 @@ fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timesta
             } else {
                 String::new()
             };
-            Some((Shown { day, all_day: true, start: from.into(), time, event }, None))
+            Some((Shown { day, all_day: true, start: from.into(), time, event, marks: Vec::new(), last: 0 }, None))
         }
         EventTime::Timed { start, end } => {
             // Ein Termin ohne Dauer ist nach seiner Minute vorbei.
@@ -1239,7 +1389,7 @@ fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timesta
             };
             let day = from.date().max(today);
             Some((
-                Shown { day, all_day: false, start: from.datetime(), time, event },
+                Shown { day, all_day: false, start: from.datetime(), time, event, marks: Vec::new(), last: 0 },
                 Some(end),
             ))
         }
@@ -1247,21 +1397,30 @@ fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timesta
 }
 
 fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
-    let Some(key) = keys("widget_calendar", p).pop() else {
-        return Filled::empty(BoxState::Hidden);
-    };
-    let got = match fetch(&key, p, 72, cx) {
-        Ok(g) => g,
-        Err(f) => return f,
-    };
-    let SourceData::Calendar(events) = &got.data.data else {
-        return Filled::empty(BoxState::Failed);
+    let (loaded, rest) = match load(&feeds(p), p, cx) {
+        Ok(l) => l,
+        Err(state) => return Filled::empty(state),
     };
     let today = cx.now.date();
     let layout = p.str_or("layout", "list");
     let last = today.saturating_add(p.i64_or("daysAhead", 7).clamp(0, 400).days());
-    let mut list: Vec<_> =
-        events.iter().filter_map(|e| shown(e, &cx.now)).filter(|(s, _)| s.day <= last).collect();
+    let mut list: Vec<(Shown, Option<Timestamp>)> = Vec::new();
+    for (i, (mark, got)) in loaded.iter().enumerate() {
+        let SourceData::Calendar(events) = &got.data else { continue };
+        // Nur gegen die Kalender davor: Was in einem doppelt steht, bleibt so.
+        let before = list.len();
+        for (mut s, end) in events.iter().filter_map(|e| shown(e, &cx.now)).filter(|(s, _)| s.day <= last) {
+            let twin = list[..before].iter_mut().find(|(t, _)| t.last != i && same(t.event, s.event));
+            if let Some((twin, _)) = twin {
+                twin.last = i;
+                twin.mark(mark);
+                continue;
+            }
+            s.last = i;
+            s.mark(mark);
+            list.push((s, end));
+        }
+    }
     list.sort_by(|(a, _), (b, _)| {
         (a.day, !a.all_day, a.start, &a.event.title).cmp(&(
             b.day,
@@ -1281,7 +1440,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
     f.until.extend(midnight(&cx.now));
     f.until.extend(list.iter().filter_map(|(_, end)| *end));
     if list.is_empty() {
-        return got.finish(f);
+        return rest.finish(f);
     }
     let with_time = p.bool_or("showTime", true);
     let title = p.str_or("title", "");
@@ -1302,7 +1461,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
             let filled = template(
                 &shape,
                 &[
-                    ("next_event", next.event.title.clone()),
+                    ("next_event", next.title()),
                     ("next_time", when),
                     ("next_date", de::near_day(next.day, today)),
                     ("event_count", total.to_string()),
@@ -1330,7 +1489,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
                 let time = if with_time { s.time.as_str() } else { "" };
                 let mut row = Row::cells(vec![
                     Cell::new(vec![text(time)]),
-                    Cell::new(vec![text(s.event.title.as_str())]).grow(),
+                    Cell::new(s.spans()).grow(),
                 ]);
                 row.sticky = true;
                 rows.push(row);
@@ -1351,7 +1510,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
                     ..Row::cells(vec![
                         Cell::new(vec![bold(label)]),
                         Cell::new(vec![text(time)]),
-                        Cell::new(vec![text(s.event.title.as_str())]).grow(),
+                        Cell::new(s.spans()).grow(),
                     ])
                     .gap(if layout == "detailed" { 0.25 } else { 0.05 })
                 });
@@ -1377,7 +1536,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
     if layout != "custom" {
         f.forms = list_forms(f.block.clone());
     }
-    got.finish(f)
+    rest.finish(f)
 }
 
 // Nachrichten
@@ -1860,10 +2019,10 @@ fn calendar_goal(
     label: &str,
     cx: &Context<'_>,
 ) -> Result<CalendarGoal, Filled> {
-    let Some(key) = keys("widget_calendar", target).pop() else {
+    let Some(url) = web_address(target, "icalUrl") else {
         return Err(Filled::empty(BoxState::Hidden));
     };
-    let got = fetch(&key, p, 72, cx)?;
+    let got = fetch(&SourceKey::Calendar { url }, p, 72, cx)?;
     let SourceData::Calendar(events) = &got.data.data else {
         return Err(Filled::empty(BoxState::Failed));
     };
@@ -2000,7 +2159,7 @@ fn hass(p: &Props, cx: &Context<'_>) -> Filled {
                 if let SourceData::Hass(s) = &got.data.data {
                     found.push(s.clone());
                 }
-                note = got.note.or(note);
+                note = got.stale.or(note);
                 until.extend(got.until);
             }
             Err(f) => missing = missing.or(f.state),
@@ -2063,7 +2222,7 @@ fn hass(p: &Props, cx: &Context<'_>) -> Filled {
         all
     };
     let state = note.is_some().then_some(BoxState::Stale);
-    if let Some(note) = note {
+    if let Some(note) = note.map(small) {
         forms.iter_mut().for_each(|f| f.block.rows.push(note.clone()));
     }
     Filled { until, state, ..Filled::arranged(forms) }
@@ -2204,6 +2363,176 @@ fn holiday(p: &Props, cx: &Context<'_>) -> Filled {
         }
     };
     f
+}
+
+/// `people` setzt der Rahmen aus den Einstellungen ein.
+pub fn people(p: &Props) -> Vec<Person> {
+    let list = p.get("people").and_then(|v| v.as_array()).map_or(&[][..], Vec::as_slice);
+    list.iter().filter_map(|v| Person::deserialize(v).ok()).filter(Person::valid).collect()
+}
+
+fn birthdays(p: &Props, cx: &Context<'_>) -> Filled {
+    let today = cx.now.date();
+    let ahead = p.i64_or("daysAhead", 14).clamp(0, 366);
+    let count = p.i64_or("count", 3).clamp(1, 10) as usize;
+    let ages = p.bool_or("showAge", true);
+    let until = midnight(&cx.now).into_iter().collect();
+    let mut list: Vec<_> = people(p)
+        .into_iter()
+        .filter_map(|x| x.next(today).map(|day| (day, x)))
+        .filter(|(day, _)| de::days_between(today, *day) <= ahead)
+        .collect();
+    list.sort_by(|a, b| (a.0, &a.1.name).cmp(&(b.0, &b.1.name)));
+    list.truncate(count);
+    // Satz, dazu Alter oder Jahre.
+    let said = |day: Date, x: &Person| {
+        let name = x.name.trim();
+        let years = x.years(day).filter(|_| ages).map(|n| match x.kind {
+            PersonKind::Birthday => format!("wird\u{a0}{n}"),
+            PersonKind::Anniversary if n == 1 => "1\u{a0}Jahr".into(),
+            PersonKind::Anniversary => format!("{n}\u{a0}Jahre"),
+        });
+        match (de::days_between(today, day), years) {
+            (0, Some(y)) if x.kind == PersonKind::Birthday => (format!("Heute: {name} {y}"), None),
+            (0, Some(y)) => (format!("Heute: {name}, {y}"), None),
+            (0, None) => (format!("Heute: {name}"), None),
+            (1, y) => (format!("{name} morgen"), y),
+            (n, y) => (format!("{name} in\u{a0}{n}\u{a0}Tagen"), y),
+        }
+    };
+    let filled = match &list[..] {
+        [] => Filled::default(),
+        [(day, x)] => {
+            let (title, years) = said(*day, x);
+            if *day == today {
+                Filled::block(vec![Row::line(vec![bold(title)])])
+            } else {
+                let dated = format!("{},\u{a0}{}", de::weekday_short(*day), de::day_month(*day));
+                let more = years.map_or(dated.clone(), |y| format!("{y} · {dated}"));
+                Filled::arranged(holiday_forms(&title, &more, None))
+            }
+        }
+        _ => {
+            let any = list.iter().any(|(day, x)| said(*day, x).1.is_some());
+            let rows = list.iter().map(|(day, x)| {
+                let (title, years) = said(*day, x);
+                let mut cells = vec![Cell::new(vec![bold(title)]).grow()];
+                if any {
+                    cells.push(Cell::new(vec![text(years.unwrap_or_default())]));
+                }
+                Row::cells(cells).gap(0.05)
+            });
+            Filled::arranged(list_forms(Block::rows(rows.collect())))
+        }
+    };
+    Filled { until, ..filled }
+}
+
+/// Termine aus einer hochgeladenen Datei.
+fn own_pickups(p: &Props) -> Vec<Pickup> {
+    let list = p.get("pickups").and_then(|v| v.as_array()).map_or(&[][..], Vec::as_slice);
+    let list = list.iter().take(MAX_PICKUPS).filter_map(|v| Pickup::deserialize(v).ok()).collect::<Vec<_>>();
+    pickups::tidy(list.iter().map(|x| (x.day, x.title.as_str())))
+}
+
+/// „Restmüll, Bio und Papier“
+fn and(names: &[&str]) -> String {
+    match names {
+        [all @ .., a, b] => all.iter().map(|n| format!("{n}, ")).collect::<String>() + a + " und " + b,
+        one => one.concat(),
+    }
+}
+
+/// Müllabfuhr: am Vortag „rausstellen“, am Tag selbst nur der Name.
+fn bins(p: &Props, cx: &Context<'_>) -> Filled {
+    let mut list = own_pickups(p);
+    let mut got = None;
+    if list.is_empty() {
+        let Some(key) = keys("widget_pickups", p).pop() else { return Filled::empty(BoxState::Hidden) };
+        // Termine stehen Monate vorher fest, ein Monat ohne Abruf schadet nicht.
+        let mut g = match fetch(&key, p, 24 * 30, cx) {
+            Ok(g) => g,
+            Err(f) => return f,
+        };
+        let SourceData::Calendar(events) = &g.data.data else { return Filled::empty(BoxState::Failed) };
+        list = pickups::pickups(events, cx.now.time_zone());
+        // Der Hinweis auf den alten Stand stünde sonst neben der Tonne.
+        if g.stale.take().is_some() {
+            g.until.truncate(1);
+        }
+        got = Some(g);
+    }
+    let (today, zone) = (cx.now.date(), cx.now.time_zone());
+    let hour = |day: Date, hour: i64| match hour {
+        24.. => day.tomorrow().ok()?.at(0, 0, 0, 0).to_zoned(zone.clone()).ok(),
+        h => day.at(h as i8, 0, 0, 0).to_zoned(zone.clone()).ok(),
+    };
+    let from = hour(today, p.i64_or("fromHour", 12).clamp(0, 23));
+    let to = hour(today, p.i64_or("untilHour", 12).clamp(1, 24));
+    let (evening, over) = (from.as_ref().is_some_and(|t| cx.now >= *t), to.as_ref().is_some_and(|t| cx.now >= *t));
+
+    let mut days: Vec<(Date, Vec<&str>)> = Vec::new();
+    for x in list.iter().filter(|x| x.day >= today) {
+        match days.last_mut() {
+            Some((day, names)) if *day == x.day => names.push(&x.title),
+            _ => days.push((x.day, vec![&x.title])),
+        }
+    }
+    let names = |day: Option<Date>| days.iter().find(|(d, _)| Some(*d) == day).map(|(_, n)| and(n));
+    let (now, next) = (names(Some(today)), names(today.tomorrow().ok()));
+    let as_list = p.str_or("layout", "notice") == "list";
+    let mut until: Vec<Timestamp> = midnight(&cx.now).into_iter().collect();
+    until.extend(to.filter(|_| now.is_some() && !over).map(|t| t.timestamp()));
+    until.extend(from.filter(|_| next.is_some() && !evening && !as_list).map(|t| t.timestamp()));
+
+    let filled = if as_list {
+        let count = p.i64_or("count", 4).clamp(1, 10) as usize;
+        let rows = days.iter().filter(|(d, _)| *d > today || !over).take(count).map(|(day, names)| {
+            Row::cells(vec![
+                Cell::new(vec![text(de::weekday_short(*day))]),
+                Cell::new(vec![text(de::day_month(*day))]),
+                Cell::new(vec![bold(and(names))]).grow(),
+            ])
+            .gap(0.05)
+        });
+        let block = Block::rows(rows.collect());
+        if block.is_empty() { Filled::default() } else { Filled::arranged(list_forms(block)) }
+    } else {
+        let mut said = Vec::new();
+        said.extend(now.filter(|_| !over).map(|n| ("Heute", n, "")));
+        said.extend(next.filter(|_| evening).map(|n| ("Morgen", n, "rausstellen")));
+        if said.is_empty() { Filled::default() } else { Filled::arranged(bin_forms(&said)) }
+    };
+    let ends = list.last().map(|x| x.day);
+    let filled = Filled { until, ends, ..filled };
+    match got {
+        Some(g) => g.finish(filled),
+        None => filled,
+    }
+}
+
+/// Je Tag: wann, welche Tonnen, was zu tun ist.
+fn bin_forms(said: &[(&str, String, &str)]) -> Vec<Form> {
+    let line = said.iter().map(|(when, names, what)| {
+        let mut all = vec![text(format!("{when}: ")), bold(names.clone())];
+        if !what.is_empty() {
+            all.push(text(format!(" {what}")));
+        }
+        Row::line(all)
+    });
+    let stacked = |scale: f32| {
+        let rows = said.iter().enumerate().flat_map(|(i, (when, names, what))| {
+            let head = format!("{when} {what}").trim_end().to_string();
+            let gap = if i > 0 { 0.4 } else { 0.0 };
+            [Row::line(vec![text(head).scaled(scale)]).gap(gap), Row::line(vec![bold(names.clone())])]
+        });
+        Block::rows(rows.collect())
+    };
+    vec![
+        Form::new("line", Block::rows(line.collect())),
+        Form::new("stacked", stacked(1.0)),
+        Form::new("stacked", stacked(0.7)).sizes(1.0, 0.7),
+    ]
 }
 
 fn holiday_forms(name: &str, dated: &str, when: Option<&str>) -> Vec<Form> {

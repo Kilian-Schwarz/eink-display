@@ -8,12 +8,16 @@ import { daysText, sourceName } from '../diashow/erinnerungen.js';
 import { DEFAULTS, slideNote, slideState, toSingle, toSlides } from '../diashow/rotation.js';
 import { dayTime, minutes, plural, shorten } from '../core/format.js';
 import { askMinute, clockHint, secondsDialog } from '../core/seconds.js';
+import { peopleRow } from '../core/people.js';
 import { frame, onStatus } from '../core/status.js';
 import { thumb, titleOf } from '../photos/common.js';
 import { ARRANGE, ELEMENTS, EVERY, FONTS, FONT_ALIASES, STATE_TEXT, TEXT_LOOK, UNITS, defaultFont, hasText, kindOf, showsTime } from './catalog.js';
 import { calendarLabel, chooseCalendar, choosePhoto, choosePlace } from './choose.js';
 import { entityField } from './entity.js';
 import { knownCalendars } from './data.js';
+import { pickupProps } from '../core/pickups.js';
+import { pickupsRow } from './tonnen.js';
+import { MOST, addCalendar, calendarList, calendarProps, renameCalendar } from './kalender.js';
 import { align, distribute, enlarge, fitInside, overhang, rotateTo } from './geometry.js';
 import { fontName, uploadFont } from '../fonts/fonts.js';
 import { canReorder, followPlace, isVisible, nameOf, nextDay, ownPlace, placeState, readTarget, setProps, setText, textOf, urlProblem } from './model.js';
@@ -67,8 +71,10 @@ export function createInspector(ed) {
       case 'every': return selectField({ ...common, value: String(p.source.everyMinutes ?? 180), options: EVERY.some((o) => o.value === String(p.source.everyMinutes ?? 180)) ? EVERY : [...EVERY, { value: String(p.source.everyMinutes), label: `alle ${minutes(p.source.everyMinutes)}` }], onChange: (v) => change((x) => setProps(x, { source: { ...x.properties.source, everyMinutes: Number(v) } }), { redraw: true }) });
       case 'order': return choiceField({ ...common, value: p.source.order ?? 'shuffle', options: [{ value: 'shuffle', label: 'Gemischt' }, { value: 'date', label: 'Nach Datum' }, { value: 'name', label: 'Nach Name' }], onChange: (v) => change((x) => setProps(x, { source: { ...x.properties.source, order: v } }), { redraw: true }) });
       case 'entity': return entityField({ value, mode: p.hassMode || 'temperature', signal, onChange: (v) => set(v) });
-      case 'calendar': return calendarField(p[f.key], (v) => prop(f.key, v, true));
+      case 'calendar': return calendarsField(p);
       case 'place': return placeField(el);
+      case 'people': return peopleRow({ signal, onChange: () => ed.repaint() });
+      case 'pickups': return pickupsRow({ signal, props: () => ed.selected()[0]?.properties || p, onChange: (v) => change((x) => setProps(x, pickupProps(v)), { redraw: true }) });
       case 'check': return checkButton(f, type);
       case 'target': return targetField(el);
       default: return null;
@@ -205,6 +211,24 @@ export function createInspector(ed) {
       costNote(source.everyMinutes ?? 180));
   };
   const calendarField = (current, set) => row({ title: 'Kalender', text: calendarLabel(current), icon: 'calendar-days', end: button({ label: current ? 'Ändern' : 'Verbinden', small: true, onClick: async () => { const v = await chooseCalendar({ known: await knownCalendars(signal), current }); if (v) set(v); } }) });
+  const calendarsField = (p) => {
+    const list = calendarList(p);
+    const many = list.length > 1;
+    const now = () => calendarList(ed.selected()[0]?.properties);
+    const edit = (fn) => (x) => setProps(x, calendarProps(fn(calendarList(x.properties))));
+    const focus = (where) => requestAnimationFrame(() => document.querySelector(where)?.focus());
+    const pick = async (i) => chooseCalendar({ known: await knownCalendars(signal), current: list[i]?.icalUrl, taken: now().filter((_, n) => n !== i).map((c) => c.icalUrl).filter(Boolean) });
+    const address = (c, i) => row({ title: many ? `Kalender ${i + 1}` : 'Kalender', text: calendarLabel(c.icalUrl), icon: 'calendar-days', end: button({ label: c.icalUrl ? 'Ändern' : 'Verbinden', small: true, onClick: async () => { const v = await pick(i); if (v) change(edit((l) => l.map((x, n) => (n === i ? { ...x, icalUrl: v } : x))), { redraw: true }); } }) });
+    const add = list.length >= MOST ? h('p', { class: 'feld__hinweis' }, 'Fünf Kalender sind das Höchste für ein Element.')
+      : list.some((c) => c.icalUrl) && h('div', { data: { kalender: 'dazu' } }, button({ label: 'Weiteren Kalender hinzufügen', icon: 'plus', onClick: async () => { const v = await pick(list.length); if (!v) return; change(edit((l) => addCalendar(l, v)), { redraw: true }); focus(`[data-kalender="${list.length}"] input`); } }));
+    if (!many) return h('div', { class: 'stapel' }, address(list[0], 0), add);
+    return h('div', { class: 'stapel' }, list.map((c, i) => {
+      const mark = textField({ label: 'Kürzel', width: 'kurz', maxlength: 3, value: c.mark, hint: i ? null : 'Steht vor jedem Termin aus diesem Kalender, höchstens 3 Zeichen.', onChange: (v) => change(edit((l) => l.map((x, n) => (n === i ? { ...x, mark: v.trim() } : x))), { key: `kuerzel:${i}` }) });
+      const name = textField({ label: 'Name', maxlength: 40, value: c.name, onChange: (v) => { change(edit((l) => renameCalendar(l, i, v)), { key: `kalender:${i}` }); mark.value = now()[i]?.mark ?? ''; } });
+      return h('fieldset', { class: 'pages-ereignis', data: { kalender: String(i) } }, h('legend', { class: 'nur-vorlesen' }, `Kalender ${i + 1}`), address(c, i), name, mark,
+        button({ label: 'Kalender entfernen', icon: 'trash-2', small: true, kind: 'quiet', onClick: () => { const gone = now()[i]?.name || `Kalender ${i + 1}`; ed.applyUndo(edit((l) => l.filter((_, n) => n !== i)), `„${shorten(gone, 30)}“ entfernt`); focus('[data-kalender="dazu"] button'); } }));
+    }), add);
+  };
   const placeField = (el) => {
     const state = placeState(el, ed.context.place);
     const name = el.properties.locationName;
@@ -329,7 +353,7 @@ export function createInspector(ed) {
     const info = state && STATE_TEXT[state.state];
     const out = isVisible(one) && overhang(one, ed.canvas());
     const help = remedies(one, state);
-    const key = JSON.stringify([one.id, state?.state, state?.font_size, state?.fitted, one.properties?.arrange, one.width, one.height, !!out, tab]);
+    const key = JSON.stringify([one.id, info?.text(state, one), state?.state, state?.font_size, state?.fitted, one.properties?.arrange, one.width, one.height, !!out, tab]);
     if (hintBox.dataset.key === key) return;
     hintBox.dataset.key = key;
     fill(hintBox, info && (info.level === 'warning' || tab !== 'place') && notice({ kind: info.level, text: info.text(state, one), actions: help.buttons.length ? help.buttons : undefined }), help.roomy && notice({ kind: 'info', text: 'Im Feld ist noch viel Platz.', actions: help.buttons }), out && notice({ kind: 'warning', text: 'Ein Teil liegt außerhalb der Seite und ist auf dem Rahmen nicht zu sehen.', actions: button({ label: 'Ganz auf die Seite holen', small: true, onClick: () => change((x) => fitInside(x, ed.canvas()), { redraw: true }) }) }));

@@ -85,6 +85,7 @@ pub fn photo(name: &str, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Can
         font_size: None,
         state: if found { BoxState::Ok } else { BoxState::MissingImage },
         fitted: None,
+        ends: None,
     });
     if !found {
         let mut s = sheet(&mut canvas, fonts);

@@ -267,7 +267,7 @@ fn addresses_at_home_stay_there() {
     let urls = ["https://kalender.example/geheim-1.ics", "http://192.168.7.44/geheim-2", "http://homeassistant.local:8123/geheim-3"];
     let elements: Vec<Value> = urls.iter().enumerate().map(|(i, u)| {
         json!({ "id": format!("e{i}"), "type": "widget_calendar", "x": 0, "y": 0, "width": 200, "height": 100,
-            "properties": { "icalUrl": u, "url": u, "feedUrl": u } })
+            "properties": { "icalUrl": u, "url": u, "feedUrl": u, "calendars": [{ "name": "geheim-5" }, { "icalUrl": u, "name": "geheim-6", "mark": "G" }] } })
     }).collect();
     let r = s.call("POST", "/api/designs", json!({ "name": "Küche http://192.168.7.44/geheim-4", "elements": elements }));
     assert_eq!(r.status, 200, "{}", r.text());

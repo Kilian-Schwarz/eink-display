@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use eink_core::ports::{DevicePort, DisplayPort, FrameDownload, HassEntity, LookupPort, PortError};
+use eink_core::pickups::Pickup;
 use eink_core::*;
 use eink_sources::{HassDirectory, HttpFetcher, PlaceSearch};
 use eink_web::{AppState, Config};
@@ -270,6 +271,22 @@ impl LookupPort for Handle {
         let (reply, rx) = Reply::channel();
         self.send(Msg::Text(kind.into(), properties.clone(), reply));
         rx.wait(Duration::from_secs(30)).flatten()
+    }
+
+    fn read_pickups(&self, file: &[u8]) -> Result<Vec<Pickup>, PortError> {
+        let bad = |code, message: &str| PortError::new(400, code, message);
+        if !self.clock.synced() {
+            return Err(PortError::new(409, "no_clock", "Der Rahmen kennt die Uhrzeit noch nicht. Versuch es gleich noch einmal."));
+        }
+        let tz = crate::timezone(&self.store.prefs().timezone);
+        match eink_sources::read_pickups(file, self.clock.now(), &tz) {
+            Ok(all) if all.is_empty() => {
+                Err(bad("no_dates", "In dieser Datei steht kein Termin, der noch kommt. Lade beim Entsorger den neuen Kalender."))
+            }
+            Ok(all) => Ok(all),
+            Err(FetchError::TooLarge) => Err(PortError::new(413, "too_large", "Die Datei ist zu groß für einen Müllkalender.")),
+            Err(_) => Err(bad("no_calendar", "Das ist keine Kalenderdatei. Sie endet auf .ics. Lade sie beim Entsorger noch einmal herunter.")),
+        }
     }
 
     fn hass_entities(&self, kind: &str) -> Result<Vec<HassEntity>, PortError> {

@@ -160,8 +160,24 @@ fn shared(s: &Settings, p: &Prefs) -> SharedSettings {
         timezone: p.timezone.clone(),
         place: p.place.clone(),
         holiday_state: p.holiday_state.clone(),
+        people: p.people.clone(),
         extra: extra.map_or_else(Props::new, |m| m.into_iter().collect()),
     }
+}
+
+/// Eine Version ohne Geburtstage hat die Liste des Partners nur aufgehoben.
+/// `None`: nichts zu übernehmen.
+pub(super) fn kept_people(p: &Prefs) -> Option<Prefs> {
+    let mut kept = p.extra.get(SHARED_EXTRA)?.as_object()?.clone();
+    let people = serde_json::from_value(kept.remove("people")?).ok()?;
+    let mut p = p.clone();
+    p.people = p.people.or(people);
+    if kept.is_empty() {
+        p.extra.remove(SHARED_EXTRA);
+    } else {
+        p.extra.insert(SHARED_EXTRA.into(), Doc::Object(kept));
+    }
+    Some(p)
 }
 
 impl Store {
@@ -348,6 +364,9 @@ impl Store {
                 p.timezone.clone_from(&new.timezone);
                 p.place.clone_from(&new.place);
                 p.holiday_state.clone_from(&new.holiday_state);
+                if new.people.is_some() {
+                    p.people.clone_from(&new.people);
+                }
                 if new.extra.is_empty() {
                     p.extra.remove(SHARED_EXTRA);
                 } else {
@@ -362,7 +381,13 @@ impl Store {
             *raw = s.with_defaults().without_defaults(&old);
             Ok(prefs)
         })?;
-        Ok(Some(to_doc(&shared(&self.settings(), &prefs))))
+        let mut own = shared(&self.settings(), &prefs);
+        // Der Partner kennt die Liste nicht: Der Abgleich hält sie so für eine
+        // eigene Änderung und schickt sie ihm.
+        if new.people.is_none() {
+            own.people = None;
+        }
+        Ok(Some(to_doc(&own)))
     }
 
     fn apply_design(&self, id: &str, p: &Put) -> Result<Option<Doc>, StoreError> {
@@ -678,5 +703,68 @@ mod tests {
         let jpeg = [&[0xff, 0xd8, 0xff, 0xc2, 0, 17, 8, h[0], h[1], w[0], w[1], 3][..], &[1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0], &[0xff, 0xda, 0, 12, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0, 0xff, 0xd9]].concat();
         assert!(matches!(decode_small(&jpeg), Err(crate::ImageError::TooLarge)), "{:?}", decode_small(&jpeg).err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod people_tests {
+    use super::*;
+    use crate::people::Person;
+
+    fn list() -> Option<Vec<Person>> {
+        Some(vec![Person { name: "Mia".into(), day: "05-03".into(), year: None, kind: Default::default() }])
+    }
+
+    fn settings(people: Option<Vec<Person>>) -> SharedSettings {
+        SharedSettings { people, ..shared(&Settings::unset().with_defaults(), &Prefs::default()) }
+    }
+
+    struct Dir(PathBuf);
+
+    impl Dir {
+        fn new(name: &str) -> Dir {
+            let dir = std::env::temp_dir().join(format!("eink-personen-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            Dir(dir)
+        }
+
+        fn open(&self) -> Store {
+            Store::open(&self.0).unwrap()
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn an_older_partner_never_empties_the_list_of_people() {
+        let tmp = Dir::new("alt");
+        let s = tmp.open();
+        s.edit_prefs(|p| p.people = list()).unwrap();
+        let old = SharedSettings { sleep_start: "22:00".into(), ..settings(None) };
+        let own = s.apply_settings(old, &None).unwrap().unwrap();
+        assert_eq!(s.prefs().people, list());
+        // Weicht vom eigenen Stand ab: Der Abgleich schickt die Liste dem Partner.
+        assert_ne!(own, to_doc(&shared(&s.settings(), &s.prefs())));
+        // Eine geleerte Liste ist etwas anderes als eine fehlende.
+        s.apply_settings(settings(Some(Vec::new())), &None).unwrap();
+        assert_eq!(s.prefs().people, Some(Vec::new()));
+    }
+
+    #[test]
+    fn people_kept_by_the_older_version_are_taken_over() {
+        let tmp = Dir::new("neu");
+        tmp.open()
+            .edit_prefs(|p| {
+                let kept = serde_json::json!({ "people": list(), "neu": 1 });
+                p.extra.insert(SHARED_EXTRA.into(), kept);
+            })
+            .unwrap();
+        let p = tmp.open().prefs();
+        assert_eq!(p.people, list());
+        assert_eq!(p.extra[SHARED_EXTRA], serde_json::json!({ "neu": 1 }));
     }
 }

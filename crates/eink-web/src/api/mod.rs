@@ -141,6 +141,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/clock/seconds", post(clock::seconds).delete(clock::minutes))
         .route("/api/show_now", post(screen::show_now).delete(screen::end_show_now))
         .route("/api/widget_content", post(settings::widget_content))
+        .route("/api/pickups", post(media::read_pickups))
         .route("/api/widget_layouts/{type}", get(settings::widget_layouts))
         .route("/settings", get(settings::settings))
         .route("/update_settings", post(settings::update_settings))

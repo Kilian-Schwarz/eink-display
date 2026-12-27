@@ -8,10 +8,10 @@
  "version": 2,
  "canvas": {"width":800,"height":480,"background":"#FFFFFF"},
  "elements": [
-  {"id":"text","type":"text","x":36,"y":24,"width":440,"height":56,"properties":{"text":"Nächste Abholung","fontSize":40,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":24,"fit":"shrink"}},
-  {"id":"kalender","type":"widget_calendar","x":28,"y":86,"width":450,"height":150,"properties":{"layout":"custom","icalUrl":"","title":"","maxEvents":6,"daysAhead":14,"showTime":true,"whenEmpty":"text","emptyText":"Keine","slot":"kalender","fontSize":118,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":50,"fit":"shrink","customTemplate":"%next_date%","ask":"Kalender deiner Müllabfuhr"}},
-  {"id":"text-2","type":"text","x":36,"y":258,"width":440,"height":40,"properties":{"text":"Die nächsten drei","fontSize":28,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
-  {"id":"kalender-2","type":"widget_calendar","x":28,"y":300,"width":440,"height":120,"properties":{"layout":"list","icalUrl":"","title":"","maxEvents":3,"daysAhead":60,"showTime":false,"whenEmpty":"text","emptyText":"Zurzeit ist nichts eingetragen.","slot":"kalender","fontSize":28,"minFontSize":22,"fit":"shrink"}},
+  {"id":"text","type":"text","x":36,"y":24,"width":440,"height":56,"properties":{"text":"Müllabfuhr","fontSize":40,"fontWeight":"bold","fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":24,"fit":"shrink"}},
+  {"id":"kalender","type":"widget_pickups","x":28,"y":92,"width":450,"height":150,"properties":{"layout":"notice","icalUrl":"","whenEmpty":"text","emptyText":"Heute bleibt alles stehen.","slot":"muell","ask":"Kalender deiner Müllabfuhr","fontSize":42,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":26,"fit":"shrink"}},
+  {"id":"text-2","type":"text","x":36,"y":258,"width":440,"height":40,"properties":{"text":"Die nächsten Termine","fontSize":28,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
+  {"id":"kalender-2","type":"widget_pickups","x":28,"y":300,"width":450,"height":130,"properties":{"layout":"list","count":3,"icalUrl":"","whenEmpty":"text","emptyText":"Zurzeit ist nichts eingetragen.","slot":"muell","fontSize":25,"minFontSize":20,"fit":"shrink"}},
   {"id":"shape","type":"shape","x":0,"y":440,"width":800,"height":40,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-2","type":"shape","x":22,"y":458,"width":36,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-3","type":"shape","x":102,"y":458,"width":36,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
@@ -30,8 +30,6 @@
   {"id":"shape-16","type":"shape","x":518,"y":92,"width":244,"height":324,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":22,"ry":22,"onColor":{"fill":"#00FF00","stroke":"#000000"}}},
   {"id":"shape-17","type":"shape","x":494,"y":56,"width":292,"height":52,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":18,"ry":18,"onColor":{"fill":"#00FF00","stroke":"#000000"}}},
   {"id":"shape-18","type":"shape","x":596,"y":36,"width":88,"height":24,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":10,"ry":10}},
-  {"id":"shape-19","type":"shape","x":536,"y":160,"width":208,"height":150,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":12,"ry":12}},
-  {"id":"kalender-3","type":"widget_calendar","x":544,"y":166,"width":192,"height":138,"properties":{"layout":"custom","icalUrl":"","title":"","maxEvents":6,"daysAhead":14,"showTime":true,"whenEmpty":"text","emptyText":"Alles leer","slot":"kalender","fontSize":40,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink","customTemplate":"%next_event%"}},
-  {"id":"text-3","type":"text","x":604,"y":322,"width":81,"height":77,"properties":{"text":"♻","fontSize":62,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":62,"fit":"shrink"}}
+  {"id":"text-3","type":"text","x":550,"y":160,"width":180,"height":180,"properties":{"text":"♻","fontSize":140,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":100,"fit":"shrink"}}
  ]
 }

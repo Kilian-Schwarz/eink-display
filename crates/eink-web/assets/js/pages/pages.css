@@ -121,6 +121,7 @@
 .pages-farbe__probe--keine { background: linear-gradient(135deg, transparent 47%, var(--gefahr) 47% 53%, transparent 53%), var(--flaeche); }
 .pages-farbe :checked + span { box-shadow: 0 0 0 3px var(--flaeche), 0 0 0 6px var(--akzent); } .pages-farbe :focus-visible + span { outline: 3px solid var(--akzent); outline-offset: 7px; }
 .pages-foto { display: flex; align-items: center; gap: var(--a12); } .pages-foto img { width: 6rem; aspect-ratio: 5/3; object-fit: cover; }
+.pages-tonnen { margin: 0; padding: 0; list-style: none; } .pages-tonnen li { padding: var(--a4) 0; }
 .pages-daten { margin-top: var(--a12); } .pages-daten pre { max-height: 12rem; margin: var(--a4) 0 0; overflow: auto; white-space: pre-wrap; font: inherit; }
 .pages-platzhalter { display: flex; flex-wrap: wrap; gap: var(--a4); }
 .pages-ereignis { display: grid; gap: var(--a12); padding-bottom: var(--a16); border-bottom: 1px solid var(--linie); }

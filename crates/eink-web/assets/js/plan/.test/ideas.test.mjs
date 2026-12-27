@@ -33,3 +33,9 @@ test('Vorlage zum Anlass, wenn noch keine Seite passt', () => {
   assert.equal(ideas(data(), { today: '2026-12-29', templates }).find((x) => x.key === 'anlass').template.id, 'silvester');
   assert.equal(ideas(data({}, [birthday]), { today: '2026-12-25', templates }).find((x) => x.key === 'anlass').template.id, 'countdown');
 });
+test('Die Liste des Rahmens zählt mit, der Plan geht vor', () => {
+  const people = [{ name: 'Emil', day: '12-27', kind: 'birthday' }, { name: 'Hochzeit', day: '12-26', kind: 'anniversary' }];
+  assert.equal(nextOccasion([], '2026-12-27', people).says('Heute'), 'Heute hat Emil Geburtstag');
+  assert.equal(nextOccasion([], '2026-12-25', people).says('Morgen'), 'Morgen ist Jahrestag: Hochzeit');
+  assert.equal(nextOccasion([birthday], '2026-12-28', people).name, 'Geburtstag Oma');
+});

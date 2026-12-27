@@ -719,6 +719,34 @@ fn energy_settings_are_checked() {
 }
 
 #[test]
+fn birthdays_are_kept_in_one_list_and_checked() {
+    let s = Server::signed_in();
+    let patch = |v: serde_json::Value| s.send(s.authed("PATCH", "/api/prefs").json(&json!({ "people": v }))).status;
+    assert_eq!(patch(json!([{ "name": "Oma Erna", "day": "05-03", "year": 1947, "kind": "birthday" }, { "name": "Hochzeitstag", "day": "02-29", "kind": "anniversary" }])), 200);
+    let one = |day: &str| json!([{ "name": "Mia", "day": day, "kind": "birthday" }]);
+    for bad in [one("02-30"), one("5-3"), json!([{ "name": " ", "day": "05-03", "kind": "birthday" }]), json!([{ "name": "Mia", "day": "05-03", "kind": "quatsch" }]), json!(vec![one("05-03")[0].clone(); 201])] {
+        assert_eq!(patch(bad), 400);
+    }
+    assert_eq!(s.store.prefs().people.unwrap().len(), 2);
+    assert_eq!(patch(json!([])), 200);
+    assert_eq!(s.store.prefs().people, Some(Vec::new()));
+}
+
+#[test]
+fn a_bin_calendar_is_read_and_not_kept() {
+    let s = Server::signed_in();
+    let send = |bytes: &[u8]| s.send(s.authed("POST", "/api/pickups").form(&[("file", "Müll.ics", bytes)]));
+    let good = send(b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n");
+    assert_eq!((good.status, good.json()), (200, json!({ "pickups": [{ "day": "2027-01-04", "title": "Restmüll" }] })));
+    let bad = send(b"\x89PNG");
+    assert_eq!((bad.status, bad.json()["code"].clone()), (400, json!("no_calendar")));
+    let huge = send(&vec![b'x'; (4 << 20) + 1]);
+    assert_eq!((huge.status, huge.json()["code"].clone()), (413, json!("too_large")));
+    assert_eq!(s.send(s.authed("POST", "/api/pickups").form(&[("anderes", "x", b"y")])).status, 400);
+    assert_eq!(s.send(Request::new("POST", "/api/pickups").form(&[("file", "a.ics", b"BEGIN:VCALENDAR")])).status, 401);
+}
+
+#[test]
 fn an_old_name_with_umlauts_does_not_block_other_settings() {
     let s = Server::signed_in();
     s.store.edit_prefs(|p| p.device_name = "Küche oben".into()).unwrap();

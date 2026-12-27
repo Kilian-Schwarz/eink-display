@@ -1,6 +1,7 @@
 // Plan und alles, was er benennt, laden und speichern.
 import { api, ApiError, url } from '../core/api.js';
 import { frame, refreshStatus } from '../core/status.js';
+import { loadPeople, peopleHere } from '../core/people.js';
 import { randomId } from '../core/dom.js';
 import { allPhotos } from '../photos/common.js';
 
@@ -9,14 +10,17 @@ export const newId = (prefix) => `${prefix}-${randomId().slice(0, 8)}`;
 export const planChanged = new EventTarget();
 
 export async function loadData(signal) {
-  const [plan, designs, albums, photos, folders] = await Promise.all([
+  const [plan, designs, albums, photos, folders, people] = await Promise.all([
     api.get('/api/plan', { signal }), api.get('/api/designs', { signal }), api.get('/api/albums', { signal }), allPhotos(signal), api.get('/api/page-folders', { signal }),
+    // Nur zu Hause; ohne die Liste fehlen Vorschläge, sonst nichts.
+    peopleHere() ? loadPeople(signal).catch((error) => { if (signal?.aborted) throw error; return []; }) : [],
   ]);
   // Ohne Zustand fehlt nur die Zeile "Gerade"; der Plan lässt sich trotzdem bearbeiten.
   if (!frame.status) await refreshStatus({ signal }).catch((error) => { if (signal?.aborted) throw error; });
   const data = {
     plan: plan.plan, rev: plan.rev,
     catalog: { designs: designs.designs, folders, albums, photos },
+    people,
     zone: frame.status?.clock?.timezone || 'Europe/Berlin',
     save: (mutate) => save(data, mutate),
   };

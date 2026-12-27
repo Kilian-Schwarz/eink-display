@@ -177,6 +177,7 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/preview_live", "POST"),
     ("/api/render", "POST"),
     ("/api/widget_content", "POST"),
+    ("/api/pickups", "POST"),
     ("/api/clock/seconds", "POST DELETE"),
     ("/api/widget_layouts/{type}", "GET"),
     ("/settings", "GET"),
@@ -274,8 +275,8 @@ const LEAKY: [&str; 8] = [
     "/api/plan/timeline",
 ];
 /// Felder, die unterwegs immer leer sind, gleich wo sie stehen.
-const SECRET_FIELDS: [&str; 13] = [
-    "ssid", "ip", "icalUrl", "icalurl", "url", "feedUrl", "base_url", "token", "key_label", "location", "latitude", "longitude", "host",
+const SECRET_FIELDS: [&str; 15] = [
+    "ssid", "ip", "icalUrl", "icalurl", "calendars", "pickups", "url", "feedUrl", "base_url", "token", "key_label", "location", "latitude", "longitude", "host",
 ];
 
 /// Leert die Felder oben und jeden Text, der eine Adresse enthält. Die zweite
@@ -387,6 +388,27 @@ pub mod tests {
         for good in ["", "Küche", "Oma & Opa", "12:30", "2.1.0", "Bild 1.jpg", "Montag, 4.5.", "2027-01-01T00:00:00Z", "a.b.c"] {
             assert!(!address(good), "{good}");
         }
+    }
+
+    /// Auch Adressen ohne `://`, die der zweiten Regel entgehen, und die Namen dazu.
+    #[test]
+    fn a_list_of_calendars_stays_at_home() {
+        let mut v = serde_json::json!({ "elements": [{ "type": "widget_calendar", "properties": {
+            "title": "Termine", "icalUrl": "kalender.example/geheim-1",
+            "calendars": [{ "name": "geheim-2", "mark": "G" }, { "icalUrl": "kalender.example/geheim-3", "name": "geheim-4" }] } }],
+            "loose": [{ "icalUrl": "kalender.example/geheim-5" }] });
+        clean(&mut v);
+        let text = v.to_string();
+        assert!(!text.contains("geheim") && text.contains("Termine"), "{text}");
+    }
+
+    #[test]
+    fn pickup_days_and_their_address_stay_at_home() {
+        let mut v = serde_json::json!({ "elements": [{ "type": "widget_pickups", "properties": {
+            "layout": "list", "icalUrl": "entsorger.example/geheim-1", "pickups": [{ "day": "2027-01-04", "title": "geheim-2" }] } }] });
+        clean(&mut v);
+        let text = v.to_string();
+        assert!(!text.contains("geheim") && !text.contains("2027") && text.contains("layout"), "{text}");
     }
 
     #[test]

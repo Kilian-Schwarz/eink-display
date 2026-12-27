@@ -2,15 +2,26 @@
 import { can, remote } from './basis.js';
 import { api, connection, errorText, isAborted, url } from './api.js';
 import { h, fill, icon } from './dom.js';
-import { dayTime, time, day, shorten } from './format.js';
+import { dayTime, time, day, shorten, todayHere } from './format.js';
 import * as way from './way.js';
-import { panelView } from './panel.js';
+import { panelView, renderPage } from './panel.js';
+import { endText, hasPickups, ownDays } from './pickups.js';
 import { pageImage } from './thumbs.js';
 import { clockHint } from './seconds.js';
 import { onStatus, refreshStatus, setStatus, showNow } from './status.js';
 import { button, buttonRow, load, notice, openDialog, problem, section, skeleton } from './ui.js';
 
 /** Name einer Zielseite: { design: id } | { photo: name } | "builtin". label kommt vom Rahmen, falls vorhanden. */
+/** Müllabfuhr: Kalender fehlt oder geht zu Ende. Wie weit eine Adresse reicht, weiß nur der Rahmen. */
+async function bins(active, elements, where, hint, signal) {
+  const all = elements.filter((e) => e.type === 'widget_pickups');
+  if (!all.length) return [];
+  const link = `#seiten/${encodeURIComponent(active.id)}`;
+  if (all.some((e) => !hasPickups(e.properties))) return [hint('Kein Müllkalender verbunden', `${where} zeigt noch keine Abfuhr.`, 'Müllkalender verbinden', link)];
+  const known = all.some((e) => !ownDays(e.properties).length) ? await renderPage({ design: active.id }, { clientId: 'start-tonnen', signal }).catch((error) => { if (isAborted(error)) throw error; return null; }) : null;
+  const text = all.map((e) => endText(e.properties, known?.boxes?.find((b) => b.id === e.id), todayHere())).find(Boolean);
+  return [text && hint('Der neue Müllkalender fehlt', text, 'Seite öffnen', link)];
+}
 /** Was der gezeigten Standardseite noch fehlt, sonst bliebe ihre Fläche ohne Erklärung leer. */
 async function todo(designs, signal) {
   if (remote) { // Fehlende Einstellungen lassen sich nur zu Hause ergänzen.
@@ -28,7 +39,8 @@ async function todo(designs, signal) {
   const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
   return [
     !photos.total && notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }),
-    elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl) && hint('Kein Kalender verbunden', `${where} zeigt noch keine Termine.`, 'Kalender verbinden', `#seiten/${encodeURIComponent(active.id)}`),
+    elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl && !e.properties?.calendars?.some?.((c) => c?.icalUrl)) && hint('Kein Kalender verbunden', `${where} zeigt noch keine Termine.`, 'Kalender verbinden', `#seiten/${encodeURIComponent(active.id)}`),
+    ...await bins(active, elements, where, hint, signal),
     !prefs.place && elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type)) && hint('Kein Ort festgelegt', `${where} braucht deinen Ort für das Wetter.`, 'Ort festlegen', '#geraet'),
   ].filter(Boolean);
 }

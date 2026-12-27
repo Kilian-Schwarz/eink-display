@@ -1,5 +1,7 @@
 // Was es an Elementen gibt und was man daran einstellen kann. Reine Daten.
 // def ist der Wert, den der Rahmen ohne Angabe nimmt. Er wird angezeigt, aber nie ungefragt gespeichert.
+import { todayHere } from '../core/format.js';
+import { quietText } from '../core/pickups.js';
 
 const ALIASES = { 'i-text': 'text', textbox: 'text' };
 export const kindOf = (el) => ALIASES[el.type] || el.type;
@@ -70,6 +72,11 @@ export const ELEMENTS = {
       { key: 'milestones', kind: 'switch', label: ROUND.label, hint: ROUND.hint, def: false, redraw: true, when: countsUp }, { key: 'milestoneText', kind: 'text', label: ROUND.text, hint: ROUND.example, def: '', when: (p) => countsUp(p) && !!p.milestones },
       ...TICK, { key: 'afterEnd', kind: 'choice', label: 'Nach dem Termin', def: 'hide', options: [{ value: 'hide', label: 'Ausblenden' }, { value: 'text', label: 'Text zeigen' }], when: (p) => !['yearly', 'since'].includes(p.target?.kind), more: true }, { key: 'finishedText', kind: 'text', label: 'Text nach dem Termin', def: '', when: (p) => p.afterEnd === 'text' && !['yearly', 'since'].includes(p.target?.kind), more: true }] },
   widget_holidays: { name: 'Feiertage', icon: 'star', group: 'Zeit', about: 'Der nächste Feiertag in deinem Bundesland', size: [380, 110], font: 13, start: { layout: 'next_countdown', state: 'DE', fontSize: 22, fit: 'shrink' }, fields: [{ key: 'state', kind: 'select', label: 'Bundesland', def: 'DE', options: Object.entries(STATES).map(([value, label]) => ({ value, label })) }, LAYOUT('next_countdown'), CUSTOM, { ...COUNT('count', 'Anzahl', 3, 10), when: (p) => p.layout === 'list' }, ZONE] },
+  widget_birthdays: { name: 'Geburtstage', icon: 'gift', group: 'Zeit', about: 'Wer als Nächstes Geburtstag oder Jahrestag hat', size: [380, 130], font: 13, start: { fontSize: 24, fit: 'shrink' },
+    fields: [{ kind: 'people' }, COUNT('count', 'Höchstens so viele Einträge', 3, 10), { key: 'daysAhead', kind: 'number', label: 'So weit voraus', def: 14, min: 0, max: 366, unit: 'Tage', hint: '0 zeigt nur, wer heute dran ist.' }, { key: 'showAge', kind: 'switch', label: 'Alter und Jahre zeigen', def: true, hint: 'Nur bei Einträgen mit Jahr.' }, ...EMPTY, ZONE] },
+  widget_pickups: { name: 'Müllabfuhr', icon: 'trash-2', group: 'Zeit', about: 'Welche Tonne morgen raus muss', size: [460, 110], font: 24, start: { layout: 'notice', icalUrl: '', fontSize: 32, fit: 'shrink', verticalAlign: 'middle' },
+    fields: [{ kind: 'pickups' }, { key: 'layout', kind: 'choice', label: 'Was zeigen?', def: 'notice', options: [{ value: 'notice', label: 'Nur wenn es so weit ist' }, { value: 'list', label: 'Nächste Termine' }] }, { ...COUNT('count', 'Höchstens so viele Tage', 4, 10), when: (p) => p.layout === 'list' },
+      { ...HOUR('fromHour', 'Am Vortag ab', 12, 0, 23, 'Dann steht dort zum Beispiel „Morgen: Restmüll rausstellen“.'), when: (p) => p.layout !== 'list' }, HOUR('untilHour', 'Am Tag selbst bis', 12, 1, 24, 'Danach ist die Tonne geleert und der Termin verschwindet.'), ...EMPTY, ZONE] },
   widget_progress: { name: 'Fortschritt', icon: 'battery', group: 'Zeit', about: 'Wie viel vom Jahr schon vorbei ist', size: [360, 70], font: 18, start: { period: 'year', layout: 'bar_percent', fontSize: 24, fit: 'shrink' }, fields: [{ key: 'period', kind: 'choice', label: 'Zeitraum', def: 'year', options: [{ value: 'year', label: 'Jahr' }, { value: 'month', label: 'Monat' }, { value: 'week', label: 'Woche' }, { value: 'day', label: 'Tag' }] }, LAYOUT('bar_percent'), CUSTOM, { key: 'barWidth', kind: 'number', label: 'Länge des Balkens', def: 20, min: 5, max: 60, more: true }, ZONE] },
   widget_weather: { name: 'Wetter', icon: 'cloud-sun', group: 'Von draußen', about: 'Temperatur und Wetterlage jetzt', size: [240, 90], font: 18, start: { layout: 'compact', fontSize: 32, fit: 'shrink' }, fields: [PLACE, CHECK('Wetter prüfen'), LAYOUT('compact'), CUSTOM, ...EMPTY, AGE(6)] },
   widget_forecast: { name: 'Wettervorhersage', icon: 'sun', group: 'Von draußen', about: 'Die nächsten Tage', size: [360, 160], font: 13, start: { layout: 'vertical', days: 4, fontSize: 20, fit: 'shrink' }, fields: [PLACE, CHECK('Vorhersage prüfen'), COUNT('days', 'Tage', 3, 7), LAYOUT('vertical'), CUSTOM, ...EMPTY, AGE(6)] },
@@ -109,6 +116,8 @@ export const ARRANGE = {
   widget_timer: ABOVE,
   widget_hass: { ...LISTED, ...ABOVE },
   widget_holidays: { ...LISTED, stacked: ['Untereinander'], row: ['Nebeneinander'], narrow: ['Schmal'] },
+  widget_birthdays: { ...LISTED, stacked: ['Untereinander'], row: ['Nebeneinander'] },
+  widget_pickups: { ...LISTED, line: ['Fortlaufend'], stacked: ['Untereinander'] },
   widget_progress: { line: ['Balken mit Zahl', 'bar'], stacked: ['Zahl über dem Balken', 'bar_above'] },
   widget_calendar: LISTED, widget_news: LISTED, widget_system: LISTED,
 };
@@ -117,9 +126,9 @@ export const STATE_TEXT = {
   shrunk: { level: 'info', text: (b, el) => (el?.properties?.fontSize > b.font_size ? `Damit alles passt, ist die Schrift ${b.font_size} statt ${el.properties.fontSize} Punkte groß.` : `Die Schrift ist auf ${b.font_size} Punkte verkleinert, damit alles passt.`) },
   grown: { level: 'info', text: () => 'Das Feld ist nach unten gewachsen, damit alles passt.' },
   truncated: { level: 'warning', text: () => 'Nicht alles passt hinein. Mach das Feld größer oder die Schrift kleiner.' },
-  hidden: { level: 'info', text: (_, el) => (el?.type === 'widget_umbrella' ? (el.properties?.latitude === undefined ? 'Es fehlt noch ein Ort. Bis dahin ist das Element unsichtbar.' : 'Heute wird in deinem Zeitfenster kein Regen mehr erwartet. Deshalb ist das Element unsichtbar.') : 'Gerade gibt es nichts zu zeigen, deshalb ist das Element unsichtbar.') },
+  hidden: { level: 'info', text: (b, el) => (el?.type === 'widget_pickups' ? quietText(el.properties, b, todayHere()) : el?.type === 'widget_birthdays' ? 'Deine Liste ist leer, oder in den nächsten Tagen ist niemand dran. Deshalb ist das Element unsichtbar.' : el?.type === 'widget_umbrella' ? (el.properties?.latitude === undefined ? 'Es fehlt noch ein Ort. Bis dahin ist das Element unsichtbar.' : 'Heute wird in deinem Zeitfenster kein Regen mehr erwartet. Deshalb ist das Element unsichtbar.') : 'Gerade gibt es nichts zu zeigen, deshalb ist das Element unsichtbar.') },
   stale: { level: 'warning', text: (b) => (b.font_size ? 'Neue Daten kommen gerade nicht an. Du siehst den letzten Stand.' : 'Die Daten sind zu alt. Deshalb ist das Element unsichtbar.') },
-  failed: { level: 'warning', text: () => 'Die Daten lassen sich nicht laden. Prüfe die Angaben unter „Inhalt“.' },
+  failed: { level: 'warning', text: (b, el) => (b.font_size && el?.type === 'widget_calendar' ? 'Ein Kalender lässt sich gerade nicht laden. Die Termine der anderen siehst du.' : 'Die Daten lassen sich nicht laden. Prüfe die Angaben unter „Inhalt“.') },
   loading: { level: 'info', text: () => 'Die Daten werden gerade geladen.' },
   missing_image: { level: 'warning', text: () => 'Hier fehlt noch ein Foto.' },
 };

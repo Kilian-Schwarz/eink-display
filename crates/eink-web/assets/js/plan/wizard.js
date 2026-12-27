@@ -2,7 +2,8 @@
 import { wallNow } from '../core/format.js';
 import { h, fill, icon } from '../core/dom.js';
 import { ApiError } from '../core/api.js';
-import { textField } from '../core/fields.js';
+import { selectField, textField } from '../core/fields.js';
+import { ONLY_HOME, byDate, dayText, peopleDialog, peopleHere } from '../core/people.js';
 import { button, buttonRow, notice } from '../core/ui.js';
 import { SUGGESTIONS, conflicts, conflictText, insertEntry, showText, theShow, suggestion, weekName, whenText, isOccasion, moveBefore } from './model.js';
 import * as way from '../core/way.js';
@@ -46,6 +47,17 @@ export function wizard(data, ctx) {
     return state();
   }
 
+  /** Wer in der Liste steht, wird ausgewählt; Name und Tag stehen dann in den Feldern darunter und lassen sich ändern. */
+  const fromList = () => {
+    if (!peopleHere()) return h('p', { class: 'feld__hinweis' }, `${ONLY_HOME} Hier tippst du Name und Tag selbst ein.`);
+    const born = byDate(data.people.filter((p) => p.kind !== 'anniversary'), today); const s = state();
+    const at = born.findIndex((p) => p.name === s.person && p.day === s.when.dates?.from);
+    const again = (what) => { paint('wann'); root.querySelector(`[data-liste] ${what}`)?.focus({ preventScroll: true }); };
+    const pick = selectField({ label: 'Aus deiner Liste', value: at < 0 ? '' : String(at), options: [{ value: '', label: born.length ? 'Selbst eintippen' : 'Noch kein Geburtstag eingetragen' }, ...born.map((p, i) => ({ value: String(i), label: `${p.name}, ${dayText(p.day)}` }))],
+      onChange: (v) => { const p = born[v]; draft.set(p ? { person: p.name, name: null, when: { ...state().when, dates: { from: p.day, to: p.day, yearly: true } } } : { person: '', name: null }); again('select'); } });
+    return h('div', { class: 'stapel', data: { liste: '' } }, pick, buttonRow(button({ label: 'Liste bearbeiten', icon: 'gift', small: true, onClick: async () => { const people = await peopleDialog({ signal: ctx.signal }); if (people) { data.people = people; again('button'); } } })));
+  };
+
   const after = () => (state().kind && (suggestion(state().kind, today).ready || state().name !== null) ? 'fertig' : 'wann');
   const chosen = (show, playlist) => { draft.set({ show, playlist: playlist || null }); go(after()); };
 
@@ -74,7 +86,7 @@ export function wizard(data, ctx) {
       const s = suggestion(kind, today);
       const form = whenForm(state().when, { onChange: (when) => draft.set({ when }), oneDay: kind === 'geburtstag', repeat: kind === 'tage' });
       const person = kind === 'geburtstag' && textField({ label: 'Wer hat Geburtstag?', optional: true, value: state().person, onChange: (v) => draft.set({ person: v }) });
-      return [head('wann', kind === 'woche' ? 'An welchen Tagen und zu welcher Zeit?' : `${s.label}: wann?`), h('div', { class: 'karte' }, person, form),
+      return [head('wann', kind === 'woche' ? 'An welchen Tagen und zu welcher Zeit?' : `${s.label}: wann?`), h('div', { class: 'karte' }, person && fromList(), person, form),
         buttonRow(button({ label: 'Weiter', kind: 'main', onClick: () => { if (!form.check()) go('fertig'); } }), button({ label: 'Anderen Anlass wählen', kind: 'quiet', onClick: () => { draft.set({ kind: null, when: null, name: null }); paint('wann'); } }))];
     },
     fertig: () => {

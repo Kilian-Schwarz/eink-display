@@ -281,6 +281,10 @@ impl Store {
         };
         let store = Store(Arc::new(inner));
         store.ensure_design()?;
+        if let Some(new) = sync::kept_people(&store.prefs()) {
+            // Bleibt es ungeschrieben, kommt es beim nächsten Start wieder dran.
+            let _ = store.edit_prefs(|p| *p = new);
+        }
         Ok(store)
     }
 

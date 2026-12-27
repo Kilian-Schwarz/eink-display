@@ -15,6 +15,8 @@ use crate::http::{
 
 pub const MAX_IMAGE: usize = 10 << 20;
 const MAX_FONT: usize = 5 << 20;
+/// Wie bei einem Kalender aus dem Netz.
+const MAX_CALENDAR: usize = 4 << 20;
 
 fn missing(e: StoreError, what: &str) -> ApiError {
     match e {
@@ -322,6 +324,20 @@ fn font_entry(store: &Store, f: &FontMeta, designs: &[Arc<Design>]) -> Value {
     out["used_by"] = json!(used_by);
     out["missing"] = json!(gaps.and_then(|b| eink_render::font_gaps(&b)));
     out
+}
+
+/// Kalenderdatei der Müllabfuhr. Antwort sind Tage und Tonnen, die Datei
+/// selbst behält der Rahmen nicht.
+pub async fn read_pickups(State(ctx): State<Ctx>, request: Request) -> ApiResult {
+    let _slot = ctx.uploads.acquire().await.map_err(ApiError::internal)?;
+    let read = async |field: &mut Field<'_>| read_field(field, MAX_CALENDAR).await;
+    let (_, bytes) = upload_file(request, |_| true, "", read).await.map_err(|e| match e.status {
+        StatusCode::PAYLOAD_TOO_LARGE => ApiError::new(e.status, "too_large", "Die Datei ist zu groß für einen Müllkalender."),
+        _ => e,
+    })?;
+    let lookup = ctx.app.lookup.clone();
+    let list = blocking(move || lookup.read_pickups(&bytes)).await??;
+    ok(&json!({ "pickups": list }))
 }
 
 pub async fn upload_font(State(ctx): State<Ctx>, request: Request) -> ApiResult {

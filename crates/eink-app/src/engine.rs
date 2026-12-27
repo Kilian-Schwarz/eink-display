@@ -826,7 +826,7 @@ impl Core {
     fn page_of(&self, target: &Target) -> Page {
         match target {
             Target::Design(id) => match self.store.design(id) {
-                Ok(d) => Page::Design(at_place(d, &self.store.prefs().place)),
+                Ok(d) => Page::Design(at_place(d, &self.store.prefs())),
                 Err(_) => Page::Builtin,
             },
             Target::Photo(name) => Page::Photo(name.clone()),
@@ -1339,7 +1339,7 @@ impl Core {
             "elements": [{ "id": "e", "type": kind, "x": 0, "y": 0, "width": 800, "height": 480,
                 "rotation": 0, "zIndex": 1, "locked": false, "visible": true, "properties": props }],
         }));
-        Some(at_place(Arc::new(d.ok()?), &self.store.prefs().place))
+        Some(at_place(Arc::new(d.ok()?), &self.store.prefs()))
     }
 
     /// Beantwortet Textwünsche, sobald ihre Quellen da sind.
@@ -1388,7 +1388,7 @@ impl Core {
         let z = req.at.unwrap_or_else(|| self.clock.now()).to_zoned(self.tz());
         match &req.page {
             PageRef::Inline(d) => {
-                let d = at_place(Arc::new(d.clone()), &self.store.prefs().place);
+                let d = at_place(Arc::new(d.clone()), &self.store.prefs());
                 (Page::Design(d), None, z)
             }
             PageRef::Design(id) => (self.page_of(&Target::Design(id.clone())), None, z),
@@ -1460,7 +1460,7 @@ impl Core {
             Some(("version", v)) => {
                 let (id, ts) = v.split_once('/')?;
                 let old = self.store.snapshot(id, ts).ok()?.design;
-                Some(Page::Design(at_place(Arc::new(old), &self.store.prefs().place)))
+                Some(Page::Design(at_place(Arc::new(old), &self.store.prefs())))
             }
             _ => (name == "builtin").then_some(Page::Builtin),
         }
@@ -1778,20 +1778,31 @@ fn ticks_on_color(page: &Page) -> bool {
     })
 }
 
-fn at_place(d: Arc<Design>, place: &Option<Place>) -> Arc<Design> {
-    let follows = |e: &Element| e.properties.get("usePlace").and_then(|v| v.as_bool()) == Some(true);
-    if !d.elements.iter().any(follows) {
+/// Setzt ein, was die Seite aus den Einstellungen nimmt: Ort und Geburtstage.
+fn at_place(d: Arc<Design>, prefs: &Prefs) -> Arc<Design> {
+    let on = |e: &Element, key: &str| e.properties.get(key).and_then(|v| v.as_bool()) == Some(true);
+    let place = |e: &Element| on(e, "usePlace");
+    let people = |e: &Element| e.kind == "widget_birthdays" || on(e, "useBirthdays");
+    if !d.elements.iter().any(|e| place(e) || people(e)) {
         return d;
     }
     let mut d = Arc::unwrap_or_clone(d);
-    for e in d.elements.iter_mut().filter(|e| follows(e)) {
-        for key in ["latitude", "longitude", "locationName"] {
-            e.properties.remove(key);
+    for e in &mut d.elements {
+        if place(e) {
+            for key in ["latitude", "longitude", "locationName"] {
+                e.properties.remove(key);
+            }
+            if let Some(p) = &prefs.place {
+                e.properties.insert("latitude".into(), p.lat.into());
+                e.properties.insert("longitude".into(), p.lon.into());
+                e.properties.insert("locationName".into(), p.name.clone().into());
+            }
         }
-        if let Some(p) = place {
-            e.properties.insert("latitude".into(), p.lat.into());
-            e.properties.insert("longitude".into(), p.lon.into());
-            e.properties.insert("locationName".into(), p.name.clone().into());
+        if people(e) {
+            e.properties.remove("people");
+            if let Some(list) = prefs.people.as_ref().and_then(|l| serde_json::to_value(l).ok()) {
+                e.properties.insert("people".into(), list);
+            }
         }
     }
     Arc::new(d)
@@ -1895,9 +1906,25 @@ mod tests {
         .unwrap();
         let place = Place { name: "Musterstadt".into(), lat: 50.0, lon: 10.0 };
         let lat = |d: &Design, i: usize| d.elements[i].properties.get("latitude").and_then(|v| v.as_f64());
-        let with = at_place(Arc::new(d.clone()), &Some(place));
+        let with = at_place(Arc::new(d.clone()), &Prefs { place: Some(place), ..Prefs::default() });
         assert_eq!((lat(&with, 0), lat(&with, 1)), (Some(50.0), Some(1.0)));
-        let without = at_place(Arc::new(d), &None);
+        let without = at_place(Arc::new(d), &Prefs::default());
         assert_eq!((lat(&without, 0), lat(&without, 1)), (None, Some(1.0)));
+    }
+
+    #[test]
+    fn birthdays_come_from_the_list_of_this_frame() {
+        let d: Design = serde_json::from_value(serde_json::json!({ "name": "", "version": 2, "elements": [
+            { "id": "a", "type": "widget_birthdays", "x": 0, "y": 0, "width": 9, "height": 9, "properties": { "people": [1] } },
+            { "id": "b", "type": "text", "x": 0, "y": 0, "width": 9, "height": 9, "properties": { "useBirthdays": true } },
+            { "id": "c", "type": "text", "x": 0, "y": 0, "width": 9, "height": 9, "properties": {} },
+        ] }))
+        .unwrap();
+        let people = serde_json::json!([{ "name": "Mia", "day": "05-03", "kind": "birthday" }]);
+        let prefs = Prefs { people: serde_json::from_value(people.clone()).unwrap(), ..Prefs::default() };
+        let list = |d: &Design| d.elements.iter().map(|e| e.properties.get("people").cloned()).collect::<Vec<_>>();
+        assert_eq!(list(&at_place(Arc::new(d.clone()), &prefs)), [Some(people.clone()), Some(people), None]);
+        // Ein mitgebrachtes `people` gilt nie.
+        assert_eq!(list(&at_place(Arc::new(d), &Prefs::default())), [None, None, None]);
     }
 }

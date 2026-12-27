@@ -17,6 +17,8 @@ mod system;
 mod tests;
 #[cfg(test)]
 mod way_tests;
+#[cfg(test)]
+mod pickup_tests;
 mod text;
 mod way;
 mod weather;
@@ -27,6 +29,7 @@ pub use http::Timeouts;
 pub use json::{json_path, value_text};
 pub use places::PlaceSearch;
 
+use eink_core::pickups::{pickups, Pickup, MAX_PICKUPS};
 use eink_core::{FetchError, Fetcher, SourceData, SourceKey, Store};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
@@ -36,6 +39,9 @@ const CALENDAR_LIMIT: u64 = 4 << 20;
 const SMALL_LIMIT: u64 = 1 << 20;
 /// So weit im Voraus werden Serientermine entfaltet.
 const CALENDAR_DAYS: i64 = 400;
+
+/// Eine Datei der Müllabfuhr darf auch das übernächste Jahr enthalten.
+const FILE_DAYS: i64 = 800;
 
 const WEATHER_URL: &str = "https://api.open-meteo.com/v1/forecast";
 
@@ -159,6 +165,23 @@ impl Fetcher for HttpFetcher {
             SourceKey::System => Ok(SourceData::System(system::read(std::path::Path::new("/")))),
         }
     }
+}
+
+/// Liest eine Kalenderdatei der Müllabfuhr: ab heute, Serien aufgelöst, die
+/// frühesten [`MAX_PICKUPS`]. `Err`: kein ganzer Kalender oder zu groß.
+pub fn read_pickups(bytes: &[u8], now: Timestamp, tz: &TimeZone) -> Result<Vec<Pickup>, FetchError> {
+    if bytes.len() as u64 > CALENDAR_LIMIT {
+        return Err(FetchError::TooLarge);
+    }
+    if !starts_calendar(bytes) || !ends_calendar(bytes) {
+        return Err(FetchError::Invalid);
+    }
+    let start = now.to_zoned(tz.clone()).start_of_day().map_err(|_| FetchError::Invalid)?;
+    let to = start.checked_add(FILE_DAYS.days()).map_err(|_| FetchError::Invalid)?;
+    let mut all = pickups(&ics::events(bytes, start.timestamp(), to.timestamp(), tz)?, tz);
+    all.retain(|p| p.day >= start.date());
+    all.truncate(MAX_PICKUPS);
+    Ok(all)
 }
 
 fn starts_calendar(bytes: &[u8]) -> bool {

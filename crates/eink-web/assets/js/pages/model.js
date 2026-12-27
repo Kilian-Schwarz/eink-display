@@ -118,7 +118,9 @@ export const otherPlaces = (elements, place) => elements.filter((el) => usesPlac
 export function calendarsIn(designs) {
   const found = new Map();
   for (const d of designs) for (const el of d.elements || []) {
-    for (const link of [el.properties?.icalUrl, el.properties?.target?.icalUrl]) if (link && !found.has(link)) found.set(link, d.name);
+    if (el.type === 'widget_pickups') continue; // Der Müllkalender ist keiner für eigene Termine.
+    const list = Array.isArray(el.properties?.calendars) ? el.properties.calendars : [];
+    for (const link of [el.properties?.icalUrl, ...list.map((c) => c?.icalUrl), el.properties?.target?.icalUrl]) if (link && !found.has(link)) found.set(link, d.name);
   }
   return [...found].map(([link, page]) => ({ url: link, page }));
 }

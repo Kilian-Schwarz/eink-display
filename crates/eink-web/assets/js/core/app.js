@@ -23,7 +23,7 @@ const product = 'E-Ink Display';
 /** Unterwegs fehlt manches. Statt toter Knöpfe steht dort, wo es geht. */
 function onlyHome({ area, path }) {
   if (!remote) return null;
-  if (area === 'geraet') return ['Das geht zu Hause', 'WLAN, Display, Updates und Sicherungen stellst du im WLAN des Rahmens ein.'];
+  if (area === 'geraet') return ['Das geht zu Hause', 'WLAN, Display, Geburtstage, Updates und Sicherungen stellst du im WLAN des Rahmens ein.'];
   if (area === 'seiten' && path[0] && path[0] !== 'ordner') return ['Seiten gestaltest du zu Hause', 'Hier kannst du deine Seiten ansehen und zeigen. Zum Ändern öffne den Rahmen in seinem WLAN.'];
   if (area === 'fotos' && path[0] === 'hinzufuegen' && !can('POST /api/photos')) return ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, Fotos zu schicken.'];
   if (area === 'plan' && path[0] === 'verlauf' && !can('GET /api/plan/history')) return ['Frühere Pläne gibt es zu Hause', 'Zum Ansehen und Zurückholen öffne den Rahmen in seinem WLAN.'];

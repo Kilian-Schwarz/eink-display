@@ -234,6 +234,7 @@ progress::-moz-progress-bar { background: var(--akzent); }
 
 /* --- Formularfelder --- */
 .formular, .felder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a24); }
+.people-tag { display: grid; grid-template-columns: 1fr 2fr; gap: var(--a16); align-items: start; }
 .formular__fuss { display: flex; flex-wrap: wrap; gap: var(--a8); }
 @media (max-width: 599px) { .formular__fuss .knopf--main { flex: 1 1 100%; min-height: 3.5rem; } }
 .feld { min-width: 0; }

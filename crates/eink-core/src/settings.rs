@@ -239,6 +239,9 @@ pub struct Prefs {
     pub place: Option<Place>,
     /// Bundesland für Feiertage, leer = nur bundesweite.
     pub holiday_state: String,
+    /// Geburtstage und Jahrestage; fehlt, solange niemand sie gepflegt hat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<crate::people::Person>>,
     pub panel_mode: PanelChoice,
     /// Fehlt in der Datei, solange selbst erkannt wird.
     #[serde(skip_serializing_if = "PanelType::is_auto")]
@@ -267,6 +270,7 @@ impl Default for Prefs {
             timezone: String::new(),
             place: None,
             holiday_state: String::new(),
+            people: None,
             panel_mode: PanelChoice::Auto,
             panel_type: PanelType::Auto,
             gray_levels: None,

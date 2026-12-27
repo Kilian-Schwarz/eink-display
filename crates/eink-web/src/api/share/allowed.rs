@@ -110,6 +110,8 @@ pub(super) fn rules(kind: &str) -> Option<[Fields; 4]> {
             ("text", Text),
             ("content", Text),
             ("name", Never),
+            ("useBirthdays", Look),
+            ("people", Never),
             ("variants", List(&Object(TIME_OF_DAY))),
             // Geburtstage nimmt `strip_private` vorher heraus.
             ("occasions", List(&Object(&[("on", Look), ("texts", List(&Text)), ("text", Text)]))),
@@ -134,6 +136,8 @@ pub(super) fn rules(kind: &str) -> Option<[Fields; 4]> {
         "widget_clock" => [ALL, LETTERS, NONE, &[("format", Text)]],
         "widget_calendar" => [ALL, LETTERS, NONE, &[
             ("icalUrl", Blank),
+            // Name und Kürzel nennen Personen oder Vereine.
+            ("calendars", List(&Object(&[("icalUrl", Blank), ("name", Never), ("mark", Never)]))),
             ("title", Text),
             ("maxEvents", Look),
             ("daysAhead", Look),
@@ -157,6 +161,16 @@ pub(super) fn rules(kind: &str) -> Option<[Fields; 4]> {
             ("milestoneText", Text),
         ]],
         "widget_holidays" => [ALL, LETTERS, NONE, &[("state", Look), ("count", Look)]],
+        // Die Namen stehen nicht im Element, der Rahmen setzt sie erst beim Zeichnen ein.
+        "widget_birthdays" => [ALL, LETTERS, NONE, &[("count", Look), ("daysAhead", Look), ("showAge", Look), ("people", Never)]],
+        // Abholtage und Titel verraten Ort und Straße.
+        "widget_pickups" => [ALL, LETTERS, NONE, &[
+            ("icalUrl", Blank),
+            ("pickups", Never),
+            ("fromHour", Look),
+            ("untilHour", Look),
+            ("count", Look),
+        ]],
         "widget_progress" => [ALL, LETTERS, NONE, &[("period", Look), ("barWidth", Look)]],
         "widget_weather" => [ALL, LETTERS, PLACE, NONE],
         "widget_forecast" => [ALL, LETTERS, PLACE, &[("days", Look)]],

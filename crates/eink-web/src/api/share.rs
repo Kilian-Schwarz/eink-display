@@ -145,6 +145,7 @@ fn private_parts(design: &Design) -> Vec<String> {
         wifi: bool,
         name: bool,
         days: bool,
+        pickups: bool,
     }
     fn walk(key: &str, v: &Value, f: &mut Found) {
         match v {
@@ -177,6 +178,7 @@ fn private_parts(design: &Design) -> Vec<String> {
         f.wifi |= el.properties.contains_key("qrOf");
         f.name |= kind_of(el) == "text" && set(el.properties.get("name"));
         f.days |= personal_timer(el);
+        f.pickups |= el.properties.get("pickups").and_then(Value::as_array).is_some_and(|l| !l.is_empty());
     }
     let mut out = Vec::new();
     let mut count = |n: usize, one: &str, many: &str| match n {
@@ -191,6 +193,7 @@ fn private_parts(design: &Design) -> Vec<String> {
     count(usize::from(f.wifi), "WLAN-Name und WLAN-Passwort", "WLAN-Angaben");
     count(usize::from(f.name), "der Name im Gruß", "Namen");
     count(usize::from(f.days), "Geburtstage und Jahrestage", "Geburtstage");
+    count(usize::from(f.pickups), "die Termine deiner Müllabfuhr", "Abfuhrkalender");
     out
 }
 
@@ -841,7 +844,11 @@ fn missing(store: &Store, design: &Design) -> Vec<&'static str> {
         let calendar = el.kind == "widget_calendar"
             || (el.kind == "widget_timer" && p.get("target").and_then(|t| t["kind"].as_str()) == Some("calendar"));
         let link = empty(p, "icalUrl") && p.get("target").and_then(|t| t["icalUrl"].as_str()).is_none_or(str::is_empty);
-        if calendar && link {
+        let more = p.get("calendars").and_then(Value::as_array).is_some_and(|l| {
+            l.iter().skip(1).any(|c| c.as_object().is_none_or(|c| empty(c, "icalUrl")))
+        });
+        let bins = el.kind == "widget_pickups" && p.get("pickups").and_then(Value::as_array).is_none_or(Vec::is_empty);
+        if (calendar && (link || more)) || (bins && link) {
             out.insert("calendar");
         }
         match el.kind.as_str() {

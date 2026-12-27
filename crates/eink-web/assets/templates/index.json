@@ -59,6 +59,7 @@
   {"id":"fotowand","name":"Fotowand","about":"Drei Fotos nebeneinander, die sich abwechseln","purposes":["fotos"],"family":"klar","style":"modern","photo":true,"photos":[[0,0,528,480],[536,0,264,236],[536,244,264,236]]},
   {"id":"fussmatte","dir":"gaeste","name":"Fußmatte","about":"Begrüßung auf der Matte, für lieben Besuch","purposes":["gaeste","persoenlich"],"family":"persoenlich","style":"verspielt"},
   {"id":"geburtstag","dir":"anlass","name":"Geburtstag","about":"Großer Name mit Konfetti","purposes":["anlass"],"family":"plakat","style":"verspielt","plan":"geburtstag"},
+  {"id":"geburtstagsliste","dir":"familie","name":"Geburtstagsliste","about":"Wer als Nächstes Geburtstag oder Jahrestag hat","purposes":["familie","anlass"],"family":"freundlich","style":"schlicht"},
   {"id":"geklebte-schale","dir":"paar","name":"Wieder ganz","about":"Eine Entschuldigung mit schönen Klebestellen","purposes":["paar","persoenlich"],"family":"edel","style":"edel"},
   {"id":"giessplan","dir":"familie","name":"Gießkanne","about":"Was heute Wasser braucht, steht auf der Kanne","purposes":["familie","schlicht"],"family":"freundlich","style":"natur"},
   {"id":"glas-vorfreude","dir":"persoenlich","name":"Ein Glas voll Vorfreude","about":"Tage zählen bis zu etwas Schönem","purposes":["persoenlich","paar","anlass"],"family":"persoenlich","style":"verspielt"},

@@ -88,6 +88,9 @@ pub struct SharedSettings {
     pub place: Option<Place>,
     #[serde(default)]
     pub holiday_state: String,
+    /// Fehlt bei älteren Versionen und solange niemand sie gepflegt hat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<crate::people::Person>>,
     #[serde(flatten)]
     pub extra: Props,
 }

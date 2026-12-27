@@ -4,6 +4,7 @@
 //! `variants`  `[{from, to, days?, texts}]`, Uhrzeiten `HH:MM`; `to <= from`
 //!             läuft über Mitternacht, gleich heißt rund um die Uhr
 //! `occasions` `[{on, texts}]`, `on` ist `MM-TT` oder `easter`
+//! `useBirthdays` gratuliert nach der Liste des Rahmens (`people`)
 //! `name`      für `{name}`
 //! `text`      bleibt der Satz, wenn nichts passt
 //! `shown`     `{from, to, days?}`: Element nur dann zeigen
@@ -13,6 +14,8 @@ use jiff::civil::{Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ToSpan, Zoned};
 use serde_json::Value;
+
+use eink_core::people::{Person, PersonKind};
 
 use crate::{german as de, holidays};
 
@@ -131,6 +134,7 @@ struct Section {
 pub struct Greeting {
     sections: Vec<Section>,
     occasions: Vec<(String, Vec<String>)>,
+    people: Vec<Person>,
     name: String,
     fallback: String,
 }
@@ -165,7 +169,9 @@ impl Greeting {
             .filter(|(_, t)| !t.is_empty())
             .collect();
         let name = p.str_or("name", "").split_whitespace().collect::<Vec<_>>().join(" ");
-        Some(Greeting { sections, occasions, name, fallback })
+        let on = p.bool_or("useBirthdays", false);
+        let people = if on { crate::widgets::people(p) } else { Vec::new() };
+        Some(Greeting { sections, occasions, people, name, fallback })
     }
 
     /// Satz ohne gestellte Uhr.
@@ -187,12 +193,33 @@ impl Greeting {
             .filter(|_| !section.span.night())
             .find(|(on, _)| falls_on(on, day))
             .map(|(_, t)| t);
+        if let Some(text) = self.birthday(day).filter(|_| special.is_none() && !section.span.night()) {
+            return text;
+        }
         let list = special.unwrap_or(&section.texts);
         let text = match list.len() {
             0 => &self.fallback,
             n => &list[section.span.count(day).rem_euclid(n as i64) as usize],
         };
         self.fill(text, de::weekday(day))
+    }
+
+    /// Wer heute feiert. Den eigenen Namen spricht der Gruß direkt an.
+    fn birthday(&self, day: Date) -> Option<String> {
+        let today = |k| self.people.iter().filter(move |x| x.kind == k && x.in_year(day.year()) == Some(day));
+        let born: Vec<_> = today(PersonKind::Birthday).collect();
+        if born.iter().any(|x| x.name.trim().to_lowercase() == self.name.to_lowercase()) {
+            return Some(format!("Alles Gute zum Geburtstag, {}!", self.name));
+        }
+        let names: Vec<_> = born.iter().map(|x| x.name.trim()).collect();
+        match (&names[..], born.first().and_then(|x| x.years(day))) {
+            ([], _) => today(PersonKind::Anniversary).next().map(|x| format!("Heute: {}", x.name.trim())),
+            ([one], Some(n)) => Some(format!("{one} wird heute {n}")),
+            ([one], None) => Some(format!("{one} hat heute Geburtstag")),
+            ([rest @ .., last], _) => {
+                Some(format!("{} und {last} haben heute Geburtstag", rest.join(", ")))
+            }
+        }
     }
 
     pub fn next(&self, now: &Zoned) -> Option<Timestamp> {
@@ -403,6 +430,25 @@ mod tests {
         assert_eq!(g.sentence(&at("2027-03-28T12:00")), "Frohe Ostern");
         assert_eq!(g.sentence(&at("2027-02-28T12:00")), "Alles Gute");
         assert_eq!(g.sentence(&at("2028-02-28T12:00")), "Mahlzeit");
+    }
+
+    #[test]
+    fn people_of_the_list_are_greeted_by_day() {
+        let list = json!([
+            { "name": "Oma Erna", "day": "05-03", "year": 1947, "kind": "birthday" },
+            { "name": "Mia", "day": "02-29", "kind": "birthday" },
+            { "name": "Ben", "day": "02-28", "kind": "birthday" },
+            { "name": "Hochzeitstag", "day": "06-01", "kind": "anniversary" },
+        ]);
+        let g = day(json!({ "useBirthdays": true, "people": list.clone() }));
+        assert_eq!(g.sentence(&at("2027-05-03T12:00")), "Oma Erna wird heute 80");
+        assert!(!g.sentence(&at("2027-05-03T23:00")).contains("Erna"));
+        assert_eq!(g.sentence(&at("2027-02-28T12:00")), "Mia und Ben haben heute Geburtstag");
+        assert_eq!(g.sentence(&at("2028-02-28T12:00")), "Ben hat heute Geburtstag");
+        assert_eq!(g.sentence(&at("2027-06-01T12:00")), "Heute: Hochzeitstag");
+        let own = day(json!({ "useBirthdays": true, "name": "Oma Erna", "people": list.clone() }));
+        assert_eq!(own.sentence(&at("2027-05-03T12:00")), "Alles Gute zum Geburtstag, Oma Erna!");
+        assert_eq!(day(json!({ "people": list })).sentence(&at("2027-05-03T12:00")), "Mahlzeit");
     }
 
     #[test]

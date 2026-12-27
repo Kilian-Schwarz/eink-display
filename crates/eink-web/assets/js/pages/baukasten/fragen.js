@@ -2,6 +2,8 @@
 import { api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { checkField, choiceField, dateField, passwordField, selectField, switchField, textArea, textField } from '../../core/fields.js';
+import { pickupsRow } from '../tonnen.js';
+import { peopleRow } from '../../core/people.js';
 import { button, iconButton, row } from '../../core/ui.js';
 import { slideshowDialog } from '../../diashow/dialog.js';
 import { sourceName } from '../../diashow/erinnerungen.js';
@@ -14,7 +16,7 @@ import { greetingField } from '../gruss.js';
 import { nextDay, urlProblem } from '../model.js';
 import { readGreeting } from '../tageszeit.js';
 
-const TITLE = { photo: 'Fotos', calendar: 'Kalender', event: 'Countdown', place: 'Ort', state: 'Bundesland', news: 'Nachrichten', hass: 'Home Assistant', wifi: 'WLAN für Gäste', period: 'Zeitraum' };
+const TITLE = { photo: 'Fotos', calendar: 'Kalender', event: 'Countdown', place: 'Ort', state: 'Bundesland', people: 'Geburtstage und Jahrestage', pickups: 'Müllabfuhr', news: 'Nachrichten', hass: 'Home Assistant', wifi: 'WLAN für Gäste', period: 'Zeitraum' };
 const FEEDS = [['Tagesschau', 'https://www.tagesschau.de/index~rss2.xml'], ['Deutschlandfunk', 'https://www.deutschlandfunk.de/nachrichten-100.rss'], ['Sportschau', 'https://www.sportschau.de/index~rss2.xml']];
 const parts = (text) => text.split('\n').filter((l) => l.trim()).map((l) => ({ done: /^\s*[☑✔]/.test(l), text: l.replace(/^\s*[☐☑✔]\s*/, '') }));
 export const listText = (items) => items.filter((i) => i.text.trim()).map((i) => `${i.done ? '☑' : '☐'} ${i.text.trim()}`).join('\n');
@@ -74,6 +76,8 @@ export function questionField(q, { put, context, signal, redraw, moment, el = ()
       const other = q.value && Math.abs(q.value.lat - context.place.lat) + Math.abs(q.value.lon - context.place.lon) > 0.04;
       return box(row({ title: 'Ort', text: other ? `${q.value.name || 'Eigener Ort'}, nur auf dieser Seite` : `${context.place.name}, gilt für den ganzen Rahmen`, icon: 'map-pin', end: small('Ändern', async () => { const c = await choosePlace({ place: context.place, ask: false, signal }); if (c) await set(c.place); }) }));
     }
+    case 'pickups': return box(h('h3', null, title), pickupsRow({ signal, props: () => q.value, onChange: (v) => { put(v); redraw(); } }));
+    case 'people': return box(h('h3', null, title), peopleRow({ signal, onChange: () => put('') }));
     case 'state': return box(selectField({ label: title, hint: 'Für die Feiertage.', value: q.value || 'DE', options: Object.entries(STATES).map(([value, label]) => ({ value, label })), onChange: put }));
     case 'period': return box(choiceField({ label: title, value: q.value, options: [{ value: 'year', label: 'Jahr' }, { value: 'month', label: 'Monat' }, { value: 'week', label: 'Woche' }, { value: 'day', label: 'Tag' }], onChange: put }));
     case 'news': {

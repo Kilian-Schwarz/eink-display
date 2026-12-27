@@ -71,3 +71,5 @@ export function wallNow(zone, now = new Date()) {
   const p = Object.fromEntries(clockOf(zone).formatToParts(now).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
+/** Heute als JJJJ-MM-TT, nach der Uhr dieses Geräts. */
+export const todayHere = () => { const d = new Date(); const two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };

@@ -450,6 +450,85 @@ fn calendar_ends_and_empties() {
     assert!(ink(&r.frame).is_some());
 }
 
+/// Kennung, Titel, Stunde.
+type Short<'a> = (&'a str, &'a str, i8);
+
+/// Kalender für die Mischung: Adresse und Termine.
+fn mixed(feeds: &[(&str, &[Short])]) -> Scene {
+    let mut s = mono();
+    for (url, events) in feeds {
+        let events = events.iter().map(|(uid, title, h)| {
+            let start = when(&format!("2026-12-26T{h:02}:00[Europe/Berlin]"));
+            Event { uid: uid.to_string(), title: title.to_string(), location: String::new(),
+                when: EventTime::Timed { start, end: start + jiff::SignedDuration::from_hours(1) } }
+        });
+        let key = SourceKey::Calendar { url: url.to_string() };
+        s.sources = s.sources.clone().with(key, SourceData::Calendar(events.collect()), s.at.timestamp());
+    }
+    s
+}
+
+fn words(s: &Scene, kind: &str, p: Value) -> String {
+    let page = page(vec![]);
+    let input = RenderInput {
+        page: &page, at: &s.at, clock_ok: true, quiet: false, seconds: None, panel: &s.panel, sources: &s.sources, media: &s.media,
+    };
+    eink_render::widget_text(kind, p.as_object().unwrap(), &input).unwrap()
+}
+
+#[test]
+fn several_calendars_become_one_list() {
+    let (a, b) = ("https://a.invalid/a.ics", "https://b.invalid/b.ics");
+    let s = mixed(&[
+        (a, &[("1", "Zahnarzt", 9), ("2", "Elternabend", 19), ("3", "Kino", 20), ("3b", "Kino", 20)]),
+        (b, &[("9", "Judo", 17), ("2", "Klasse 3a", 19), ("8", " kino ", 20), ("7", "Zahnarzt", 11)]),
+    ]);
+    let both = json!({"icalUrl": a, "maxEvents": 20, "calendars": [{"name": "Mama", "mark": "M"}, {"icalUrl": b, "name": "Kinder", "mark": "Kids"}]});
+    let lines = words(&s, "widget_calendar", both.clone()).replace('\u{a0}', " ");
+    let lines: Vec<_> = lines.lines().map(|l| l.trim().trim_start_matches("Morgen").trim()).collect();
+    assert_eq!(lines, ["09:00  M  Zahnarzt", "11:00  Kid  Zahnarzt", "17:00  Kid  Judo", "19:00  M Kid  Elternabend", "20:00  M Kid  Kino", "20:00  M  Kino"]);
+
+    // Ein Kalender sieht aus wie früher, ob mit Namen oder doppelt eingetragen.
+    let area = [10.0, 10.0, 500.0, 300.0];
+    let old = one(&s, "widget_calendar", area, json!({"icalUrl": a})).frame.hash();
+    for list in [json!([]), json!([{"name": "Mama", "mark": "M"}]), json!([{"mark": "M"}, {"icalUrl": a, "mark": "X"}, {"icalUrl": " "}, 7])] {
+        assert_eq!(one(&s, "widget_calendar", area, json!({"icalUrl": a, "calendars": list})).frame.hash(), old, "{list}");
+    }
+    // Der Countdown bleibt bei seinem einen Kalender.
+    let count = json!({"target": {"kind": "calendar", "icalUrl": a, "match": "Judo", "calendars": both["calendars"]}});
+    let r = one(&s, "widget_timer", area, count);
+    assert_eq!(r.used, [SourceKey::Calendar { url: a.into() }]);
+    // Mehr als fünf nie.
+    let many: Vec<_> = (0..9).map(|i| json!({"icalUrl": format!("https://a.invalid/{i}")})).collect();
+    assert_eq!(one(&s, "widget_calendar", area, json!({"calendars": many})).used.len(), 5);
+    let custom = json!({"icalUrl": a, "calendars": both["calendars"], "layout": "custom", "customTemplate": "%next_event% %event_count%"});
+    assert_eq!(words(&s, "widget_calendar", custom), "M Zahnarzt 6");
+}
+
+#[test]
+fn one_missing_calendar_leaves_the_others() {
+    let (a, b) = ("https://a.invalid/a.ics", "https://b.invalid/b.ics");
+    let (area, key) = ([10.0, 10.0, 500.0, 300.0], |u: &str| SourceKey::Calendar { url: u.into() });
+    let p = json!({"icalUrl": a, "calendars": [{"mark": "A"}, {"icalUrl": b, "name": "Verein", "mark": "V"}], "whenEmpty": "text", "emptyText": "Nichts vor"});
+    let events: &[Short] = &[("1", "Zahnarzt", 9)];
+    for (there, gone) in [(a, b), (b, a)] {
+        let mut s = mixed(&[(there, events)]);
+        let state = |s: &Scene| one(s, "widget_calendar", area, p.clone()).boxes[0].state;
+        // Noch unterwegs: kein Hinweis, der gleich wieder verschwindet.
+        assert_eq!(state(&s), BoxState::Loading);
+        let text = words(&s, "widget_calendar", p.clone());
+        assert!(text.contains("Zahnarzt") && !text.contains("fehlt"), "{text}");
+        s.sources = s.sources.clone().with(key(gone), SourceData::None, s.at.timestamp());
+        assert_eq!(state(&s), BoxState::Failed);
+        let text = words(&s, "widget_calendar", p.clone());
+        assert!(text.contains("Zahnarzt") && text.contains(if gone == b { "Verein fehlt gerade" } else { "A fehlt gerade" }), "{text}");
+        s.sources = s.sources.clone().with(key(there), SourceData::None, s.at.timestamp());
+        assert_eq!(state(&s), BoxState::Failed);
+        assert_eq!(words(&s, "widget_calendar", p.clone()), "");
+        assert!(ink(&one(&s, "widget_calendar", area, p.clone()).frame).is_some(), "der Ersatztext");
+    }
+}
+
 #[test]
 fn too_many_events_are_counted() {
     let s = mono();

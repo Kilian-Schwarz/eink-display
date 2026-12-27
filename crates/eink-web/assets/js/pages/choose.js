@@ -1,4 +1,5 @@
 // Dialoge zum Aussuchen: Foto, Ort, Kalender. Von Vorlagen und Editor gleich benutzt.
+import { sameCalendar } from './kalender.js';
 import { isOffline, offlineNote } from '../core/offline.js';
 import { api, query } from '../core/api.js';
 import { h, icon, loadCss } from '../core/dom.js';
@@ -86,9 +87,10 @@ export const calendarHelp = () => h('details', { class: 'aufklapper' }, h('summa
 export function calendarLabel(link) {
   try { const u = new URL(link); const name = { 'calendar.google.com': 'Google Kalender' }[u.hostname] || (u.hostname.endsWith('icloud.com') ? 'Apple Kalender' : /outlook|office/.test(u.hostname) ? 'Outlook' : u.hostname); const file = decodeURIComponent(u.pathname.split('/').pop() || ''); return file && file.length <= 24 && file !== 'basic.ics' ? `${name}, ${file}` : name; } catch { return link ? 'Unvollständige Adresse' : 'Noch kein Kalender'; }
 }
-/** Liefert eine Kalenderadresse oder undefined. known: [{ url, page }] */
-export async function chooseCalendar({ known, current }) {
-  const others = known.filter((k) => k.url !== current);
+/** Liefert eine Kalenderadresse oder undefined. known: [{ url, page }], taken: Adressen, die das Element schon zeigt */
+export async function chooseCalendar({ known, current, taken = [] }) {
+  const there = (link) => taken.some((t) => sameCalendar(t, link));
+  const others = known.filter((k) => k.url !== current && !there(k.url));
   const dialog = openDialog({
     title: current ? 'Kalender ändern' : 'Kalender verbinden',
     body: (d) => {
@@ -96,7 +98,7 @@ export async function chooseCalendar({ known, current }) {
       return h('div', { class: 'stapel' },
         others.length > 0 && [h('h3', null, 'Schon auf deinen Seiten'), h('div', { class: 'zeilenliste' }, others.map((k) => row({ title: calendarLabel(k.url), text: `Auf der Seite „${shorten(k.page, 30)}“`, icon: 'calendar-days', onClick: () => d.close(k.url) }))), h('h3', null, 'Ein anderer Kalender')],
         isOffline() && offlineNote('Einen verbundenen Kalender ruft der Rahmen gerade nicht ab. Die Adresse kannst du trotzdem schon eintragen.'),
-        form({ fields: [field], submit: 'Kalender übernehmen', check: () => { const text = urlProblem(field.value, { calendar: true }); return [text && [field, text]]; }, onSubmit: () => d.close(field.value.trim()) }),
+        form({ fields: [field], submit: 'Kalender übernehmen', check: () => { const text = urlProblem(field.value, { calendar: true }) || (there(field.value) ? 'Diesen Kalender zeigt das Element schon.' : null); return [text && [field, text]]; }, onSubmit: () => d.close(field.value.trim()) }),
         calendarHelp());
     },
   });

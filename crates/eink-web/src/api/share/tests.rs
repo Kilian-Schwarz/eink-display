@@ -376,6 +376,7 @@ fn nothing_private_passes_in_any_element() {
             props.insert("onColor".into(), json!({ "color": bad, "extra": bad }));
             props.insert("source".into(), json!({ "kind": "album", "album": bad, "extra": bad }));
             props.insert("target".into(), json!({ "kind": "list", "icalUrl": bad, "match": bad, "items": [{ "title": bad, "date": bad, "note": bad }] }));
+            props.insert("calendars".into(), json!([{ "name": bad, "mark": bad }, { "icalUrl": bad, "name": bad, "mark": bad, "note": bad }]));
             props.insert("variants".into(), json!([{ "from": bad, "texts": [bad], "note": bad }]));
             props.insert("occasions".into(), json!([{ "on": "12-24", "texts": [bad], "note": bad }]));
             let mut d = page(vec![element(&kind, Value::Object(props))]);
@@ -431,6 +432,59 @@ fn people_days_and_devices_stay_home() {
     strip_private(&mut d);
     let texts: Vec<_> = d.elements.iter().map(|e| e.properties.get("text").cloned().unwrap_or_default()).collect();
     assert_eq!(texts, [Value::Null, json!(""), json!(""), json!("Passwort")]);
+}
+
+#[test]
+fn every_calendar_of_a_list_stays_home() {
+    let props = || json!({ "icalUrl": "https://kalender.example/geheim-1.ics", "title": "Termine", "calendars": [
+        { "name": "Praxis Bertine", "mark": "Ber" },
+        { "icalUrl": "kalender.example/geheim-2", "name": "Judo Bertine", "mark": "J" }] });
+    assert_eq!(stripped("widget_calendar", props()).unwrap(),
+        json!({ "icalUrl": "", "title": "Termine", "calendars": [{}, { "icalUrl": "" }] }));
+    let d = page(vec![element("widget_calendar", props())]);
+    assert!(json!(private_parts(&d)).to_string().contains("2 Kalender"), "{:?}", private_parts(&d));
+
+    // Beim Einlesen: Adressen im Heimnetz auch aus der Liste, und Fehlendes wird gemeldet.
+    let home = frame();
+    let mut p = props();
+    p["calendars"][1]["icalUrl"] = json!("http://nas/kalender.ics");
+    let id = home.1.create_design("Fremd", vec![element("widget_calendar", p)], Canvas::default(), now()).unwrap().id;
+    for private in [true, false] {
+        let (_, bytes) = build(&home.1, &id, private).unwrap();
+        assert!(private || !contains(&bytes, "geheim") && !contains(&bytes, "nas/") && !contains(&bytes, "Bertine"));
+        let b = frame();
+        let file = write(&b, &bytes);
+        assert_eq!(check(&b.1, &file, true).unwrap()["home"], if private { json!(["http://nas/kalender.ics"]) } else { json!([]) });
+        let made = apply(&b.1, &file, true, false, now(), &mut Added::default()).unwrap();
+        let design = b.1.design(made["id"].as_str().unwrap()).unwrap();
+        assert!(!json!(design.elements).to_string().contains("nas/"));
+        assert!(missing(&b.1, &design).contains(&"calendar"));
+    }
+}
+
+#[test]
+fn the_bin_calendar_stays_home() {
+    let file = json!({ "layout": "list", "fromHour": 17, "pickups": [{ "day": "2027-01-04", "title": "Restmüll geheim-1" }] });
+    let link = json!({ "icalUrl": "https://entsorger.example/geheim-2.ics" });
+    assert_eq!(stripped("widget_pickups", file.clone()).unwrap(), json!({ "layout": "list", "fromHour": 17 }));
+    assert_eq!(stripped("widget_pickups", link.clone()).unwrap(), json!({ "icalUrl": "" }));
+    let d = page(vec![element("widget_pickups", file), element("widget_pickups", link)]);
+    let said = json!(private_parts(&d)).to_string();
+    assert!(said.contains("Müllabfuhr") && said.contains("Adresse deines Kalenders"), "{said}");
+
+    let home = frame();
+    let id = home.1.create_design("Tonnen", d.elements, Canvas::default(), now()).unwrap().id;
+    let (_, bytes) = build(&home.1, &id, false).unwrap();
+    assert!(!contains(&bytes, "geheim") && !contains(&bytes, "2027-01-04"));
+    // Am anderen Rahmen steht dabei, dass der Kalender fehlt.
+    let b = frame();
+    let got = write(&b, &bytes);
+    let made = apply(&b.1, &got, false, false, now(), &mut Added::default()).unwrap();
+    assert!(made["missing"].to_string().contains("calendar"), "{made}");
+    // Eine Adresse im Heimnetz wartet auf ein Ja.
+    let id = home.1.create_design("Nas", vec![element("widget_pickups", json!({ "icalUrl": "http://nas/tonnen.ics" }))], Canvas::default(), now()).unwrap().id;
+    let (_, bytes) = build(&home.1, &id, true).unwrap();
+    assert_eq!(check(&b.1, &write(&b, &bytes), true).unwrap()["home"], json!(["http://nas/tonnen.ics"]));
 }
 
 #[test]
