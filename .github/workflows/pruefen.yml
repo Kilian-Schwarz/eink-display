@@ -34,7 +34,14 @@ jobs:
           cat clippy.log
           grep -E ': error' clippy.log | sed 's/^/::error::/' || true
           exit "$rc"
-      - run: cargo test --locked --workspace
+      - name: cargo test
+        # Rote Tests auch als Anmerkung, die ohne Anmeldung lesbar ist.
+        run: |
+          rc=0
+          cargo test --locked --workspace --no-fail-fast >test.log 2>&1 || rc=$?
+          cat test.log
+          grep -E '^test .* FAILED$|panicked at|^error' test.log | head -9 | sed 's/^/::error::/' || true
+          exit "$rc"
       - run: find crates -name '*.test.mjs' -print0 | xargs -0 node --test
       - name: shellcheck
         run: |
