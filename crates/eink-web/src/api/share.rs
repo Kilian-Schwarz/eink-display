@@ -66,6 +66,11 @@ struct Named {
 
 // --- Private Angaben ---
 
+/// Ob eine Adresse schon dem Namen nach ins Heimnetz führt.
+pub(crate) fn leads_home(url: &str) -> bool {
+    words::public_name(url).is_none()
+}
+
 /// Ältere Namen für Text, wie sie auch der Rahmen versteht.
 fn kind_of(el: &Element) -> &str {
     match el.kind.as_str() {

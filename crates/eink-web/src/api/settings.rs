@@ -137,7 +137,10 @@ fn rfc3339(t: jiff::Timestamp) -> String {
     t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-pub async fn trigger_refresh(State(ctx): State<Ctx>) -> ApiResult {
+pub async fn trigger_refresh(State(ctx): State<Ctx>, via: Option<axum::Extension<crate::away::Via>>) -> ApiResult {
+    if via.is_some() {
+        ctx.bremse.nehmen(ctx.app.clock.mono())?;
+    }
     let ts = rfc3339(ctx.now());
     let stamp = ts.clone();
     ctx.write(move |s| s.edit_settings(|x| x.last_refresh_trigger = stamp)).await?;

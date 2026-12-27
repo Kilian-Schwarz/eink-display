@@ -1,5 +1,6 @@
 //! Umrisse zu Pixeln: hart in 1 Bit mit Lückenschluss oder mit Deckung.
 
+use crate::canvas::Area;
 use tiny_skia::{FillRule, Mask, Path, PathSegment, Point, Transform};
 
 /// Kleine Deckungsfläche, `left`/`top` relativ zum Ursprung (y nach unten).
@@ -14,7 +15,7 @@ pub struct Bitmap {
 }
 
 impl Bitmap {
-    fn covering(path: &Path) -> Option<Self> {
+    fn covering(path: &Path, seen: Option<Area>) -> Option<Self> {
         const MAX: f32 = 4096.0;
         let b = path.bounds();
         if !(b.left() > -MAX && b.top() > -MAX && b.right() < MAX && b.bottom() < MAX) {
@@ -22,8 +23,16 @@ impl Bitmap {
         }
         // Ein Pixel Rand für den Lückenschluss.
         let (left, top) = (b.left().floor() as i32 - 1, b.top().floor() as i32 - 1);
-        let width = (b.right().ceil() as i32 + 1 - left) as usize;
-        let height = (b.bottom().ceil() as i32 + 1 - top) as usize;
+        let (right, bottom) = (b.right().ceil() as i32 + 1, b.bottom().ceil() as i32 + 1);
+        let mut a = Area { x: left, y: top, w: right - left, h: bottom - top };
+        // Übliche Formen ganz: Geglättete Ränder hängen sonst am Ausschnitt.
+        if let Some(seen) = seen.filter(|s| a.pixels() > 4 * s.pixels()) {
+            a = a.intersect(seen);
+            if a.is_empty() {
+                return None;
+            }
+        }
+        let (left, top, width, height) = (a.x, a.y, a.w as usize, a.h as usize);
         Some(Bitmap { left, top, width, height, data: vec![0; width * height] })
     }
 
@@ -81,7 +90,12 @@ impl Bitmap {
 
 /// `hard`: jedes Pixel ganz oder gar nicht.
 pub fn fill(path: &Path, hard: bool) -> Bitmap {
-    let Some(mut out) = Bitmap::covering(path) else { return Bitmap::default() };
+    fill_seen(path, hard, None)
+}
+
+/// Nur, was in `seen` liegt. Der Rand dort muss außer Sicht sein.
+pub fn fill_seen(path: &Path, hard: bool, seen: Option<Area>) -> Bitmap {
+    let Some(mut out) = Bitmap::covering(path, seen) else { return Bitmap::default() };
     if hard {
         fill_hard(path, &mut out);
     } else if let Some(mut mask) = Mask::new(out.width as u32, out.height as u32) {

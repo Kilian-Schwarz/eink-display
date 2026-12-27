@@ -46,6 +46,7 @@ async fn jetzt(ctx: &Ctx, vorraum: bool) -> Stand {
         angebot,
         leben: None,
         diagnose_bis,
+        wege: eink_tunnel::routen::WEGE,
     }
 }
 

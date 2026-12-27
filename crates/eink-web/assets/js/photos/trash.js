@@ -1,5 +1,5 @@
 import { api, url } from '../core/api.js';
-import { can } from '../core/basis.js';
+import { can, remote } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { bytes, date, plural, shorten } from '../core/format.js';
 import { pageImage } from '../core/thumbs.js';
@@ -45,14 +45,15 @@ function pageRow(page, { reload, signal }) {
   const name = shorten(page.name, 36);
   const versions = plural(page.versions, 'Fassung', 'Fassungen');
   return h('li', { class: 'photos-zeile' },
-    h('span', { class: 'photos-zeile__bild' }, pageImage({ version: [page.id, page.last] }, { signal })),
+    // Bilder früherer Fassungen verlassen das Haus nicht.
+    !remote && h('span', { class: 'photos-zeile__bild' }, pageImage({ version: [page.id, page.last] }, { signal })),
     h('div', { class: 'photos-zeile__text' }, h('strong', null, name), h('span', null, `Gelöscht am ${date(page.deleted_at)}, ${versions}`)),
     button({ label: 'Zurückholen', icon: 'undo-2', small: true, busy: 'Einen Moment', onClick: async () => {
       await api.post(url`/api/gone-designs/${page.id}/restore`);
       await reload();
       undoBar({ text: `Seite „${name}“ zurückgeholt`, undo: async () => { await api.delete(url`/api/designs/${page.id}` + '?force=true'); await reload(); } });
     } }),
-    more({ items: [{ label: 'Endgültig löschen', icon: 'trash-2', danger: true, onSelect: () => confirmDialog({
+    can('DELETE /api/gone-designs/{id}') && more({ items: [{ label: 'Endgültig löschen', icon: 'trash-2', danger: true, onSelect: () => confirmDialog({
       title: `Seite „${name}“ endgültig löschen?`, text: `Die Seite und ${page.versions === 1 ? 'ihre letzte Fassung' : `alle ${versions}`} sind danach weg. Das lässt sich nicht rückgängig machen. Deine Fotos bleiben.`, confirm: 'Endgültig löschen', danger: true, busy: 'Wird gelöscht',
       onConfirm: async () => { await api.delete(url`/api/gone-designs/${page.id}`); await reload(); },
     }) }] }));
@@ -65,8 +66,8 @@ function pageRow(page, { reload, signal }) {
 
 function templateRow(t, { reload }) {
   const name = shorten(t.name, 36); const path = url`/api/gone-templates/${t.id}`;
-  const erase = button({ label: 'Endgültig löschen', small: true, kind: 'quiet', onClick: () => confirmDialog({ title: `Vorlage „${name}“ endgültig löschen?`, text: 'Das lässt sich nicht rückgängig machen. Deine Seiten und Fotos bleiben.', confirm: 'Endgültig löschen', danger: true, busy: 'Wird gelöscht', onConfirm: async () => { await api.delete(path); await reload(); } }) });
-  erase.setAttribute('aria-label', `„${name}“ endgültig löschen`);
+  const erase = can('DELETE /api/gone-templates/{id}') && button({ label: 'Endgültig löschen', small: true, kind: 'quiet', onClick: () => confirmDialog({ title: `Vorlage „${name}“ endgültig löschen?`, text: 'Das lässt sich nicht rückgängig machen. Deine Seiten und Fotos bleiben.', confirm: 'Endgültig löschen', danger: true, busy: 'Wird gelöscht', onConfirm: async () => { await api.delete(path); await reload(); } }) });
+  if (erase) erase.setAttribute('aria-label', `„${name}“ endgültig löschen`);
   return h('li', { class: 'photos-zeile' },
     h('div', { class: 'photos-zeile__text' }, h('strong', null, name), h('span', null, `Gelöscht am ${date(t.deleted_at)}`)),
     button({ label: 'Zurückholen', icon: 'undo-2', small: true, busy: 'Einen Moment', onClick: async () => { await api.post(`${path}/restore`); await reload(); undoBar({ text: `Vorlage „${name}“ zurückgeholt`, undo: async () => { await api.delete(url`/api/templates/${t.id}`); await reload(); } }); } }), erase);
@@ -82,7 +83,7 @@ export async function trashView(root, ctx) {
     signal: ctx.signal, placeholder: () => skeleton('zeilen', 4),
     empty: ({ photos, pages, templates }) => (photos.length || pages.length || templates.length ? null : emptyState({ icon: 'trash-2', title: 'Der Papierkorb ist leer', text: `Gelöschte Fotos${can('GET /api/gone-designs') ? ', Seiten und Vorlagen' : ''} ${can('POST /api/trash/erase') ? 'bleiben hier, bis du sie endgültig löschst' : can('POST /api/trash/{f}/restore') ? 'bleiben hier und lassen sich zurückholen' : 'landen hier'}.` })),
     render: ({ photos, pages, templates }) => h('div', { class: 'photos-papierkorb' },
-      pages.length > 0 && section({ title: 'Seiten', text: `${plural(pages.length, 'Seite', 'Seiten')} mit allen früheren Fassungen. Alles bleibt hier, bis du es endgültig löschst.`, children: h('ul', { class: 'photos-liste' }, pages.map((p) => pageRow(p, { reload, signal: ctx.signal }))) }),
+      pages.length > 0 && section({ title: 'Seiten', text: `${plural(pages.length, 'Seite', 'Seiten')} mit allen früheren Fassungen. ${can('DELETE /api/gone-designs/{id}') ? 'Alles bleibt hier, bis du es endgültig löschst.' : 'Endgültig löschen kannst du sie zu Hause.'}`, children: h('ul', { class: 'photos-liste' }, pages.map((p) => pageRow(p, { reload, signal: ctx.signal }))) }),
       templates.length > 0 && section({ title: 'Vorlagen', text: 'Deine eigenen Vorlagen. Seiten, die daraus entstanden sind, bleiben unverändert.', children: h('ul', { class: 'photos-liste' }, templates.map((t) => templateRow(t, { reload }))) }),
       photos.length > 0 && section({ title: 'Fotos', children: photoPart(photos) })),
   });

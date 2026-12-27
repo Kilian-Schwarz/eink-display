@@ -6,6 +6,17 @@
 pub enum Recht {
     Ansehen,
     Aendern,
+    /// Updates und Neustart.
+    Besitzer,
+}
+
+/// Stand dieser Liste. Der Rahmen meldet ihn in `Stand::wege`; der Server lässt
+/// einen Weg nur durch, wenn der Rahmen mindestens `Route::seit` meldet.
+pub const WEGE: u32 = 2;
+
+/// Ein Rahmen, der nichts meldet, kennt nur die erste Liste.
+pub const fn erste() -> u32 {
+    1
 }
 
 /// Was der Rahmen darauf antworten darf. Den Inhaltstyp setzt der Server.
@@ -34,6 +45,24 @@ pub struct Route {
     pub inhalt: Inhalt,
     /// Größte Anfrage in Bytes.
     pub anfrage: u64,
+    /// Ab diesem Stand der Liste.
+    pub seit: u32,
+}
+
+impl Route {
+    /// Wegart für die Bremsen in Rahmen und Server; `None` bremst nicht.
+    pub fn art(&self) -> Option<&'static str> {
+        match (self.methode, self.pfad) {
+            (_, "/api/render") => Some("vorschau"),
+            // Holt Kalender, Nachrichten und Orte aus dem Internet.
+            (_, "/api/widget_content" | "/location_search") => Some("abruf"),
+            (_, "/api/device/restart" | "/api/device/update/install" | "/api/device/update/check") => Some("geraet"),
+            // Jedes Speichern kann das Bild wechseln und legt eine Fassung ab.
+            ("GET", _) => None,
+            _ if self.seit > 1 => Some("speichern"),
+            _ => None,
+        }
+    }
 }
 
 const KB: u64 = 1 << 10;
@@ -41,16 +70,24 @@ const KB: u64 = 1 << 10;
 pub const FOTO: u64 = 11 << 20;
 
 const fn sehen(pfad: &'static str) -> Route {
-    Route { methode: "GET", pfad, recht: Recht::Ansehen, inhalt: Inhalt::Json, anfrage: 0 }
+    Route { methode: "GET", pfad, recht: Recht::Ansehen, inhalt: Inhalt::Json, anfrage: 0, seit: 1 }
 }
 
 const fn bild(pfad: &'static str) -> Route {
-    Route { methode: "GET", pfad, recht: Recht::Ansehen, inhalt: Inhalt::Bild, anfrage: 0 }
+    Route { methode: "GET", pfad, recht: Recht::Ansehen, inhalt: Inhalt::Bild, anfrage: 0, seit: 1 }
 }
 
 const fn tun(methode: &'static str, pfad: &'static str, anfrage: u64) -> Route {
-    Route { methode, pfad, recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage }
+    Route { methode, pfad, recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage, seit: 1 }
 }
+
+/// Mit Stand 2 dazugekommen.
+const fn neu(methode: &'static str, pfad: &'static str, recht: Recht, anfrage: u64) -> Route {
+    Route { methode, pfad, recht, inhalt: Inhalt::Json, anfrage, seit: 2 }
+}
+
+/// Eine ganze Seite; Bilder stehen darin nur mit Namen.
+const SEITE: u64 = 1 << 20;
 
 pub static ROUTEN: &[Route] = &[
     sehen("/api/status"),
@@ -78,6 +115,55 @@ pub static ROUTEN: &[Route] = &[
     tun("POST", "/api/show_now", 16 * KB),
     tun("DELETE", "/api/show_now", KB),
     tun("PUT", "/api/plan", 512 * KB),
+    neu("GET", "/api/prefs", Recht::Ansehen, 0),
+    neu("PATCH", "/api/prefs", Recht::Aendern, 64 * KB),
+    neu("GET", "/settings", Recht::Aendern, 0),
+    neu("POST", "/update_settings", Recht::Aendern, 16 * KB),
+    neu("POST", "/api/designs", Recht::Aendern, SEITE),
+    neu("GET", "/api/designs/{id}", Recht::Aendern, 0),
+    neu("PUT", "/api/designs/{id}", Recht::Aendern, SEITE),
+    neu("PATCH", "/api/designs/{id}", Recht::Aendern, 16 * KB),
+    neu("DELETE", "/api/designs/{id}", Recht::Aendern, KB),
+    neu("POST", "/api/designs/{id}/duplicate", Recht::Aendern, KB),
+    neu("GET", "/api/designs/{id}/history", Recht::Aendern, 0),
+    neu("GET", "/api/designs/{id}/history/{ts}", Recht::Aendern, 0),
+    neu("POST", "/api/designs/{id}/history/{ts}/restore", Recht::Aendern, KB),
+    neu("GET", "/api/gone-designs", Recht::Aendern, 0),
+    neu("POST", "/api/gone-designs/{id}/restore", Recht::Aendern, KB),
+    neu("GET", "/api/templates", Recht::Aendern, 0),
+    neu("POST", "/api/templates", Recht::Aendern, SEITE),
+    neu("GET", "/api/templates/{id}", Recht::Aendern, 0),
+    neu("PATCH", "/api/templates/{id}", Recht::Aendern, 16 * KB),
+    neu("DELETE", "/api/templates/{id}", Recht::Aendern, KB),
+    neu("POST", "/api/templates/{id}/duplicate", Recht::Aendern, KB),
+    neu("GET", "/api/gone-templates", Recht::Aendern, 0),
+    neu("POST", "/api/gone-templates/{id}/restore", Recht::Aendern, KB),
+    neu("POST", "/api/page-folders", Recht::Aendern, 16 * KB),
+    neu("POST", "/api/page-folders/move", Recht::Aendern, 64 * KB),
+    neu("PATCH", "/api/page-folders/{id}", Recht::Aendern, 16 * KB),
+    neu("DELETE", "/api/page-folders/{id}", Recht::Aendern, KB),
+    neu("POST", "/api/render", Recht::Aendern, SEITE),
+    neu("POST", "/api/widget_content", Recht::Aendern, 64 * KB),
+    neu("GET", "/api/widget_layouts/{type}", Recht::Aendern, 0),
+    neu("GET", "/location_search", Recht::Aendern, 0),
+    neu("GET", "/api/plan/history", Recht::Aendern, 0),
+    neu("GET", "/api/plan/history/{ts}", Recht::Aendern, 0),
+    neu("GET", "/api/photos/{f}/history", Recht::Aendern, 0),
+    neu("DELETE", "/api/albums/{id}", Recht::Aendern, KB),
+    neu("GET", "/api/media/images", Recht::Aendern, 0),
+    neu("GET", "/api/media/fonts", Recht::Aendern, 0),
+    neu("GET", "/api/device/energy", Recht::Aendern, 0),
+    neu("PATCH", "/api/device/energy", Recht::Aendern, 16 * KB),
+    neu("GET", "/api/device/storage", Recht::Aendern, 0),
+    neu("GET", "/api/device/update", Recht::Aendern, 0),
+    neu("POST", "/api/media/images/upload", Recht::Aendern, FOTO),
+    neu("POST", "/api/pickups", Recht::Aendern, FOTO),
+    neu("POST", "/api/trigger_refresh", Recht::Aendern, KB),
+    neu("POST", "/api/clock/seconds", Recht::Aendern, KB),
+    neu("DELETE", "/api/clock/seconds", Recht::Aendern, KB),
+    neu("POST", "/api/device/update/check", Recht::Besitzer, KB),
+    neu("POST", "/api/device/update/install", Recht::Besitzer, KB),
+    neu("POST", "/api/device/restart", Recht::Besitzer, KB),
 ];
 
 /// Ein Pfadteil, der für einen Platzhalter stehen darf: entschlüsselt weder
@@ -134,10 +220,11 @@ mod tests {
     #[test]
     fn every_route_finds_itself_and_only_reading_is_free() {
         for (i, r) in ROUTEN.iter().enumerate() {
-            let pfad = r.pfad.replace("{f}", "sommer%20am%20See.jpg").replace("{id}", "a1");
+            let pfad = r.pfad.replace("{f}", "sommer%20am%20See.jpg").replace("{id}", "a1").replace("{ts}", "t1").replace("{type}", "x");
             let g = finden(r.methode, &pfad).unwrap();
             assert!(std::ptr::eq(g, &ROUTEN[i]), "{pfad} trifft {}", g.pfad);
-            assert_eq!(r.recht == Recht::Ansehen, r.methode == "GET", "{}", r.pfad);
+            assert!(r.recht != Recht::Ansehen || r.methode == "GET", "{}", r.pfad);
+            assert!((1..=WEGE).contains(&r.seit) && (r.seit > 1 || r.recht != Recht::Besitzer), "{}", r.pfad);
             assert_eq!(r.anfrage == 0, r.methode == "GET", "{}", r.pfad);
         }
     }
@@ -146,12 +233,14 @@ mod tests {
     fn the_rest_stays_at_home() {
         for (m, p) in [
             ("GET", "/"),
-            ("GET", "/settings"),
-            ("GET", "/api/designs/a1"),
-            ("GET", "/api/prefs"),
-            ("PUT", "/api/designs/a1"),
-            ("POST", "/api/render"),
-            ("POST", "/api/widget_content"),
+            ("GET", "/api/device/backup"),
+            ("POST", "/api/device/restore"),
+            ("POST", "/api/device/reset"),
+            ("POST", "/api/hass/config"),
+            ("GET", "/api/hass/entities"),
+            ("GET", "/api/device/wifi"),
+            ("POST", "/api/auth/password"),
+            ("POST", "/api/frames/pair"),
             ("POST", "/api/trash/erase"),
             ("DELETE", "/api/trash"),
             ("POST", "/api/device/power_off"),

@@ -66,7 +66,9 @@ pub struct Filter {
 
 pub async fn list(State(ctx): State<Ctx>, Query(q): Query<Filter>) -> ApiResult {
     let store = ctx.app.store.clone();
-    let (images, book) = blocking(move || (store.images(), store.photos())).await?;
+    let (images, book, bundled_missing) =
+        blocking(move || (store.images(), store.photos(), store.bundled_missing())).await?;
+    let own = images.iter().filter(|m| !eink_core::is_bundled(&m.filename)).count();
     let album: Option<BTreeSet<&String>> = match q.album.as_str() {
         "" | ALBUM_ALL => None,
         id => Some(
@@ -95,7 +97,18 @@ pub async fn list(State(ctx): State<Ctx>, Query(q): Query<Filter>) -> ApiResult 
     let order = ListQuery { sort: q.sort, search: String::new(), page: q.page, limit: q.limit };
     let (images, total, page, limit) = page_of(images, &order);
     let photos: Vec<Photo> = images.into_iter().map(|m| photo(&book, m)).collect();
-    ok(&json!({ "photos": photos, "total": total, "page": page, "limit": limit }))
+    ok(&json!({
+        "photos": photos, "total": total, "page": page, "limit": limit,
+        "own": own, "bundled_missing": bundled_missing,
+    }))
+}
+
+/// Adds the shipped pictures that are not there (again).
+pub async fn add_bundled(State(ctx): State<Ctx>) -> ApiResult {
+    let now = ctx.now();
+    let added = ctx.write(move |s| s.add_bundled(now)).await?;
+    ctx.changed(Change::Photos);
+    ok(&json!({ "added": added }))
 }
 
 struct Upload {

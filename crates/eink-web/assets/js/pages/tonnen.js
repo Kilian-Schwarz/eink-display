@@ -1,4 +1,6 @@
 // Müllkalender verbinden: Datei vom Entsorger oder Adresse. Die Datei liest der Rahmen, gespeichert werden nur Tage und Tonnen.
+import { remote } from '../core/basis.js';
+import { isMark } from '../core/marken.js';
 import { api, errorText, isAborted } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { filePicker, form, textField } from '../core/fields.js';
@@ -15,7 +17,7 @@ export function choosePickups({ current = {}, signal } = {}) {
   const area = h('div', { class: 'stapel' });
   const dialog = openDialog({ title: current.icalUrl || ownDays(current).length ? 'Müllkalender ändern' : 'Müllkalender verbinden', body: area });
   const start = (error) => {
-    const field = textField({ label: 'Adresse des Kalenders', type: 'url', value: current.icalUrl || '', hint: 'Sie beginnt mit https:// oder webcal://' });
+    const field = textField({ label: 'Adresse des Kalenders', type: 'url', value: isMark(current.icalUrl) ? '' : current.icalUrl || '', hint: 'Sie beginnt mit https:// oder webcal://' });
     fill(area,
       h('p', null, 'Suche auf der Seite deines Entsorgers nach „Abfuhrkalender“. Dort gibt es ihn meist als Datei oder als Adresse.'),
       error && problem(error),
@@ -41,7 +43,8 @@ export function choosePickups({ current = {}, signal } = {}) {
 }
 
 /** Zeile „Müllkalender“ mit Knopf und, auf Wunsch, den nächsten Terminen. props() liefert den aktuellen Stand. */
-export function pickupsRow({ props, onChange, signal }) {
+/** where(): { page, element } des gespeicherten Elements, damit der Rahmen unterwegs die Adresse einsetzen kann */
+export function pickupsRow({ props, onChange, signal, where = () => ({}) }) {
   const p = props(); const own = ownDays(p); const today = todayHere();
   const days = byDay(own, today);
   const text = own.length ? (days.length ? `Aus einer Datei, bis ${fullDay(lastDay(p))}` : `Aus einer Datei, zu Ende seit ${fullDay(lastDay(p))}`) : p.icalUrl ? calendarLabel(p.icalUrl) : 'Noch keiner';
@@ -51,13 +54,13 @@ export function pickupsRow({ props, onChange, signal }) {
     fill(result);
     let list = days.slice(0, 5);
     if (!own.length) {
-      const { content } = await api.post('/api/widget_content', { type: 'widget_pickups', properties: { icalUrl: props().icalUrl, layout: 'list', count: 5 } }, { signal, timeout: 30000 });
+      const { content } = await api.post('/api/widget_content', { type: 'widget_pickups', properties: { icalUrl: props().icalUrl, layout: 'list', count: 5 }, ...(isMark(props().icalUrl) && where()) }, { signal, timeout: 30000 });
       if (content?.trim()) { fill(result, h('div', { class: 'pages-daten' }, h('strong', null, 'Das kommt an:'), h('pre', { tabindex: '0' }, content))); return; }
       list = [];
     }
-    fill(result, list.length ? dayList(list) : notice({ kind: 'warning', text: 'Es kommt kein Termin an. Prüfe den Kalender darüber.' }));
+    fill(result, list.length ? dayList(list) : notice({ kind: 'warning', text: `Es kommt kein Termin an. Prüfe den Kalender darüber.${remote ? ' Manche Adressen erreicht der Rahmen nur, wenn du sie zu Hause einträgst.' : ''}` }));
   };
   return h('div', { class: 'stapel' },
     row({ title: 'Müllkalender', text, icon: 'calendar-days', end: button({ label: there ? 'Ändern' : 'Verbinden', small: true, onClick: async () => { const v = await choosePickups({ current: props(), signal }); if (v) onChange(v); } }) }),
-    there && h('div', null, button({ label: 'Nächste Termine zeigen', icon: 'refresh-cw', busy: 'Wird geladen', onClick: async () => { try { await show(); } catch (error) { if (!isAborted(error)) fill(result, notice({ kind: 'warning', text: errorText(error) })); } } }), result));
+    there && (!isMark(p.icalUrl) || where().page) && h('div', null, button({ label: 'Nächste Termine zeigen', icon: 'refresh-cw', busy: 'Wird geladen', onClick: async () => { try { await show(); } catch (error) { if (!isAborted(error)) fill(result, notice({ kind: 'warning', text: errorText(error) })); } } }), result));
 }

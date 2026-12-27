@@ -424,3 +424,6 @@ img[data-nochmal="da"] { visibility: visible; }
   .druckt-karte, .druckt-karte body { background: #fff !important; }
   .druckt-karte .druckblatt { display: block; }
 }
+/* Unterwegs: Weg zum Gerät, in einer Zeile mit dem Namen des Rahmens (portal/rahmen.js) */
+.rahmengeraet { display: flex; align-items: center; gap: var(--a8); width: fit-content; min-height: var(--ziel); margin: calc(var(--a4) - var(--ziel)) 0 0 auto; font-weight: 700; }
+.rahmenwahl:has(+ .rahmengeraet) { max-width: calc(100% - 7rem); }

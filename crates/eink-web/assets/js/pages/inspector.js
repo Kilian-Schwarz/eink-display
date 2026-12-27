@@ -1,4 +1,6 @@
 // Eigenschaften des ausgewählten Elements, in drei Reitern: Inhalt, Aussehen, Lage.
+import { remote } from '../core/basis.js';
+import { AT_HOME, isMark } from '../core/marken.js';
 import { api, url } from '../core/api.js';
 import { fill, h, icon } from '../core/dom.js';
 import { choiceField, dateField, numberField, selectField, switchField, textArea, textField, timeField } from '../core/fields.js';
@@ -41,6 +43,11 @@ export function createInspector(ed) {
   const prop = (key, value, redraw) => change((el) => setProps(el, { [key]: value }), { key: `prop:${key}`, redraw });
 
   /* --- einzelne Felder --- */
+  /** Zu Hause eingetragen, unterwegs nur zu ersetzen. Welches Gerät in Home Assistant gemeint ist, lässt sich nur dort wählen. */
+  const hiddenField = (f, type) => {
+    const fixed = f.kind === 'entity' || (type === 'widget_custom' && f.key === 'jsonPath');
+    return row({ title: f.label, text: fixed ? `${AT_HOME}, nur dort zu ändern` : AT_HOME, icon: 'house', end: fixed ? undefined : button({ label: 'Ändern', small: true, onClick: () => ed.applyUndo((x) => setProps(x, { [f.key]: '', ...(type === 'widget_custom' && f.key === 'url' && { jsonPath: '' }) }), `${f.label} geleert`) }) });
+  };
   const build = (f, el) => {
     const p = el.properties || {};
     const type = kindOf(el);
@@ -49,6 +56,7 @@ export function createInspector(ed) {
     const value = p[f.key] ?? def;
     const set = (v, redraw) => prop(f.key, v, redraw);
     const common = { label: f.label, hint: f.hint };
+    if (isMark(value) && ['url', 'text', 'entity'].includes(f.kind)) return hiddenField(f, type); // Kalender und Müll haben eigene Zeilen
     switch (f.kind) {
       case 'text': return textField({ ...common, value, onChange: (v) => set(v) });
       case 'url': { const field = textField({ ...common, type: 'url', value, onChange: (v) => set(v.trim()) }); field.input.addEventListener('change', () => field.setError(field.value.trim() ? urlProblem(field.value) : null)); return field; }
@@ -74,7 +82,7 @@ export function createInspector(ed) {
       case 'calendar': return calendarsField(p);
       case 'place': return placeField(el);
       case 'people': return peopleRow({ signal, onChange: () => ed.repaint() });
-      case 'pickups': return pickupsRow({ signal, props: () => ed.selected()[0]?.properties || p, onChange: (v) => change((x) => setProps(x, pickupProps(v)), { redraw: true }) });
+      case 'pickups': return pickupsRow({ signal, where: () => ({ page: ed.id, element: ed.selected()[0]?.id }), props: () => ed.selected()[0]?.properties || p, onChange: (v) => change((x) => setProps(x, pickupProps(v)), { redraw: true }) });
       case 'check': return checkButton(f, type);
       case 'target': return targetField(el);
       default: return null;
@@ -166,7 +174,7 @@ export function createInspector(ed) {
   const singleField = (el) => {
     const { image, src } = el.properties;
     const file = image || src;
-    return h('div', { class: 'stapel' }, h('div', { class: 'pages-foto' }, file ? h('img', { src: `/api/media/images/thumb/${encodeURIComponent(file)}`, alt: '', on: { error: (e) => e.target.replaceWith(icon('image')) } }) : icon('image'), h('span', null, nameOf(el, ed.names()))),
+    return h('div', { class: 'stapel' }, h('div', { class: 'pages-foto' }, file ? h('img', { src: thumb(file), alt: '', on: { error: (e) => e.target.replaceWith(icon('image')) } }) : icon('image'), h('span', null, nameOf(el, ed.names()))),
       button({ label: file ? 'Anderes Foto' : 'Foto aussuchen', icon: 'images', onClick: async () => { const p = await choosePhoto(ed.context); if (p) change((x) => setImage(x, p), { redraw: true }); } }),
       file && button({ label: 'Ausschnitt und Helligkeit', icon: 'crosshair', kind: 'quiet', href: `#fotos/${encodeURIComponent(file)}` }));
   };
@@ -224,7 +232,7 @@ export function createInspector(ed) {
     if (!many) return h('div', { class: 'stapel' }, address(list[0], 0), add);
     return h('div', { class: 'stapel' }, list.map((c, i) => {
       const mark = textField({ label: 'Kürzel', width: 'kurz', maxlength: 3, value: c.mark, hint: i ? null : 'Steht vor jedem Termin aus diesem Kalender, höchstens 3 Zeichen.', onChange: (v) => change(edit((l) => l.map((x, n) => (n === i ? { ...x, mark: v.trim() } : x))), { key: `kuerzel:${i}` }) });
-      const name = textField({ label: 'Name', maxlength: 40, value: c.name, onChange: (v) => { change(edit((l) => renameCalendar(l, i, v)), { key: `kalender:${i}` }); mark.value = now()[i]?.mark ?? ''; } });
+      const name = textField({ label: 'Name', maxlength: 40, value: isMark(c.name) ? '' : c.name, hint: isMark(c.name) ? `${AT_HOME}. Was du hier schreibst, ersetzt den Namen.` : null, onChange: (v) => { change(edit((l) => renameCalendar(l, i, v)), { key: `kalender:${i}` }); mark.value = now()[i]?.mark ?? ''; } });
       return h('fieldset', { class: 'pages-ereignis', data: { kalender: String(i) } }, h('legend', { class: 'nur-vorlesen' }, `Kalender ${i + 1}`), address(c, i), name, mark,
         button({ label: 'Kalender entfernen', icon: 'trash-2', small: true, kind: 'quiet', onClick: () => { const gone = now()[i]?.name || `Kalender ${i + 1}`; ed.applyUndo(edit((l) => l.filter((_, n) => n !== i)), `„${shorten(gone, 30)}“ entfernt`); focus('[data-kalender="dazu"] button'); } }));
     }), add);
@@ -234,17 +242,17 @@ export function createInspector(ed) {
     const name = el.properties.locationName;
     const home = ed.context.place;
     return h('div', { class: 'stapel' },
-      row({ title: 'Ort', icon: 'map-pin', text: state === 'none' ? 'Noch keiner, darum fehlt das Wetter' : state === 'frame' ? `${home.name}, wie überall auf dem Rahmen` : `${name || `${Number(el.properties.latitude).toFixed(2)} / ${Number(el.properties.longitude).toFixed(2)}`}, nur hier`, end: button({ label: state === 'none' ? 'Festlegen' : 'Ändern', small: true, onClick: async () => {
+      row({ title: 'Ort', icon: 'map-pin', text: state === 'none' ? 'Noch keiner, darum fehlt das Wetter' : state === 'frame' ? `${home.name}, wie überall auf dem Rahmen` : `${name || (isMark(el.properties.latitude) ? AT_HOME : `${Number(el.properties.latitude).toFixed(2)} / ${Number(el.properties.longitude).toFixed(2)}`)}, nur hier`, end: button({ label: state === 'none' ? 'Festlegen' : 'Ändern', small: true, onClick: async () => {
         const c = await choosePlace({ place: home, ask: !!home, signal });
         if (!c) return;
         if (c.scope === 'one') change((x) => ownPlace(x, c.place), { redraw: true }); else await ed.setFramePlace(c.place);
       } }) }),
-      state === 'own' && home && notice({ kind: 'info', text: `Der Rahmen steht in ${home.name}. Dieses Element zeigt einen anderen Ort.`, actions: button({ label: `${home.name} nehmen`, small: true, onClick: () => change((x) => followPlace(x, home), { redraw: true }) }) }),
-      state === 'none' && home && button({ label: `${home.name} nehmen`, small: true, onClick: () => change((x) => followPlace(x, home), { redraw: true }) }));
+      state === 'own' && home?.lat !== undefined && notice({ kind: 'info', text: `Der Rahmen steht in ${home.name}. Dieses Element zeigt einen anderen Ort.`, actions: button({ label: `${home.name} nehmen`, small: true, onClick: () => change((x) => followPlace(x, home), { redraw: true }) }) }),
+      state === 'none' && home?.lat !== undefined && button({ label: `${home.name} nehmen`, small: true, onClick: () => change((x) => followPlace(x, home), { redraw: true }) }));
   };
   const checkButton = (f, type) => {
     const result = h('div', { role: 'status' });
-    return h('div', null, button({ label: f.label, icon: 'refresh-cw', busy: 'Wird geladen', onClick: async () => { fill(result); const { content } = await api.post('/api/widget_content', { type, properties: ed.selected()[0].properties }, { signal, timeout: 30000 }); fill(result, content?.trim() ? h('div', { class: 'pages-daten' }, h('strong', null, 'Das kommt an:'), h('pre', { tabindex: '0' }, content)) : notice({ kind: 'warning', text: 'Es kommt nichts an. Prüfe die Angaben darüber.' })); } }), result);
+    return h('div', null, button({ label: f.label, icon: 'refresh-cw', busy: 'Wird geladen', onClick: async () => { fill(result); const { content } = await api.post('/api/widget_content', { type, properties: ed.selected()[0].properties, ...(remote && { page: ed.id, element: ed.selected()[0].id }) }, { signal, timeout: 30000 }); fill(result, content?.trim() ? h('div', { class: 'pages-daten' }, h('strong', null, 'Das kommt an:'), h('pre', { tabindex: '0' }, content)) : notice({ kind: 'warning', text: `Es kommt nichts an. Prüfe die Angaben darüber.${remote ? ' Manche Adressen erreicht der Rahmen nur, wenn du sie zu Hause einträgst.' : ''}` })); } }), result);
   };
   const targetField = (el) => {
     const p = el.properties;

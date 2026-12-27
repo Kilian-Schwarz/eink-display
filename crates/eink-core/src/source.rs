@@ -5,6 +5,11 @@ use std::sync::Arc;
 use jiff::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
+/// Hängt an einer Adresse, die jemand von unterwegs eingetragen hat. Sie führt
+/// nie ins Heimnetz, bei keinem Abruf. Weil der Zusatz zur Adresse gehört,
+/// bleibt er in Kopien, Verläufen und Sicherungen; gesendet wird er nicht.
+pub const VON_UNTERWEGS: &str = "#von-unterwegs";
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SourceKey {

@@ -15,7 +15,7 @@ mod screen;
 mod settings;
 mod storage;
 mod templates;
-mod share;
+pub(crate) mod share;
 mod leben;
 mod leitung;
 mod zentrale;
@@ -46,6 +46,10 @@ pub struct Inner {
     pub tuer: crate::tuer::Tuer,
     /// „Jetzt zeigen“ von unterwegs.
     pub bremse: crate::away::Bremse,
+    pub takt: crate::away::Takt,
+    pub marken: crate::marken::Marken,
+    /// Je Seite: Stand ihrer Fassungen und ob eine davon einen WLAN-Code hatte.
+    pub hatte_code: std::sync::Mutex<std::collections::HashMap<String, (String, bool)>>,
     /// Weckt wartende `GET /api/refresh_status`.
     pub trigger: watch::Sender<u64>,
     /// Bilder, die gerade im Speicher gepuffert werden.
@@ -69,6 +73,9 @@ pub fn router(app: AppState) -> Router {
         tuer: crate::tuer::Tuer::new(),
         app,
         bremse: crate::away::Bremse::default(),
+        takt: crate::away::Takt::default(),
+        marken: crate::marken::Marken::new(),
+        hatte_code: Default::default(),
         trigger: watch::Sender::new(0),
         uploads: Semaphore::new(2),
         decoding: Semaphore::new(1),
@@ -158,6 +165,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/plan/history/{ts}", get(plan::version))
         .route("/api/photos", get(photos::list).post(photos::upload))
         .route("/api/photos/bulk", post(photos::bulk))
+        .route("/api/photos/bundled", post(photos::add_bundled))
         .route("/api/photos/{f}", patch(photos::change))
         .route("/api/photos/{f}/panel.png", get(photos::panel))
         .route("/api/trash", get(photos::trash).delete(photos::empty_trash))
@@ -199,6 +207,8 @@ pub fn router(app: AppState) -> Router {
         .route("/api/zentrale/diagnose", get(zentrale::diagnose))
         .route("/api/zentrale/antwort", post(zentrale::antwort))
         .route("/api/zentrale/personen/{id}", delete(zentrale::person_entfernen))
+        .route("/api/zentrale/personen/{id}/rolle", post(zentrale::person_rolle))
+        .route("/api/zentrale/personen/{id}/gesehen", post(zentrale::person_gesehen))
         .route("/api/zentrale/geraete/{id}", delete(zentrale::geraet_entfernen))
         .route("/api/leben", get(leben::get))
         .route("/api/leben/neu", post(leben::getauscht).delete(leben::zurueck))

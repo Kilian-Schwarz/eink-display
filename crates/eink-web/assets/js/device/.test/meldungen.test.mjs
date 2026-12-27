@@ -43,3 +43,13 @@ test('ein Update ist je Version wegklickbar, ein Fehler nicht', () => {
   assert.equal(reports({ update: { ...u, available: '2.1.0', state: 'failed' } }, now)[0].once, undefined);
   assert.deepEqual(ids({ update: { ...u, enabled: false, available: '2.1.0' } }), []);
 });
+
+test('jemand Neues wird gemeldet, bis es zu Hause gesehen wurde, und lässt sich nicht nur hier wegklicken', async () => {
+  const { summaryOf } = await import('../zentrale.js');
+  const hugo = { person: '09', name: 'Hugo', neu: true };
+  const s = { ...z, personen: [{ person: '01', name: 'Anna', neu: false }, hugo] };
+  const [r] = reports({ zentrale: s }, now);
+  assert.ok(r.id === 'neu-09' && r.title.includes('Hugo') && r.href === '#geraet/zentrale' && !r.once);
+  assert.equal(summaryOf(s), 'Jemand Neues hat Zugang');
+  assert.deepEqual(ids({ zentrale: { ...s, personen: [{ ...hugo, neu: false }] } }), []);
+});

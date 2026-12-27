@@ -11,8 +11,8 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 const LENGTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MOST = 200;
 /** Die Liste gibt es nur zu Hause; unterwegs steht dieser Satz. */
-export const peopleHere = () => can('GET /api/prefs');
-export const ONLY_HOME = 'Deine Liste mit Geburtstagen gibt es nur zu Hause, im WLAN des Rahmens.';
+export const peopleHere = () => can('PATCH /api/prefs');
+export const ONLY_HOME = 'Aktualisiere den Rahmen, dann siehst du hier auch deine Geburtstage.';
 
 const two = (n) => String(n).padStart(2, '0');
 const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;

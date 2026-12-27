@@ -65,6 +65,15 @@ impl Area {
         Area { x, y, w: r - x, h: b - y }
     }
 
+    /// Nach allen Seiten größer.
+    pub fn grown(self, by: i32) -> Area {
+        Area { x: self.x - by, y: self.y - by, w: self.w + 2 * by, h: self.h + 2 * by }
+    }
+
+    pub fn pixels(self) -> u64 {
+        self.w.max(0) as u64 * self.h.max(0) as u64
+    }
+
     pub fn is_empty(self) -> bool {
         self.w <= 0 || self.h <= 0
     }
@@ -223,6 +232,9 @@ impl Canvas {
 
     fn fill_with(&mut self, a: Area, c: Rgb, mask: u8) {
         let a = a.intersect(self.clip);
+        if a.is_empty() {
+            return;
+        }
         let gray = luma(c);
         for y in a.y..a.y + a.h {
             let from = (y * self.w + a.x) as usize;
@@ -247,9 +259,22 @@ impl Canvas {
         self.paint(shape, x, y, c, GRAPHIC);
     }
 
+    /// Teil von `b` an dieser Stelle, der höchstens `by` neben dem Bild liegt.
+    pub fn seen(&self, b: &Bitmap, x: i32, y: i32, by: i32) -> Area {
+        let (left, top) = (x + b.left, y + b.top);
+        let a = Area { x: left, y: top, w: b.width as i32, h: b.height as i32 };
+        let a = a.intersect(self.clip.grown(by));
+        Area { x: a.x - left, y: a.y - top, ..a }
+    }
+
     fn paint(&mut self, b: &Bitmap, x: i32, y: i32, c: Rgb, mask: u8) {
-        for (row, line) in b.data.chunks_exact(b.width.max(1)).enumerate() {
-            for (col, &a) in line.iter().enumerate() {
+        let s = self.seen(b, x, y, 0);
+        if s.is_empty() {
+            return;
+        }
+        let (rows, cols) = (s.h as usize, s.w as usize);
+        for (row, line) in b.data.chunks_exact(b.width).enumerate().skip(s.y as usize).take(rows) {
+            for (col, &a) in line.iter().enumerate().skip(s.x as usize).take(cols) {
                 if a == 0 {
                     continue;
                 }
@@ -270,7 +295,7 @@ impl Canvas {
     /// Ob unter `a` ein Foto oder Punktmuster liegt.
     pub fn is_busy(&self, a: Area) -> bool {
         let a = a.intersect(self.clip);
-        (a.y..a.y + a.h).any(|y| {
+        !a.is_empty() && (a.y..a.y + a.h).any(|y| {
             let row = (y * self.w + a.x) as usize;
             self.mask[row..row + a.w as usize].iter().any(|&m| m != GRAPHIC)
         })
@@ -278,8 +303,13 @@ impl Canvas {
 
     /// Räumt Raster rund um eine Form frei, damit Schrift darauf lesbar ist.
     pub fn clear_around(&mut self, b: &Bitmap, x: i32, y: i32, radius: i32, c: Rgb) {
-        for (row, line) in b.data.chunks_exact(b.width.max(1)).enumerate() {
-            for (col, &a) in line.iter().enumerate() {
+        let s = self.seen(b, x, y, radius);
+        if s.is_empty() {
+            return;
+        }
+        let (rows, cols) = (s.h as usize, s.w as usize);
+        for (row, line) in b.data.chunks_exact(b.width).enumerate().skip(s.y as usize).take(rows) {
+            for (col, &a) in line.iter().enumerate().skip(s.x as usize).take(cols) {
                 if a < 128 {
                     continue;
                 }

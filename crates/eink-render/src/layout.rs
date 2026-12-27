@@ -195,6 +195,41 @@ impl Row {
     }
 }
 
+/// So viele Zeilen und Zeichen eines Elements werden gesetzt. In lesbarer
+/// Schrift fasst das größte Display weniger.
+const MAX_ROWS: usize = 300;
+const MAX_TEXT: usize = 5000;
+
+/// Kürzt auf `left` Zeichen und endet dann auf „…“. Eine Ziffer der Uhr kostet
+/// so viel wie zwanzig Zeichen, alles andere als Text fünf.
+fn cap_spans(spans: &mut Vec<Span>, left: &mut usize) {
+    for i in 0..spans.len() {
+        let cost = match &mut spans[i].piece {
+            Piece::Text(t) => {
+                let (mut used, mut end) = (0, None);
+                for (at, c) in t.char_indices() {
+                    used += if as_digit(c).is_some() { 20 } else { 1 };
+                    if used > *left {
+                        end = Some(at);
+                        break;
+                    }
+                }
+                if let Some(at) = end {
+                    t.truncate(at);
+                    t.push('…');
+                }
+                used
+            }
+            _ => 5,
+        };
+        *left = left.saturating_sub(cost);
+        if *left == 0 {
+            spans.truncate(i + 1);
+            return;
+        }
+    }
+}
+
 /// Inhalt eines Elements.
 #[derive(Clone, Debug, Default)]
 pub struct Block {
@@ -211,7 +246,41 @@ impl Block {
     }
 
     pub fn lines(s: &str) -> Self {
-        Block::rows(s.split('\n').map(|l| Row::line(vec![text(l)])).collect())
+        Block::rows(s.split('\n').take(MAX_ROWS + 1).map(|l| Row::line(vec![text(l)])).collect())
+    }
+
+    /// Mehr, als je auf ein Display passt, kommt nicht in die Suche nach Größe
+    /// und Umbruch: Deren Zeit wächst mit dem Text, und den bestimmt, wer die
+    /// Seite schreibt.
+    pub fn cap(&mut self) {
+        let mut left = MAX_TEXT;
+        self.cap_to(&mut left);
+    }
+
+    fn cap_to(&mut self, left: &mut usize) {
+        self.rows.truncate(MAX_ROWS);
+        let mut kept = 0;
+        for row in &mut self.rows {
+            if *left == 0 {
+                break;
+            }
+            kept += 1;
+            match &mut row.kind {
+                Kind::Line(spans) => cap_spans(spans, left),
+                Kind::Cells(cells) => cells.iter_mut().for_each(|c| cap_spans(&mut c.spans, left)),
+                Kind::Side(s) => s.parts.iter_mut().for_each(|p| p.cap_to(left)),
+                Kind::Bar(_, label) => {
+                    let mut spans: Vec<Span> = label.take().map(text).into_iter().collect();
+                    cap_spans(&mut spans, left);
+                    *label = spans.pop().and_then(|s| match s.piece {
+                        Piece::Text(t) => Some(t),
+                        _ => None,
+                    });
+                }
+                Kind::Rule => {}
+            }
+        }
+        self.rows.truncate(kept);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -344,6 +413,20 @@ pub struct Setter<'f, 'm> {
     /// Nur schätzen: Breiten linear, Höhen aus den Maßen der Schrift. Für den
     /// Vergleich von Anordnungen, zeichnet keine Zeichen.
     pub rough: bool,
+    pub trial: Trial,
+}
+
+/// Wofür gerade gesetzt wird.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Trial {
+    /// Zum Zeichnen.
+    #[default]
+    No,
+    /// Nur, ob es ungetrennt in diese Höhe passt. Sobald nicht, ist Schluss,
+    /// das Ergebnis trägt dann `split`.
+    Fits(i32),
+    /// Nur die Höhe, ohne „…“.
+    Height,
 }
 
 struct Part {
@@ -501,6 +584,7 @@ impl Setter<'_, '_> {
                 open.push(span.clone());
                 continue;
             };
+            let mut blank = None;
             for (i, bit) in t.split(' ').enumerate() {
                 if i > 0 {
                     if !open.is_empty() {
@@ -508,8 +592,10 @@ impl Setter<'_, '_> {
                         words.push(w);
                         space = 0;
                     }
-                    let face = self.face(span.bold);
-                    space += self.run(face, px(size, span.scale), " ").width;
+                    space += *blank.get_or_insert_with(|| {
+                        let face = self.face(span.bold);
+                        self.run(face, px(size, span.scale), " ").width
+                    });
                 }
                 if !bit.is_empty() {
                     split_digits(bit, span, &mut open);
@@ -531,7 +617,27 @@ impl Setter<'_, '_> {
         width: i32,
         max: usize,
     ) -> (Vec<Line>, bool, bool) {
-        let mut queue: std::collections::VecDeque<Word> = self.words(spans, size).into();
+        let words = self.words(spans, size);
+        self.wrap_words(words, spans, size, width, max)
+    }
+
+    fn wrap_words(
+        &mut self,
+        words: Vec<Word>,
+        spans: &[Span],
+        size: u32,
+        width: i32,
+        max: usize,
+    ) -> (Vec<Line>, bool, bool) {
+        // Mehr Zeilen, als sicher in die Höhe passen.
+        let most = match self.trial {
+            Trial::Fits(h) => {
+                let least = spans.iter().map(|s| px(size, s.scale)).min().unwrap_or(size);
+                (h as f32 / (least as f32 * 0.85)) as usize + 4
+            }
+            _ => usize::MAX,
+        };
+        let mut queue: std::collections::VecDeque<Word> = words.into();
         let mut lines: Vec<Vec<Word>> = vec![Vec::new()];
         let mut used = 0;
         let mut split = false;
@@ -552,6 +658,9 @@ impl Setter<'_, '_> {
                 if lines.len() > max {
                     break;
                 }
+                if lines.len() > most {
+                    return (Vec::new(), true, false);
+                }
                 // Ein Trennpunkt hat am Zeilenende nichts zu trennen.
                 if let Some(l) = lines.last_mut().filter(|l| l.last().is_some_and(Word::is_dot)) {
                     l.pop();
@@ -562,6 +671,9 @@ impl Setter<'_, '_> {
                 continue;
             }
             split = true;
+            if matches!(self.trial, Trial::Fits(_)) {
+                return (Vec::new(), true, false);
+            }
             let (head, tail) = self.split_word(word, size, width);
             if let Some(tail) = tail {
                 queue.push_front(tail);
@@ -574,7 +686,7 @@ impl Setter<'_, '_> {
         let cut = lines.len() > max;
         if cut {
             lines.truncate(max.max(1));
-            if let Some(last) = lines.pop() {
+            if let Some(last) = lines.pop_if(|_| self.trial != Trial::Height) {
                 let short = self.with_dots(last, size, width);
                 lines.push(short);
             }
@@ -592,15 +704,21 @@ impl Setter<'_, '_> {
             return (lines, split, cut, false);
         }
         let mut narrow = lines.iter().map(|l| l.width).max().unwrap_or(0) - 1;
-        while narrow * 5 > width * 3 {
-            let (next, split, _) = self.wrap(spans, size, narrow, usize::MAX);
-            if split || next.len() != lines.len() {
+        let words = self.words(spans, size);
+        for _ in 0..1000 {
+            if narrow * 5 <= width * 3 {
                 break;
             }
-            if !lonely(&next) {
-                return (next, false, false, false);
+            if !self.fonts.pay(1 + words.len() as u64 / 16) {
+                break;
             }
-            narrow = next.iter().map(|l| l.width).max().unwrap_or(0).min(narrow) - 1;
+            // Erst nur rechnen, gesetzt wird das Ergebnis.
+            let Some((count, last, widest)) = flow(&words, narrow).filter(|f| f.0 == lines.len()) else { break };
+            if last != 1 {
+                return (self.wrap_words(words, spans, size, narrow, usize::MAX).0, false, false, false);
+            }
+            debug_assert!(count > 1);
+            narrow = widest.min(narrow) - 1;
         }
         (lines, split, cut, true)
     }
@@ -609,7 +727,7 @@ impl Setter<'_, '_> {
     fn split_word(&mut self, word: Word, size: u32, width: i32) -> (Word, Option<Word>) {
         let mut x = 0;
         for (i, span) in word.source.iter().enumerate() {
-            let one = self.word(vec![span.clone()], 0, size);
+            let one = self.word_within(vec![span.clone()], size, width - x);
             if x + one.width <= width {
                 x += one.width;
                 continue;
@@ -622,7 +740,9 @@ impl Setter<'_, '_> {
                 let tail = self.word(word.source[i..].to_vec(), 0, size);
                 return (head, Some(tail));
             };
-            let ends: Vec<usize> = t.char_indices().map(|(at, _)| at).skip(1).collect();
+            // Von einem langen Wort zählt nur der Anfang bis zum Rand.
+            let near = self.reach(span, size, width - x).unwrap_or(t.len());
+            let ends: Vec<usize> = t[..near].char_indices().map(|(at, _)| at).skip(1).collect();
             let fits = ends.partition_point(|&end| {
                 let face = self.fonts.face(
                     &self.style.family,
@@ -644,9 +764,37 @@ impl Setter<'_, '_> {
             let mut tail = vec![Span { piece: Piece::Text(t[at..].into()), ..span.clone() }];
             tail.extend_from_slice(&word.source[i + 1..]);
             let head = self.word(head, word.space, size);
-            return (head, Some(self.word(tail, 0, size)));
+            return (head, Some(self.word_within(tail, size, width)));
         }
         (word, None)
+    }
+
+    /// Bis wohin ein langer Text sicher breiter ist als `width`. `None`: Er ist
+    /// kurz oder passt vielleicht.
+    fn reach(&mut self, span: &Span, size: u32, width: i32) -> Option<usize> {
+        let Piece::Text(t) = &span.piece else { return None };
+        if t.len() <= 32 {
+            return None;
+        }
+        let (face, s) = (self.face(span.bold), px(size, span.scale));
+        let mut chars = 8;
+        while let Some((at, _)) = t.char_indices().nth(chars) {
+            // Etwas Luft: Unterschneidung kann ein Stück zurückgehen.
+            if self.run(face, s, &t[..at]).width > width.saturating_add(s as i32) {
+                return Some(at);
+            }
+            chars *= 2;
+        }
+        None
+    }
+
+    /// Wie `word`. Ist schon der Anfang breiter als `width`, bleibt es dabei:
+    /// Das Wort wird ohnehin getrennt, und dafür genügt sein Text.
+    fn word_within(&mut self, source: Vec<Span>, size: u32, width: i32) -> Word {
+        match source.first().and_then(|s| self.reach(s, size, width)) {
+            Some(_) => Word { width: i32::MAX / 4, size, source, ..Default::default() },
+            None => self.word(source, 0, size),
+        }
     }
 
     /// Hängt „…“ an und kürzt, bis es passt.
@@ -1071,11 +1219,15 @@ impl Setter<'_, '_> {
         let steady = probe.is_some();
         let probe = probe.unwrap_or(block);
         let good = |p: &Placed| p.ink.h <= h && !p.split && !p.cut;
+        let trial = Trial::Fits(h);
 
         // Weit über der Schätzung lohnt der Versuch in voller Größe nicht.
         let near = near.filter(|&n| fit == Fit::Shrink && floor < size && n * 5 < size * 4);
         if near.is_none() {
-            let first = self.place(probe, size, w, usize::MAX);
+            let first = match fit {
+                Fit::Grow => self.place(probe, size, w, usize::MAX),
+                _ => self.attempt(trial, probe, size, w, usize::MAX),
+            };
             let outcome = match fit {
                 Fit::Grow if first.ink.h > h => Some(Outcome::Grown),
                 Fit::Grow => Some(Outcome::Ok),
@@ -1094,7 +1246,7 @@ impl Setter<'_, '_> {
             let mut next = near.map(|n| (n.clamp(lo, hi - 1), 1));
             while lo < hi {
                 let mid = next.map_or((lo + hi) / 2, |n| n.0.clamp(lo, hi - 1));
-                let fits = good(&self.place(probe, mid, w, usize::MAX));
+                let fits = good(&self.attempt(trial, probe, mid, w, usize::MAX));
                 if fits {
                     best = Some(mid);
                     lo = mid + 1;
@@ -1114,7 +1266,7 @@ impl Setter<'_, '_> {
                 if placed.orphan && !steady {
                     let least = floor.max(s - s / 12);
                     let better = (least..s).rev().find_map(|s| {
-                        let p = self.place(block, s, w, usize::MAX);
+                        let p = self.attempt(trial, block, s, w, usize::MAX);
                         (good(&p) && !p.orphan).then_some((p, s))
                     });
                     if let Some(b) = better {
@@ -1125,10 +1277,11 @@ impl Setter<'_, '_> {
             }
             at = floor;
             let table = !steady && block.columns < 2 && self.least < floor;
-            if table && self.place(block, floor, w, usize::MAX).split {
+            let any = Trial::Fits(i32::MAX);
+            if table && self.attempt(any, block, floor, w, usize::MAX).split {
                 let fits = (self.least..floor)
                     .rev()
-                    .find(|&s| !self.place(block, s, w, usize::MAX).split);
+                    .find(|&s| !self.attempt(any, block, s, w, usize::MAX).split);
                 at = fits.unwrap_or(floor);
             }
         }
@@ -1146,7 +1299,12 @@ impl Setter<'_, '_> {
             let outcome = if at < size { Outcome::Shrunk } else { Outcome::Ok };
             return (full, at, outcome);
         }
-        for keep in (1..block.items()).rev() {
+        let mut keep = block.items();
+        if keep > MANY {
+            let low = |s: &mut Self, n| s.attempt(Trial::Height, &block.shortened(n), at, w, usize::MAX).ink.h <= h;
+            keep = keep.min(self.first_not(1, keep - 1, low) + 2);
+        }
+        for keep in (1..keep).rev() {
             let placed = self.place(&block.shortened(keep), at, w, usize::MAX);
             if placed.ink.h <= h {
                 return (placed, at, Outcome::Truncated);
@@ -1155,6 +1313,10 @@ impl Setter<'_, '_> {
         // Spalten lassen sich nicht zeilenweise kürzen.
         let single = Block { columns: 1, ..block.clone() };
         let mut lines = if block.columns > 1 { block.rows.len() * 2 } else { full.lines };
+        if lines > MANY {
+            let low = |s: &mut Self, n| s.attempt(Trial::Height, &single, at, w, n).ink.h <= h;
+            lines = lines.min(self.first_not(1, lines, low) + 2);
+        }
         loop {
             lines = lines.saturating_sub(1).max(1);
             let placed = self.place(&single, at, w, lines);
@@ -1162,6 +1324,26 @@ impl Setter<'_, '_> {
                 return (placed, at, Outcome::Truncated);
             }
         }
+    }
+
+    fn attempt(&mut self, trial: Trial, block: &Block, size: u32, width: i32, max: usize) -> Placed {
+        self.trial = trial;
+        let out = self.place(block, size, width, max);
+        self.trial = Trial::No;
+        out
+    }
+
+    /// Erste Zahl in `from..to`, für die `ok` nicht gilt, sonst `to`.
+    fn first_not(&mut self, mut from: usize, mut to: usize, ok: impl Fn(&mut Self, usize) -> bool) -> usize {
+        while from < to {
+            let mid = (from + to) / 2;
+            if ok(self, mid) {
+                from = mid + 1;
+            } else {
+                to = mid;
+            }
+        }
+        from
     }
 
     /// Senkrechte Lage in einer Box der Höhe `h`.
@@ -1175,6 +1357,41 @@ impl Setter<'_, '_> {
         let lowest = h - p.ink.y - p.ink.h;
         natural.min(lowest).max(-p.ink.y)
     }
+}
+
+/// Ab so vielen Zeilen oder Einträgen lohnt es, den Umfang zu halbieren statt
+/// einzeln zu kürzen.
+const MANY: usize = 24;
+
+/// Wie [`Setter::wrap_words`], nur gerechnet: Zeilen, Wörter in der letzten,
+/// breiteste. `None`: Ein Wort ist zu breit.
+fn flow(words: &[Word], width: i32) -> Option<(usize, usize, i32)> {
+    let (mut lines, mut count, mut used, mut widest) = (1, 0, 0, 0);
+    let mut last: Option<&Word> = None;
+    for (i, word) in words.iter().enumerate() {
+        if count > 0 && used + word.space + word.width > width {
+            // Ein Trennpunkt am Zeilenende entfällt.
+            if let Some(dot) = last.filter(|w| w.is_dot()) {
+                used -= dot.width + if count > 1 { dot.space } else { 0 };
+            }
+            widest = widest.max(used);
+            (lines, count, used) = (lines + 1, 0, 0);
+        }
+        if count == 0 {
+            if word.is_dot() && i + 1 < words.len() {
+                continue;
+            }
+            if word.width > width {
+                return None;
+            }
+            used = word.width;
+        } else {
+            used += word.space + word.width;
+        }
+        count += 1;
+        last = Some(word);
+    }
+    Some((lines, count, widest.max(used)))
 }
 
 struct Columns {

@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use super::doc::Doc as File;
+use super::{is_bundled, BUNDLED_ALBUM};
 use super::photos::{
     extension, meta_path, move_if_there, put_image, remove_if_there, FONTS, IMAGES, THUMB, THUMBS,
     TRASH, TRASH_THUMBS,
@@ -223,18 +224,22 @@ impl Store {
         }
         let (media, book) = (self.0.media.get(), self.0.photos.get());
         for name in list(&self.path(IMAGES), &["png", "jpg", "jpeg"])? {
+            // Every frame has its own copy of the shipped pictures.
+            if is_bundled(&name) {
+                continue;
+            }
             let (doc, doubt) = self.live_photo(&name, &media, &book);
             add(format!("photo/{name}"), doc, Some(blob_of(self.path(IMAGES).join(&name))?), doubt);
         }
         for name in list(&self.path(TRASH), &["png", "jpg", "jpeg"])? {
             let path = self.path(TRASH).join(&name);
-            if out.contains_key(&format!("photo/{name}")) {
+            if is_bundled(&name) || out.contains_key(&format!("photo/{name}")) {
                 continue;
             }
             let (doc, doubt) = self.trashed_photo(&name, &book);
             out.insert(format!("photo/{name}"), Local { doc, blob: Some(blob_of(path)?), doubt });
         }
-        for a in &book.albums {
+        for a in book.albums.iter().filter(|a| a.id != BUNDLED_ALBUM) {
             let local = Local { doc: album_doc(a), blob: None, doubt: false };
             out.insert(format!("album/{}", a.id), local);
         }

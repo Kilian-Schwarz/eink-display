@@ -42,6 +42,8 @@ pub(crate) struct Resolver<'a> {
     pub plan: &'a Plan,
     active: Option<&'a str>,
     cat: &'a dyn Catalog,
+    /// The plan has no default and the frame is new: photos instead of the empty page.
+    idle: bool,
     /// Aktive Einträge in Vorrangfolge: erst Anlässe, dann Wochenplan.
     pub entries: Vec<(usize, Window)>,
     tz: TimeZone,
@@ -64,6 +66,7 @@ impl<'a> Resolver<'a> {
             plan,
             active,
             cat,
+            idle: cat.idle_album(),
             entries,
             tz: tz.clone(),
             albums: RefCell::default(),
@@ -113,6 +116,10 @@ impl<'a> Resolver<'a> {
             .default
             .as_ref()
             .and_then(|s| self.target(s, ts, wall))
+            .or_else(|| {
+                let all = || self.target(&Show::Album { id: ALBUM_ALL.into() }, ts, wall);
+                self.idle.then(all).flatten()
+            })
             .or_else(|| {
                 let id = self.active?;
                 self.cat
@@ -174,7 +181,10 @@ impl<'a> Resolver<'a> {
                 !self.album(id, false).is_empty()
                     || Memories::of(id).is_some() && !self.album(ALBUM_ALL, false).is_empty()
             }
-            Show::Photo { name } => self.album(ALBUM_ALL, false).iter().any(|k| &k.name == name),
+            Show::Photo { name } => {
+                let has = |id| self.album(id, false).iter().any(|k| &k.name == name);
+                has(ALBUM_ALL) || has("bundled")
+            }
             Show::Playlist { .. } => false,
         }
     }

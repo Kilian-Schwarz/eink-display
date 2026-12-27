@@ -1,4 +1,5 @@
 // Selten: Updates, Sicherung, Neustart, Zurücksetzen.
+import { can, remote } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { api, reach } from '../core/api.js';
 import { checkField, filePicker, switchField } from '../core/fields.js';
@@ -33,7 +34,7 @@ export function updateBody(update, draft, signal, done) {
       fill(box, spinner(now ? STEPS[now.state] || 'Das Update läuft.' : 'Der Rahmen startet neu.'), h('p', { class: 'feld__hinweis' }, 'Lass den Stecker drin. Das dauert einige Minuten.'));
     }
   };
-  const search = () => button({ label: 'Jetzt suchen', icon: 'refresh-cw', busy: 'Wird gesucht', onClick: async () => {
+  const search = () => can('POST /api/device/update/check') && button({ label: 'Jetzt suchen', icon: 'refresh-cw', busy: 'Wird gesucht', onClick: async () => {
     const now = await api.post('/api/device/update/check', {}, { timeout: 90000, signal });
     show(now); done(now);
     if (!now.available) box.append(h('p', { class: 'feld__hinweis' }, 'Nichts Neues gefunden.'));
@@ -53,7 +54,7 @@ export function updateBody(update, draft, signal, done) {
       u.available && u.next_try && h('p', null, `Sie wird in der Nacht zum ${morning(u.next_try)} eingespielt.`),
       h('p', { class: 'feld__hinweis' }, u.last_check ? `Zuletzt gesucht: ${dayTime(u.last_check)}` : 'Es wurde noch nicht gesucht.'),
       u.available && u.notes && h('p', { class: 'feld__hinweis' }, u.notes),
-      !busy && h('div', { class: 'knopfreihe' }, u.available && button({ label: `Auf ${u.available} aktualisieren`, icon: 'download', onClick: () => { confirmDialog({
+      !busy && h('div', { class: 'knopfreihe' }, u.available && can('POST /api/device/update/install') && button({ label: `Auf ${u.available} aktualisieren`, icon: 'download', onClick: () => { confirmDialog({
         title: `Auf Version ${u.available} aktualisieren?`, text: 'Das dauert einige Minuten. Der Rahmen startet dabei neu, das Bild bleibt solange stehen. Deine Fotos und Seiten bleiben.',
         confirm: 'Jetzt aktualisieren', busy: 'Wird gestartet',
         onConfirm: async () => { await api.post('/api/device/update/install'); fill(box, spinner('Das Update läuft.')); follow(u.available); },
@@ -62,7 +63,7 @@ export function updateBody(update, draft, signal, done) {
   }
   show(update);
   if (update.state in STEPS && update.available) follow(update.available);
-  return [box, auto, early];
+  return remote ? [box] : [box, auto, early]; // ob und wann er selbst sucht, steht nur zu Hause zur Wahl
 }
 
 export function backupBody({ managed, reload }) {
@@ -117,7 +118,7 @@ export function powerBody({ away, signal }) {
       title: 'Rahmen neu starten?', text: 'Er ist etwa zwei Minuten nicht erreichbar. Das Bild bleibt stehen.', confirm: 'Neu starten', busy: 'Einen Moment',
       onConfirm: async () => { await api.post('/api/device/restart'); away({ title: 'Der Rahmen startet neu', text: 'Diese Seite lädt von selbst wieder, sobald er da ist. Das dauert etwa zwei Minuten.' }); waitBack(); },
     }); } }),
-    button({ label: 'Ausschalten', icon: 'power', onClick: () => { confirmDialog({
+    can('POST /api/device/power_off') && button({ label: 'Ausschalten', icon: 'power', onClick: () => { confirmDialog({
       title: 'Rahmen ausschalten?', text: reach.away ? 'Von unterwegs kannst du ihn nicht wieder einschalten. Dafür muss zu Hause jemand den Stecker ziehen und wieder einstecken.' : 'Zum Einschalten musst du den Stecker ziehen und wieder einstecken. Das Bild bleibt stehen.', confirm: 'Ausschalten', busy: 'Einen Moment',
       onConfirm: async () => { await api.post('/api/device/power_off'); away({ title: 'Der Rahmen schaltet sich aus', text: 'Warte eine Minute, dann kannst du den Stecker ziehen. Zum Einschalten steckst du ihn wieder ein.' }); },
     }); } }))];

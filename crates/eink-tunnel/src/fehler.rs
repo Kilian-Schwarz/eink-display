@@ -1,6 +1,29 @@
 //! Fehlercodes des Portals. Die Oberfläche zeigt den Satz zum Code, nie einen
 //! Text, der vom Rahmen kommt.
 
+/// Fester Satz zu einem Code des Rahmens. Seine eigenen Sätze können Adressen
+/// oder Pfade enthalten und bleiben zu Hause.
+pub fn satz_vom_rahmen(code: &str) -> &'static str {
+    match code {
+        "nur_zuhause" => "Das geht nur zu Hause, im WLAN des Rahmens.",
+        "nur_ansehen" => "Du kannst diesen Rahmen ansehen, aber nichts ändern.",
+        "nur_besitzer" => "Das darf nur, wem der Rahmen gehört.",
+        "marke_unbekannt" => "Diese Seite wurde inzwischen geändert. Lade sie neu.",
+        "nur_oeffentlich" => "Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein.",
+        "seite_zu_voll" => "Diese Seite ist für unterwegs zu umfangreich. Bearbeite sie zu Hause.",
+        "element_doppelt" => "Zwei Elemente dieser Seite haben dieselbe Kennung. Lade die Seite neu.",
+        "zu_gross" | "too_large" => "Das ist zu groß.",
+        "zu_schnell" => "Das waren viele Anfragen auf einmal. Versuche es gleich noch einmal.",
+        "zu_oft" => "Von unterwegs lässt sich das Bild nur begrenzt oft wechseln, das schont das Display. Versuche es später noch einmal. Zu Hause gibt es keine Grenze.",
+        "busy" => "Der Rahmen ist gerade beschäftigt.",
+        "superseded" => "Eine neuere Vorschau hat diese überholt.",
+        "pending" => "Diese Vorschau wird noch gezeichnet.",
+        "kennt_dich_nicht" => "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen.",
+        "password_first" => "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat.",
+        _ => "Das hat der Rahmen abgelehnt.",
+    }
+}
+
 macro_rules! codes {
     ($($name:ident $code:literal $status:literal $satz:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]

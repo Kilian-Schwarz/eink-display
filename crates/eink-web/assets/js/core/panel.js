@@ -2,6 +2,8 @@
 // des Bildschirms belegt (k ganz). Den übrigen Platz füllt das Passepartout, nicht das Bild.
 // Ist der Bildschirm zu klein für k = 1, wird im linearen Licht gemittelt: Das entspricht dem Blick
 // aus der Entfernung. "Größer ansehen" zeigt dann das unverkleinerte Bild.
+import { createGate } from './bremse.js';
+import { remote } from './basis.js';
 import { h } from './dom.js';
 import { api } from './api.js';
 import { openDialog, button } from './ui.js';
@@ -127,4 +129,8 @@ export function panelView({ alt = '', mode = 'gross', zoom = mode === 'gross', w
 const WINDOW = Math.random().toString(36).slice(2, 8);
 
 /** Fragt das exakte Panelbild einer Seite ab. page: PageRef, siehe Vertrag 2.6. */
-export const renderPage = (page, { at, mode, clientId = 'vorschau', waitSources = false, signal } = {}) => api.post('/api/render', { page, at, mode, client_id: `${clientId}-${WINDOW}`, wait_sources: waitSources }, { signal, timeout: 40000, reads: true });
+export const renderPage = (page, { at, mode, clientId = 'vorschau', waitSources = false, signal } = {}) => {
+  const ask = () => api.post('/api/render', { page, at, mode, client_id: `${clientId}-${WINDOW}`, wait_sources: waitSources }, { signal, timeout: 40000, reads: true });
+  return remote ? gate(ask, signal) : ask();
+};
+const gate = createGate();

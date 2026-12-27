@@ -35,7 +35,7 @@ export async function versionsView(root, ctx, id) {
           if (mine.aborted) return;
           const when = dayTime(old.saved_at);
           const count = old.design.elements.length;
-          fill(text, h('h2', null, `Stand von ${when}`), h('p', null, count ? `„${old.design.name}“ mit ${plural(count, 'Element', 'Elementen')}` : 'In dieser Fassung war die Seite leer.'),
+          fill(text, h('h2', null, `Stand von ${when}`), h('p', null, count ? `„${old.design.name}“ mit ${plural(count, 'Element', 'Elementen')}` : old.design.nur_zuhause ? 'Hier steht dein WLAN-Passwort. Darum siehst du diese Fassung nur zu Hause.' : 'In dieser Fassung war die Seite leer.'),
             button({ label: 'Diese Fassung zurückholen', icon: 'undo-2', kind: 'main', busy: 'Wird zurückgeholt', onClick: async () => { await api.post(url`/api/designs/${id}/history/${entry.timestamp}/restore`); ctx.navigate(ctx.link('seiten', id, { zurueck: old.saved_at })); } }),
             h('p', { class: 'feld__hinweis' }, 'Der jetzige Stand bleibt hier als eigene Fassung erhalten.'));
           await picture({ inline: old.design }, { clientId: 'verlauf', signal: mine, onPicture: (a) => view.show(a, { alt: `Stand von ${when}` }) });

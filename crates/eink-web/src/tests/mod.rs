@@ -3,11 +3,13 @@
 mod api;
 mod assets;
 mod away;
+mod bundled;
 mod frames;
 mod guard;
 mod remote;
 mod support;
 mod templates;
+mod fern;
 mod unterwegs;
 mod device;
 mod hotspot;

@@ -182,6 +182,25 @@ pub async fn person_entfernen(State(ctx): State<Ctx>, Path(id): Path<String>) ->
     .await
 }
 
+#[derive(Deserialize)]
+pub struct Mehr {
+    rolle: crate::gaeste::Rolle,
+    ja: bool,
+}
+
+/// Ja oder Nein dazu, dass jemand mehr darf.
+pub async fn person_rolle(State(ctx): State<Ctx>, Path(id): Path<String>, Json(m): Json<Mehr>) -> ApiResult {
+    tun(ctx, move |ctx| match ctx.gaeste.wunsch(&id, m.rolle, m.ja).map_err(ApiError::internal)? {
+        true => Ok(()),
+        false => Err(ApiError::new(StatusCode::GONE, "vorbei", "Diese Anfrage gibt es nicht mehr.")),
+    })
+    .await
+}
+
+pub async fn person_gesehen(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
+    tun(ctx, move |ctx| ctx.gaeste.gesehen(&id).map_err(ApiError::internal)).await
+}
+
 pub async fn geraet_entfernen(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
     tun(ctx, move |ctx| {
         ctx.gaeste.geraet_entfernen(&id).map_err(ApiError::internal)?;

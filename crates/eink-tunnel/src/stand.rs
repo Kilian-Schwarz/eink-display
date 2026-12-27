@@ -112,6 +112,9 @@ pub struct Stand {
     /// Bis dahin darf der Betreiber technische Protokolle abrufen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnose_bis: Option<i64>,
+    /// Welche Wege der Rahmen kennt (`routen::WEGE`).
+    #[serde(default = "crate::routen::erste")]
+    pub wege: u32,
 }
 
 const MAX_ZAEHLER: u64 = 1_000_000_000;

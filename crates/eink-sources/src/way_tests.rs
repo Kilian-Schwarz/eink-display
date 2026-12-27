@@ -39,6 +39,8 @@ impl Resolver for Table {
             "lokal6.test" => &["fe80::50"],
             "verpackt.test" => &["::ffff:192.168.1.50"],
             "beides.test" => &[WEB, "192.168.1.50"],
+            "router6.test" => &["2003:e0:1:2::1"],
+            "zwei.test" => &[WEB6, WEB],
             "beides6.test" => &[WEB6, "fd00::50"],
             ip => &[ip],
         };
@@ -85,6 +87,12 @@ impl Connector<()> for Here {
 /// Ruft `hosts[0]` ab; jeder Rechner leitet zum nächsten weiter, der letzte
 /// hat den Kalender. Liefert das Ergebnis und die Zahl der Anfragen.
 fn follow(hosts: &'static [&'static str]) -> (Result<(), FetchError>, usize) {
+    let (result, asked) = follow_as(hosts, "");
+    assert!(asked > 0);
+    (result, asked)
+}
+
+fn follow_as(hosts: &'static [&'static str], tail: &str) -> (Result<(), FetchError>, usize) {
     let port = Arc::new(Mutex::new(String::new()));
     let known = port.clone();
     let server = Server::new(move |path| {
@@ -104,9 +112,9 @@ fn follow(hosts: &'static [&'static str]) -> (Result<(), FetchError>, usize) {
     let http = Http::with_parts(Here(DefaultConnector::new(), reached.clone()), Table);
     let (_d, f) = fetcher();
     let mut f = f.with_http(http);
-    let result = f.fetch(&calendar(format!("http://{}:{number}/0", hosts[0])), now());
+    let result = f.fetch(&calendar(format!("http://{}:{number}/0{tail}", hosts[0])), now());
     let asked = server.requests().len();
-    assert!(!reached.lock().unwrap().is_empty());
+    assert_eq!(reached.lock().unwrap().is_empty(), asked == 0);
     (result.map(drop), asked)
 }
 
@@ -156,13 +164,13 @@ fn https_never_becomes_http() {
                 e => panic!("{e}"),
             })
     };
-    begin();
+    begin(false);
     assert_eq!(step("http://web.test/"), Ok(()));
     assert_eq!(step("https://web.test/"), Ok(()));
     assert_eq!(step("https://web6.test/"), Ok(()));
     assert_eq!(step("http://web.test/"), Err(Refused::Plain));
     // Der nächste Abruf fängt neu an.
-    begin();
+    begin(false);
     assert_eq!(step("http://nas.test/"), Ok(()));
 }
 
@@ -184,4 +192,33 @@ fn borders_of_the_home_ranges() {
     ] {
         assert!(!is_home(ip.parse().unwrap()), "{ip}");
     }
+}
+
+#[test]
+fn an_address_from_away_never_reaches_home() {
+    let away = |hosts| follow_as(hosts, eink_core::VON_UNTERWEGS);
+    let no = Err(FetchError::Invalid);
+    for home in ["nas.test", "nas6.test", "beides.test", "beides6.test", "verpackt.test", "127.0.0.1", "192.168.1.50", "[::1]", "[fd00::1]"] {
+        assert_eq!(away(Box::leak(Box::new([home]))), (no, 0), "{home}");
+        assert_eq!(away(Box::leak(Box::new(["web.test", home]))), (no, 1), "web -> {home}");
+    }
+    assert_eq!(away(&["web.test", "zwei.test"]), (Ok(()), 2));
+    // Eine öffentliche IPv6-Adresse kann nebenan stehen, auch nach einer Umleitung.
+    for v6 in ["router6.test", "[2003:e0:1:2::1]", "web6.test"] {
+        assert_eq!(away(Box::leak(Box::new([v6]))), (no, 0), "{v6}");
+        assert_eq!(away(Box::leak(Box::new(["web.test", v6]))), (no, 1), "web -> {v6}");
+    }
+}
+
+/// Im Protokoll steht der Grund, damit man „nur IPv6“ von „Heimnetz“ unterscheidet.
+#[test]
+fn only_ipv6_says_so() {
+    let grund = |url: &'static str| {
+        begin(true);
+        match Guard(Table).resolve(&Uri::from_static(url), &Config::default(), NextTimeout::default()) {
+            Err(ureq::Error::Other(e)) => Some(*e.downcast::<Refused>().unwrap()),
+            r => r.map(|_| None).unwrap(),
+        }
+    };
+    assert_eq!((grund("https://web6.test/"), grund("https://nas.test/"), grund("https://zwei.test/")), (Some(Refused::V6), Some(Refused::Away), None));
 }

@@ -1,6 +1,7 @@
 // Uhr jede Minute oder mit Sekunden: Rückfrage mit Zahlen für dieses Display, und der Hinweis, solange sie läuft.
 // Sekunden sind ein Zustand des Rahmens (POST /api/clock/seconds), "jede Minute" gehört zur Uhr auf der Seite.
 import { api, url } from './api.js';
+import { remote } from './basis.js';
 import { announce, fill, h } from './dom.js';
 import { choiceField, selectField } from './fields.js';
 import { dayTime, number, plural, time, day } from './format.js';
@@ -50,6 +51,8 @@ async function latest() {
 }
 
 const LENGTHS = { '10m': 'Für 10 Minuten', '1h': 'Für eine Stunde', evening: 'Bis heute Abend', forever: 'Dauerhaft' };
+/** Von unterwegs höchstens eine Stunde, länger nimmt der Rahmen es nicht an. */
+export const lengths = (away = remote) => Object.entries(LENGTHS).filter(([value]) => !away || SECONDS[value]);
 const SECONDS = { '10m': 600, '1h': 3600 };
 
 const ELSEWHERE = 'Sekunden laufen immer auf der Seite, die gerade auf dem Rahmen zu sehen ist. Zeig diese Seite zuerst auf dem Rahmen an, dann kannst du sie hier einschalten.';
@@ -88,7 +91,7 @@ export async function secondsDialog({ design, dirty = false } = {}) {
     body: h('div', { class: 'felder' },
       facts,
       selectField({ label: 'Wie oft springt die Uhr?', value: String(step), options: Object.entries(STEPS).map(([value, label]) => ({ value, label: value === '1' && clock.fastest_s > 1 ? `So oft es geht, ${every(clock.fastest_s)}` : label })), onChange: (v) => { step = Number(v); draw(); } }),
-      choiceField({ label: 'Wie lange?', layout: 'liste', value: length, options: Object.entries(LENGTHS).map(([value, label]) => ({ value, label, text: value === 'evening' ? 'Bis zur Ruhezeit, sonst bis 22 Uhr' : undefined })), onChange: (v) => { length = v; draw(); } }),
+      choiceField({ label: 'Wie lange?', layout: 'liste', value: length, hint: remote ? 'Länger geht nur zu Hause.' : undefined, options: lengths().map(([value, label]) => ({ value, label, text: value === 'evening' ? 'Bis zur Ruhezeit, sonst bis 22 Uhr' : undefined })), onChange: (v) => { length = v; draw(); } }),
       more),
     actions: (d) => [button({ label: 'Abbrechen', onClick: () => d.close() }), go = button({ label: 'Einschalten', kind: 'main', busy: 'Einen Moment', onClick: async () => {
       const o = option(clock, step);

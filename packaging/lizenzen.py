@@ -18,7 +18,7 @@ SURFACE = [("Schrift der Oberfläche", ROOT / "crates/eink-web/assets/css/fonts/
 # Programm, Ziele, Datei, weitere Zeilen, fremde Dateien. Der Test liest die ersten beiden mit.
 PROGRAMS = [
     ("eink-app", ["arm-unknown-linux-musleabihf", "aarch64-unknown-linux-musl"],
-     ROOT / "crates/eink-web/assets/lizenzen.txt", [], [OFL_DISPLAY, *SURFACE]),
+     ROOT / "crates/eink-web/assets/lizenzen.txt", [], [OFL_DISPLAY, *SURFACE, ("Mitgelieferte Bilder", ROOT / "crates/eink-core/bundled/CREDITS.md")]),
     ("eink-zentrale", ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"],
      ROOT / "crates/eink-zentrale/assets/portal/lizenzen.txt", ["  SQLite (in libsqlite3-sys): gemeinfrei"], SURFACE),
 ]

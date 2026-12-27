@@ -72,7 +72,7 @@ pub(super) fn is_home(url: &str) -> bool {
 }
 
 /// Der Rechnername, wenn er nicht schon selbst nach Heimnetz aussieht.
-fn public_name(url: &str) -> Option<String> {
+pub(super) fn public_name(url: &str) -> Option<String> {
     let url = url.trim();
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let name = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];

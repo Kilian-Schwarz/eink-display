@@ -33,7 +33,7 @@ fn away_in(s: &Server, r: Request, vorraum: bool) -> Response {
     })
 }
 
-fn away(s: &Server, r: Request) -> Response {
+pub(super) fn away(s: &Server, r: Request) -> Response {
     away_in(s, r, false)
 }
 
@@ -49,7 +49,7 @@ fn person(n: u8, name: &str) -> Vorstellung {
 }
 
 /// Legt die Sitzung vor dem Start an, der Server liest sie aus der Datei.
-fn with_guests(setup: Setup, who: &[(u8, Art)]) -> (Server, Vec<String>) {
+pub(super) fn with_guests(setup: Setup, who: &[(u8, Art)]) -> (Server, Vec<String>) {
     let mut s = Server::start(setup);
     let now = eink_core::Clock::now(&*s.clock);
     let g = Gaeste::new(&s.dir);
@@ -63,7 +63,7 @@ fn signed_in() -> (Server, String) {
     (s, t.remove(0))
 }
 
-fn get(s: &Server, token: &str, path: &str) -> Response {
+pub(super) fn get(s: &Server, token: &str, path: &str) -> Response {
     away(s, Request::new("GET", path).header("X-Eink-Sitzung", token))
 }
 
@@ -127,9 +127,9 @@ fn each_side_has_its_own_pot() {
     let g = Gaeste::new(&s.dir);
     let now = eink_core::Clock::now(&*s.clock);
     let all: Vec<_> = (0..40).map(|_| g.aufnehmen(Art::Dazu, &person(1, "Anna"), false, now, true).unwrap()).collect();
-    assert_eq!(all.iter().filter(|t| g.wer(t, now, true).is_some()).count(), 6);
+    assert_eq!(all.iter().filter(|t| g.person(t, now, true).is_some()).count(), 6);
     let later = now + jiff::Span::new().hours(91 * 24);
-    assert!(g.wer(&all[39], later, true).is_none(), "90 Tage unbenutzt");
+    assert!(g.person(&all[39], later, true).is_none(), "90 Tage unbenutzt");
     s.reload();
     assert_eq!(s.get("/api/designs").status, 200);
 }
@@ -142,15 +142,15 @@ fn nobody_pushes_out_the_devices_of_others() {
     let add = |n: u8| g.aufnehmen(Art::Dazu, &person(n, "Anna"), false, now, true);
     let first = add(1).unwrap();
     let mine: Vec<_> = (0..40).map(|_| add(2).unwrap()).collect();
-    assert!(g.wer(&first, now, true).is_some());
-    assert_eq!(mine.iter().map(|t| g.wer(t, now, true).is_some()).collect::<Vec<_>>(), (0..40).map(|i| i >= 34).collect::<Vec<_>>());
+    assert!(g.person(&first, now, true).is_some());
+    assert_eq!(mine.iter().map(|t| g.person(t, now, true).is_some()).collect::<Vec<_>>(), (0..40).map(|i| i >= 34).collect::<Vec<_>>());
     // 1 + 6 + 4 * 6 = 31, noch eins passt, dann ist Schluss, ohne dass jemand fällt.
     for n in 3..7 {
         (0..6).for_each(|_| drop(add(n).unwrap()));
     }
     let last = add(7).unwrap();
     assert!(add(8).is_err());
-    assert!([&first, &last, &mine[39]].iter().all(|t| g.wer(t, now, true).is_some()));
+    assert!([&first, &last, &mine[39]].iter().all(|t| g.person(t, now, true).is_some()));
     assert!(g.personen().iter().all(|p| p.person != person(8, "Anna").person), "abgelehnt heißt: gar nicht erst eingetragen");
     // Wer schon da ist, kann trotzdem ein Gerät tauschen.
     assert!(add(2).is_ok());
@@ -282,11 +282,7 @@ fn addresses_at_home_stay_there() {
     assert!(leaked.is_empty(), "{leaked:?}");
     let net = get(&s, &t, "/api/status").json()["net"].clone();
     assert!(net["ssid"].is_null() && net["ip"].is_null() && net["name"].is_string(), "{net}");
-    // Weder lesen noch setzen, auf keinem Umweg.
-    for (m, p) in [("GET", format!("/api/designs/{id}")), ("PUT", format!("/api/designs/{id}")), ("PATCH", format!("/api/designs/{id}")), ("POST", "/api/designs".into()),
-        ("GET", format!("/api/designs/{id}/file")), ("GET", format!("/api/designs/{id}/history")), ("POST", "/api/page-file/import".into()),
-        ("GET", "/api/templates".into()), ("POST", "/api/templates".into()), ("POST", "/api/widget_content".into()), ("POST", "/api/render".into()),
-        ("POST", "/api/preview_live".into()), ("GET", "/settings".into()), ("GET", "/api/hass/config".into()), ("GET", "/api/plan/history".into())] {
+    for (m, p) in [("GET", format!("/api/designs/{id}/file")), ("POST", "/api/page-file/import".into()), ("POST", "/api/preview_live".into()), ("GET", "/api/hass/config".into())] {
         let r = away(&s, Request::new(m, &p).header("X-Eink-Sitzung", &t).json(&json!({ "elements": elements })));
         assert_eq!(r.status, 403, "{m} {p}");
     }
@@ -775,4 +771,32 @@ fn every_picture_route_is_decided() {
     let photos = ["/api/media/images/thumb/{f}", "/api/photos/{f}/panel.png", "/image/{f}"];
     let guarded = ["/api/shown.png", "/api/thumbs/image"];
     assert!(pictures.iter().all(|p| photos.contains(p) != guarded.contains(p)), "{pictures:?}");
+}
+
+/// Entscheidung 91: Wer ohne Frage zu Hause dazukam, fällt dort auf, bis es jemand gesehen hat.
+#[test]
+fn someone_new_stands_out_at_home_until_seen() {
+    let (mut s, t) = guests(&[(1, Art::Neu), (2, Art::Dazu)]);
+    let neu = |s: &Server, n: u8| {
+        let all = s.get("/api/zentrale").json()["personen"].clone();
+        all.as_array().unwrap().iter().find(|p| p["person"] == format!("{n:02x}").repeat(16)).unwrap()["neu"].clone()
+    };
+    assert_eq!((neu(&s, 1), neu(&s, 2)), (json!(false), json!(false)), "zu Hause bestätigt");
+    let k = Karte::neu();
+    assert_eq!(k.laden(&s, &t[0], "gast", None, 600), 200);
+    assert_eq!(k.einloesen(&s, &person(9, "Hugo"))["ergebnis"], "ja");
+    // Übersteht den Neustart, und das Entfernen anderer.
+    s.reload();
+    assert_eq!((neu(&s, 9), neu(&s, 1)), (json!(true), json!(false)));
+    let weg = format!("/api/zentrale/personen/{}/gesehen", "09".repeat(16));
+    assert_eq!(away(&s, Request::new("POST", &weg).header("X-Eink-Sitzung", &t[0]).json(&json!({}))).status, 403, "nicht von unterwegs");
+    // Ein weiteres Gerät derselben Person über eine zweite Einladung nimmt den Hinweis nicht weg.
+    let k = Karte::neu();
+    assert_eq!(k.laden(&s, &t[0], "gast", None, 600), 200);
+    assert_eq!(k.einloesen(&s, &person(9, "Hugo"))["ergebnis"], "ja");
+    assert_eq!(neu(&s, 9), true);
+    assert_eq!(s.call("POST", &weg, json!({})).status, 200);
+    s.reload();
+    assert_eq!(neu(&s, 9), false);
+    assert_eq!(s.call("POST", &weg, json!({})).status, 200, "mehrfach unschädlich");
 }

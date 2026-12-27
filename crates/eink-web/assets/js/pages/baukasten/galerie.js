@@ -1,4 +1,6 @@
 // "Neue Seite": zuerst Vorlagen, dann Baukasten, dann leere Seite.
+import { thumb } from '../../photos/common.js';
+import { can } from '../../core/basis.js';
 import { api, query } from '../../core/api.js';
 import { announce, fill, h, icon } from '../../core/dom.js';
 import { selectField, textField } from '../../core/fields.js';
@@ -41,7 +43,7 @@ export async function galleryView(root, ctx) {
   const area = h('div');
   let focus = ctx.route.query.meine;
   const file = button({ label: 'Aus einer Datei einlesen', icon: 'upload', kind: 'quiet', onClick: async () => { const { readFromFile } = await import('../share.js'); await readFromFile({ signal: ctx.signal, open: (id) => ctx.navigate(ctx.link('seiten', id)) }); } });
-  root.append(ways, h('div', { class: 'bk-datei' }, file), area);
+  root.append(ways, ...(can('POST /api/page-file/import') ? [h('div', { class: 'bk-datei' }, file)] : []), area);
   // Eigene Fotos in den Vorschauen sind Zugabe. Fehlen sie, bleibt das Beispielfoto.
   const photos = api.get(`/api/photos${query({ limit: 12 })}`, { signal: ctx.signal }).then((a) => { own.photos = (a.photos || []).filter((p) => !p.hidden); }, () => {});
   await load(area, catalog, {
@@ -53,7 +55,7 @@ export async function galleryView(root, ctx) {
       const picture = (src) => src.replace(/(-farbe)?\.webp$/, state.color ? '-farbe.webp' : '.webp');
       const tile = (t, n) => {
         const img = queue.add(h('img', { alt: '', width: 400, height: 240, decoding: 'async', data: { bild: picture(templateImage(t)) } }));
-        const mine = own.photos.length ? (t.photos || []).map(([x, y, w, k], i) => { const p = own.photos[(n + i) % own.photos.length]; return queue.add(h('img', { class: 'bk-eigenes', alt: '', data: { bild: `/api/media/images/thumb/${encodeURIComponent(p.filename)}${p.rotate === undefined ? '' : `?r=${p.rotate}`}` }, style: { '--x': `${x / 8}%`, '--y': `${y / 4.8}%`, '--w': `${w / 8}%`, '--h': `${k / 4.8}%` } })); }) : [];
+        const mine = own.photos.length ? (t.photos || []).map(([x, y, w, k], i) => { const p = own.photos[(n + i) % own.photos.length]; return queue.add(h('img', { class: 'bk-eigenes', alt: '', data: { bild: thumb(p.filename, p.rotate) }, style: { '--x': `${x / 8}%`, '--y': `${y / 4.8}%`, '--w': `${w / 8}%`, '--h': `${k / 4.8}%` } })); }) : [];
         return h('li', { class: 'kachel' }, h('a', { class: 'kachel__knopf', href: ctx.link('seiten', 'neu', t.id, ...more), data: { vorlage: t.id }, on: { pointerdown: () => preload(t.id), click: () => { state.seen = t.id; } } }, h('span', { class: 'kachel__bild', data: { farbe: state.color ? 'ja' : 'nein' } }, img, mine), h('span', { class: 'kachel__titel' }, t.name), h('span', { class: 'kachel__zusatz' }, t.about)));
       };
       const NAMES = { words: () => `„${state.words.trim()}“`, purpose: () => `„${PURPOSES[state.purpose]}“`, look: () => `„${LOOKS[state.look]}“`, photo: () => `„${PHOTO[state.photo]}“` };

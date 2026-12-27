@@ -22,6 +22,8 @@ mod since;
 mod widgets;
 
 pub use font::{check_font, font_gaps};
+#[doc(hidden)]
+pub use font::{WORK_ELEMENT, WORK_PAGE};
 
 use eink_core::{Catalog, Props, SourceKey};
 pub use eink_core::{Page, RenderInput, Rendered, Screen};
@@ -32,6 +34,12 @@ pub use eink_core::{Page, RenderInput, Rendered, Screen};
 /// einer Drehung um 180 Grad. Gedrehte Elemente melden ihre ungedrehte Box, der
 /// Drehpunkt ist deren linke obere Ecke.
 pub fn render(input: &RenderInput<'_>) -> Rendered {
+    render_counted(input).0
+}
+
+/// Für Tests: dazu die gezählte Arbeit; mehr als [`WORK_PAGE`] wird es nie.
+#[doc(hidden)]
+pub fn render_counted(input: &RenderInput<'_>) -> (Rendered, u64) {
     let mut fonts = font::Fonts::new(input.media);
     let (canvas, out) = match input.page {
         Page::Design(d) => page::design(d, input, &mut fonts),
@@ -41,6 +49,7 @@ pub fn render(input: &RenderInput<'_>) -> Rendered {
     };
     let (frame, areas) = canvas.finish(input.panel);
     let valid_until = out.valid_until(input.at);
+    let work = out.work;
     let mut boxes = out.boxes;
     if input.panel.rotate180 {
         for b in &mut boxes {
@@ -48,7 +57,8 @@ pub fn render(input: &RenderInput<'_>) -> Rendered {
             b.y = frame.height as i32 - b.y - b.h;
         }
     }
-    Rendered { frame, boxes, valid_until, used: out.used, live: areas.live, data: areas.data, still: out.still, cells: areas.cells }
+    let r = Rendered { frame, boxes, valid_until, used: out.used, live: areas.live, data: areas.data, still: out.still, cells: areas.cells };
+    (r, work)
 }
 
 /// Text, den ein Element mit diesen Eigenschaften gerade zeigt, für die Prüfung
@@ -60,12 +70,12 @@ pub fn widget_text(kind: &str, p: &Props, input: &RenderInput<'_>) -> Option<Str
 
 /// Quellen, die eine Seite braucht.
 pub fn sources_of(page: &Page, _cat: &dyn Catalog) -> Vec<SourceKey> {
-    let mut all = Vec::new();
+    let (mut all, mut seen) = (Vec::new(), std::collections::HashSet::new());
     match page {
         Page::Design(d) => {
             for e in page::ordered(d) {
                 for key in widgets::keys(page::kind(e), &e.properties) {
-                    if !all.contains(&key) {
+                    if seen.insert(key.clone()) {
                         all.push(key);
                     }
                 }

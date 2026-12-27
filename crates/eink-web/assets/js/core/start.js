@@ -25,8 +25,8 @@ async function bins(active, elements, where, hint, signal) {
 /** Was der gezeigten Standardseite noch fehlt, sonst bliebe ihre Fläche ohne Erklärung leer. */
 async function todo(designs, signal) {
   if (remote) { // Fehlende Einstellungen lassen sich nur zu Hause ergänzen.
-    const { total } = await api.get('/api/photos?limit=1', { signal });
-    return total ? [] : [notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: can('POST /api/photos') ? 'Schicke das erste Foto auf den Rahmen.' : 'Sobald jemand Fotos schickt, siehst du sie hier.' })];
+    const answer = await api.get('/api/photos?limit=1', { signal });
+    return (answer.own ?? answer.total) ? [] : [notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: can('POST /api/photos') ? 'Schicke das erste Foto auf den Rahmen.' : 'Sobald jemand Fotos schickt, siehst du sie hier.' })];
   }
   const active = designs?.find((d) => d.active);
   const [photos, page, prefs] = await Promise.all([
@@ -38,7 +38,7 @@ async function todo(designs, signal) {
   const where = active && `Die Seite „${shorten(active.name, 40)}“`;
   const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
   return [
-    !photos.total && Object.assign(notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }), { photos: true }),
+    !(photos.own ?? photos.total) && Object.assign(notice({ kind: 'info', title: 'Noch keine eigenen Fotos', text: 'Tippe auf „Fotos hinzufügen“. Danach zeigt der Rahmen deine Bilder.' }), { photos: true }),
     elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl && !e.properties?.calendars?.some?.((c) => c?.icalUrl)) && hint('Kein Kalender verbunden', `${where} zeigt noch keine Termine.`, 'Kalender verbinden', `#seiten/${encodeURIComponent(active.id)}`),
     ...await bins(active, elements, where, hint, signal),
     !prefs.place && elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type)) && hint('Kein Ort festgelegt', `${where} braucht deinen Ort für das Wetter.`, 'Ort festlegen', '#geraet'),

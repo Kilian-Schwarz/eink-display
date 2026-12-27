@@ -101,6 +101,7 @@ impl HttpFetcher {
             limits: self.timeouts.calendar(),
             bearer: None,
             pinned: false,
+            away: http::from_away(url),
         })?;
         // Ohne Längenangabe sähe ein abgerissener Download wie ein Kalender
         // mit weniger Terminen aus.
@@ -121,7 +122,7 @@ impl HttpFetcher {
         Ok(SourceData::Calendar(events))
     }
 
-    fn get_small(&self, what: &'static str, url: &str) -> Result<Vec<u8>, FetchError> {
+    fn get_small(&self, what: &'static str, url: &str, away: bool) -> Result<Vec<u8>, FetchError> {
         self.http
             .get(&http::Request {
                 what,
@@ -130,6 +131,7 @@ impl HttpFetcher {
                 limits: self.timeouts.web(),
                 bearer: None,
                 pinned: false,
+                away,
             })
             .map(|body| body.bytes)
     }
@@ -140,20 +142,20 @@ impl Fetcher for HttpFetcher {
         match key {
             SourceKey::Weather { lat, lon } => {
                 let url = weather::url(&self.weather_url, lat, lon)?;
-                let body = self.get_small("Wetter", &url)?;
+                let body = self.get_small("Wetter", &url, false)?;
                 weather::parse(&body)
                     .map(SourceData::Weather)
                     .inspect_err(|_| log::warn!("Wetter: Antwort ist unlesbar"))
             }
             SourceKey::Calendar { url } => self.calendar(url, now),
             SourceKey::News { url } => {
-                let body = self.get_small("Nachrichten", &http::user_url(url)?)?;
+                let body = self.get_small("Nachrichten", &http::user_url(url)?, http::from_away(url))?;
                 news::parse(&body)
                     .map(SourceData::News)
                     .inspect_err(|_| log::warn!("Nachrichten: Antwort ist kein RSS oder Atom"))
             }
             SourceKey::Json { url } => {
-                let body = self.get_small("JSON", &http::user_url(url)?)?;
+                let body = self.get_small("JSON", &http::user_url(url)?, http::from_away(url))?;
                 json::parse(&body)
                     .map(SourceData::Json)
                     .inspect_err(|_| log::warn!("JSON: Antwort ist unlesbar"))

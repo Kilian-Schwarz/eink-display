@@ -186,6 +186,12 @@ pub fn fill(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
         }
         f.state.get_or_insert(BoxState::Hidden);
     }
+    f.block.cap();
+    f.peers.iter_mut().chain(&mut f.like).for_each(Block::cap);
+    for form in &mut f.forms {
+        form.block.cap();
+        form.probe.iter_mut().chain(&mut form.stand_in).for_each(Block::cap);
+    }
     f
 }
 
@@ -301,7 +307,8 @@ pub fn midnight(now: &Zoned) -> Option<Timestamp> {
 fn template(t: &str, values: &[(&str, String)]) -> String {
     let mut out = String::with_capacity(t.len());
     let mut rest = t;
-    while let Some(at) = rest.find('%') {
+    // Viele kurze Platzhalter für lange Werte: Mehr passt auf kein Display.
+    while let Some(at) = rest.find('%').filter(|_| out.len() < 64 << 10) {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
         let hit = values.iter().find(|(n, _)| {

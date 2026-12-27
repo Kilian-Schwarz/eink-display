@@ -66,6 +66,7 @@ pub(crate) fn fetch(
         limits,
         bearer: Some(token),
         pinned: true,
+        away: false,
     })?;
     let state: State = serde_json::from_slice(&body.bytes).map_err(|_| {
         log::warn!("Home Assistant: Antwort ist unlesbar");

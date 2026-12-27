@@ -18,8 +18,8 @@ const count = num(0, 1e9);
 const when = (v) => { const t = typeof v === 'string' && v.length < 40 ? Date.parse(v) : NaN; return t > -2e12 && t < 5e12 ? v : bad(); }; // 1906 bis 2128
 const like = (pattern) => (v) => (typeof v === 'string' && pattern.test(v) ? v : bad());
 const one = (...all) => (v) => (all.includes(v) ? v : bad());
-/** Fehlt das Feld oder passt es nicht, gilt die Vorgabe. */
-const or = (shape, fallback = null) => (v) => { try { return shape(v); } catch { return typeof fallback === 'function' ? fallback() : fallback; } };
+/** Fehlt das Feld oder passt es nicht, gilt die Vorgabe, sonst null. Ausdrücklich undefined heißt: Das Feld fehlt auch danach. */
+const or = (shape, ...rest) => (v) => { try { return shape(v); } catch { const [fallback] = rest.length ? rest : [null]; return typeof fallback === 'function' ? fallback() : fallback; } };
 /** Darf fehlen oder null sein. Falsch darf es nicht sein. */
 const maybe = (shape) => (v) => (v === undefined || v === null ? v : shape(v));
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -53,21 +53,26 @@ const page = (v) => {
 const reason = object({ kind: one('override', 'occasion', 'weekly', 'default', 'fallback'), entry: or(id, undefined) });
 const label = or(name, undefined);
 
+const forecast = or(object({
+  used_percent: or(num(0, 1e6)), age_percent: or(num(0, 1e6)), per_day_full: or(count, 0), per_day_partial: or(count, 0),
+  years_left: or(num(0, 1000)), limited_by: or(one('age', 'refreshes')), level: or(one('ok', 'pace', 'near', 'reached'), 'ok'),
+}), () => ({ used_percent: null, age_percent: null, per_day_full: 0, per_day_partial: 0, years_left: null, limited_by: null, level: 'ok' }));
+const strikes = object({ voll: count, grau: count, schnell: count, teil: count });
 const status = object({
   shown: or(object({ hash: id, page, reason: or(reason), since: when, label })),
   next: or(object({ at: when, page, reason: or(reason), label })),
   override: or(object({ show: object({ type: or(name, undefined), id: or(id, undefined), name: or(id, undefined), hold: or(flag, undefined) }), until: or(when) })),
   panel: object({ mode: or(one('mono', 'gray4', 'color6'), 'mono'), state: or(one('idle', 'refreshing', 'error'), 'idle'), last_full: or(when), last_partial: or(when), next_full_allowed_s: or(count, 0) }),
-  wear: or(object({ full: or(count, 0), partial: or(count, 0), at_least: or(flag, false) }), undefined),
+  wear: or(object({ full: or(count, 0), partial: or(count, 0), at_least: or(flag, false), forecast }), undefined),
   clock: object({
     synced: or(flag, true), time: or(when, undefined), timezone: or(like(/^[A-Za-z][\w+/-]{0,60}$/), undefined), tick_s: or(num(1, 86400), 300), design: or(id), seconds: or(flag, false),
     possible: or(flag, false), why: (v) => (v ? 'Warum, steht zu Hause unter „Gerät“. Sie warten, bis der Rahmen sie wieder zulässt.' : null), per_day: or(count), days_left: or(count), rated: or(count), left: or(count), fastest_s: or(num(1, 86400), 60), actual_s: or(num(1, 86400)), until: or(when), plain: or(flag, false),
     options: or(list(object({ step: num(1, 86400), per_day: count, days_left: or(count), extra_wh_day: or(count, 0) }), 20), () => []),
   }),
   sources: or(list(object({ key_label: name, fetched_at: or(when), failing_since: or(when) }), 30), () => []),
-  net: or(object({ name: or(name) }), () => ({})),
+  net: or(object({ name: or(name), mode: or(one('online', 'unmanaged'), 'online') }), () => ({ mode: 'online' })),
   storage: or(object({ free_mb: count }), () => ({})),
-  version: or(name), offline: or(flag, false),
+  uptime_s: or(count, 0), version: or(name), offline: or(flag, false),
 });
 
 const extra = {
@@ -85,7 +90,37 @@ const trashed = object({
   name: id, deleted_at: when, size: or(count, 0), extra: or(object(extra), () => ({})), albums: or(list(id, 1000), () => []),
   uses: or(object({ pages: names, versions: or(count, 0), version_pages: names, plan: or(flag, false) })),
 });
-const design = object({ id, name, active: or(flag, false), created_at: or(when), updated_at: or(when), element_count: or(count, 0), folder: or(id), damaged: or(flag, undefined) });
+/** Verschachtelte Angaben, die unverändert zurückgehen: Größe und Tiefe begrenzt, sonst nichts daran geändert. */
+const tree = (max = 60000) => (v) => {
+  let left = max;
+  const walk = (x, deep) => {
+    if ((left -= 1) < 0 || deep > 14) bad();
+    if (typeof x === 'string') return x.length <= 200000 ? x : bad();
+    if (x === null || ['number', 'boolean'].includes(typeof x)) return x;
+    if (Array.isArray(x)) return x.map((y) => walk(y, deep + 1));
+    return isObject(x) ? Object.fromEntries(Object.entries(x).filter(([k]) => !Object.hasOwn(Object.prototype, k)).map(([k, y]) => [k, walk(y, deep + 1)])) : bad();
+  };
+  return walk(v, 0);
+};
+const both = (first, then) => (v) => then(first(v));
+const element = object({ id, type: like(/^[a-z_]{1,40}$/), x: num(-1e5, 1e5), y: num(-1e5, 1e5), width: num(0, 1e5), height: num(0, 1e5), properties: (v) => (isObject(v) ? v : bad()) }, { rest: true });
+// Eine Seite geht beim Speichern ganz zurück. Darum fällt nichts still weg.
+const fullPage = both(tree(), object({ id, name, canvas: (v) => (isObject(v) ? v : bad()), elements: strict(element, 2000), nur_zuhause: or(flag, false) }, { rest: true }));
+const template = both(tree(), object({ id, name, elements: or(strict(element, 2000), undefined) }, { rest: true }));
+const past = or(like(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d[\w-]*$/));
+const versions = object({ items: list(object({ timestamp: (v) => past(v) ?? bad(), description: or(name, '') }, { rest: true }), 500), total: or(count, 0), next: past, damaged: or(count, 0) });
+/** Die Ortssuche liefert die Koordinaten als Text. */
+const grad = (max) => (v) => num(-max, max)(typeof v === 'string' && /^-?\d{1,3}(\.\d+)?$/.test(v) ? Number(v) : v);
+const place = or(object({ name, lat: or(num(-90, 90), undefined), lon: or(num(-180, 180), undefined) }));
+const prefs = both(tree(), object({ place, people: or(list(object({ name, day: (v) => day(v) }, { rest: true }), 1000), () => []), device_name: or(name, ''), holiday_state: or(name, '') }, { rest: true }));
+const settings = both(tree(2000), object({ sleep_start: or(text(5)), sleep_end: or(text(5)) }, { rest: true }));
+/** Nur angesehen, nichts davon wird zu einer Adresse. */
+const facts = both(tree(), (v) => (isObject(v) ? v : bad()));
+const drawn = object({
+  hash: or(name, ''), width: num(1, 5000), height: num(1, 5000), mode: one('mono', 'gray4', 'color6'), png: like(/^[A-Za-z0-9+/=]{20,}$/),
+  boxes: or(list(object({ id, state: or(name, 'ok') }, { rest: true }), 2000), () => []), loading: or(flag, false), nur_zuhause: or(flag, false),
+});
+const design = object({ id, name, nur_zuhause: or(flag, undefined), active: or(flag, false), created_at: or(when), updated_at: or(when), element_count: or(count, 0), folder: or(id), damaged: or(flag, undefined) });
 
 const show = (v) => object({ type: one('design', 'album', 'photo', 'playlist'), ...(v?.type === 'photo' ? { name: id } : { id }) }, { rest: true })(v);
 const clock = like(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/);
@@ -107,11 +142,13 @@ const thumbs = (v) => {
   for (const [key, x] of Object.entries(items).slice(0, 5000)) if (/^(builtin$|design:|photo:|version:)/.test(key) && key.length < 300) try { out[key] = one(x); } catch { /* weg damit */ }
   return { items: out };
 };
-const photosOf = (max) => object({ photos: list(photo, max, 'filename'), total: count, page: or(count, 1), limit: or(count, max) });
+const photosOf = (max) => object({ photos: list(photo, max, 'filename'), total: count, page: or(count, 1), limit: or(count, max), own: or(count), bundled_missing: or(count, 0) });
 
 /** Weg ohne Kennung im Pfad ({f}) -> Form der Antwort. Eine Route, die hier fehlt, liefert nichts, worauf die Oberfläche baut. */
 const SHAPES = {
   'GET /api/status': status,
+  'GET /api/panel': object({ state: one('ready', 'checking', 'confirm', 'choose', 'unsupported', 'no_hardware'), display_type: or(id, undefined) }),
+  'GET /api/leben': object({ zaehler: strikes, frueher: strikes, summe: strikes, seit: or(num(0, 5e9)), stunden: count, starts: count, display: or(id), prognose: forecast, sichern: object({ an: flag }) }),
   'GET /api/thumbs': thumbs,
   'GET /api/photos': (v, limit) => photosOf(limit)(v),
   'GET /api/albums': list(album, 2000, 'id'),
@@ -128,12 +165,35 @@ const SHAPES = {
   'PATCH /api/albums/{f}': album,
   'POST /api/show_now': object({ accepted: or(flag, true), starts_in_s: or(num(0, 3600), 0), takes_s: or(num(0, 300), 5) }),
 };
+Object.assign(SHAPES, {
+  'GET /api/prefs': prefs, 'PATCH /api/prefs': prefs, 'GET /settings': settings, 'POST /update_settings': facts,
+  'POST /api/designs': fullPage, 'GET /api/designs/{f}': fullPage, 'PUT /api/designs/{f}': fullPage, 'PATCH /api/designs/{f}': facts,
+  'POST /api/designs/{f}/duplicate': fullPage, 'GET /api/designs/{f}/history': versions, 'POST /api/designs/{f}/history/{f}/restore': facts,
+  'GET /api/designs/{f}/history/{f}': object({ saved_at: when, design: fullPage }),
+  'GET /api/gone-designs': list(object({ id, name, deleted_at: or(when) }, { rest: true }), 5000, 'id'), 'POST /api/gone-designs/{f}/restore': facts,
+  'GET /api/gone-templates': list(object({ id, name, deleted_at: or(when) }, { rest: true }), 5000, 'id'), 'POST /api/gone-templates/{f}/restore': facts,
+  'GET /api/templates/{f}': template, 'POST /api/templates': template, 'PATCH /api/templates/{f}': template, 'POST /api/templates/{f}/duplicate': template,
+  'GET /api/templates': both(tree(), (v) => (Array.isArray(v) ? list(template, 1000, 'id')(v) : object({ templates: list(template, 1000, 'id') }, { rest: true })(v))),
+  'POST /api/page-folders': object({ id, name }, { rest: true }), 'PATCH /api/page-folders/{f}': facts,
+  'POST /api/render': drawn, 'POST /api/widget_content': object({ content: or(text(20000), '') }), 'GET /api/widget_layouts/{f}': facts,
+  'GET /location_search': list(object({ name, lat: grad(90), lon: grad(180) }, { rest: true }), 50),
+  'GET /api/plan/history': versions, 'GET /api/plan/history/{f}': both(tree(), object({ plan }, { rest: true })),
+  'GET /api/photos/{f}/history': facts, 'GET /api/media/images': facts,
+  'GET /api/media/fonts': object({ fonts: list(both(tree(200), facts), 1000) }, { rest: true }),
+  'GET /api/device/energy': facts, 'PATCH /api/device/energy': facts, 'GET /api/device/storage': facts, 'GET /api/device/update': facts,
+  'POST /api/device/update/check': facts, 'POST /api/device/update/install': facts,
+});
+Object.assign(SHAPES, {
+  'POST /api/media/images/upload': facts, 'POST /api/trigger_refresh': facts, 'POST /api/clock/seconds': facts, 'DELETE /api/clock/seconds': facts,
+  'POST /api/pickups': facts,
+});
 SHAPES['DELETE /api/show_now'] = SHAPES['POST /api/show_now'];
 
+const pattern = (path) => path.replace(/^(\/api\/(?:photos|albums|designs|templates|gone-designs|gone-templates|page-folders|widget_layouts|plan\/history))\/(?!bulk$)[^/]+/, '$1/{f}').replace(/(\/history)\/(?!\{f\})[^/]+/, '$1/{f}');
 /** Antwort eines Rahmens in brauchbarer Form; wirft, wenn sie im Ganzen nicht passt. Unbekannte Wege ergeben null. */
 export function check(method, path, data) {
   const at = new URL(path, 'http://rahmen');
-  const shape = SHAPES[`${method} ${at.pathname}`] || SHAPES[`${method} ${at.pathname.replace(/^(\/api\/(?:photos|albums))\/[^/]+$/, '$1/{f}')}`];
+  const shape = SHAPES[`${method} ${at.pathname}`] || SHAPES[`${method} ${pattern(at.pathname)}`];
   if (!shape) return null;
   return shape(data, Math.min(500, Number(at.searchParams.get('limit')) || 500));
 }

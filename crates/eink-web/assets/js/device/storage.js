@@ -1,4 +1,5 @@
 // Speicher: was die Karte belegt und was Platz schafft. Gelöscht wird nur auf Wunsch.
+import { can } from '../core/basis.js';
 import { fill, h } from '../core/dom.js';
 import { api } from '../core/api.js';
 import { bytes, date, plural } from '../core/format.js';
@@ -71,18 +72,18 @@ export function storageBody({ signal }) {
     const share = Math.min(100, Math.max(1, Math.round(((s.total - s.free) / s.total) * 100)));
     const tips = [
       s.trash.files > 0 && h('div', { class: 'device-tipp' }, h('p', null, `Im Papierkorb liegen ${bytes(s.trash.bytes)}.`), button({ label: 'Papierkorb ansehen', href: '#fotos/papierkorb', small: true })),
-      s.safety.bytes > 1e6 && h('div', { class: 'device-tipp' }, h('p', null, 'Nach dem Einspielen einer Sicherung hebt der Rahmen den Stand davor auf.'), act('Stand davor löschen', 'Wird gelöscht', () => api.post('/api/device/storage/clear', { what: 'before_restore' }))),
-      s.cache.bytes > 5e6 && h('div', { class: 'device-tipp' }, h('p', null, `Der Zwischenspeicher (${bytes(s.cache.bytes)}) entsteht von selbst neu. Seiten laden danach einmal langsamer.`), act('Zwischenspeicher leeren', 'Wird geleert', () => api.post('/api/device/storage/clear', { what: 'cache' }))),
+      s.safety.bytes > 1e6 && can('POST /api/device/storage/clear') && h('div', { class: 'device-tipp' }, h('p', null, 'Nach dem Einspielen einer Sicherung hebt der Rahmen den Stand davor auf.'), act('Stand davor löschen', 'Wird gelöscht', () => api.post('/api/device/storage/clear', { what: 'before_restore' }))),
+      s.cache.bytes > 5e6 && can('POST /api/device/storage/clear') && h('div', { class: 'device-tipp' }, h('p', null, `Der Zwischenspeicher (${bytes(s.cache.bytes)}) entsteht von selbst neu. Seiten laden danach einmal langsamer.`), act('Zwischenspeicher leeren', 'Wird geleert', () => api.post('/api/device/storage/clear', { what: 'cache' }))),
     ];
     const log = h('div');
-    const more = button({ label: 'Tagesprotokoll zeigen', small: true, busy: 'Einen Moment', onClick: async () => { const rows = diaryRows(await api.get('/api/device/diary', { signal })); fill(log, rows.length ? h('ul', { class: 'device-protokoll' }, rows.map(([when, what]) => h('li', null, h('strong', null, when), h('span', null, what)))) : h('p', null, 'Noch keine Einträge.')); more.hidden = true; } });
+    const more = can('GET /api/device/diary') && button({ label: 'Tagesprotokoll zeigen', small: true, busy: 'Einen Moment', onClick: async () => { const rows = diaryRows(await api.get('/api/device/diary', { signal })); fill(log, rows.length ? h('ul', { class: 'device-protokoll' }, rows.map(([when, what]) => h('li', null, h('strong', null, when), h('span', null, what)))) : h('p', null, 'Noch keine Einträge.')); more.hidden = true; } });
     return h('div', { class: 'stapel' },
       LEVELS[s.level] && notice(LEVELS[s.level]),
       h('p', null, `${bytes(s.free)} von ${bytes(s.total)} sind frei.`),
       h('progress', { class: 'device-balken', max: 100, value: share, aria: { label: 'Belegter Speicher' } }),
       numbers(PARTS.map(([key, label]) => [label, s[key].files ? bytes(s[key].bytes) : 'leer'])),
       h('p', { class: 'feld__hinweis' }, 'Den Rest belegt das Betriebssystem. Fotos und frühere Fassungen löscht der Rahmen nie von selbst.'),
-      tips, s.optimize && h('h3', null, 'Fotos kleiner speichern'), photos(s.optimize), h('h3', null, 'Tagesprotokoll'), more, log);
+      tips, can('POST /api/device/storage/optimize') && [s.optimize && h('h3', null, 'Fotos kleiner speichern'), photos(s.optimize)], more && h('h3', null, 'Tagesprotokoll'), more, log);
   }
   reload();
   return area;

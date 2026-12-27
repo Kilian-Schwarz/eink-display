@@ -19,6 +19,8 @@ struct Way {
     /// Eine Station lag im Internet. Von da an bestimmt sie das Ziel.
     public: bool,
     https: bool,
+    /// Die Adresse kam von unterwegs: gar kein Weg ins Heimnetz.
+    away: bool,
 }
 
 thread_local! {
@@ -26,14 +28,17 @@ thread_local! {
     static WAY: RefCell<Way> = RefCell::default();
 }
 
-/// Vor jedem Abruf: Die nächste Adresse ist die eingetragene.
-pub(crate) fn begin() {
-    WAY.take();
+/// Vor jedem Abruf: Die nächste Adresse ist die eingetragene. `away`: Sie kam
+/// von unterwegs, siehe `eink_core::VON_UNTERWEGS`.
+pub(crate) fn begin(away: bool) {
+    WAY.set(Way { away, ..Way::default() });
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
     Home,
+    Away,
+    V6,
     Plain,
 }
 
@@ -41,6 +46,8 @@ impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Refused::Home => "Weiterleitung aus dem Internet ins Heimnetz abgelehnt",
+            Refused::Away => "von unterwegs eingetragene Adresse führt ins Heimnetz, abgelehnt",
+            Refused::V6 => "von unterwegs eingetragene Adresse gibt es nur über IPv6, das geht nur zu Hause eingetragen",
             Refused::Plain => "Weiterleitung von https auf unverschlüsseltes http abgelehnt",
         })
     }
@@ -62,8 +69,22 @@ impl<R: Resolver> Resolver for Guard<R> {
         if WAY.with_borrow(|w| w.https && !https) {
             return Err(ureq::Error::Other(Box::new(Refused::Plain)));
         }
-        let found = self.0.resolve(uri, config, timeout)?;
+        let mut found = self.0.resolve(uri, config, timeout)?;
         WAY.with_borrow_mut(|w| {
+            let ips = || found.iter().map(|a| a.ip());
+            if w.away && ips().any(is_home) {
+                return Err(ureq::Error::Other(Box::new(Refused::Away)));
+            }
+            if w.away {
+                // Geräte zu Hause haben oft auch öffentliche IPv6-Adressen, und
+                // an ihnen ist nicht zu erkennen, dass sie nebenan stehen.
+                let mut v4 = self.0.empty();
+                found.iter().filter(|a| a.is_ipv4()).for_each(|a| v4.push(*a));
+                if v4.is_empty() {
+                    return Err(ureq::Error::Other(Box::new(Refused::V6)));
+                }
+                found = v4;
+            }
             let ips = || found.iter().map(|a| a.ip());
             if w.start.is_empty() {
                 w.start = ips().collect();

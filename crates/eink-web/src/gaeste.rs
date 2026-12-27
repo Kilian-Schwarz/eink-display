@@ -46,6 +46,21 @@ struct Person {
     rolle: Rolle,
     #[serde(default)]
     passkeys: Vec<Passkey>,
+    /// Mehr Rechte, die der Server für sie gemeldet hat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wunsch: Option<Wunsch>,
+    /// Kam per Einladung dazu, und zu Hause hat das noch niemand gesehen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    neu: bool,
+}
+
+/// Gilt erst nach einem Ja zu Hause: Sonst machte ein übernommener Server jeden zum Besitzer.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Wunsch {
+    rolle: Rolle,
+    /// Schon abgelehnt. Der Server meldet Rollen bei jedem Verbinden neu, gefragt wird nur einmal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    nein: bool,
 }
 
 /// `id` ist die Prüfsumme der Sitzung: Wer die Datei liest, kommt damit nicht hinein.
@@ -189,6 +204,10 @@ pub struct PersonZeile {
     pub person: String,
     pub name: String,
     pub rolle: Rolle,
+    /// Soll mehr dürfen und wartet auf ein Ja.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wunsch: Option<Rolle>,
+    pub neu: bool,
     pub geraete: Vec<GeraetZeile>,
 }
 
@@ -250,6 +269,9 @@ impl Gaeste {
                     name: v.name.clone(),
                     rolle: if art == Art::Neu { Rolle::Besitzer } else { Rolle::Mitglied },
                     passkeys: v.passkeys.clone(),
+                    wunsch: None,
+                    // Dazu hat eben jemand zu Hause Ja gesagt.
+                    neu: false,
                 }),
             }
             if !d.anmelden(v, &token, now, synced) {
@@ -337,9 +359,9 @@ impl Gaeste {
             (Some(_), _) => return nur(Ergebnis::Falsch),
             // Sonst gäbe sich ein Gast als jemand aus, der mehr darf. `Rolle` beginnt beim Besitzer.
             (None, Some(b)) if b.rolle < e.rolle => return nur(Ergebnis::Falsch),
-            (None, Some(b)) => (b.name, b.passkeys, b.rolle) = (wer.name.clone(), wer.passkeys.clone(), e.rolle),
+            (None, Some(b)) => (b.name, b.passkeys, b.rolle, b.wunsch) = (wer.name.clone(), wer.passkeys.clone(), e.rolle, None),
             (None, None) if voll => return nur(Ergebnis::Nein),
-            (None, None) => new.personen.push(Person { person: wer.person.clone(), name: wer.name.clone(), rolle: e.rolle, passkeys: wer.passkeys.clone() }),
+            (None, None) => new.personen.push(Person { person: wer.person.clone(), name: wer.name.clone(), rolle: e.rolle, passkeys: wer.passkeys.clone(), wunsch: None, neu: true }),
         }
         let token = new_token()?;
         if !new.anmelden(&wer, &token, now, synced) {
@@ -352,16 +374,16 @@ impl Gaeste {
         Ok(Entscheidung { ergebnis: Ergebnis::Ja, sitzung: Some(token), beleg: Some(beleg) })
     }
 
-    /// Rolle der Person hinter einer Sitzung. Verlängert sie wie zu Hause bei
+    /// Kennung und Rolle der Person hinter einer Sitzung. Verlängert sie wie zu Hause bei
     /// Gebrauch, höchstens einmal je Woche und nur mit bekannter Uhrzeit.
-    pub fn wer(&self, token: &str, now: Timestamp, synced: bool) -> Option<Rolle> {
+    pub fn person(&self, token: &str, now: Timestamp, synced: bool) -> Option<(String, Rolle)> {
         let now = seconds(now);
         let id = digest(token);
         let mut live = lock(&self.live);
         let s = live.sitzungen.iter().position(|s| s.id == id && (s.undated || s.expires > now))?;
-        let rolle = {
+        let wer = {
             let person = &live.sitzungen[s].person;
-            live.personen.iter().find(|p| &p.person == person)?.rolle
+            live.personen.iter().find(|p| &p.person == person).map(|p| (p.person.clone(), p.rolle))?
         };
         let sitzung = &mut live.sitzungen[s];
         let due = now + SESSION_S >= sitzung.expires + RENEW_S || sitzung.expires > now + SESSION_S + RENEW_S;
@@ -371,7 +393,7 @@ impl Gaeste {
                 log::warn!("{FILE} nicht gespeichert: {e}");
             }
         }
-        Some(rolle)
+        Some(wer)
     }
 
     pub fn personen(&self) -> Vec<PersonZeile> {
@@ -380,7 +402,7 @@ impl Gaeste {
             let own = live.sitzungen.iter().filter(|s| s.person == person);
             own.map(|s| GeraetZeile { id: kurz(&s.id).into(), geraet: s.geraet.clone() }).collect()
         };
-        let row = |p: &Person| PersonZeile { person: p.person.clone(), name: p.name.clone(), rolle: p.rolle, geraete: geraete(&p.person) };
+        let row = |p: &Person| PersonZeile { person: p.person.clone(), name: p.name.clone(), rolle: p.rolle, wunsch: p.wunsch.filter(|w| !w.nein).map(|w| w.rolle), neu: p.neu, geraete: geraete(&p.person) };
         live.personen.iter().map(row).collect()
     }
 
@@ -427,16 +449,44 @@ impl Gaeste {
         Ok(true)
     }
 
+    /// Was der Server meldet. Weniger Rechte gelten sofort, mehr erst nach [`Gaeste::wunsch`].
     pub fn rolle(&self, person: &str, rolle: Rolle) -> io::Result<bool> {
-        let known = lock(&self.live).personen.iter().any(|p| p.person == person && p.rolle != rolle);
-        if known {
+        let Some((jetzt, wunsch)) = lock(&self.live).personen.iter().find(|p| p.person == person).map(|p| (p.rolle, p.wunsch)) else { return Ok(false) };
+        // `Rolle` beginnt beim Besitzer.
+        if rolle < jetzt {
+            if wunsch.is_none_or(|w| w.rolle != rolle) {
+                self.change(|d| d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| p.wunsch = Some(Wunsch { rolle, nein: false })))?;
+            }
+        } else if rolle != jetzt || wunsch.is_some() {
             self.change(|d| {
-                d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| p.rolle = rolle);
+                d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| (p.rolle, p.wunsch) = (p.rolle.max(rolle), None));
                 // Andere einladen darf nur, wer Besitzer ist. Das eigene neue Gerät bleibt.
                 d.einladungen.retain(|e| e.von != person || e.person.is_some() || rolle == Rolle::Besitzer);
             })?;
         }
-        Ok(known)
+        Ok(true)
+    }
+
+    /// Zu Hause hat jemand die neue Person gesehen. Mehrfach unschädlich.
+    pub fn gesehen(&self, person: &str) -> io::Result<()> {
+        if !lock(&self.live).personen.iter().any(|p| p.person == person && p.neu) {
+            return Ok(());
+        }
+        self.change(|d| d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| p.neu = false))
+    }
+
+    /// Ja oder Nein zu Hause. `rolle`: was dort stand; inzwischen anderes gilt nicht. `false`: vorbei.
+    pub fn wunsch(&self, person: &str, rolle: Rolle, ja: bool) -> io::Result<bool> {
+        let offen = Some(Wunsch { rolle, nein: false });
+        self.change(|d| {
+            let Some(p) = d.personen.iter_mut().find(|p| p.person == person && p.wunsch == offen) else { return false };
+            if ja {
+                (p.rolle, p.wunsch) = (rolle, None);
+            } else {
+                p.wunsch = Some(Wunsch { rolle, nein: true });
+            }
+            true
+        })
     }
 
     pub fn alle_entfernen(&self) -> io::Result<()> {

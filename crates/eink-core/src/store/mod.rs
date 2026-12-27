@@ -1,6 +1,7 @@
 //! Einziger Zugang zu `data/`. Kleine Dateien liegen zusätzlich im Speicher;
 //! je Ordner darf es deshalb nur einen Prozess mit einem [`Store`] geben.
 
+mod bundled;
 mod designs;
 mod diary;
 mod doc;
@@ -32,6 +33,7 @@ use crate::leben::{leer, Frueher, Leben};
 use crate::wear::Wear;
 
 use designs::Designs;
+pub use bundled::{is_bundled, BUNDLED_ALBUM};
 pub use designs::{DesignCard, DesignPatch, GonePage, HistorySnapshot};
 pub use diary::{Diary, DiaryEvent};
 use doc::Doc;

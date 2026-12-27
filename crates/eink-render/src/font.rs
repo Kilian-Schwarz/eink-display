@@ -89,6 +89,7 @@ pub struct Run {
 }
 
 /// Ein Zeichen vor dem Runden auf ganze Pixel.
+#[derive(Clone)]
 struct Shaped {
     face: FaceId,
     id: u16,
@@ -119,7 +120,20 @@ pub struct Fonts<'a> {
     shaper: ShapeContext,
     ems: HashMap<FaceId, HashMap<String, f32>>,
     heights: HashMap<FaceId, (f32, f32)>,
+    /// Was an Arbeit noch übrig ist, siehe [`Fonts::begin`].
+    left: u64,
+    /// Gefundener Ersatz für fehlende Zeichen.
+    others: HashMap<(FaceId, u32, String), Vec<Shaped>>,
 }
+
+/// Arbeit je Bild und je Element, etwa in gesetzten Zeichen. Gezählt statt
+/// gestoppt: Dieselbe Seite sieht damit auf jedem Rahmen gleich aus. Die
+/// aufwendigste Vorlage braucht weniger als die Hälfte, siehe `tests/last.rs`.
+pub const WORK_PAGE: u64 = 500_000;
+pub const WORK_ELEMENT: u64 = 300_000;
+
+const NEW_SIZE: u64 = 400;
+const NEW_GLYPH: u64 = 100;
 
 impl<'a> Fonts<'a> {
     pub fn new(media: &'a dyn MediaView) -> Self {
@@ -131,7 +145,34 @@ impl<'a> Fonts<'a> {
             shaper: ShapeContext::new(),
             ems: HashMap::new(),
             heights: HashMap::new(),
+            left: u64::MAX,
+            others: HashMap::new(),
         }
+    }
+
+    /// Ab hier darf so viel gearbeitet werden. Danach ist alles leer, und wer
+    /// sucht, ist sofort fertig; [`Fonts::spent`] sagt es.
+    pub fn begin(&mut self, work: u64) {
+        self.left = work;
+    }
+
+    pub fn left(&self) -> u64 {
+        self.left
+    }
+
+    /// Wie [`Fonts::pay`] für bearbeitete Bildpunkte.
+    pub fn pay_pixels(&mut self, pixels: u64) -> bool {
+        self.pay(pixels / 128 + 1)
+    }
+
+    pub fn spent(&self) -> bool {
+        self.left == 0
+    }
+
+    /// Zieht Arbeit ab; `false`, sobald nichts mehr übrig ist.
+    pub fn pay(&mut self, work: u64) -> bool {
+        self.left = self.left.saturating_sub(work);
+        self.left > 0
     }
 
     pub fn face(&mut self, family: &str, bold: bool, italic: bool) -> FaceId {
@@ -189,9 +230,15 @@ impl<'a> Fonts<'a> {
     /// Breite in Schriftgrößen, ungerundet und ohne Zeichen zu bauen.
     pub fn em(&mut self, face: FaceId, text: &str) -> f32 {
         if let Some(&w) = self.ems.get(&face).and_then(|m| m.get(text)) {
-            return w;
+            return if self.pay(2) { w } else { 0.0 };
+        }
+        if !self.pay(8 + text.len() as u64) {
+            return 0.0;
         }
         let width: f32 = self.shape(face, 100.0, text).iter().map(|g| g.advance).sum();
+        if self.spent() {
+            return 0.0;
+        }
         let bold = if self.faces[face.0].embolden { 0.05 * text.chars().count() as f32 } else { 0.0 };
         let width = width / 100.0 + bold;
         self.ems.entry(face).or_default().insert(text.into(), width);
@@ -212,13 +259,19 @@ impl<'a> Fonts<'a> {
             down = down.max(b.top + b.height as i32);
         }
         let h = (up as f32 / SIZE as f32, down as f32 / SIZE as f32);
-        self.heights.insert(face, h);
+        // Ohne Arbeit gemessen gälte 0 auch für das nächste Element.
+        if !self.spent() {
+            self.heights.insert(face, h);
+        }
         h
     }
 
     /// Setzt eine Zeile. Zeichen, die der Schrift fehlen, kommen aus einer
     /// anderen; keines verschwindet ohne Spur.
     pub fn run(&mut self, face: FaceId, size: u32, text: &str) -> Run {
+        if !self.pay(8 + text.len() as u64) {
+            return Run::default();
+        }
         let set = self.shape(face, size as f32, text);
         let mut run = Run { glyphs: Vec::with_capacity(set.len()), width: 0 };
         for (i, g) in set.iter().enumerate() {
@@ -235,7 +288,18 @@ impl<'a> Fonts<'a> {
     fn shape(&mut self, face: FaceId, size: f32, text: &str) -> Vec<Shaped> {
         let (mut set, gaps) = self.shape_in(face, size, text);
         for (at, source) in gaps.into_iter().rev() {
-            let other = self.stand_in(face, size, &text[source]);
+            let key = (face, size.to_bits(), text[source].to_string());
+            let old = self.others.get(&key).cloned();
+            let other = match old {
+                Some(o) => o,
+                // Bis zu fünf Versuche.
+                None if !self.pay(120) => return Vec::new(),
+                None => {
+                    let o = self.stand_in(face, size, &key.2);
+                    self.others.insert(key, o.clone());
+                    o
+                }
+            };
             set.splice(at..at, other);
         }
         set
@@ -304,6 +368,12 @@ impl<'a> Fonts<'a> {
         if let Some(&a) = self.scaled.get(&(face, size)).and_then(|s| s.advances.get(&id)) {
             return a;
         }
+        // Ausrichten ist teuer, eine neue Größe erst recht. Gezählt auch, wenn
+        // die Laufweite von einem früheren Bild noch da ist.
+        let new = !self.scaled.contains_key(&(face, size));
+        if !self.pay(if new { NEW_SIZE } else { NEW_GLYPH }) {
+            return 0;
+        }
         let key = self.key(face, size, id);
         let old = key.and_then(|k| kept(|c| c.advances.get(&k).copied()));
         let advance = old.unwrap_or_else(|| {
@@ -329,6 +399,10 @@ impl<'a> Fonts<'a> {
         let at = (id, hard);
         if let Some(b) = self.scaled.get(&(face, size)).and_then(|s| s.bitmaps.get(&at)) {
             return b.clone();
+        }
+        // Gezählt auch, wenn das Zeichen von einem früheren Bild noch da ist.
+        if !self.pay(32 + u64::from(size) * u64::from(size) / 32) {
+            return Arc::default();
         }
         let key = self.key(face, size, id).map(|k| (k, hard));
         let old = key.and_then(|k| kept(|c| c.bitmaps.get(&k).cloned()));
@@ -371,7 +445,10 @@ impl<'a> Fonts<'a> {
     }
 
     /// Umriss ohne Rasterausrichtung, für frei gedrehten Text.
-    pub fn free_outline(&self, face: FaceId, size: u32, id: u16) -> Option<Path> {
+    pub fn free_outline(&mut self, face: FaceId, size: u32, id: u16) -> Option<Path> {
+        if !self.pay(NEW_GLYPH + u64::from(size) * u64::from(size) / 32) {
+            return None;
+        }
         let f = &self.faces[face.0];
         let path = outline(f, size, id, None).0?;
         if !f.embolden {

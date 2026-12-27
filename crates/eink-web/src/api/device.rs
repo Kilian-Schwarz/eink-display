@@ -52,7 +52,7 @@ pub async fn setup_status(State(ctx): State<Ctx>) -> ApiResult {
             && !raw.setup_completed
             && untouched(&raw)
             && store.is_pristine()
-            && store.images().is_empty()
+            && store.images().iter().all(|m| eink_core::is_bundled(&m.filename))
             && store.fonts().is_empty();
         (password, raw.setup_completed, fresh)
     })

@@ -18,9 +18,15 @@ let timer = null;
 let asking = null;
 let misses = 0;
 let pause = 0;
+/** So viele Namen, wie in eine Adresse passen: Zu lange weist der Server unterwegs ab. Der Rest kommt beim nächsten Mal. */
+export function wanted(names) {
+  const some = names.slice(0, 40);
+  while (some.length > 1 && encodeURIComponent(JSON.stringify(some)).length > 3000) some.pop();
+  return encodeURIComponent(JSON.stringify(some));
+}
 /** Fragt nach dem Stand. want: Seiten, die der Rahmen vorziehen soll. */
 function ask(want) {
-  asking ||= api.get(`/api/thumbs?want=${encodeURIComponent(JSON.stringify(want.slice(0, 40)))}`).then(({ items }) => {
+  asking ||= api.get(`/api/thumbs?want=${wanted(want)}`).then(({ items }) => {
     known.clear();
     for (const [name, item] of Object.entries(items)) known.set(name, item);
     try { localStorage.setItem(STORE, JSON.stringify(Object.fromEntries([...known].map(([k, x]) => [k, x.v])))); } catch { /* voll oder gesperrt */ }

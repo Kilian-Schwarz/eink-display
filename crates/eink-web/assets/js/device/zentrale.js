@@ -23,7 +23,8 @@ const EVENTS = { start: 'Gestartet', update_gelungen: 'Neue Version installiert'
 const SUMMARY = { connected: 'Verbunden', connecting: 'Verbindet sich', vorraum: 'Wird eingerichtet', waiting: 'Gerade nicht verbunden', refused: 'Gerade nicht möglich', falsch: 'Nicht verbunden, zu deiner Sicherheit', unbekannt: 'Neu einrichten' };
 
 /** Zeile unter der Überschrift des Abschnitts. */
-export const summaryOf = (s) => (s.frage ? 'Jemand wartet auf deine Antwort' : s.an ? SUMMARY[s.zustand] || 'Eingeschaltet' : s.umstieg ? 'Einmal neu einrichten' : s.personen.length ? 'Ausgeschaltet' : 'Noch nicht eingerichtet');
+export const summaryOf = (s) => (s.frage ? 'Jemand wartet auf deine Antwort' : s.personen.some((p) => p.neu) ? 'Jemand Neues hat Zugang' : s.an ? SUMMARY[s.zustand] || 'Eingeschaltet' : s.umstieg ? 'Einmal neu einrichten' : s.personen.length ? 'Ausgeschaltet' : 'Noch nicht eingerichtet');
+const MEHR = { besitzer: 'Von unterwegs alles ändern, andere einladen, Updates starten und den Rahmen neu starten. Erlaube es nur, wenn ihr das so eingestellt habt.', mitglied: 'Von unterwegs Fotos, Seiten und Einstellungen ändern. Erlaube es nur, wenn ihr das so eingestellt habt.' };
 /** Ja oder Nein zu Anfrage nr; liefert den neuen Stand. Der Haken zählt nur beim Ja. */
 export const answerTo = (nr, ja, sichern, signal) => api.post(`${PATH}/antwort`, { nr, ja, sichern: ja && sichern }, { signal });
 /** Wer fragt, was das Ja bewirkt und die zwei Knöpfe. Dieselbe Frage steht auf der Startseite. */
@@ -151,6 +152,8 @@ export function zentraleBody({ signal, summary }) {
   const remove = (title, text, path) => confirmDialog({ title, text, confirm: 'Entfernen', busy: 'Wird entfernt', danger: true, onConfirm: () => act(() => api.delete(path, { signal })) });
   const personRow = (p, last) => h('div', { class: 'device-lost' },
     h('p', null, h('strong', null, p.name), p.rolle === 'gast' && ' (darf nur ansehen)'),
+    p.neu && notice({ kind: 'info', title: `${p.name} ist neu`, text: `Kam über eine Einladung dazu, ohne Frage hier zu Hause. Kennst du ${p.name} nicht, entferne den Zugang.`, actions: button({ label: 'Kenne ich', small: true, busy: 'Einen Moment', onClick: () => act(() => api.post(`${PATH}/personen/${p.person}/gesehen`, {}, { signal })) }) }),
+    p.wunsch && notice({ kind: 'info', title: `${p.name} soll mehr dürfen`, text: MEHR[p.wunsch] || '', actions: buttonRow(...[true, false].map((ja) => button({ label: ja ? 'Erlauben' : 'Ablehnen', small: true, busy: 'Einen Moment', onClick: () => act(() => api.post(`${PATH}/personen/${p.person}/rolle`, { rolle: p.wunsch, ja }, { signal })) }))) }),
     p.geraete.map((g) => h('div', { class: 'device-codezeile' }, h('p', null, g.geraet),
       button({ label: 'Gerät abmelden', small: true, onClick: () => { remove(`${g.geraet} abmelden?`, `Auf diesem Gerät kommt ${p.name} von unterwegs nicht mehr an den Rahmen. Mit einem neuen Link geht es wieder.`, `${PATH}/geraete/${g.id}`); } }))),
     !p.geraete.length && h('p', { class: 'feld__hinweis' }, 'Gerade ist kein Gerät verbunden.'),

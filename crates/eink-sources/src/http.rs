@@ -91,6 +91,8 @@ pub(crate) struct Request<'a> {
     /// Keine Weiterleitung: Die Anfrage erreicht nur den
     /// eingestellten Rechner.
     pub pinned: bool,
+    /// Von unterwegs eingetragen: nur öffentliche Ziele.
+    pub away: bool,
 }
 
 pub(crate) struct Body {
@@ -149,7 +151,7 @@ impl Http {
         r: &Request<'_>,
         json: Option<&[u8]>,
     ) -> Result<impl Read, (FetchError, String)> {
-        way::begin();
+        way::begin(r.away);
         let auth = r.bearer.map(|t| format!("Bearer {t}")).unwrap_or_default();
         let response = match json {
             None => self
@@ -185,7 +187,7 @@ impl Http {
     }
 
     fn send(&self, r: &Request<'_>) -> Result<Body, (FetchError, String)> {
-        way::begin();
+        way::begin(r.away);
         let mut request = self.agent.get(r.url);
         if let Some(token) = r.bearer {
             request = request.header("Authorization", format!("Bearer {token}"));
@@ -308,6 +310,12 @@ pub(crate) fn user_url(raw: &str) -> Result<String, FetchError> {
         }
     }
     Ok(url)
+}
+
+/// Ob die gespeicherte Adresse von unterwegs kam. Vor [`user_url`] fragen, das
+/// den Zusatz abschneidet.
+pub(crate) fn from_away(raw: &str) -> bool {
+    raw.trim().ends_with(eink_core::VON_UNTERWEGS)
 }
 
 /// `https://rechner:port` ohne Anmeldedaten, Pfad und Parameter.

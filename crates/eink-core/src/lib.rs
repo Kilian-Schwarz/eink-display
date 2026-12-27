@@ -53,6 +53,7 @@ pub use settings::{DisplayProfile, HassConfig, PanelChoice, Place, Prefs, Settin
 pub use source::*;
 pub use ticks::{ClockTicks, SecondsFor, SecondsWish, TickOption};
 pub use zentrale::*;
+pub use store::{is_bundled, BUNDLED_ALBUM};
 pub use store::{OwnTemplate, TemplatePatch, OWN_TEMPLATE, Added, DesignCard, DesignPatch, Diary, DiaryEvent, GonePage, HistoryEntry, HistoryPage, HistorySnapshot, PhotoUses, Share, Storage, StorageLevel, PageBook, PageFolder, Local, LocalBlob, Put, State, Store, StoreError, TempUpload};
 pub use view::*;
 pub use wear::{

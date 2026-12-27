@@ -22,7 +22,7 @@ fn name_required() -> ApiError {
     ApiError::old(StatusCode::BAD_REQUEST, "Name is required")
 }
 
-pub async fn list(State(ctx): State<Ctx>) -> ApiResult {
+pub async fn list(State(ctx): State<Ctx>, via: Option<axum::Extension<crate::away::Via>>) -> ApiResult {
     let book = ctx.app.store.page_book();
     let designs: Vec<Value> = ctx
         .app
@@ -33,6 +33,10 @@ pub async fn list(State(ctx): State<Ctx>) -> ApiResult {
             let folder = book.folder_of(&d.id);
             let mut card = json!(d);
             card["folder"] = json!(folder);
+            // Damit die Liste unterwegs sagt, was sich dort nicht öffnen lässt.
+            if via.is_some() && ctx.app.store.design(&d.id).map_or(true, |d| d.has_wifi_code()) {
+                card["nur_zuhause"] = json!(true);
+            }
             card
         })
         .collect();
@@ -229,8 +233,20 @@ fn not_in_trash(e: StoreError) -> ApiError {
 }
 
 /// Gelöschte Seiten, deren Fassungen noch da sind.
-pub async fn gone(State(ctx): State<Ctx>) -> ApiResult {
-    ok(&ctx.write(|s| Ok(s.gone_designs())).await?)
+pub async fn gone(State(ctx): State<Ctx>, via: Option<axum::Extension<crate::away::Via>>) -> ApiResult {
+    let fern = via.is_some();
+    let liste = ctx.write(move |s| {
+        let zeile = |g: eink_core::GonePage| {
+            let zu = fern && s.snapshot(&g.id, &g.last).map_or(true, |f| f.design.has_wifi_code());
+            let mut v = json!(g);
+            if zu {
+                v["nur_zuhause"] = json!(true);
+            }
+            v
+        };
+        Ok(s.gone_designs().into_iter().map(zeile).collect::<Vec<Value>>())
+    });
+    ok(&liste.await?)
 }
 
 pub async fn revive(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {

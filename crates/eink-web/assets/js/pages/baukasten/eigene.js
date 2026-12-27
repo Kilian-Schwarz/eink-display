@@ -1,4 +1,5 @@
 // "Meine Vorlagen" oben in der Galerie: ansehen, benennen, kopieren, ändern, löschen.
+import { can, remote } from '../../core/basis.js';
 import { api, isAborted, url } from '../../core/api.js';
 import { announce, fill, h } from '../../core/dom.js';
 import { form, textField } from '../../core/fields.js';
@@ -55,11 +56,11 @@ export function ownSection(ctx, { more, color, words, focus }) {
     const path = url`/api/templates/${t.id}`;
     const items = [
       { label: 'Umbenennen', icon: 'pencil', onSelect: act(async () => { if (await rename(t)) await load(t.id); }) },
-      { label: 'Gestaltung ändern', icon: 'layout-dashboard', onSelect: act(async () => { const full = await api.get(path, { signal }); const page = await api.post('/api/designs', { name: `Entwurf: ${t.name}`.slice(0, 80), canvas: full.canvas, elements: complete(full.elements) }); ctx.navigate(ctx.link('seiten', page.id, 'gestalten', { vorlage: t.id })); }) },
+      !remote && { label: 'Gestaltung ändern', icon: 'layout-dashboard', onSelect: act(async () => { const full = await api.get(path, { signal }); const page = await api.post('/api/designs', { name: `Entwurf: ${t.name}`.slice(0, 80), canvas: full.canvas, elements: complete(full.elements) }); ctx.navigate(ctx.link('seiten', page.id, 'gestalten', { vorlage: t.id })); }) },
       { label: 'Kopie anlegen', icon: 'copy', onSelect: act(async () => { const copy = await api.post(`${path}/duplicate`); await load(copy.id); announce('Kopie angelegt'); }) },
-      { label: 'Als Datei speichern', icon: 'download', onSelect: act(async () => { const { saveAsFile } = await import('../share.js'); await saveAsFile({ id: t.id, name: t.name }, { signal }); }) },
+      can('GET /api/designs/{id}/file') && { label: 'Als Datei speichern', icon: 'download', onSelect: act(async () => { const { saveAsFile } = await import('../share.js'); await saveAsFile({ id: t.id, name: t.name }, { signal }); }) },
       { label: 'Löschen', icon: 'trash-2', danger: true, onSelect: act(async () => { await api.delete(path); await load(); undoBar({ text: `Vorlage „${name}“ liegt im Papierkorb`, undo: async () => { await api.post(url`/api/gone-templates/${t.id}/restore`); if (!signal.aborted) await load(t.id); } }); }) },
-    ];
+    ].filter(Boolean);
     return h('li', { class: 'kachel pages-karte', data: { id: t.id } }, h('a', { class: 'kachel__knopf', href: ctx.link('seiten', 'neu', t.id, ...more) }, box, h('span', { class: 'kachel__titel' }, t.name), t.about && h('span', { class: 'kachel__zusatz' }, t.about)), h('div', { class: 'knopfreihe' }, menu({ label: `Mehr zu ${name}`, items, small: true })));
   };
   const draw = (change = {}) => {

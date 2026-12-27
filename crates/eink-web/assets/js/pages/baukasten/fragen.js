@@ -1,5 +1,7 @@
 // Fragen zu einer Seite als Formularteile. Antworten wirken sofort auf den Entwurf und die Vorschau.
-import { api } from '../../core/api.js';
+import { AT_HOME, isMark } from '../../core/marken.js';
+import { api, url } from '../../core/api.js';
+import { at } from '../../core/basis.js';
 import { fill, h } from '../../core/dom.js';
 import { checkField, choiceField, dateField, passwordField, selectField, switchField, textArea, textField } from '../../core/fields.js';
 import { pickupsRow } from '../tonnen.js';
@@ -41,7 +43,7 @@ export function questionField(q, { put, context, signal, redraw, moment, el = ()
     case 'photo': {
       const v = q.value; const slides = !!v.album;
       const kind = choiceField({ label: title === 'Fotos' ? 'Ein Foto oder wechselnde Fotos?' : title, value: slides ? 'slides' : 'one', options: [{ value: 'slides', label: 'Wechselnde Fotos' }, { value: 'one', label: 'Ein Foto' }], onChange: (x) => { put(x === 'slides' ? { album: 'alle', everyMinutes: 1440, order: 'shuffle', first: v.name || context.photos[0]?.filename || '' } : { name: v.first || context.photos[0]?.filename || '' }); redraw(); } });
-      if (!slides) return box(kind, h('div', { class: 'pages-foto' }, v.name && h('img', { src: `/api/media/images/thumb/${encodeURIComponent(v.name)}`, alt: '' }), h('span', null, v.name ? context.names[v.name] || 'Ausgewähltes Foto' : 'Noch kein Foto')), small(v.name ? 'Anderes Foto' : 'Foto aussuchen', async () => { const p = await choosePhoto(context); if (p) { put({ name: p.name }); redraw(); } }));
+      if (!slides) return box(kind, h('div', { class: 'pages-foto' }, v.name && h('img', { src: at(url`/api/media/images/thumb/${v.name}`), alt: '' }), h('span', null, v.name ? context.names[v.name] || 'Ausgewähltes Foto' : 'Noch kein Foto')), small(v.name ? 'Anderes Foto' : 'Foto aussuchen', async () => { const p = await choosePhoto(context); if (p) { put({ name: p.name }); redraw(); } }));
       const name = sourceName(v.album, context.albums) || 'Eigene Auswahl';
       return box(kind, row({ title: name, text: `${everyText(v.everyMinutes ?? 180)} ein neues, ${(ORDERS.find(([o]) => o === v.order)?.[1] || 'Gemischt').toLowerCase()}`, icon: 'images', end: small('Ändern', async () => { const made = await slideshowDialog({ title: 'Welche Fotos wechseln sich ab?', submit: 'Übernehmen', empty: true, value: { album: v.album, every: v.everyMinutes ?? EVERY[0][0], order: v.order || 'shuffle' } }); if (!made) return; if (made.albums) context.albums = made.albums; put({ album: made.album, everyMinutes: made.every, order: made.order, first: made.first || v.first || '' }); redraw(); }) }),
         !context.photos.length && h('p', { class: 'feld__hinweis' }, 'Auf dem Rahmen sind noch keine Fotos. Sobald du welche hinzufügst, erscheinen sie hier von selbst.'));
@@ -86,7 +88,8 @@ export function questionField(q, { put, context, signal, redraw, moment, el = ()
       draw(own);
       return box(selectField({ label: 'Welche Nachrichten?', value: own ? 'own' : q.value, options: [...(q.value ? [] : [{ value: '', label: 'Bitte wählen' }]), ...FEEDS.map(([label, value]) => ({ value, label })), { value: 'own', label: 'Eigene Adresse' }], onChange: (v) => { draw(v === 'own'); if (v && v !== 'own') put(v); } }), field);
     }
-    case 'hass': return box(q.ask && h('h3', null, q.ask), entityField({ value: q.value.entityId, mode: q.value.hassMode, signal, onChange: (v) => put({ ...q.value, entityId: v }) }));
+    case 'hass': if (isMark(q.value.entityId)) return box(q.ask && h('h3', null, q.ask), row({ title: 'Home Assistant', text: `${AT_HOME}, nur dort zu ändern`, icon: 'house' }));
+      return box(q.ask && h('h3', null, q.ask), entityField({ value: q.value.entityId, mode: q.value.hassMode, signal, onChange: (v) => put({ ...q.value, entityId: v }) }));
     case 'wifi': {
       const now = { ...q.value }; const send = () => put({ ...now });
       const word = passwordField({ label: 'Passwort des WLANs', autocomplete: 'off', optional: true, hint: 'Leer lassen, wenn das Netz offen ist. Wer das Display sieht, kann ins Netz: am besten das Gäste-WLAN nehmen.', onChange: (v) => { now.password = v; send(); } });

@@ -1,6 +1,7 @@
 // Bereich "Gerät": #geraet ist die Übersicht, #geraet/<abschnitt> zeigt einen Abschnitt (Schlüssel in NAMES).
 // Alles wird einmal gebaut und nur umgeschaltet: Der Entwurf gilt für alle Abschnitte, ein Wechsel fragt nicht nach.
 // Kommt die Seite über die Zentrale, fehlen die Abschnitte in HOME_ONLY; ihre Links führen zum Satz in der Übersicht.
+import { can, remote } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { api, ApiError, isAway } from '../core/api.js';
 import { emptyState, load, notice, row, saveBar, section, skeleton } from '../core/ui.js';
@@ -22,7 +23,7 @@ import { summaryOf, zentraleBody } from './zentrale.js';
 import { framesSection, loadFrames } from './frames.js';
 import { updateBody, backupBody, powerBody, resetBody } from './maintenance.js';
 
-const HOME_ONLY = ['wlan', 'passwort', 'unterwegs', 'zentrale', 'homeassistant', 'sicherung', 'zuruecksetzen'];
+const HOME_ONLY = ['wlan', 'passwort', 'unterwegs', 'zentrale', 'homeassistant', 'sicherung', 'zuruecksetzen', 'display', 'rahmen', 'schriften'];
 
 /** Fehlt ein Zusatz (nicht verwaltetes Gerät, ältere Version), bleibt nur sein Abschnitt weg. */
 const optional = (path, signal) => api.get(path, { signal }).catch((error) => {
@@ -64,9 +65,9 @@ export async function mount(root, ctx) {
       // 409 not_managed: Geräteverwaltung gibt es hier nicht.
       !outside && api.get('/api/device/wifi', { signal }).catch((e) => { if (e.code === 'not_managed') return false; if (e.kind === 'server' || e.kind === 'rejected') return null; throw e; }),
       optional('/api/panel', signal),
-      optional('/api/hass/config', signal),
+      can('GET /api/hass/config') && optional('/api/hass/config', signal),
       optional('/api/device/update', signal),
-      loadFrames(signal),
+      !outside && loadFrames(signal),
       !outside && optional('/api/device/hotspot', signal),
       !outside && optional('/api/auth/status', signal),
     ]);
@@ -119,8 +120,8 @@ export async function mount(root, ctx) {
         parts.get(id).addEventListener('toggle', (e) => { if (e.target === parts.get(id) && e.target.open) inner.start(); });
       };
 
-      const display = displaySection({ draft, found: panel, wear: status.wear, signal: ctx.signal, changed: (found) => { panel = found; state.update(status, found); paint(); } });
-      const off = onStatus((s) => { status = s; state.update(s, panel); ticking.update(s); display.update(s); paint(); });
+      const display = can('POST /api/panel/choose') && displaySection({ draft, found: panel, wear: status.wear, signal: ctx.signal, changed: (found) => { panel = found; state.update(status, found); paint(); } });
+      const off = onStatus((s) => { status = s; state.update(s, panel); ticking.update(s); if (display) display.update(s); paint(); });
       ctx.signal.addEventListener('abort', off);
       draft.onChange(paint);
       clearInterval(timer);
@@ -150,16 +151,17 @@ export async function mount(root, ctx) {
       part('ruhezeit', sleep);
       part('name', place);
       part('geburtstage', people);
-      part('display', display);
+      if (display) part('display', display);
       part('rahmen', others);
-      fold('schriften', 'Schriftdateien hochladen, ansehen und löschen', fontsBody(ctx.signal));
+      if (can('POST /api/media/fonts/upload')) fold('schriften', 'Schriftdateien hochladen, ansehen und löschen', fontsBody(ctx.signal));
       fold('speicher', '', storageBody({ signal: ctx.signal }));
       fold('energie', 'Stromverbrauch, Verlauf und Kosten, geschätzt', energyBody({ signal: ctx.signal, hass: !!hass?.configured }));
       if (update) fold('update', '', offline ? offlineNote('Neue Versionen kann der Rahmen gerade nicht laden.') : updateBody(update, draft, ctx.signal, (now) => { facts.update = now; paint(); api.get('/api/status').then(setStatus, () => {}); }));
-      if (managed) fold('neustart', 'Wenn etwas hängt oder der Rahmen umzieht', powerBody({ away, signal: ctx.signal }));
+      if (managed && can('POST /api/device/restart')) fold('neustart', 'Wenn etwas hängt oder der Rahmen umzieht', powerBody({ away, signal: ctx.signal }));
       fold('lizenzen', 'Fremde Programmteile, Schriften und Symbole', [
         h('p', null, 'Der Quelltext ist einsehbar. Privat darfst du das Programm nutzen und anpassen, geschäftlich nur nach Absprache (PolyForm Noncommercial 1.0.0). Copyright 2026 Kilian Schwarz.'),
-        h('p', null, h('a', { href: '/static/lizenzen.txt', target: '_blank', rel: 'noopener' }, 'Alle Lizenztexte ansehen'))]);
+        h('p', null, 'Die 16 mitgelieferten Landschaftsbilder wurden eigens für diesen Rahmen gezeichnet.'),
+        h('p', null, h('a', { href: remote ? '/static/portal/lizenzen.txt' : '/static/lizenzen.txt', target: '_blank', rel: 'noopener' }, 'Alle Lizenztexte ansehen'))]);
       if (!outside) {
         part('wlan', hotspot?.own ? hotspotSection({ state: hotspot, away, signal: ctx.signal })
           : h('div', { class: 'stapel' }, wifiSection(draft, { wifi: wifi || null, managed, away }), hotspot && hotspotSection({ state: hotspot, away, signal: ctx.signal })));
@@ -187,11 +189,11 @@ export async function mount(root, ctx) {
         small[id] = rows[id].querySelector('small');
         return rows[id];
       };
-      const atHome = outside && notice({ kind: 'info', text: 'Geht nur zu Hause: WLAN wechseln, Passwort ändern, Rahmen verbinden oder trennen, Home Assistant ändern, Sicherung, Zurücksetzen und Zugang von unterwegs einrichten.' });
+      const atHome = outside && notice({ kind: 'info', title: 'Nur zu Hause', text: 'WLAN, Passwort, Display, eigene Schriften, zweiter Rahmen, Home Assistant, Sicherung, Ausschalten und Zurücksetzen änderst du in deinem WLAN. So sperrst du dich von hier nicht aus.' });
       if (atHome) atHome.tabIndex = -1;
       const all = h('div', { class: 'device-uebersicht' },
         h('div', { class: 'stapel device-oben' }, ticking, alerts, atHome),
-        GROUPS.map(([title, ids]) => section({ title, children: h('div', { class: 'karte zeilenliste' }, ids.filter((id) => parts.has(id) || actions[id]).map(line)) })));
+        GROUPS.filter(([, ids]) => ids.some((id) => parts.has(id) || actions[id])).map(([title, ids]) => section({ title, children: h('div', { class: 'karte zeilenliste' }, ids.filter((id) => parts.has(id) || actions[id]).map(line)) })));
       const box = h('div', { class: 'device' }, all, [...parts.values()], saveBar(draft));
 
       let at = null; // gezeigter Abschnitt, '' ist die Übersicht

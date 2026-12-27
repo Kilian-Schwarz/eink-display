@@ -1,4 +1,5 @@
 // Häufiges: Ruhezeit, Name, Ort, WLAN. Alles in einem Entwurf mit einer Speicherleiste.
+import { remote } from '../core/basis.js';
 import { isOffline, offlineNote } from '../core/offline.js';
 import { h, fill } from '../core/dom.js';
 import { api, ApiError, query, reach } from '../core/api.js';
@@ -26,6 +27,8 @@ export const draftValue = (prefs, settings) => ({
 });
 
 /** Speichert nur Geändertes. Wirft, wenn etwas nicht passt. */
+/** Diese Angaben nimmt der Rahmen auch von unterwegs an. */
+export const FROM_AFAR = ['timezone', 'place', 'holiday_state', 'device_name'];
 export async function saveDraft(next, old) {
   if (next.sleep && (!next.sleep.from || !next.sleep.to || next.sleep.from === next.sleep.to)) throw new ApiError('rejected', 'Ruhezeit: Bitte gib zwei verschiedene Zeiten an.');
   const name = netName(next.device_name);
@@ -33,6 +36,8 @@ export async function saveDraft(next, old) {
   const patch = {};
   for (const key of ['place', 'timezone', 'holiday_state', 'fast_wifi', 'rotate180', 'panel_mode', 'auto_update', 'update_channel']) if (JSON.stringify(next[key]) !== JSON.stringify(old[key])) patch[key] = next[key];
   if (next.device_name !== old.device_name) patch.device_name = name;
+  // Unterwegs lehnt der Rahmen die ganze Anfrage ab, wenn etwas dabei ist, das nur zu Hause geht.
+  if (remote) for (const key of Object.keys(patch)) if (!FROM_AFAR.includes(key)) delete patch[key];
   if (Object.keys(patch).length) await api.patch('/api/prefs', patch);
   const settings = {};
   if (JSON.stringify(next.sleep) !== JSON.stringify(old.sleep)) Object.assign(settings, { sleep_start: next.sleep?.from || '', sleep_end: next.sleep?.to || '' });

@@ -1,5 +1,6 @@
 // Eine Seite als Daten: ändern, ohne etwas zu verlieren, das diese Oberfläche nicht kennt.
 // Alle Funktionen liefern Neues und lassen die Eingabe unberührt.
+import { isMark } from '../core/marken.js';
 import { memoriesOf } from '../diashow/erinnerungen.js';
 import { ELEMENTS, countsUp, kindOf } from './catalog.js';
 
@@ -105,10 +106,11 @@ export function placeState(el, place) {
   const p = el.properties || {};
   const has = p.latitude !== undefined && p.latitude !== '' && p.longitude !== undefined && p.longitude !== '';
   if (!has) return 'none';
+  if (isMark(p.latitude)) return place && (p.usePlace || p.locationName === place.name) ? 'frame' : 'own';
   return place && samePlace(p, place) ? 'frame' : 'own';
 }
 /** usePlace merkt dem Element an, dass es dem Rahmen folgt; die Koordinaten stehen für ältere Fassungen dabei. */
-export const followPlace = (el, place) => setProps(el, { latitude: place.lat, longitude: place.lon, locationName: place.name, usePlace: true });
+export const followPlace = (el, place) => (place.lat === undefined ? el : setProps(el, { latitude: place.lat, longitude: place.lon, locationName: place.name, usePlace: true })); // unterwegs ist vom Ort des Rahmens nur der Name bekannt
 export const ownPlace = (el, place) => setProps(el, { latitude: place.lat, longitude: place.lon, locationName: place.name, usePlace: undefined });
 /** Neuer Ort des Rahmens: Wer ihm bisher folgte oder noch keinen Ort hatte, zieht mit; bewusst Abweichendes bleibt. */
 export const movePlace = (elements, before, after) => elements.map((el) => (usesPlace(el) && !secondPlace(el) && (el.properties?.usePlace || placeState(el, before) !== 'own') ? followPlace(el, after) : el));
@@ -120,7 +122,7 @@ export function calendarsIn(designs) {
   for (const d of designs) for (const el of d.elements || []) {
     if (el.type === 'widget_pickups') continue; // Der Müllkalender ist keiner für eigene Termine.
     const list = Array.isArray(el.properties?.calendars) ? el.properties.calendars : [];
-    for (const link of [el.properties?.icalUrl, ...list.map((c) => c?.icalUrl), el.properties?.target?.icalUrl]) if (link && !found.has(link)) found.set(link, d.name);
+    for (const link of [el.properties?.icalUrl, ...list.map((c) => c?.icalUrl), el.properties?.target?.icalUrl]) if (link && !isMark(link) && !found.has(link)) found.set(link, d.name);
   }
   return [...found].map(([link, page]) => ({ url: link, page }));
 }

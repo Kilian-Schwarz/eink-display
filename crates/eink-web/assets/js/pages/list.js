@@ -1,5 +1,7 @@
 // Alle Seiten: ansehen, zeigen, umbenennen, kopieren, löschen.
-import { can, remote } from '../core/basis.js';
+import { EMPTIED, withoutMarks } from '../core/marken.js';
+import { HOME_PAGE } from './zuhause.js';
+import { can, mayChange, remote } from '../core/basis.js';
 import { api, url } from '../core/api.js';
 import { fill, h, icon } from '../core/dom.js';
 import { form, textField } from '../core/fields.js';
@@ -34,8 +36,9 @@ export async function copyPage(ctx, draft) {
   const { name, canvas, elements } = draft.value;
   const { id: from, folder } = draft.saved;
   // Der eigene Entwurf der Vorlage bleibt liegen, die Rückfrage beim Verlassen entscheidet darüber.
-  const copy = await api.post('/api/designs', { name: `Kopie von ${name}`.slice(0, 80), canvas, elements, folder: folder || undefined });
-  undoBar({ text: `Kopie von „${shorten(name, 30)}“ angelegt`, undo: async () => { await api.delete(url`/api/designs/${copy.id}`); ctx.navigate(ctx.link('seiten', from)); } });
+  const bare = withoutMarks(elements);
+  const copy = await api.post('/api/designs', { name: `Kopie von ${name}`.slice(0, 80), canvas, elements: bare.elements, folder: folder || undefined });
+  undoBar({ text: `Kopie von „${shorten(name, 30)}“ angelegt.${bare.emptied ? ` ${EMPTIED}` : ''}`, undo: async () => { await api.delete(url`/api/designs/${copy.id}`); ctx.navigate(ctx.link('seiten', from)); } });
   ctx.navigate(ctx.link('seiten', copy.id, ...ctx.route.path.slice(1, 2)));
 }
 export async function renamePage(design) {
@@ -97,7 +100,7 @@ export async function listView(root, ctx, folderId = null) {
     const folder = view?.folder;
     const add = button({ label: 'Neue Seite', icon: 'plus', kind: 'main', href: folderId ? ctx.link('seiten', 'neu', { ordner: folderId }) : ctx.link('seiten', 'neu') });
     const slides = button({ label: 'Neue Diashow', icon: 'images', onClick: async () => { const { slideshowPage } = await import('../diashow/launch.js'); await slideshowPage({ folder: folderId || undefined }); } });
-    if (remote) return ctx.setHeader({ title: folderId ? folder?.name || 'Ordner' : 'Seiten', back: folderId && { label: 'Alle Seiten', href: ctx.link('seiten') } });
+    if (!can('POST /api/designs')) return ctx.setHeader({ title: folderId ? folder?.name || 'Ordner' : 'Seiten', back: folderId && { label: 'Alle Seiten', href: ctx.link('seiten') } });
     if (!folderId) return ctx.setHeader({ title: 'Seiten', actions: [slides, button({ label: 'Neuer Ordner', icon: 'folder-plus', onClick: newFolder }), add] });
     ctx.setHeader({ title: folder ? folder.name : 'Ordner', back: { label: 'Alle Seiten', href: ctx.link('seiten') }, actions: folder && [
       menu({ label: 'Ordner ändern', items: [{ label: 'Ordner umbenennen', icon: 'pencil', onSelect: act(renameFolder) }, { label: 'Ordner löschen', icon: 'trash-2', onSelect: act(removeFolder) }] }), slides, add] });
@@ -112,18 +115,19 @@ export async function listView(root, ctx, folderId = null) {
 
   const cardFor = (design, queue) => {
     const open = ctx.link('seiten', design.id);
+    const edit = can('PUT /api/designs/{id}') && !design.nur_zuhause;
     const view = panelView({ alt: 'Vorschau', mode: 'thumb' });
     queue.add(view, { design: design.id });
     const onFrame = frame.status?.shown?.page?.design === design.id;
     const items = [
       { label: 'In Ordner legen', icon: 'folder', onSelect: act(() => sortIn([design.id])) },
-      { label: 'Frei gestalten', icon: 'layout-dashboard', onSelect: () => ctx.navigate(ctx.link('seiten', design.id, 'gestalten')) },
-      { label: 'Umbenennen', icon: 'pencil', onSelect: act(async () => { if (await renamePage(design)) await refresh(); }) },
-      { label: 'Kopie anlegen', icon: 'copy', onSelect: act(async () => { const copy = await api.post(url`/api/designs/${design.id}/duplicate`); focus = copy.id; await refresh(); }) },
-      !design.active && { label: 'Als Standardseite festlegen', icon: 'star', onSelect: act(async () => { const old = designs.find((d) => d.active); await api.post(url`/api/designs/${design.id}/activate`); await refresh(); say('success', `„${shorten(design.name, 40)}“ ist jetzt die Standardseite. Der Rahmen zeigt sie, wenn nichts anderes geplant ist.`); if (old) undoBar({ text: 'Standardseite geändert', undo: async () => { await api.post(url`/api/designs/${old.id}/activate`); fill(message); await refresh(); } }); }) },
-      { label: 'Als Vorlage speichern', icon: 'layout-dashboard', onSelect: act(async () => { const { templateNotice } = await import('./vorlage.js'); const [page, { names }] = await Promise.all([api.get(url`/api/designs/${design.id}`, { signal }), loadContext(signal)]); const done = await templateNotice(page, { names: { photos: names }, signal }); if (done) { fill(message, done); message.scrollIntoView({ block: 'nearest' }); } }) },
-      { label: 'Als Datei speichern', icon: 'download', onSelect: act(async () => { const { saveAsFile } = await import('./share.js'); await saveAsFile(design, { signal }); }) },
-      { label: 'Frühere Fassungen', icon: 'history', onSelect: () => ctx.navigate(ctx.link('seiten', design.id, 'verlauf')) },
+      edit && { label: 'Frei gestalten', icon: 'layout-dashboard', onSelect: () => ctx.navigate(ctx.link('seiten', design.id, 'gestalten')) },
+      edit && { label: 'Umbenennen', icon: 'pencil', onSelect: act(async () => { if (await renamePage(design)) await refresh(); }) },
+      edit && { label: 'Kopie anlegen', icon: 'copy', onSelect: act(async () => { const copy = await api.post(url`/api/designs/${design.id}/duplicate`); focus = copy.id; await refresh(); }) },
+      !design.active && can('POST /api/designs/{id}/activate') && { label: 'Als Standardseite festlegen', icon: 'star', onSelect: act(async () => { const old = designs.find((d) => d.active); await api.post(url`/api/designs/${design.id}/activate`); await refresh(); say('success', `„${shorten(design.name, 40)}“ ist jetzt die Standardseite. Der Rahmen zeigt sie, wenn nichts anderes geplant ist.`); if (old) undoBar({ text: 'Standardseite geändert', undo: async () => { await api.post(url`/api/designs/${old.id}/activate`); fill(message); await refresh(); } }); }) },
+      edit && { label: 'Als Vorlage speichern', icon: 'layout-dashboard', onSelect: act(async () => { const { templateNotice } = await import('./vorlage.js'); const [page, { names }] = await Promise.all([api.get(url`/api/designs/${design.id}`, { signal }), loadContext(signal)]); const done = await templateNotice(page, { names: { photos: names }, signal }); if (done) { fill(message, done); message.scrollIntoView({ block: 'nearest' }); } }) },
+      can('GET /api/designs/{id}/file') && { label: 'Als Datei speichern', icon: 'download', onSelect: act(async () => { const { saveAsFile } = await import('./share.js'); await saveAsFile(design, { signal }); }) },
+      edit && { label: 'Frühere Fassungen', icon: 'history', onSelect: () => ctx.navigate(ctx.link('seiten', design.id, 'verlauf')) },
       { label: 'Löschen', icon: 'trash-2', danger: true, onSelect: act(async () => { if (await deletePage(design, refresh)) await refresh(); }) },
     ].filter(Boolean);
     const inside = !folderId && folderOf(design, folders);
@@ -132,10 +136,10 @@ export async function listView(root, ctx, folderId = null) {
     // Ziehen auf einen Ordner geht nur zusätzlich, der Weg für alle ist das Menü.
     const drag = (e) => e.dataTransfer.setData('text/x-seiten', JSON.stringify(selection.has(design.id) ? [...selection] : [design.id]));
     return h('li', { class: 'pages-karte', data: { id: design.id }, on: { dragstart: drag } },
-      h(remote ? 'div' : 'a', { class: 'kachel__knopf', href: remote ? undefined : open, on: remote ? undefined : { click } }, h('span', { class: 'kachel__bild' }, view), h('span', { class: 'kachel__titel' }, design.name), h('span', { class: 'kachel__zusatz' }, inside ? `Im Ordner „${inside.name}“` : `Geändert ${dayTime(design.updated_at || design.created_at)}`)),
-      !remote && h('label', { class: 'kachel__wahl' }, h('input', { type: 'checkbox', aria: { label: `${design.name} auswählen` }, on: { change: (e) => pick(design.id, e.target.checked) } }), h('span', { aria: { hidden: 'true' } }, icon('check', { size: 18 }))),
+      h(edit ? 'a' : 'div', { class: 'kachel__knopf', href: edit ? open : undefined, on: edit ? { click } : undefined }, h('span', { class: 'kachel__bild' }, view), h('span', { class: 'kachel__titel' }, design.name), h('span', { class: 'kachel__zusatz' }, design.nur_zuhause ? HOME_PAGE : inside ? `Im Ordner „${inside.name}“` : `Geändert ${dayTime(design.updated_at || design.created_at)}`)),
+      can('POST /api/page-folders/move') && h('label', { class: 'kachel__wahl' }, h('input', { type: 'checkbox', aria: { label: `${design.name} auswählen` }, on: { change: (e) => pick(design.id, e.target.checked) } }), h('span', { aria: { hidden: 'true' } }, icon('check', { size: 18 }))),
       (onFrame || design.active) && h('span', { class: 'kachel__marken' }, onFrame && h('span', { class: 'marke' }, 'Jetzt auf dem Rahmen'), design.active && h('span', { class: 'marke' }, 'Standardseite')),
-      can('POST /api/show_now') && h('div', { class: 'knopfreihe' }, button({ label: 'Jetzt zeigen', icon: 'send', small: true, onClick: () => show(design) }), !remote && menu({ label: `Mehr zu ${shorten(design.name, 30)}`, items, small: true })));
+      can('POST /api/show_now') && h('div', { class: 'knopfreihe' }, button({ label: 'Jetzt zeigen', icon: 'send', small: true, onClick: () => show(design) }), can('DELETE /api/designs/{id}') && menu({ label: `Mehr zu ${shorten(design.name, 30)}`, items, small: true })));
   };
   const render = (a) => {
     designs = a.designs;
@@ -147,19 +151,19 @@ export async function listView(root, ctx, folderId = null) {
     for (const id of selection) if (!view.pages.some((p) => p.id === id)) selection.delete(id);
     const queue = previewQueue(signal, 'seiten-liste');
     if (view.missing) return emptyState({ icon: 'folder', title: 'Diesen Ordner gibt es nicht mehr', text: 'Seine Seiten sind noch da.', action: button({ label: 'Alle Seiten ansehen', kind: 'main', href: ctx.link('seiten') }) });
-    if (folderId && !view.pages.length) return emptyState({ icon: 'folder', title: 'Noch nichts in diesem Ordner', text: 'Leg hier eine neue Seite an. Vorhandene Seiten holst du unter „Alle Seiten“ mit „In Ordner legen“ her.', action: button({ label: 'Neue Seite', icon: 'plus', kind: 'main', href: ctx.link('seiten', 'neu', { ordner: folderId }) }) });
-    if (!folderId && !designs.length && !folders.length) return emptyState({ icon: 'layout-dashboard', title: 'Noch keine Seiten', text: 'Such dir eine Vorlage aus, zum Beispiel ein Foto mit Datum oder deinen Kalender.', action: buttonRow(button({ label: 'Vorlage aussuchen', kind: 'main', href: ctx.link('seiten', 'neu') }), button({ label: 'Papierkorb ansehen', icon: 'trash-2', href: '#fotos/papierkorb?von=seiten' })) });
+    if (folderId && !view.pages.length) return emptyState({ icon: 'folder', title: 'Noch nichts in diesem Ordner', text: !can('POST /api/designs') ? null : 'Leg hier eine neue Seite an. Vorhandene Seiten holst du unter „Alle Seiten“ mit „In Ordner legen“ her.', action: can('POST /api/designs') && button({ label: 'Neue Seite', icon: 'plus', kind: 'main', href: ctx.link('seiten', 'neu', { ordner: folderId }) }) });
+    if (!folderId && !designs.length && !folders.length) return emptyState({ icon: 'layout-dashboard', title: 'Noch keine Seiten', text: !can('POST /api/designs') ? 'Sobald es Seiten gibt, siehst du sie hier.' : 'Such dir eine Vorlage aus, zum Beispiel ein Foto mit Datum oder deinen Kalender.', action: can('POST /api/designs') && buttonRow(button({ label: 'Vorlage aussuchen', kind: 'main', href: ctx.link('seiten', 'neu') }), button({ label: 'Papierkorb ansehen', icon: 'trash-2', href: '#fotos/papierkorb?von=seiten' })) });
     const grid = view.pages.length && h('ul', { class: 'kacheln pages-liste', aria: { label: 'Seiten' } }, view.pages.map((d) => cardFor(d, queue)));
     queueMicrotask(mark);
     return h('div', { class: 'stapel' },
       view.tiles.length > 0 && h('ul', { class: 'kacheln pages-ordner', aria: { label: 'Ordner' } }, view.tiles.map((t) => folderTile(t, { href: ctx.link('seiten', 'ordner', t.id), queue, shownId, onDrop: (ids) => act(() => move(ids, t))() }))),
       view.tiles.length > 0 && grid && h('h2', null, 'Seiten ohne Ordner und im Einsatz'),
-      grid, remote && h('p', { class: 'hinweis' }, 'Seiten gestaltest du zu Hause, im WLAN des Rahmens.'), !remote && !folderId && buttonRow(connect('kalender', 'Kalender verbinden'), connect('muell', 'Müllabfuhr verbinden'), button({ label: 'Papierkorb', icon: 'trash-2', kind: 'quiet', href: '#fotos/papierkorb?von=seiten' })), bar.el);
+      grid, remote && mayChange() && !can('POST /api/designs') && h('p', { class: 'hinweis' }, 'Aktualisiere den Rahmen, dann kannst du Seiten auch von hier ändern.'), can('POST /api/designs') && !folderId && buttonRow(connect('kalender', 'Kalender verbinden'), connect('muell', 'Müllabfuhr verbinden'), button({ label: 'Papierkorb', icon: 'trash-2', kind: 'quiet', href: '#fotos/papierkorb?von=seiten' })), bar.el);
   };
   const refresh = () => load(area, async (s) => {
     const [{ designs: list }, all] = await Promise.all([api.get('/api/designs', { signal: s }), api.get('/api/page-folders', { signal: s })]);
     return { designs: list, folders: all };
-  }, { signal, keep: 'seiten', placeholder: () => skeleton('kacheln', 6), render }).then(() => { if (!focus) return; const card = area.querySelector(`.pages-karte[data-id="${CSS.escape(focus)}"]`); focus = null; card?.scrollIntoView({ block: 'center' }); card?.querySelector('a').focus({ preventScroll: true }); card?.classList.add('kachel--neu'); });
+  }, { signal, keep: 'seiten', placeholder: () => skeleton('kacheln', 6), render }).then(() => { if (!focus) return; const card = area.querySelector(`.pages-karte[data-id="${CSS.escape(focus)}"]`); focus = null; card?.scrollIntoView({ block: 'center' }); card?.querySelector('a')?.focus({ preventScroll: true }); card?.classList.add('kachel--neu'); });
   header();
   const stop = onStatus(() => {});
   signal.addEventListener('abort', stop);

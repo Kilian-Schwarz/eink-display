@@ -1,6 +1,7 @@
 // "Zustand": das Wichtigste zuerst, jedes Problem mit nächstem Schritt.
 import { h, fill } from '../core/dom.js';
 import { button, card, notice, row } from '../core/ui.js';
+import { can } from '../core/basis.js';
 import { dayTime } from '../core/format.js';
 import { freeSpace, panelName, signal, sourceProblem, uptime } from './text.js';
 
@@ -8,7 +9,7 @@ export function problems(s, found) {
   const list = [];
   const jump = (label, part) => button({ label, small: true, href: `#geraet/${part}` });
   if (found && found.state !== 'ready' && found.state !== 'checking') {
-    list.push(notice({ kind: 'warning', title: found.state === 'unsupported' ? 'Dieses Display wird nicht unterstützt' : found.state === 'no_hardware' ? 'Kein Display gefunden' : 'Das Display ist noch nicht eingerichtet', text: 'Solange bleibt das alte Bild stehen.', actions: jump('Zum Display', 'display') }));
+    list.push(notice({ kind: 'warning', title: found.state === 'unsupported' ? 'Dieses Display wird nicht unterstützt' : found.state === 'no_hardware' ? 'Kein Display gefunden' : 'Das Display ist noch nicht eingerichtet', text: `Solange bleibt das alte Bild stehen.${can('POST /api/panel/choose') ? '' : ' Einrichten kannst du es nur zu Hause.'}`, actions: can('POST /api/panel/choose') && jump('Zum Display', 'display') }));
   } else if (s.panel.state === 'error') {
     list.push(notice({ kind: 'error', title: 'Das Display antwortet nicht', text: 'Schalte den Rahmen aus und prüfe, ob das flache Kabel zum Display fest sitzt. Er versucht es auch von selbst noch einmal.' }));
   }

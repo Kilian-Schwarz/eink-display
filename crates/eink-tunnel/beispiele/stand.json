@@ -10,5 +10,6 @@
     "display": "epd7in5_V2", "zaehler": { "voll": 812, "grau": 240, "schnell": 0, "teil": 1930 },
     "stunden": 2104, "starts": 17, "grad": 48
   },
-  "diagnose_bis": 1790600000
+  "diagnose_bis": 1790600000,
+  "wege": 2
 }

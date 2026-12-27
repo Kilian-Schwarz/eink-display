@@ -879,6 +879,13 @@ impl Core {
             self.rested = false;
         }
 
+        // A new frame gets its pictures when it first has time to show them.
+        if self.screen.is_none() {
+            if let Err(err) = self.store.place_bundled_if_waiting(now) {
+                log::debug!("Mitgelieferte Bilder nicht abgelegt: {err:?}");
+            }
+        }
+
         // Was soll gezeigt werden?
         let plan = self.plan(synced);
         let active = self.store.active_id();

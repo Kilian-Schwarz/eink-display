@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::Store;
+use super::{is_bundled, Store};
 use crate::decode::{decode_image, Decoded};
 use crate::memories::Memories;
 use crate::photos::PhotoExtra;
@@ -22,8 +22,11 @@ impl Store {
                 None => return Vec::new(),
             }
         };
-        self.images()
+        let images = self.images();
+        let aside = members.is_none() && Store::bundled_step_aside(&book, &images);
+        images
             .into_iter()
+            .filter(|m| !(aside && is_bundled(&m.filename)))
             .filter(|m| members.is_none_or(|names| names.contains(&m.filename)))
             .filter_map(|m| {
                 let extra = book.photos.get(&m.filename);
@@ -50,6 +53,10 @@ impl Catalog for Store {
 
     fn album(&self, id: &str) -> Vec<PhotoKey> {
         self.album_photos(id)
+    }
+
+    fn idle_album(&self) -> bool {
+        self.bundled_idle()
     }
 
     fn photo_exists(&self, name: &str) -> bool {

@@ -38,10 +38,27 @@ impl MediaView for Nichts {
 /// Fassungen gibt es dort nie, Unbekanntes auch nicht.
 pub fn gesperrt(ctx: &Ctx, page: &str) -> bool {
     match page.split_once(':') {
-        Some(("design", id)) => ctx.app.store.design(id).map_or(true, |d| d.has_wifi_code()),
+        // Die Miniatur kann älter sein als die Seite, auch über einen Neustart.
+        Some(("design", id)) => ctx.app.store.design(id).map_or(true, |d| d.has_wifi_code()) || hatte_code(ctx, id),
         Some(("photo", _)) => false,
         _ => page != "builtin",
     }
+}
+
+/// Zeigte eine aufbewahrte Fassung den Zugang zum WLAN? Unlesbares zählt als ja.
+fn hatte_code(ctx: &Ctx, id: &str) -> bool {
+    let store = &ctx.app.store;
+    let erste = store.history_page(id, None, 1);
+    let stand = format!("{} {}", erste.total, erste.items.first().map_or("", |h| h.timestamp.as_str()));
+    if let Some((s, ja)) = crate::auth::lock(&ctx.hatte_code).get(id) {
+        if *s == stand {
+            return *ja;
+        }
+    }
+    let alle = store.history_page(id, None, usize::MAX).items;
+    let ja = alle.iter().any(|h| store.snapshot(id, &h.timestamp).map_or(true, |s| s.design.has_wifi_code()));
+    crate::auth::lock(&ctx.hatte_code).insert(id.into(), (stand, ja));
+    ja
 }
 
 pub fn bild() -> ApiResult<Vec<u8>> {

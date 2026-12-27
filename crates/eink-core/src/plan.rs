@@ -135,6 +135,10 @@ pub trait Catalog {
     fn photo_exists(&self, name: &str) -> bool {
         self.album(ALBUM_ALL).iter().any(|k| k.name == name)
     }
+    /// Without a default in the plan, show all photos instead of the empty page.
+    fn idle_album(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

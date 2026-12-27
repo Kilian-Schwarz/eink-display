@@ -10,7 +10,7 @@ use crate::canvas::{luma, Area, Canvas, Rgb, BLACK, THIN, WHITE};
 use crate::font::Fonts;
 use crate::icon::{self, Drawn, Icon};
 use crate::layout::{Mark, Placed};
-use crate::raster::{fill, Bitmap};
+use crate::raster::{fill, fill_seen, Bitmap};
 
 /// Drehpunkt eines Elements, links oben, und Winkel im Uhrzeigersinn.
 #[derive(Clone, Copy, Debug)]
@@ -90,6 +90,20 @@ impl Pivot {
         Area { x: self.x + x0, y: self.y + y0, w: x1 - x0, h: y1 - y0 }
     }
 
+    /// Wovon in Elementkoordinaten etwas im Bild liegen kann, mit Luft für den
+    /// Saum um Schrift.
+    pub fn window(&self, clip: Area) -> Area {
+        let clip = clip.grown(8);
+        let corners = [(0, 0), (clip.w, 0), (0, clip.h), (clip.w, clip.h)]
+            .map(|(x, y)| self.back((clip.x + x) as f32, (clip.y + y) as f32));
+        let xs = corners.map(|c| c.0);
+        let ys = corners.map(|c| c.1);
+        let low = |v: [f32; 4]| v.into_iter().fold(f32::MAX, f32::min).floor() as i32 - 2;
+        let high = |v: [f32; 4]| v.into_iter().fold(f32::MIN, f32::max).ceil() as i32 + 2;
+        let (x, y) = (low(xs), low(ys));
+        Area { x, y, w: high(xs) - x, h: high(ys) - y }
+    }
+
     /// Bitmap in Elementkoordinaten zu einer Bitmap um den Drehpunkt.
     fn turned(&self, b: &Bitmap, x: i32, y: i32) -> Bitmap {
         let moved = Bitmap { left: b.left + x, top: b.top + y, ..b.clone() };
@@ -163,11 +177,12 @@ pub fn shape(canvas: &mut Canvas, pivot: Pivot, (w, h): (i32, i32), spec: &Shape
         return;
     }
     let hard = canvas.hard_edges();
+    let seen = Some(canvas.clip().grown(8));
     let area = Area { x: 0, y: 0, w, h };
     let form = |a: Area, rx: f32, ry: f32| {
         rounded(a, rx, ry)
             .and_then(|p| p.transform(pivot.transform()))
-            .map_or_else(Bitmap::default, |p| fill(&p, hard))
+            .map_or_else(Bitmap::default, |p| fill_seen(&p, hard, seen))
     };
     if let Some(c) = spec.fill {
         if w.min(h) <= THIN {
@@ -236,30 +251,38 @@ impl Pen<'_, '_, '_> {
     pub fn draw(&mut self, placed: &Placed, dx: i32, dy: i32) {
         let ink = placed.ink;
         let region = self.pivot.bounds(Area { x: ink.x + dx, y: ink.y + dy, ..ink });
+        self.fonts.pay_pixels(region.intersect(self.canvas.clip()).pixels());
         if self.canvas.is_busy(region) {
             // Heller Saum um dunkle Schrift und umgekehrt.
             let around = if luma(self.color) < 128 { WHITE } else { BLACK };
-            self.each(placed, dx, dy, &mut |canvas, bitmap, x, y, size| {
-                let radius = (size as i32 / 14).clamp(1, 4);
+            let radius = |size: u32| (size as i32 / 14).clamp(1, 4);
+            let cost = |size| (2 * radius(size) as u64 + 1).pow(2) / 2;
+            self.each(placed, dx, dy, &cost, &mut |canvas, bitmap, x, y, size| {
+                let radius = radius(size);
                 canvas.clear_around(bitmap, x, y, radius, around);
             });
         }
         let color = self.color;
-        self.each(placed, dx, dy, &mut |canvas, bitmap, x, y, _| {
+        self.each(placed, dx, dy, &|_| 1, &mut |canvas, bitmap, x, y, _| {
             canvas.paint_ink(bitmap, x, y, color);
         });
         let Tints { header, accent, .. } = self.tints;
         if let Some(c) = header.filter(|c| *c != color) {
             let marks = placed.headings.iter().flat_map(|r| &placed.marks[r.clone()]);
             let marks = marks.filter(|m| matches!(m, Mark::Glyphs { .. })).cloned().collect();
-            self.each(&Placed { marks, ..Default::default() }, dx, dy, &mut |canvas, b, x, y, _| {
+            self.each(&Placed { marks, ..Default::default() }, dx, dy, &|_| 1, &mut |canvas, b, x, y, _| {
                 canvas.paint_ink(b, x, y, c);
             });
         }
         if let Some(c) = accent.filter(|c| *c != color) {
+            let window = self.pivot.window(self.canvas.clip());
             for mark in &placed.marks {
                 match mark {
-                    Mark::Rule(a) => self.tint(&block(a.w, a.h), a.x + dx, a.y + dy, c),
+                    Mark::Rule(a) => {
+                        let a = Area { x: a.x + dx, y: a.y + dy, ..*a }.intersect(window);
+                        self.tint(&block(a.w, a.h), a.x, a.y, c);
+                    }
+                    Mark::Bar { area, .. } if !self.fonts.pay_pixels(3 * area.pixels()) => {}
                     Mark::Bar { area, ratio } => {
                         let b = bar(area.w, area.h, *ratio, false);
                         self.tint(&b, area.x + dx, area.y + dy, c);
@@ -278,17 +301,35 @@ impl Pen<'_, '_, '_> {
         placed: &Placed,
         dx: i32,
         dy: i32,
+        // Aufwand je Bildpunkt.
+        cost: &dyn Fn(u32) -> u64,
         put: &mut dyn FnMut(&mut Canvas, &Bitmap, i32, i32, u32),
     ) {
         let pivot = self.pivot;
         let canvas = &mut *self.canvas;
-        let mut stamp = |b: &Bitmap, x: i32, y: i32, size: u32| {
-            if pivot.is_upright() {
-                put(canvas, b, pivot.x + x, pivot.y + y, size);
+        let clip = canvas.clip();
+        let window = pivot.window(clip);
+        // Was hier endet, liegt sicher neben dem Bild und kostet nichts.
+        let near = |x: i32, y: i32, reach: i32| {
+            !Area { x: x - reach, y: y - reach, w: 2 * reach, h: 2 * reach }.intersect(window).is_empty()
+        };
+        let cut = |a: Area| Area { x: a.x + dx, y: a.y + dy, ..a }.intersect(window);
+        let mut stamp = |fonts: &mut Fonts<'_>, b: &Bitmap, x: i32, y: i32, size: u32| {
+            let turned;
+            let (b, x, y) = if pivot.is_upright() {
+                (b, pivot.x + x, pivot.y + y)
             } else if x == TURNED {
-                put(canvas, b, pivot.x, pivot.y, size);
+                (b, pivot.x, pivot.y)
             } else {
-                put(canvas, &pivot.turned(b, x, y), pivot.x, pivot.y, size);
+                if !fonts.pay_pixels(4 * b.data.len() as u64) {
+                    return;
+                }
+                turned = pivot.turned(b, x, y);
+                (&turned, pivot.x, pivot.y)
+            };
+            let seen = canvas.seen(b, x, y, 4).pixels();
+            if seen > 0 && fonts.pay_pixels(seen * cost(size)) {
+                put(canvas, b, x, y, size);
             }
         };
         let here = Pivot { x: 0, y: 0, ..pivot }.transform();
@@ -297,44 +338,66 @@ impl Pen<'_, '_, '_> {
             match mark {
                 Mark::Glyphs { x, y, size, run, .. } => {
                     let (x, y) = (x + dx, y + dy);
+                    let reach = (*size as i32).saturating_mul(7).min(1 << 20) + 8;
                     for &(face, id, at) in &run.glyphs {
+                        if !near(x + at, y, reach) {
+                            continue;
+                        }
+                        if self.fonts.spent() {
+                            return;
+                        }
                         if pivot.is_free() {
                             // Schräg hilft kein Pixelraster, also aus dem Umriss.
                             let to = here.pre_translate((x + at) as f32, y as f32);
                             let path = self.fonts.free_outline(face, *size, id);
                             if let Some(p) = path.and_then(|p| p.transform(to)) {
-                                stamp(&fill(&p, self.hard), TURNED, 0, *size);
+                                let seen = Area { x: clip.x - pivot.x, y: clip.y - pivot.y, ..clip };
+                                let b = fill_seen(&p, self.hard, Some(seen.grown(8)));
+                                stamp(self.fonts, &b, TURNED, 0, *size);
                             }
                             continue;
                         }
                         let g = self.fonts.glyph(face, *size, id, self.hard);
-                        stamp(&g, x + at, y, *size);
+                        stamp(self.fonts, &g, x + at, y, *size);
                     }
                     if self.strike && run.width > 0 {
                         let h = (*size as i32 / 14).max(1);
-                        let line = block(run.width, h);
-                        stamp(&line, x, y - (*size as f32 * 0.28) as i32, *size);
+                        let top = y - (*size as f32 * 0.28) as i32;
+                        let a = Area { x, y: top, w: run.width, h }.intersect(window);
+                        stamp(self.fonts, &block(a.w, a.h), a.x, a.y, *size);
                     }
                 }
                 Mark::Icon { x, y, size, icon } => {
                     let hard = self.hard;
+                    if !near(x + dx, y + dy, (*size as i32).min(1 << 20) * 2 + 8) || !icon_cost(self.fonts, *size) {
+                        continue;
+                    }
                     let drawn = icons
                         .entry((*icon, *size))
                         .or_insert_with(|| Rc::new(icon::draw(*icon, *size, hard)))
                         .clone();
-                    stamp(&drawn.ink, x + dx, y + dy, *size / 2);
+                    stamp(self.fonts, &drawn.ink, x + dx, y + dy, *size / 2);
                 }
                 Mark::Bar { area, ratio } => {
+                    if cut(*area).is_empty() || !self.fonts.pay_pixels(3 * area.pixels()) {
+                        continue;
+                    }
                     let b = bar(area.w, area.h, *ratio, true);
-                    stamp(&b, area.x + dx, area.y + dy, area.h as u32);
+                    stamp(self.fonts, &b, area.x + dx, area.y + dy, area.h as u32);
                 }
-                Mark::Rule(a) => stamp(&block(a.w, a.h), a.x + dx, a.y + dy, 14),
+                Mark::Rule(a) => {
+                    let a = cut(*a);
+                    stamp(self.fonts, &block(a.w, a.h), a.x, a.y, 14);
+                }
                 Mark::Cell { .. } => {}
             }
         }
     }
 
     fn tint(&mut self, b: &Bitmap, x: i32, y: i32, c: Rgb) {
+        if b.data.is_empty() || !self.fonts.pay_pixels(4 * b.data.len() as u64) {
+            return;
+        }
         let b = self.pivot.turned(b, x, y);
         self.canvas.paint_ink(&b, self.pivot.x, self.pivot.y, c);
     }
@@ -344,6 +407,9 @@ impl Pen<'_, '_, '_> {
         let Tints { sun, rain, .. } = self.tints;
         for mark in &placed.marks {
             let Mark::Icon { x, y, size, icon } = mark else { continue };
+            if !icon_cost(self.fonts, *size) {
+                return;
+            }
             let drawn = icon::draw(*icon, *size, self.hard);
             for (b, c) in [(&drawn.sun, sun), (&drawn.rain, rain)] {
                 if let Some(c) = c.filter(|_| !b.data.is_empty()) {
@@ -352,6 +418,10 @@ impl Pen<'_, '_, '_> {
             }
         }
     }
+}
+
+fn icon_cost(fonts: &mut Fonts<'_>, size: u32) -> bool {
+    fonts.pay_pixels(16 * u64::from(size.min(1024)).pow(2))
 }
 
 fn block(w: i32, h: i32) -> Bitmap {

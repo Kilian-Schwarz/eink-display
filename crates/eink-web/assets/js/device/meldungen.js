@@ -31,6 +31,7 @@ export function reports({ zentrale: z, update: u, frames: f }, now = Date.now())
     const wait = z.zustand === 'waiting';
     add('unterwegs', wait ? 'info' : 'warning', 'Von unterwegs gerade nicht erreichbar', `${z.text}${wait ? ' Der Rahmen versucht es von selbst wieder.' : ''}`.trim(), 'Ansehen', '#geraet/zentrale');
   }
+  for (const x of z?.personen || []) if (x.neu) add(`neu-${x.person}`, 'info', `${name(x.name)} hat jetzt Zugang von unterwegs`, 'Kam über eine Einladung dazu. Sieh nach, ob du die Person kennst.', 'Ansehen', '#geraet/zentrale');
   const p = f?.pairing;
   if (p && p.step !== 'joining') add('verbinden', 'info', 'Das Verbinden der Rahmen ist noch nicht fertig', '', 'Weitermachen', '#geraet/rahmen');
   for (const { card: c, state, last_ok: last } of f?.peers || []) {

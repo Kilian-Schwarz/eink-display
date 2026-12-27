@@ -1,7 +1,7 @@
 // Rahmen der Oberfläche: Menü, Kopfzeile, Bereiche laden, Störungsanzeige.
 import { h, fill, icon, loadCss } from './dom.js';
 import { ApiError, connection, frameReady, isAway, reach } from './api.js';
-import { can, far, remote, STATES } from './basis.js';
+import { can, far, mayChange, remote, STATES } from './basis.js';
 import { createDraft, unsavedFor } from './draft.js';
 import { setTimezone } from './format.js';
 import { startRouter, navigate, link } from './router.js';
@@ -23,10 +23,12 @@ const product = 'E-Ink Display';
 /** Unterwegs fehlt manches. Statt toter Knöpfe steht dort, wo es geht. */
 function onlyHome({ area, path }) {
   if (!remote) return null;
-  if (area === 'geraet') return ['Das geht zu Hause', 'WLAN, Display, Geburtstage, Updates und Sicherungen stellst du im WLAN des Rahmens ein.'];
-  if (area === 'seiten' && path[0] && path[0] !== 'ordner') return ['Seiten gestaltest du zu Hause', 'Hier kannst du deine Seiten ansehen und zeigen. Zum Ändern öffne den Rahmen in seinem WLAN.'];
+  const old = mayChange() && far.wege < 2 && ['Aktualisiere den Rahmen', 'Mit der neuen Fassung geht das auch von unterwegs. Öffne ihn zu Hause unter „Gerät“, „Updates“.'];
+  const looking = ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, etwas zu ändern.'];
+  if (area === 'geraet' && !can('GET /settings')) return old || looking;
+  if (area === 'seiten' && path[0] && path[0] !== 'ordner' && !can('GET /api/designs/{id}')) return old || looking;
   if (area === 'fotos' && path[0] === 'hinzufuegen' && !can('POST /api/photos')) return ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, Fotos zu schicken.'];
-  if (area === 'plan' && path[0] === 'verlauf' && !can('GET /api/plan/history')) return ['Frühere Pläne gibt es zu Hause', 'Zum Ansehen und Zurückholen öffne den Rahmen in seinem WLAN.'];
+  if (area === 'plan' && path[0] === 'verlauf' && !can('GET /api/plan/history')) return old || looking;
   if (area === 'plan' && path[0] && path[0] !== 'kalender' && !can('PUT /api/plan')) return ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, den Plan zu ändern.'];
   return null;
 }
@@ -53,7 +55,9 @@ function leave() {
 
 let first = true;
 let last = '';
+let current = null;
 async function show(route) {
+  current = route;
   const from = last;
   last = location.hash;
   closeAllDialogs();
@@ -123,10 +127,12 @@ function lookAgain(ms = 5000) {
   clearTimeout(looking);
   if (!connection.lost || ['kennt_dich_nicht', 'unbekannt'].includes(connection.code)) return; // das behebt nur ein neuer Link
   looking = setTimeout(async () => {
-    if (!document.hidden) await refreshStatus().catch(() => {});
+    if (!document.hidden) { await refreshStatus().catch(() => {}); if (!connection.lost) await frameReady().catch(() => {}); }
     lookAgain(Math.min(30000, ms * 1.5));
   }, ms);
 }
+// Neue Rechte oder neue Fassung: Ansicht neu aufbauen, aber nie über Ungespeichertes hinweg.
+connection.addEventListener('rechte', () => { if (!unsavedFor().length && current) { leave(); show(current); } });
 connection.addEventListener('change', () => {
   if (remote) lookAgain();
   if (remote) { fill($('stoerung'), connection.lost ? farState() : connection.waiting && waitState()); return; }

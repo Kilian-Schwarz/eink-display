@@ -133,6 +133,7 @@ impl PlaceSearch {
                 limits: self.timeouts.web(),
                 bearer: None,
                 pinned: false,
+                away: false,
             })
             .ok()?;
         let raw: Vec<Value> = serde_json::from_slice(&body.bytes)

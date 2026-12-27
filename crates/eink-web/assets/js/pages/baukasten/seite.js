@@ -1,5 +1,6 @@
 // Eine Seite ausfüllen: neu aus einer Vorlage, neu aus dem Baukasten oder eine vorhandene.
 // Vorschau bleibt immer sichtbar. Beim Baukasten kommen Aufteilung und Stil als weitere Schritte dazu.
+import { remote } from '../../core/basis.js';
 import { api, isAborted, url } from '../../core/api.js';
 import { announce, fill, h, icon } from '../../core/dom.js';
 import { textField } from '../../core/fields.js';
@@ -10,7 +11,7 @@ import { hint, templateImage } from '../../core/thumbs.js';
 import { button, confirmDialog, load, menu, notice, openDialog, problem, saveBar, skeleton, undoBar } from '../../core/ui.js';
 import * as way from '../../core/way.js';
 import { backToList } from '../back.js';
-import { knownCalendars, loadContext, picture } from '../data.js';
+import { knownCalendars, loadContext, picture, putPage } from '../data.js';
 import { copyPage, deletePage } from '../list.js';
 import { answer, applyKnown, complete, everyYear, greet, questions, upcoming, usesPlaces, withSamples } from './felder.js';
 import { questionField } from './fragen.js';
@@ -60,7 +61,7 @@ export async function fillView(root, ctx, id, design) {
     const draft = ctx.draft({ key: `seite:${id}`, label: `Seite „${design.name}“`, value: design, scope: `seiten/${id}/ausfuellen`, save: async (value) => {
       const now = await api.get(url`/api/designs/${id}`, { signal: ctx.signal });
       if (now.updated_at !== draft.saved.updated_at && !(await confirmDialog({ title: 'Diese Seite wurde woanders geändert', text: `Zuletzt ${dayTime(now.updated_at)}, an einem anderen Gerät oder in einem anderen Fenster. Speicherst du jetzt, gilt deine Fassung. Die andere bleibt unter „Frühere Fassungen“.`, confirm: 'Meine Fassung speichern' }))) throw Object.assign(new Error('abgebrochen'), { name: 'AbortError' });
-      return api.put(url`/api/designs/${id}`, value);
+      return putPage(id, value);
     } });
     return build(ctx, { id, draft, context, known });
   } });
@@ -81,7 +82,7 @@ function build(ctx, { id, back: up, draft, context, known, sample, step: first, 
     clearTimeout(timer);
     timer = setTimeout(async () => {
       running?.abort(); const mine = running = new AbortController(); const v = draft.value; view.dataset.arbeitet = 'ja';
-      try { await picture({ inline: { ...v, id: '', version: 2, elements: withSamples(v.elements) } }, { at: at || undefined, clientId: id ? `seite-${id}` : 'neue-seite', signal: mine.signal, onPicture: async (a) => { await view.show(a, { alt: `Vorschau der Seite „${v.name}“` }); fill(trouble); } }); } catch (error) { if (!isAborted(error) && !mine.signal.aborted) fill(trouble, problem(error, { title: 'Die Vorschau ist nicht aktuell', retry: () => preview(0) })); } finally { if (running === mine) delete view.dataset.arbeitet; }
+      try { await picture({ inline: { ...v, id: (remote && id) || '', version: 2, elements: withSamples(v.elements) } }, { at: at || undefined, clientId: id ? `seite-${id}` : 'neue-seite', signal: mine.signal, onPicture: async (a) => { await view.show(a, { alt: `Vorschau der Seite „${v.name}“` }); fill(trouble); } }); } catch (error) { if (!isAborted(error) && !mine.signal.aborted) fill(trouble, problem(error, { title: 'Die Vorschau ist nicht aktuell', retry: () => preview(0) })); } finally { if (running === mine) delete view.dataset.arbeitet; }
     }, wait);
   };
   signal.addEventListener('abort', () => { clearTimeout(timer); running?.abort(); });

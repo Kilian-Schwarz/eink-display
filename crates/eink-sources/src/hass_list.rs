@@ -151,6 +151,7 @@ impl HassDirectory {
             limits: self.timeouts.lan(),
             bearer: Some(token),
             pinned: true,
+            away: false,
         };
         let failed = |e: FetchError, reason: String| {
             log::warn!("Geräteliste von {}: {reason}", origin(base));

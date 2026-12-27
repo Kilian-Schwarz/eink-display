@@ -516,6 +516,9 @@ pub fn run(mut o: Options) -> Result<(), String> {
     }
     let store = Store::open(&o.data).map_err(|e| format!("{}: {e:?}", o.data.display()))?;
     crate::logbook::attach(&store);
+    if let Err(e) = store.mark_new_frame() {
+        log::warn!("Mitgelieferte Bilder nicht vorgemerkt: {e:?}");
+    }
     for p in store.problems() {
         log::warn!("{p}");
     }

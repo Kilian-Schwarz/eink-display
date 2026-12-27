@@ -10,7 +10,7 @@ use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{MatchedPath, Request};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use eink_tunnel::routen::{self, Recht};
+use eink_tunnel::routen::{self, Inhalt, Recht, Route};
 use serde_json::Value;
 use tower_service::Service;
 
@@ -59,6 +59,18 @@ impl Bremse {
         ))
     }
 }
+
+/// Wer fragt und auf welchem Weg.
+#[derive(Clone)]
+pub struct Zutritt {
+    pub person: String,
+    pub rolle: Rolle,
+    pub route: &'static Route,
+}
+
+#[path = "koerper.rs"]
+pub mod koerper;
+pub use koerper::{herein, Takt};
 
 /// Beantwortet eine durchgereichte Anfrage mit demselben Router wie zu Hause,
 /// ohne Umweg über einen Anschluss.
@@ -141,70 +153,32 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/auth/login", "POST"),
     ("/api/auth/logout", "POST"),
     ("/api/auth/status", "GET"),
-    ("/api/designs", "POST"),
     ("/api/designs/active", "GET"),
-    ("/api/gone-designs", "GET"),
     ("/api/gone-designs/{id}", "DELETE"),
-    ("/api/gone-designs/{id}/restore", "POST"),
-    ("/api/templates", "GET POST"),
-    ("/api/templates/{id}", "GET PATCH DELETE"),
-    ("/api/templates/{id}/duplicate", "POST"),
-    ("/api/gone-templates", "GET"),
     ("/api/gone-templates/{id}", "DELETE"),
-    ("/api/gone-templates/{id}/restore", "POST"),
-    ("/api/page-folders", "POST"),
-    ("/api/page-folders/move", "POST"),
-    ("/api/page-folders/{id}", "PATCH DELETE"),
-    ("/api/designs/{id}", "GET PUT PATCH DELETE"),
     ("/api/designs/{id}/activate", "POST"),
-    ("/api/designs/{id}/duplicate", "POST"),
     ("/api/designs/{id}/file", "GET"),
     ("/api/designs/{id}/file/info", "GET"),
     ("/api/page-file/check", "POST"),
     ("/api/page-file/import", "POST"),
-    ("/api/designs/{id}/history", "GET"),
-    ("/api/designs/{id}/history/{ts}", "GET"),
-    ("/api/designs/{id}/history/{ts}/restore", "POST"),
-    ("/api/media/images", "GET"),
-    ("/api/media/images/upload", "POST"),
     ("/api/media/images/{f}", "DELETE"),
-    ("/api/media/fonts", "GET"),
     ("/api/media/fonts/upload", "POST"),
     ("/api/media/fonts/{f}", "DELETE"),
     ("/font/{f}", "GET"),
-    ("/location_search", "GET"),
     ("/preview", "GET"),
     ("/api/preview_live", "POST"),
-    ("/api/render", "POST"),
-    ("/api/widget_content", "POST"),
-    ("/api/pickups", "POST"),
-    ("/api/clock/seconds", "POST DELETE"),
-    ("/api/widget_layouts/{type}", "GET"),
-    ("/settings", "GET"),
-    ("/update_settings", "POST"),
     ("/display_profiles", "GET"),
-    ("/api/trigger_refresh", "POST"),
     ("/api/hass/config", "GET"),
     ("/api/hass/entities", "GET"),
-    ("/api/prefs", "GET PATCH"),
-    ("/api/plan/history", "GET"),
-    ("/api/plan/history/{ts}", "GET"),
     ("/api/trash", "DELETE"),
     ("/api/trash/erase", "POST"),
-    ("/api/photos/{f}/history", "GET"),
-    ("/api/albums/{id}", "DELETE"),
+    ("/api/photos/bundled", "POST"),
     ("/api/panel/detect", "POST"),
     ("/api/panel/choose", "POST"),
     ("/api/panel/confirm", "POST"),
-    ("/api/device/update", "GET"),
-    ("/api/device/update/check", "POST"),
-    ("/api/device/update/install", "POST"),
-    ("/api/device/energy", "GET PATCH"),
-    ("/api/device/storage", "GET"),
     ("/api/device/storage/clear", "POST"),
     ("/api/device/storage/optimize", "POST DELETE"),
     ("/api/device/diary", "GET"),
-    ("/api/device/restart", "POST"),
     ("/api/device/power_off", "POST"),
     ("/api/zentrale", "GET"),
     ("/api/frames", "GET"),
@@ -215,6 +189,8 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/zentrale/antwort", "POST"),
     ("/api/zentrale/diagnose", "GET"),
     ("/api/zentrale/personen/{id}", "DELETE"),
+    ("/api/zentrale/personen/{id}/rolle", "POST"),
+    ("/api/zentrale/personen/{id}/gesehen", "POST"),
     ("/api/zentrale/geraete/{id}", "DELETE"),
 ];
 
@@ -228,8 +204,8 @@ fn at_home() -> Response {
 
 /// Der Wächter für unterwegs. Freigaben fürs Heimnetz (fremde Namen, Hotspot,
 /// Client-Token, CORS, Betrieb ohne Passwort) gelten hier nicht, und die
-/// Anmeldung von zu Hause auch nicht. `true`: Die Antwort noch filtern.
-pub fn check(ctx: &Ctx, via: &Via, request: &mut Request) -> Result<bool, Response> {
+/// Anmeldung von zu Hause auch nicht. Mit Rolle: Die Antwort noch filtern.
+pub fn check(ctx: &Ctx, via: &Via, request: &mut Request) -> Result<Option<Zutritt>, Response> {
     let headers = request.headers();
     let host = only(headers, header::HOST);
     let named = request.uri().authority().is_none_or(|a| a.as_str().eq_ignore_ascii_case(&via.host));
@@ -248,40 +224,45 @@ pub fn check(ctx: &Ctx, via: &Via, request: &mut Request) -> Result<bool, Respon
     let matched = request.extensions().get::<MatchedPath>().map_or("", |m| m.as_str());
     if matched.starts_with("/leitung/") {
         let known = LEITUNG.iter().any(|(r, m, vorraum)| *r == matched && *m == method && (*vorraum || !via.vorraum));
-        return if known { Ok(false) } else { Err(at_home()) };
+        return if known { Ok(None) } else { Err(at_home()) };
     }
     let route = routen::finden(method, request.uri().path()).filter(|r| r.pfad == matched && !via.vorraum);
     let Some(route) = route else { return Err(at_home()) };
     let clock = &ctx.app.clock;
-    let guest = only(headers, eink_tunnel::SITZUNG).and_then(|t| ctx.gaeste.wer(t, clock.now(), clock.synced()));
-    let Some(guest) = guest else {
+    let guest = only(headers, eink_tunnel::SITZUNG).and_then(|t| ctx.gaeste.person(t, clock.now(), clock.synced()));
+    let Some((person, guest)) = guest else {
         return Err(refuse(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen."));
     };
-    if route.recht == Recht::Aendern && guest == Rolle::Gast {
+    if route.recht != Recht::Ansehen && guest == Rolle::Gast {
         return Err(refuse(StatusCode::FORBIDDEN, "nur_ansehen", "Du kannst diesen Rahmen ansehen, aber nichts ändern."));
     }
-    Ok(LEAKY.contains(&route.pfad))
+    if route.recht == Recht::Besitzer && guest != Rolle::Besitzer {
+        return Err(refuse(StatusCode::FORBIDDEN, "nur_besitzer", "Das darf nur, wem der Rahmen gehört."));
+    }
+    ctx.takt.nehmen(route, &person, clock.mono()).map_err(IntoResponse::into_response)?;
+    Ok(Some(Zutritt { person, rolle: guest, route }))
 }
 
-/// Antworten, in denen Heimadressen, Quellen oder Orte stehen könnten.
-const LEAKY: [&str; 8] = [
-    "/api/status",
-    "/api/panel",
-    "/api/leben",
-    "/api/thumbs",
-    "/api/designs",
-    "/api/page-folders",
-    "/api/plan",
-    "/api/plan/timeline",
-];
+/// Antworten nur mit Namen von Fotos und Orten, nach denen gerade jemand sucht. Alles andere wird gefiltert.
+fn ungefiltert(pfad: &str) -> bool {
+    // Die Abholtage kommen aus der Datei, die der Fragende eben selbst geschickt hat.
+    pfad == "/location_search" || pfad == "/api/pickups" || ["/api/photos", "/api/albums", "/api/trash"].iter().any(|p| pfad.starts_with(p))
+}
+
 /// Felder, die unterwegs immer leer sind, gleich wo sie stehen.
-const SECRET_FIELDS: [&str; 15] = [
+pub const SECRET_FIELDS: [&str; 15] = [
     "ssid", "ip", "icalUrl", "icalurl", "calendars", "pickups", "url", "feedUrl", "base_url", "token", "key_label", "location", "latitude", "longitude", "host",
 ];
 
-/// Leert die Felder oben und jeden Text, der eine Adresse enthält. Die zweite
+/// Ersetzt geheime Angaben in Seiten durch Marken (`marken`), leert sonst die Felder oben und jeden Text, der eine Adresse enthält. Die zweite
 /// Regel fängt, was jemand später an ein Feld anbaut, das hier niemand kennt.
-pub async fn filter(response: Response) -> Response {
+pub async fn filter(ctx: &Ctx, Zutritt { person, rolle, route }: Zutritt, response: Response) -> Response {
+    if response.status().is_success() && (route.inhalt == Inhalt::Bild || ungefiltert(route.pfad)) {
+        return response;
+    }
+    if response.status().is_client_error() || response.status().is_server_error() {
+        return fester_satz(response).await;
+    }
     let (mut head, body) = response.into_parts();
     let json = head.headers.get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"application/json"));
     let bytes = match axum::body::to_bytes(body, 8 << 20).await {
@@ -292,12 +273,29 @@ pub async fn filter(response: Response) -> Response {
         // 304 und Ähnliches ohne Inhalt; alles andere ginge ungeprüft hinaus.
         return if bytes.is_empty() { Response::from_parts(head, Body::empty()) } else { ApiError::internal("Antwort nicht prüfbar").into_response() };
     };
-    clean(&mut v);
+    if route.pfad == "/api/prefs" && head.status.is_success() {
+        koerper::prefs(&mut v, rolle == Rolle::Gast);
+    }
+    if let Some(e) = v.get_mut("prefs").and_then(Value::as_object_mut).filter(|_| route.pfad == "/api/device/energy") {
+        koerper::ohne_steckdose(e);
+    }
+    // Marken einer Vorlage gälten in keiner Seite; dort sind die Felder leer.
+    let ohne = rolle == Rolle::Gast || route.pfad.starts_with("/api/templates");
+    ctx.marken.hinaus(&mut v, (!ohne).then_some(person.as_str()));
     head.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(head, Body::from(v.to_string()))
 }
 
-fn clean(v: &mut Value) {
+/// Von einem Fehler gehen nur Code und fester Satz hinaus. Der Satz von zu Hause kann Adressen und Pfade nennen.
+pub async fn fester_satz(response: Response) -> Response {
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 10).await.unwrap_or_default();
+    let v: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let code = v["code"].as_str().filter(|c| (1..=40).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')).unwrap_or("abgelehnt");
+    ApiError::new(status, code, eink_tunnel::fehler::satz_vom_rahmen(code)).into_response()
+}
+
+pub fn clean(v: &mut Value) {
     match v {
         Value::Object(m) => {
             for (k, v) in m {
@@ -315,7 +313,7 @@ fn clean(v: &mut Value) {
 }
 
 /// Webadresse, Zahlenadresse oder ein Name, den es nur im Heimnetz gibt.
-fn address(s: &str) -> bool {
+pub fn address(s: &str) -> bool {
     s.contains("://")
         || s.split(|c: char| c.is_whitespace() || "/()[],;\"'<>".contains(c)).any(|w| {
             let host = w.rsplit_once(':').filter(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())).map_or(w, |(h, _)| h);

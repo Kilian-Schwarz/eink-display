@@ -1,4 +1,7 @@
 // Was mehrere Ansichten der Seiten brauchen: Fotos, Alben, Ort, Kalender, Vorschaubilder.
+import { remote } from '../core/basis.js';
+import { renewMarks } from '../core/marken.js';
+import { confirmDialog } from '../core/ui.js';
 import { api, isAborted, url } from '../core/api.js';
 import { h, uid } from '../core/dom.js';
 import { renderPage } from '../core/panel.js';
@@ -31,8 +34,21 @@ export async function fullPages(signal) {
   for (const d of designs) { try { full.push({ ...await api.get(url`/api/designs/${d.id}`, { signal }), active: d.active }); } catch (error) { if (isAborted(error)) throw error; } }
   return full;
 }
-/** Kalenderadressen aller Seiten. */
-export const knownCalendars = async (signal) => calendarsIn(await fullPages(signal));
+/** Kalenderadressen aller Seiten. Unterwegs sind sie verborgen, dort lohnt das Fragen nicht. */
+export const knownCalendars = async (signal) => (remote ? [] : calendarsIn(await fullPages(signal)));
+const cancelled = () => Object.assign(new Error('abgebrochen'), { name: 'AbortError' });
+/** Speichert eine Seite. Kennt der Rahmen eine Marke nicht mehr, gelten die Änderungen auf Wunsch für den neuen Stand. */
+export async function putPage(id, value) {
+  try { return await api.put(url`/api/designs/${id}`, value); } catch (error) {
+    if (!remote || error.data?.rahmen !== 'marke_unbekannt') throw error;
+    const now = await api.get(url`/api/designs/${id}`);
+    const { elements, lost } = renewMarks(value.elements, now.elements);
+    // Nach einem Neustart des Rahmens sind nur die Marken neu, an der Seite hat niemand etwas geändert.
+    const same = !lost && value.updated_at && value.updated_at === now.updated_at;
+    if (!same && !await confirmDialog({ title: 'Diese Seite wurde woanders geändert', text: `Deine Änderungen sind noch da. Speicherst du jetzt, gilt deine Fassung, die andere bleibt unter „Frühere Fassungen“.${lost ? ' Kalender, Ort oder Home Assistant fehlen dann an einer Stelle und müssen neu eingetragen werden.' : ''}`, confirm: 'Meine Fassung speichern' })) throw cancelled();
+    return api.put(url`/api/designs/${id}`, { ...value, elements });
+  }
+}
 
 /**
  * Panelbild vom Rahmen; hat er noch nicht alle Daten, wird bis zu viermal nachgefragt.

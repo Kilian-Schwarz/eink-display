@@ -1,4 +1,6 @@
 // Dialoge zum Aussuchen: Foto, Ort, Kalender. Von Vorlagen und Editor gleich benutzt.
+import { AT_HOME, isMark } from '../core/marken.js';
+import { remote } from '../core/basis.js';
 import { sameCalendar } from './kalender.js';
 import { isOffline, offlineNote } from '../core/offline.js';
 import { api, query } from '../core/api.js';
@@ -85,17 +87,21 @@ const SECRET = 'Die Adresse ist geheim: Wer sie kennt, kann alle deine Termine l
 export const calendarHelp = () => h('details', { class: 'aufklapper' }, h('summary', null, icon('chevron-right', { size: 20 }), h('span', null, h('strong', null, 'Wo finde ich die Adresse?'))), h('div', { class: 'aufklapper__inhalt' }, h('p', null, h('strong', null, SECRET)), HELP.map(([name, text]) => h('p', null, h('strong', null, `${name}: `), text)), h('p', null, 'Versehentlich weitergegeben? Dann setze die Adresse bei Google zurück oder beende die Freigabe bei Apple oder Outlook. Bei Konten von Arbeit oder Schule kann die Funktion gesperrt sein.')));
 /** Zeigt von einer Kalenderadresse nur, was zum Wiedererkennen nötig ist. */
 export function calendarLabel(link) {
+  if (isMark(link)) return AT_HOME;
   try { const u = new URL(link); const name = { 'calendar.google.com': 'Google Kalender' }[u.hostname] || (u.hostname.endsWith('icloud.com') ? 'Apple Kalender' : /outlook|office/.test(u.hostname) ? 'Outlook' : u.hostname); const file = decodeURIComponent(u.pathname.split('/').pop() || ''); return file && file.length <= 24 && file !== 'basic.ics' ? `${name}, ${file}` : name; } catch { return link ? 'Unvollständige Adresse' : 'Noch kein Kalender'; }
 }
 /** Liefert eine Kalenderadresse oder undefined. known: [{ url, page }], taken: Adressen, die das Element schon zeigt */
 export async function chooseCalendar({ known, current, taken = [] }) {
   const there = (link) => taken.some((t) => sameCalendar(t, link));
   const others = known.filter((k) => k.url !== current && !there(k.url));
+  const hidden = isMark(current);
   const dialog = openDialog({
     title: current ? 'Kalender ändern' : 'Kalender verbinden',
     body: (d) => {
-      const field = textField({ label: 'Adresse des Kalenders', type: 'url', hint: 'Sie beginnt mit https:// oder webcal:// und endet meist auf .ics', value: current || '' });
+      const field = textField({ label: 'Adresse des Kalenders', type: 'url', hint: 'Sie beginnt mit https:// oder webcal:// und endet meist auf .ics', value: hidden ? '' : current || '' });
       return h('div', { class: 'stapel' },
+        hidden && h('p', null, 'Zu Hause ist hier schon ein Kalender eingetragen. Eine neue Adresse ersetzt ihn.'),
+        remote && h('p', { class: 'feld__hinweis' }, 'Kalender von deinen anderen Seiten kannst du nur zu Hause übernehmen.'),
         others.length > 0 && [h('h3', null, 'Schon auf deinen Seiten'), h('div', { class: 'zeilenliste' }, others.map((k) => row({ title: calendarLabel(k.url), text: `Auf der Seite „${shorten(k.page, 30)}“`, icon: 'calendar-days', onClick: () => d.close(k.url) }))), h('h3', null, 'Ein anderer Kalender')],
         isOffline() && offlineNote('Einen verbundenen Kalender ruft der Rahmen gerade nicht ab. Die Adresse kannst du trotzdem schon eintragen.'),
         form({ fields: [field], submit: 'Kalender übernehmen', check: () => { const text = urlProblem(field.value, { calendar: true }) || (there(field.value) ? 'Diesen Kalender zeigt das Element schon.' : null); return [text && [field, text]]; }, onSubmit: () => d.close(field.value.trim()) }),

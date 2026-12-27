@@ -7,7 +7,7 @@ use crate::font::Fonts;
 use crate::german as de;
 use crate::holidays;
 use crate::icon::Icon;
-use crate::layout::{bold, icon, text, Align, Block, Fit, Kind, Row, Setter, Style, VAlign};
+use crate::layout::{bold, icon, text, Align, Block, Fit, Kind, Row, Setter, Style, Trial, VAlign};
 use crate::page::{day_change, spec, Result};
 use crate::paint::{qr, Pen, Pivot, Tints};
 use crate::photo::Pictures;
@@ -42,7 +42,7 @@ impl Sheet<'_, '_, '_> {
         let hard = self.canvas.hard_edges();
         let style =
             Style { family: String::new(), bold: false, italic: false, align, valign };
-        let mut setter = Setter { fonts: self.fonts, hard, style, least: u32::MAX, rough: false };
+        let mut setter = Setter { fonts: self.fonts, hard, style, least: u32::MAX, rough: false, trial: Trial::No };
         let block = Block::rows(rows);
         let floor = 14.min(size);
         let (placed, ..) = setter.fit(&block, (a.w, a.h), size, floor, Fit::Shrink, false);
@@ -121,7 +121,7 @@ pub fn label(canvas: &mut Canvas, fonts: &mut Fonts<'_>, caption: &str, field: A
         valign: VAlign::Middle,
     };
     let block = Block::rows(vec![Row::line(vec![text(caption)]).max_lines(2)]);
-    let mut setter = Setter { fonts, hard, style, least: u32::MAX, rough: false };
+    let mut setter = Setter { fonts, hard, style, least: u32::MAX, rough: false, trial: Trial::No };
     let room = (w - 2 * (edge + s(16.0)), h / 4);
     let size = s(24.0).max(12) as u32;
     let (placed, ..) = setter.fit(&block, room, size, size * 2 / 3, Fit::Shrink, false);

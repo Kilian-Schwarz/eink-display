@@ -10,6 +10,7 @@ import { showControl, thumb, titleOf } from './common.js';
 import { launchSlideshow } from '../diashow/launch.js';
 import { photoSource } from './source.js';
 import { add, uploadPanel } from './upload.js';
+import { bundledOffer } from './bundled.js';
 
 const STEP = 60;
 
@@ -20,6 +21,7 @@ export async function listView(root, ctx, albumId) {
   let album = null;
   let photos = [];
   let total = 0;
+  let missing = 0;
   // Ausgeblendete stehen nur in ihrer eigenen Ansicht. Hier zählt, wie viele fehlen.
   let away = 0;
 
@@ -36,7 +38,7 @@ export async function listView(root, ctx, albumId) {
       if (!next.photos.length) break;
       more = more.concat(next.photos);
     }
-    return { albums: list, photos: more, total: answer.total, away: gone ? gone.total : answer.total };
+    return { albums: list, photos: more, total: answer.total, missing: answer.bundled_missing, away: gone ? gone.total : answer.total };
   };
 
   const picker = !onlyHidden && can('POST /api/photos') && photoSource({
@@ -49,6 +51,7 @@ export async function listView(root, ctx, albumId) {
   const albumBar = h('div', { class: 'stapel' });
   const gridHost = h('div', { class: 'stapel' });
   const content = h('div', { class: 'stapel' });
+  const offerHost = h('div');
   const grid = tileGrid({
     label: 'Fotos',
     tile: (p) => ({
@@ -110,7 +113,17 @@ export async function listView(root, ctx, albumId) {
   }
 
   function apply(data) {
-    ({ albums, photos, total, away } = data);
+    ({ albums, photos, total, away, missing } = data);
+    fill(offerHost, bundledOffer({ albumId, onlyHidden, missing, allowed: can('POST /api/photos/bundled'), add: async () => {
+      try {
+        const { added } = await api.post('/api/photos/bundled');
+        announce(`${plural(added, 'Bild', 'Bilder')} hinzugefügt`);
+        await refresh();
+      } catch (error) {
+        fill(problemLine, notice({ kind: 'error', text: errorText(error), onClose: () => {} }));
+        problemLine.scrollIntoView({ block: 'nearest' });
+      }
+    } }));
     album = albums.find((a) => a.id === albumId) || null;
     if (albumId) ctx.setHeader({ title: onlyHidden ? `${album?.name || 'Album'}: ausgeblendet` : album?.name || 'Album', back: onlyHidden ? { label: album?.name || 'Album', href: ctx.link('fotos', 'album', albumId) } : { label: 'Alle Fotos', href: '#fotos' } });
     fill(chips,
@@ -161,7 +174,7 @@ export async function listView(root, ctx, albumId) {
     signal: ctx.signal, keep: `fotos:${albumId || ''}:${onlyHidden}`, placeholder: () => skeleton('kacheln', 8),
     render: (data) => {
       if (albumId && !data.albums.some((a) => a.id === albumId)) return emptyState({ icon: 'folder', title: 'Dieses Album gibt es nicht mehr', action: button({ label: 'Alle Fotos', kind: 'main', href: '#fotos' }) });
-      fill(content, problemLine, chips, albumBar, gridHost);
+      fill(content, problemLine, chips, albumBar, gridHost, offerHost);
       apply(data);
       return content;
     },

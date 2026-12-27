@@ -102,12 +102,15 @@ impl<'a> Pictures<'a> {
         let (w, h) = (size.0.clamp(1, 8192), size.1.clamp(1, 8192));
         // Ungedreht reicht der sichtbare Teil: schneller, und die Tonwerte
         // richten sich nach dem, was man sieht.
+        let c = canvas.clip();
+        let full = Area { x: 0, y: 0, w, h };
         let seen = if pivot.is_upright() {
-            let c = canvas.clip();
             Area { x: c.x - pivot.x, y: c.y - pivot.y, ..c }
                 .intersect(Area { x: 0, y: 0, w, h })
+        } else if full.pixels() > 4 * c.pixels() {
+            full.intersect(pivot.window(c))
         } else {
-            Area { x: 0, y: 0, w, h }
+            full
         };
         if seen.is_empty() {
             return true;

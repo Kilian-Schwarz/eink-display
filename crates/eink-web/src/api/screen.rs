@@ -88,12 +88,33 @@ pub struct Render {
     wait_sources: bool,
 }
 
-pub async fn render(State(ctx): State<Ctx>, Json(body): Json<Render>) -> ApiResult {
+/// Steht auf dieser Seite ein WLAN-Code? Unbekannte Seiten gelten als geheim.
+fn geheim(ctx: &Ctx, id: &str) -> bool {
+    ctx.app.store.design(id).map_or(true, |d| d.has_wifi_code())
+}
+
+pub async fn render(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(body): Json<Render>) -> ApiResult {
     if body.client_id.len() > 128 {
         return Err(ApiError::invalid("client_id ist zu lang."));
     }
+    // Vorher und nachher gefragt, falls die Seite inzwischen anders gespeichert wurde.
+    let seite = match &body.page {
+        PageRef::Design(id) if via.is_some() => Some(id.clone()),
+        _ => None,
+    };
+    let vorher = seite.as_ref().is_some_and(|id| geheim(&ctx, id));
     let r = ask(&ctx, body.page, body.at, body.mode, body.client_id, body.wait_sources).await?;
+    let geplant = match r.resolved.as_ref().map(|r| &r.target) {
+        Some(Target::Design(id)) if via.is_some() => Some(id.clone()),
+        _ => None,
+    };
     let frame = r.frame;
+    if vorher || [seite, geplant].iter().flatten().any(|id| geheim(&ctx, id)) {
+        return ok(&json!({
+            "hash": crate::zuhause::V, "width": frame.width, "height": frame.height, "mode": frame.mode,
+            "png": base64(&crate::zuhause::bild()?), "boxes": [], "loading": false, "nur_zuhause": true,
+        }));
+    }
     let (hash, width, height, mode) = (frame.hash(), frame.width, frame.height, frame.mode);
     let encoded = base64(&png(&frame, Look::Panel)?);
     let mut out = json!({

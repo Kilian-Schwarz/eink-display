@@ -2,18 +2,19 @@
 
 use eink_core::{
     fresh_first, memories, BoxState, Design, Element, ElementBox, Fitted, Memories, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
-    RenderInput, SourceKey, Validity, Weight, ALBUM_ALL,
+    RenderInput, SourceData, SourceKey, Validity, Weight, ALBUM_ALL,
 };
 use jiff::{SignedDuration, Timestamp, Zoned};
 
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::arrange;
 use crate::canvas::{luma, parse_color, Area, Canvas, Rgb, BLACK, WHITE};
 use crate::daytime;
-use crate::font::Fonts;
-use crate::layout::{Align, Block, Fit, Mark, Outcome, Role, Setter, Style, VAlign};
+use crate::font::{Fonts, WORK_ELEMENT, WORK_PAGE};
+use crate::layout::{Align, Block, Fit, Mark, Outcome, Role, Setter, Style, Trial, VAlign};
 use crate::paint::{qr_field, shape, Pen, Pivot, ShapeSpec, Tints};
 use crate::screens::label;
 use crate::photo::{Pictures, Scale, Sort, Spec};
@@ -28,8 +29,16 @@ const LIST_SHRINK: f64 = 0.75;
 /// In Spalten dürfen sie bis hierher, wenn dafür mehr Einträge Platz finden.
 const COLUMN_FLOOR: f64 = 16.0;
 
+/// Grundaufwand eines Elements.
+const BASE: u64 = 200;
+
+/// So viele Elemente einer Seite werden gezeichnet.
+const MAX_ELEMENTS: usize = 2000;
+
 #[derive(Default)]
 pub struct Result {
+    /// Geleistete Arbeit, siehe [`WORK_PAGE`].
+    pub work: u64,
     pub boxes: Vec<ElementBox>,
     pub used: Vec<SourceKey>,
     until: Vec<Validity>,
@@ -119,14 +128,16 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
     let mut still = DefaultHasher::new();
     format!("{:?}", input.panel).hash(&mut still);
     (input.quiet, input.clock_ok, d.canvas.width, d.canvas.height, &d.canvas.background).hash(&mut still);
-    let codes: Vec<&str> = elements
+    let codes: HashSet<&str> = elements
         .iter()
         .filter(|e| kind(e) == "widget_qr" && !qr_content(&e.properties).is_empty())
         .map(|e| e.id.as_str())
         .collect();
-    for e in elements {
+    let mut work = WORK_PAGE;
+    let mut weights = HashMap::new();
+    for (n, e) in elements.into_iter().enumerate() {
         // Ältere Seiten bringen den QR-Code zusätzlich als Rechtecke mit.
-        if codes.contains(&e.properties.str_or("qrOf", "").as_ref()) {
+        if codes.contains(e.properties.str_or("qrOf", "").as_ref()) {
             continue;
         }
         let p = &*styled(&e.properties, color);
@@ -168,7 +179,35 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             out.boxes.push(entry);
             continue;
         }
+        // Hier ist die Seite längst voll; der Rest kostet nur Zeit.
+        if n >= MAX_ELEMENTS || work == 0 {
+            entry.state = BoxState::Truncated;
+            out.boxes.push(entry);
+            continue;
+        }
+        let share = work.min(WORK_ELEMENT);
+        fonts.begin(share);
+        // Grundaufwand und, was Form, Bild und QR-Code an Fläche anfassen.
+        let area = Area { x: 0, y: 0, w: size.0, h: size.1 };
+        let seen = pivot.bounds(area.grown(shape_edge(p, k))).intersect(canvas.clip()).pixels();
+        let paid = match kind(e) {
+            "shape" => {
+                // Eine Kontur braucht zwei Formen und deren Differenz.
+                let spec = shape_spec(p, k);
+                let fill = if spec.fill.is_some() { 5 } else { 0 };
+                let edge = if spec.stroke.is_some() && spec.stroke_width > 0 { 10 } else { 0 };
+                fonts.pay_pixels((fill + edge) * seen)
+            },
+            "image" => fonts.pay_pixels(32 * seen),
+            "widget_qr" => fonts.pay(2000 + 35 * qr_content(p).len() as u64),
+            k => {
+                let all = keys(k, p).into_iter();
+                let sum = all.map(|key| *weights.entry(key).or_insert_with_key(|key| weight(input, key))).sum();
+                fonts.pay(sum)
+            }
+        };
         match kind(e) {
+            _ if !(paid && fonts.pay(BASE)) => entry.state = BoxState::Truncated,
             "shape" => shape(&mut canvas, pivot, size, &shape_spec(p, k)),
             "image" => {
                 entry.state = image(
@@ -188,9 +227,14 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
                 words(p, k, pivot, size, to.k, input, fonts, &mut canvas, &mut entry, &mut out, &mut still);
             }
         }
+        if fonts.spent() {
+            entry.state = BoxState::Truncated;
+        }
+        work -= share - fonts.left();
         out.boxes.push(entry);
     }
     out.still = Some(still.finish());
+    out.work = WORK_PAGE - work;
     (canvas, out)
 }
 
@@ -258,6 +302,26 @@ fn tints(p: &Props, canvas: &Canvas, pure: bool, behind: Area, text: Rgb) -> Tin
         _ => {}
     }
     Tints { header: own("headerColor"), accent: own("accentColor"), sun: of(sun), rain: of(rain) }
+}
+
+/// Aufwand, die Daten einer Quelle zu sichten. Wie viel sie liefert, bestimmt
+/// ihr Anbieter, und jedes Element geht sie neu durch.
+fn weight(input: &RenderInput<'_>, key: &SourceKey) -> u64 {
+    let Some(f) = input.sources.get(key) else { return 0 };
+    match &f.data {
+        SourceData::Calendar(all) => {
+            all.iter().map(|e| 5 + (e.title.len() + e.location.len()) as u64 / 16).sum()
+        }
+        SourceData::News(all) => {
+            all.iter().map(|i| 5 + (i.title.len() + i.summary.len()) as u64 / 16).sum()
+        }
+        _ => 0,
+    }
+}
+
+/// Wie weit eine Kontur übersteht.
+fn shape_edge(p: &Props, k: f64) -> i32 {
+    (p.f64_or("strokeWidth", 0.0).max(0.0) * k).min(20_000.0) as i32
 }
 
 fn shape_spec(p: &Props, k: f64) -> ShapeSpec {
@@ -343,7 +407,7 @@ fn words(
     // Nur reines Schwarz und Weiß lässt sich einzeln aktualisieren.
     let hard = data || canvas.hard_edges();
     let strike = p.bool_or("strikethrough", false);
-    let mut setter = Setter { fonts, hard, style: style(p), least: floor, rough: false };
+    let mut setter = Setter { fonts, hard, style: style(p), least: floor, rough: false, trial: Trial::No };
     if list && !p.contains_key("minFontSize") {
         setter.least = floor.min((10.0 * k).round() as u32).max(4);
     }
@@ -418,6 +482,18 @@ fn words(
             VAlign::Middle => entry.y -= (entry.h - size.1) / 2,
             VAlign::Bottom => entry.y -= entry.h - size.1,
         }
+    }
+    if live {
+        // Das Feld wird Punkt für Punkt freigeräumt.
+        let field = Area { x: 0, y: entry.y - pivot.y, w: size.0, h: entry.h };
+        setter.fonts.pay_pixels(6 * pivot.bounds(field).intersect(canvas.clip()).pixels());
+    }
+    if setter.fonts.spent() {
+        // Zu aufwendig: lieber leer als eine Seite, die den Rahmen aufhält.
+        entry.h = size.1;
+        entry.y = pivot.y;
+        entry.state = BoxState::Truncated;
+        return;
     }
     let dy = pad.1 + setter.offset(&placed, height) + (entry.y - pivot.y);
     entry.font_size = Some(used_size);

@@ -78,6 +78,12 @@ export async function frameReady() {
   const response = await fetch('/api/uebersicht', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   if (!response.ok) return false;
   const { pause, haushalte } = await response.json();
+  // Nach einem Update kann der Rahmen mehr als beim Öffnen der Seite.
+  const mine = haushalte.flatMap((x) => x.rahmen.map((r) => [x, r])).find(([, r]) => r.kennung === far.frame);
+  if (mine) {
+    const [home, r] = mine;
+    if (r.online && (far.wege !== (r.wege ?? 1) || far.role !== home.rolle)) { Object.assign(far, { wege: r.wege ?? 1, role: home.rolle }); connection.dispatchEvent(new Event('rechte')); }
+  }
   return !pause && haushalte.some((x) => x.zustand === 'frei' && x.rahmen.some((r) => r.kennung === far.frame && r.online && r.kennt_dich));
 }
 /** Diese Codes gibt es nur unterwegs. */
@@ -101,6 +107,7 @@ const FRAME_SAYS = {
   no_space: 'Die Speicherkarte des Rahmens ist voll. Es hat sich nichts geändert. Platz schaffst du zu Hause unter „Gerät“.',
   busy: 'Der Rahmen ist gerade beschäftigt. Versuche es gleich noch einmal.',
   timeout: 'Die Übertragung ist stehen geblieben. Versuche es noch einmal.',
+  no_seconds: 'Dieser Rahmen kann gerade keine Sekunden zeigen. Es bleibt, wie es war.',
   too_many: 'Das war sehr oft hintereinander. Warte einen Moment.',
   zu_oft: 'Das war sehr oft hintereinander. Warte einen Moment.',
   zu_viele: 'Es sind schon zu viele Einladungen offen.',
@@ -108,6 +115,13 @@ const FRAME_SAYS = {
   no_time: 'Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal.',
   nur_zuhause: 'Das geht nur zu Hause, im WLAN des Rahmens.',
   nur_ansehen: 'Du darfst dir diesen Rahmen ansehen, aber nichts ändern.',
+  nur_besitzer: 'Das kann nur, wer den Haushalt verwaltet.',
+  marke_unbekannt: 'Diese Seite wurde inzwischen geändert. Lade sie neu, deine Änderungen bleiben dabei erhalten.',
+  nur_oeffentlich: 'Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein, dann klappt es.',
+  seite_zu_voll: 'Auf dieser Seite ist zu viel für unterwegs. Gespeichert wurde nichts, deine Änderungen bleiben hier stehen. Kürze lange Texte, nimm etwas weg oder speichere zu Hause.',
+  element_doppelt: 'Etwas auf dieser Seite ist versehentlich doppelt. Gespeichert wurde nichts, deine Änderungen bleiben hier stehen. Lösche das Doppelte und füge es neu hinzu, oder speichere zu Hause.',
+  zu_gross: 'Das ist zu groß, um es von unterwegs zu senden.',
+  zu_schnell: 'Das war sehr oft hintereinander. Warte einen Moment.',
 };
 /** Unterwegs erscheint nie ein Satz, den der Rahmen geschrieben hat, nur unser eigener zu seinem Code. Unbekanntes: allgemeiner Satz zum Status. */
 export function frameText(status, code) {
@@ -126,9 +140,9 @@ function farFailure(status, data, retryAfter, writing) {
   const code = typeof data?.code === 'string' ? data.code : '';
   const make = (kind, text, uncertain = false) => new ApiError(kind, text, { status, code, data, uncertain });
   switch (code) {
-    case 'offline': return make('offline', writing ? 'Nicht gespeichert, der Rahmen ist gerade nicht erreichbar.' : 'Der Rahmen ist gerade nicht erreichbar.');
+    case 'offline': return make('offline', writing ? 'Nicht gespeichert, der Rahmen ist gerade nicht erreichbar. Deine Änderungen bleiben hier stehen. Versuche es gleich noch einmal.' : 'Der Rahmen ist gerade nicht erreichbar.');
     case 'zu_langsam': return writing ? make('timeout', 'Der Rahmen antwortet gerade nicht. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.', true) : make('timeout', 'Der Rahmen antwortet gerade nicht. Versuche es gleich noch einmal.');
-    case 'zu_alt': return make('rejected', 'Bitte aktualisiere den Rahmen zu Hause.');
+    case 'zu_alt': return make('rejected', 'Aktualisiere den Rahmen, dann geht das auch von unterwegs.');
     case 'pause': return make('server', 'Der Zugang von unterwegs macht gerade Pause. Zu Hause läuft alles weiter.');
     case 'gesperrt': return make('rejected', 'Dieser Zugang ist gesperrt. Zu Hause funktioniert dein Rahmen weiter.');
     case 'wartet': return make('rejected', 'Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz.');
@@ -139,6 +153,8 @@ function farFailure(status, data, retryAfter, writing) {
     default: break;
   }
   const own = code === 'rahmen' ? data.rahmen : code;
+  // Das Portal ließ es durch, der Rahmen nicht: Mehr Rechte gelten erst nach dem Ja zu Hause.
+  if (code === 'rahmen' && ['nur_ansehen', 'nur_besitzer'].includes(own)) return make('rejected', 'Das darfst du, sobald zu Hause jemand zustimmt. Die Frage steht am Rahmen unter „Gerät“ bei „Von unterwegs nutzen“.');
   if (own === 'zu_oft') {
     // Die Grenze für Bildwechsel nennt der Rahmen in seinem Satz; davon kommen nur die beiden Zahlen hier an.
     if (data.grenze) return make('rejected', `Von unterwegs lässt sich das Bild höchstens ${data.grenze.mal}-mal in der Stunde wechseln. In ${data.grenze.minuten === 1 ? 'einer Minute' : `${data.grenze.minuten} Minuten`} geht es wieder. Zu Hause gibt es keine Grenze.`);

@@ -43,10 +43,11 @@ pub async fn guard(State(ctx): State<Ctx>, mut request: Request, next: Next) -> 
         request.extensions_mut().insert(AtHotspot(false));
         request.extensions_mut().insert(OnHotspot(false));
         let mut response = match away::check(&ctx, &via, &mut request) {
-            Ok(leaky) => {
-                let response = next.run(request).await;
-                if leaky { away::filter(response).await } else { response }
-            }
+            Ok(None) => next.run(request).await,
+            Ok(Some(z)) => match away::herein(&ctx, &z, request).await {
+                Ok(request) => away::filter(&ctx, z, next.run(request).await).await,
+                Err(refused) => away::fester_satz(refused).await,
+            },
             Err(refused) => refused,
         };
         harden(&path, &mut response);

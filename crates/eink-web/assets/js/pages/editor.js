@@ -1,4 +1,7 @@
 // Freier Editor einer Seite. Hält Auswahl, Rückgängig und Vorschau zusammen; gerechnet wird in den reinen Modulen.
+import { can } from '../core/basis.js';
+import { EMPTIED, withoutMarks } from '../core/marken.js';
+import { homeOnly } from './zuhause.js';
 import * as way from '../core/way.js';
 import { slideshowDialog } from '../diashow/dialog.js';
 import { withPeek } from '../diashow/rotation.js';
@@ -13,7 +16,7 @@ import { button, confirmDialog, iconButton, load, menu, notice, openDialog, prob
 import { fillIn, readGreeting, writeGreeting } from './tageszeit.js';
 import { ELEMENTS, STATE_TEXT, VARIANTS, kindOf } from './catalog.js';
 import { choosePhoto } from './choose.js';
-import { knownCalendars, loadContext, picture } from './data.js';
+import { knownCalendars, loadContext, picture, putPage } from './data.js';
 import { hasCalendar } from './kalender.js';
 import { endText, hasPickups } from '../core/pickups.js';
 import { todayHere } from '../core/format.js';
@@ -34,7 +37,7 @@ export async function editorView(root, ctx, id) {
   let clean = () => {};
   await load(root, async (s) => { const [design, context, fonts] = await Promise.all([api.get(url`/api/designs/${id}`, { signal: s }), loadContext(s), api.get('/api/media/fonts', { signal: s }).catch(() => ({ fonts: [] }))]); return { design, context, fonts: fonts.fonts }; }, {
     signal, placeholder: () => skeleton('bild'),
-    render: (data) => { const view = build(ctx, id, data); clean = view.dispose; return view.el; },
+    render: (data) => { if (data.design.nur_zuhause) return homeOnly(ctx, data.design); const view = build(ctx, id, data); clean = view.dispose; return view.el; },
   });
   return { unmount: () => clean() };
 }
@@ -52,7 +55,7 @@ function build(ctx, id, { design, context, fonts }) {
     save: async (value) => {
       const now = await api.get(url`/api/designs/${id}`, { signal });
       if (now.updated_at !== draft.saved.updated_at && !(await confirmDialog({ title: 'Diese Seite wurde woanders geändert', text: `Zuletzt ${dayTime(now.updated_at)}, an einem anderen Gerät oder in einem anderen Fenster. Speicherst du jetzt, gilt deine Fassung. Die andere bleibt unter „Frühere Fassungen“.`, confirm: 'Meine Fassung speichern' }))) throw Object.assign(new Error('abgebrochen'), { name: 'AbortError' });
-      return api.put(url`/api/designs/${id}`, value);
+      return putPage(id, value);
     },
   });
   const undo = model.createUndo(model.content(draft.saved));
@@ -113,7 +116,7 @@ function build(ctx, id, { design, context, fonts }) {
       const ids = [...selection];
       const list = ed.selected();
       if (!ids.length) return;
-      if (what === 'duplicate') { const r = model.duplicate(ed.elements(), ids, randomId); selection.clear(); for (const x of r.ids) selection.add(x); ed.setElements(r.elements); announce('Kopie angelegt'); }
+      if (what === 'duplicate') { const r = model.duplicate(ed.elements(), ids, randomId); const bare = withoutMarks(r.elements.filter((x) => r.ids.includes(x.id))); if (bare.emptied) { r.elements = model.replace(r.elements, bare.elements); say(notice({ kind: 'info', text: EMPTIED })); } selection.clear(); for (const x of r.ids) selection.add(x); ed.setElements(r.elements); announce('Kopie angelegt'); }
       if (what === 'remove') {
         const r = model.remove(ed.elements(), ids);
         const gone = ids.length - r.locked.length;
@@ -217,7 +220,7 @@ function build(ctx, id, { design, context, fonts }) {
     list.push(...help.map((x) => ({ ...x, name: x.ids.length > 2 ? `${x.ids.length} Elemente` : x.ids.map((i) => ed.name(ed.elements().find((el) => el.id === i))).join(' und ') })));
     // Ein Umbau zeichnet die Liste neu; der Fokus soll danach nicht verloren sein.
     const solve = (fn, text) => () => { mend(fn, text); (hints.querySelector('.knopf') || undoButton).focus({ preventScroll: true }); };
-    const away = context.place ? model.otherPlaces(ed.elements(), context.place) : [];
+    const away = context.place?.lat !== undefined ? model.otherPlaces(ed.elements(), context.place) : [];
     fill(hints,
       list.length > 0 && h('div', { class: 'pages-hinweise' }, h('h2', null, plural(list.length, 'Hinweis', 'Hinweise')), h('ul', null, list.map(({ ids, name, text, label, fix }) => h('li', null, h('button', { class: 'pages-hinweis', type: 'button', on: { click: () => { ed.select(ids); stage.el.scrollIntoView({ block: 'nearest' }); } } }, icon('triangle-alert', { size: 20 }), h('span', null, h('strong', null, name), h('small', null, text))), fix && button({ label, small: true, onClick: solve(fix, 'Behoben') })))),
         help.length > 1 && button({ label: 'Alles beheben', small: true, onClick: solve((all) => fixAll(all, ed.canvas(), boxes), `${help.length} Hinweise behoben`) })),
@@ -294,8 +297,8 @@ function build(ctx, id, { design, context, fonts }) {
         { label: 'Frühere Fassungen', icon: 'history', onSelect: () => ctx.navigate(ctx.link('seiten', id, 'verlauf')) },
         { label: 'Als Vorlage speichern', icon: 'layout-dashboard', onSelect: async () => { try { await asTemplate(); } catch (error) { say(problem(error)); } } },
         { label: 'Kopie anlegen', icon: 'copy', onSelect: async () => { try { await copyPage(ctx, draft); } catch (error) { say(problem(error)); } } },
-        { label: 'Als Datei speichern', icon: 'download', onSelect: async () => { if (draft.dirty) { say(notice({ kind: 'info', text: 'Speichere die Seite zuerst, sonst fehlen deine letzten Änderungen in der Datei.' })); return; } try { const { saveAsFile } = await import('./share.js'); await saveAsFile({ id, name: draft.saved.name }, { signal: ctx.signal }); } catch (error) { say(problem(error)); } } },
-        { label: 'Seite löschen', icon: 'trash-2', danger: true, onSelect: async () => { try { if (await deletePage({ id, name: draft.saved.name, unsaved: draft.dirty }, () => ctx.navigate(ctx.link('seiten', id)))) { draft.discard(); draft.forget(); ctx.navigate(ctx.link('seiten')); } } catch (error) { say(problem(error)); } } }] })] });
+        can('GET /api/designs/{id}/file') && { label: 'Als Datei speichern', icon: 'download', onSelect: async () => { if (draft.dirty) { say(notice({ kind: 'info', text: 'Speichere die Seite zuerst, sonst fehlen deine letzten Änderungen in der Datei.' })); return; } try { const { saveAsFile } = await import('./share.js'); await saveAsFile({ id, name: draft.saved.name }, { signal: ctx.signal }); } catch (error) { say(problem(error)); } } },
+        { label: 'Seite löschen', icon: 'trash-2', danger: true, onSelect: async () => { try { if (await deletePage({ id, name: draft.saved.name, unsaved: draft.dirty }, () => ctx.navigate(ctx.link('seiten', id)))) { draft.discard(); draft.forget(); ctx.navigate(ctx.link('seiten')); } } catch (error) { say(problem(error)); } } }].filter(Boolean) })] });
   };
   const bar = saveBar(draft, { extra: { label: 'Speichern und anzeigen', run: showOnFrame } });
 
@@ -340,6 +343,8 @@ function build(ctx, id, { design, context, fonts }) {
   };
   const place = (copy) => {
     const r = insert(ed.elements(), copy.elements, randomId, { otherPage: copy.from !== id });
+    const bare = withoutMarks(r.elements.filter((x) => r.ids.includes(x.id)));
+    if (bare.emptied) { r.elements = model.replace(r.elements, bare.elements); say(notice({ kind: 'info', text: EMPTIED })); }
     selection.clear(); for (const x of r.ids) selection.add(x);
     ed.setElements(r.elements);
     // Noch einmal einfügen setzt die nächste Kopie wieder ein Stück weiter.
