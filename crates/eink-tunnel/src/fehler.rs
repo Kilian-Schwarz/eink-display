@@ -21,6 +21,10 @@ pub fn satz_vom_rahmen(code: &str) -> Say {
         "superseded" => say!(de: "Eine neuere Vorschau hat diese überholt.", en: "A newer preview has replaced this one."),
         "pending" => say!(de: "Diese Vorschau wird noch gezeichnet.", en: "This preview is still being drawn."),
         "kennt_dich_nicht" => say!(de: "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen.", en: "The frame doesn’t know this device. Connect it at home on the frame."),
+        "unreachable" => say!(de: "Der andere Rahmen hat nicht geantwortet. Sieh gleich noch einmal nach. Hat sich nichts geändert, versuche es noch einmal.", en: "The other frame didn’t respond. Check again in a moment. If nothing has changed, try once more."),
+        "chain" => say!(de: "Das geht hier nicht. Ein Rahmen, der einem anderen folgt, kann nicht selbst vorgeben, und er kann nur einem folgen.", en: "That isn’t possible here. A frame that follows another one can’t lead, and it can only follow one."),
+        "not_following" => say!(de: "Dieser Rahmen folgt gerade keinem anderen.", en: "This frame isn’t following another one right now."),
+        "needs_update" => say!(de: "Die beiden Rahmen haben verschiedene Programmversionen. Bitte aktualisiere erst beide.", en: "The two frames have different software versions. Please update both first."),
         "password_first" => say!(de: "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat.", en: "Away from home only works once the frame has a password."),
         _ => say!(de: "Das hat der Rahmen abgelehnt.", en: "The frame declined this."),
     }
@@ -49,8 +53,8 @@ codes! {
     NurZuhause "nur_zuhause" 403 "Das geht nur zu Hause, im WLAN des Rahmens." "That only works at home, on the frame’s Wi-Fi.";
     Unbekannt "unbekannt" 404 "Das gibt es hier nicht." "That does not exist here.";
     LinkVorbei "link_vorbei" 410 "Dieser Link gilt nicht mehr. Erzeuge zu Hause am Rahmen einen neuen." "This link is no longer valid. Create a new one at home on the frame.";
-    LinkBenutzt "link_benutzt" 410 "Dieser Link wurde schon benutzt. Warst du das nicht, tippe am Rahmen auf Nein." "This link has already been used. If that was not you, tap No on the frame.";
-    Abgelehnt "abgelehnt" 403 "Am Rahmen wurde Nein gewählt. Es hat sich nichts geändert." "Someone chose No on the frame. Nothing has changed.";
+    LinkBenutzt "link_benutzt" 410 "Dieser Link wurde schon benutzt. Warst du das nicht, trenne die neue Verbindung zu Hause am Rahmen unter „Gerät“." "This link has already been used. If that was not you, disconnect the new person at home on the frame under “Settings”.";
+    Abgelehnt "abgelehnt" 403 "Der Rahmen hat die Verbindung nicht angenommen. Wer verbunden ist, steht zu Hause am Rahmen unter „Gerät“." "The frame did not accept the connection. At home, the frame shows who is connected under “Settings”.";
     HaushaltVoll "haushalt_voll" 409 "Euer Haushalt ist voll. Entferne zuerst jemanden." "Your household is full. Remove someone first.";
     LetzterBesitzer "letzter_besitzer" 409 "Bestimme zuerst, wer den Haushalt weiter verwaltet." "First choose who will manage the household from now on.";
     Wartet "wartet" 403 "Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz." "Your access is still waiting for approval. At home your frame already works fully.";

@@ -6,7 +6,7 @@ Fotos, Kalender und Wetter auf einem Display, das wie bedrucktes Papier aussieht
 
 ![Sechs Beispielseiten: Wetter, Foto mit Datum, Müllabfuhr, Uhr, Geburtstag, Essensplan](docs/images/examples.png)
 
-**Es gibt noch keine fertige Version zum Herunterladen.** Das SD-Karten-Image ist gebaut und am Rechner geprüft, aber noch auf keinem Pi gestartet. Sobald das geklappt hat, liegt es unter [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). Die Oberfläche ist deutsch.
+**Es gibt noch keine fertige Version zum Herunterladen.** Das SD-Karten-Image wurde einmal komplett auf einem Raspberry Pi 3 mit dem Farbdisplay (7,3 Zoll) eingerichtet, vom Beschreiben der Karte bis ins WLAN. Vor der ersten Ausgabe sind weitere Tests nötig, danach liegt es unter [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). Die Oberfläche gibt es auf Deutsch und Englisch.
 
 ## Was du brauchst
 
@@ -21,13 +21,13 @@ Andere Displays derselben Größe sehen oft gleich aus und funktionieren trotzde
 ## Einrichten
 
 1. Image aus den Releases mit dem Raspberry Pi Imager auf die SD-Karte schreiben.
-2. Karte in den Pi, Netzteil anschließen, ein paar Minuten warten. Das Display zeigt zwei QR-Codes.
-3. Beide nacheinander mit dem Handy scannen. Der erste verbindet dich mit dem WLAN des Rahmens, es heißt `E-Ink-Display-` und vier Zeichen. Dann Passwort festlegen und das eigene WLAN auswählen.
-4. Handy zurück ins eigene WLAN, die Adresse vom Display öffnen, Fotos hochladen.
+2. Karte in den Pi, Netzteil anschließen, ein paar Minuten warten. Das Display zeigt einen QR-Code.
+3. Code mit dem Handy scannen. Er verbindet dich mit dem WLAN des Rahmens, es heißt `E-Ink-Display-` und vier Zeichen. Eine Seite geht auf: eigenes WLAN antippen, dessen Passwort eingeben, dann ein Passwort für den Rahmen festlegen.
+4. Handy zurück ins eigene WLAN, den neuen Code vom Display scannen, Fotos hochladen.
 
-Mit Bildern, auch für Umzug, vergessenes Passwort und leeres Display: [Hilfe](docs/help.de.md). Alle Einzelheiten samt Karte beschreiben: [docs/guide.de.md](docs/guide.de.md).
+Für alle, die einen fertigen Rahmen haben, gibt es die [Hilfe](docs/help.de.md) mit Bildern, auch für Umzug und vergessenes Passwort.
 
-Baust du einen Rahmen für jemand anderen, leg ihm den [Beipackzettel](docs/print/beipackzettel-a4.pdf) dazu. Ein beidseitig bedrucktes A4-Blatt ergibt vier Stück.
+Du baust selbst, für dich oder zum Verschenken? In der [Bauanleitung](docs/guide.de.md) stehen Teile, Speicherkarte, Kabel, Einbau und eine Prüfliste, auch [zum Ausdrucken](docs/print/bauanleitung-a4.pdf). Leg jedem Rahmen den [Beipackzettel](docs/print/beipackzettel-a4.pdf) bei. Ein beidseitig bedrucktes A4-Blatt ergibt zwei Stück.
 
 ## Was er sonst noch kann
 

@@ -9,6 +9,8 @@ import { panelView, renderPage } from './panel.js';
 import { endText, hasPickups, ownDays } from './pickups.js';
 import { pageImage } from './thumbs.js';
 import { clockHint } from './seconds.js';
+import { isOffline } from './offline.js';
+import { placeCard, skipped } from './wohnort.js';
 import { onStatus, refreshStatus, setStatus, showNow } from './status.js';
 import { button, buttonRow, load, notice, openDialog, problem, section, skeleton } from './ui.js';
 import { t } from './sprache.js';
@@ -25,7 +27,7 @@ async function bins(active, elements, where, hint, signal) {
   return [text && hint(t('The new trash calendar is missing'), text, t('Open page'), link)];
 }
 /** Was der gezeigten Standardseite noch fehlt, sonst bliebe ihre Fläche ohne Erklärung leer. */
-async function todo(designs, signal) {
+async function todo(designs, signal, placed) {
   if (remote) { // Fehlende Einstellungen lassen sich nur zu Hause ergänzen.
     const answer = await api.get('/api/photos?limit=1', { signal });
     return (answer.own ?? answer.total) ? [] : [notice({ kind: 'info', title: t('No photos of your own yet'), text: can('POST /api/photos') ? t('Send the first photo to the frame.') : t('As soon as someone sends photos, you will see them here.') })];
@@ -38,12 +40,15 @@ async function todo(designs, signal) {
   ]);
   const elements = (page?.elements || []).filter((e) => e.visible !== false);
   const where = active && t('The page “{name}”', { name: shorten(active.name, 40) });
+  const weather = elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type));
+  // Diese Frage zuerst und allein; nach „Später“ kommt sie nicht wieder.
+  if (!prefs.place && !skipped() && !isOffline()) return [placeCard({ signal, done: (said) => placed(said, weather) })];
   const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
   return [
     !(photos.own ?? photos.total) && Object.assign(notice({ kind: 'info', title: t('No photos of your own yet'), text: t('Tap “Add photos”. Then the frame shows your pictures.') }), { photos: true }),
     elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl && !e.properties?.calendars?.some?.((c) => c?.icalUrl)) && hint(t('No calendar connected'), t('{where} shows no events yet.', { where }), t('Connect calendar'), `#seiten/${encodeURIComponent(active.id)}`),
     ...await bins(active, elements, where, hint, signal),
-    !prefs.place && elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type)) && hint(t('No place set'), t('{where} needs your place for the weather.', { where }), t('Set place'), '#geraet'),
+    !prefs.place && !skipped() && weather && hint(t('No place set'), t('{where} needs your place for the weather.', { where }), t('Set place'), '#geraet'),
   ].filter(Boolean);
 }
 
@@ -61,6 +66,14 @@ export function pageTitle(page, designs, label) {
   if (page?.design) return designs?.find((d) => d.id === page.design)?.name || label || t('A page');
   if (page?.photo) return label ? t('Photo “{shorten}”', { shorten: shorten(label.replace(/\.\w{3,4}$/, ''), 40) }) : t('A photo');
   return t('Today’s date');
+}
+/** Steht am Display das Bild eines anderen Rahmens? Solange es noch wartet, steht dort das eigene. */
+export const isFollowing = (status) => !!status?.following && !!status.shown && !(status.following.waits && status.shown.page !== 'builtin');
+/** Name und Grund dessen, was gerade am Display steht. */
+export function nowText(status, designs, plan) {
+  const { shown, following: f, override } = status;
+  if (isFollowing(status)) return { page: f.title || t('A photo'), reason: f.ended ? t('Last picture from {name}. It stays until the next own one, for one day at most.', { name: f.name }) : t('Follows {name}', { name: f.name }) };
+  return { page: pageTitle(shown.page, designs, shown.label), reason: reasonText(shown.reason, { plan, override }) };
 }
 /** Grund in einem Satz, ohne Fachwort. */
 export function reasonText(reason, { plan, override } = {}) {
@@ -92,6 +105,10 @@ function warnings(status) {
  * Was an der gezeigten Seite fehlt, geht vor, „Von unterwegs“ kommt zuletzt. Steht oben schon die Zeile „Von unterwegs“, reicht für fehlende Fotos der Platz unter dem Knopf.
  */
 export function hintOrder(list, tip, line) {
+  const first = list.find((x) => x.first);
+  if (first) return { above: first, below: [] };
+  // Solange eigene Fotos fehlen, ist das der einzige Vorschlag.
+  if (list.some((x) => x.photos)) tip = null;
   const all = [...list.filter((x) => !x.photos), ...list.filter((x) => x.photos), tip].filter(Boolean);
   return line && all[0]?.photos ? { above: null, below: all } : { above: all[0], below: all.slice(1) };
 }
@@ -144,12 +161,13 @@ export async function mount(root, ctx) {
     hold.hidden = !shown || !can('POST /api/show_now');
     later.hidden = !shown;
     if (!shown) { fill(sign, h('h2', null, t('No picture yet')), h('p', null, t('Add photos or create a page, then the frame shows them.'))); return; }
-    const edit = editTarget(shown.page, designs);
-    fill(sign, h('h2', null, pageTitle(shown.page, designs, shown.label)), h('p', null, reasonText(shown.reason, { plan, override })), h('p', { class: 'schild__zeit' }, t('On display since {since}', { since: dayTime(shown.since) })),
+    const now = nowText(status, designs, plan);
+    const edit = !isFollowing(status) && editTarget(shown.page, designs);
+    fill(sign, h('h2', null, now.page), h('p', null, now.reason), h('p', { class: 'schild__zeit' }, t('On display since {since}', { since: dayTime(shown.since) })),
       edit && button(edit));
     if (shown.hash !== shownHash) {
       shownHash = shown.hash;
-      panel.show('/api/shown.png', { signal, alt: t('On the frame: {page}', { page: pageTitle(shown.page, designs, shown.label) }) }).then(() => fill(panelProblem), (error) => {
+      panel.show('/api/shown.png', { signal, alt: t('On the frame: {page}', { page: now.page }) }).then(() => fill(panelProblem), (error) => {
         shownHash = null;
         if (!isAborted(error)) fill(panelProblem, problem(error, { title: t('The picture could not be loaded'), retry: () => refreshStatus({ signal }) }));
       });
@@ -220,7 +238,11 @@ export async function mount(root, ctx) {
     setStatus(status.value);
     const made = way.take('start');
     if (made) change({ show: made.show });
-    todo(designs, signal).then(arrange, () => arrange([])); // nur Hinweise, ohne sie geht alles
+    const suggest = (said) => todo(designs, signal, (saved, weather) => {
+      suggest(saved);
+      if (saved && weather && !held) change(null); // gleich neu zeichnen, mit Pause des Displays und Rückmeldung
+    }).then((list) => { arrange(list); if (said) missing.prepend(said); }, () => arrange([])); // nur Hinweise, ohne sie geht alles
+    suggest();
     // Zugabe: Ohne sie zeigt die Startseite trotzdem alles andere.
     if (!watching) { watching = true; import('../device/meldungen.js').then((m) => m.watch({ signal, top, line, tip, changed: () => arrange() })).catch(() => {}); }
     await upcoming();

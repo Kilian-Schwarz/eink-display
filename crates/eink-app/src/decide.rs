@@ -231,7 +231,7 @@ mod tests {
                 frame.pixels[(y * 800 + x) as usize] = level;
             }
         }
-        Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live: vec![LIVE], data: vec![], still: None, cells: vec![] }
+        Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live: vec![LIVE], data: vec![], photos: vec![], still: None, cells: vec![] }
     }
 
     fn after(secs: u64) -> WearNow {

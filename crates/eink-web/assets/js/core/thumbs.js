@@ -2,7 +2,7 @@
 // auch wenn es veraltet ist, und still ersetzt, sobald das neue da ist.
 import { api } from './api.js';
 import { at, key } from './basis.js';
-import { h, icon } from './dom.js';
+import { h, icon, setImage } from './dom.js';
 import { frame } from './status.js';
 import { t } from './sprache.js';
 
@@ -53,7 +53,7 @@ function later(ms) {
 const refresh = () => { pause = 0; later(0); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && open.size) refresh(); });
 
-const picture = (src) => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; });
+const picture = (src) => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; setImage(img, src); });
 
 /**
  * Vorschaubild einer Seite als Element im Format 5:3. Nie leer: bis zum ersten Bild steht ein Gerüst,

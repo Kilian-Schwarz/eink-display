@@ -56,8 +56,8 @@ pub use source::*;
 pub use text::{say, Lang, Say};
 pub use ticks::{ClockTicks, SecondsFor, SecondsWish, TickOption};
 pub use zentrale::*;
-pub use store::{is_bundled, BUNDLED_ALBUM};
-pub use store::{OwnTemplate, TemplatePatch, OWN_TEMPLATE, Added, DesignCard, DesignPatch, Diary, DiaryEvent, GonePage, HistoryEntry, HistoryPage, HistorySnapshot, PhotoUses, Share, Storage, StorageLevel, PageBook, PageFolder, Local, LocalBlob, Put, State, Store, StoreError, TempUpload};
+pub use store::{bundled_bytes, is_bundled, BUNDLED_ALBUM};
+pub use store::{OwnTemplate, TemplatePatch, OWN_TEMPLATE, Added, DesignCard, DesignPatch, Diary, DiaryEvent, GonePage, HistoryEntry, HistoryPage, HistorySnapshot, PhotoUses, Share, Storage, StorageLevel, PageBook, PageFolder, Local, LocalBlob, Ended, Mirrored, Put, State, Store, StoreError, TempUpload};
 pub use view::*;
 pub use wear::{
     forecast, forecast_with, Counts, FullReason, PanelError, PanelLimits, RefreshKind, Refreshed, Wear, WearDay,

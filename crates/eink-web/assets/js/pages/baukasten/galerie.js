@@ -2,7 +2,7 @@
 import { thumb } from '../../photos/common.js';
 import { can } from '../../core/basis.js';
 import { api, query } from '../../core/api.js';
-import { announce, fill, h, icon } from '../../core/dom.js';
+import { announce, fill, h, icon, setImage } from '../../core/dom.js';
 import { selectField, textField } from '../../core/fields.js';
 import { frame } from '../../core/status.js';
 import { templateImage } from '../../core/thumbs.js';
@@ -24,7 +24,7 @@ function pictureQueue(signal) {
       wanted.delete(img); if (!img.isConnected) continue;
       busy++; const done = () => { busy--; next(); };
       img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true });
-      img.src = img.dataset.bild;
+      setImage(img, img.dataset.bild);
     }
   };
   const near = new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) { near.unobserve(e.target); wanted.add(e.target); } else wanted.delete(e.target); next(); }, { rootMargin: '300px' });

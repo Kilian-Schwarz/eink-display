@@ -2,7 +2,7 @@
 // Unterwegs legt portal/rahmen.js Person, Rolle und Namen ab, bevor es die übrigen Teile lädt.
 import { t } from './sprache.js';
 const [, frame = ''] = /^\/r\/([0-9a-z]+)(?:\/|$)/.exec(globalThis.location?.pathname ?? '') || [];
-export const far = { frame, base: frame && `/r/${frame}`, person: '', role: '', name: '', wege: 1 };
+export const far = { frame, base: frame && `/r/${frame}`, person: '', role: '', name: '', wege: 1, direkt: false };
 export const remote = !!frame;
 /** Name im Browserspeicher. Unterwegs je Rahmen und Person getrennt, zu Hause unverändert. */
 export const key = (name) => (remote ? `${name}@${far.frame}@${far.person}` : name);
@@ -62,6 +62,8 @@ const FAR = {
     'POST /api/trigger_refresh',
     'POST /api/clock/seconds',
     'DELETE /api/clock/seconds',
+    'GET /api/frames',
+    'POST /api/frames/{id}/mirror',
   ],
   besitzer: [
     'POST /api/device/update/check',
@@ -69,9 +71,9 @@ const FAR = {
     'POST /api/device/restart',
   ],
 };
-/** So viele Wege am Ende jeder Liste gibt es erst ab Stand 2 des Rahmens (far.wege). */
-const NEU = { ansehen: 1, aendern: 45, besitzer: 3 };
-const kennt = (teil, way) => FAR[teil].slice(0, far.wege >= 2 ? undefined : -NEU[teil]).includes(way);
+/** So viele Wege am Ende jeder Liste fehlen einem Rahmen mit Stand 1 und mit Stand 2 (far.wege). */
+const NEU = { ansehen: [1, 0], aendern: [47, 2], besitzer: [3, 0] };
+const kennt = (teil, way) => FAR[teil].slice(0, FAR[teil].length - (NEU[teil][far.wege - 1] || 0)).includes(way);
 /** Darf hier geändert werden? Gäste sehen nur an. */
 export const mayChange = () => !remote || far.role === 'besitzer' || far.role === 'mitglied';
 /** Geht das hier und mit dieser Rolle? Der Weg steht wie in der Routenliste: can('PUT /api/plan'). Was nicht geht, wird weggelassen. */

@@ -14,12 +14,13 @@ eink-image = { path = "crates/eink-image" }
 eink-panel = { path = "crates/eink-panel" }
 eink-render = { path = "crates/eink-render" }
 eink-sources = { path = "crates/eink-sources" }
-eink-text = { path = "crates/eink-text" }
 eink-schedule = { path = "crates/eink-schedule" }
 eink-device = { path = "crates/eink-device" }
 eink-sync = { path = "crates/eink-sync" }
 eink-web = { path = "crates/eink-web" }
 eink-tunnel = { path = "crates/eink-tunnel" }
+eink-direkt = { path = "crates/eink-direkt" }
+eink-text = { path = "crates/eink-text" }
 
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 
@@ -46,19 +47,66 @@ qrcodegen = "1.8"
 bcrypt = "0.17"
 ring = "0.17"
 ed25519-compact = { version = "2", default-features = false }
+# Genau diese drei: krypto.rs setzt eigene Verschlüsselung in ihre Schnittstellen ein.
+str0m = { version = "=0.26.0", default-features = false }
+str0m-proto = { version = "=0.8.0", default-features = false, features = ["dtls"] }
+dimpl = { version = "=0.9.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 libc = "0.2"
 flate2 = "1"
 log = "0.4"
+# Nur für den Schalter in eink-direkt.
+tracing = { version = "0.1", default-features = false }
 
 # Ohne Debug-Infos bleiben die Bauverzeichnisse klein.
 [profile.dev]
 debug = 0
 
+# Klein vor schnell; was Bilder rechnet, steht unten mit Stufe 3.
 [profile.release]
-opt-level = 3
+opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = true
 # Kein panic=abort: Beim Abbau des Panel-Guards wird das Display stromlos geschaltet.
+
+# Die direkte Verbindung: klein vor schnell. Gerechnet wird in ring, nicht hier.
+[profile.release.package]
+str0m = { opt-level = "z" }
+str0m-proto = { opt-level = "z" }
+is = { opt-level = "z" }
+sctp-proto = { opt-level = "z" }
+dimpl = { opt-level = "z" }
+eink-direkt = { opt-level = "s" }
+
+# Bilder, Schrift, Packen und Verschlüsselung: Tempo zählt.
+eink-image = { opt-level = 3 }
+eink-render = { opt-level = 3 }
+eink-panel = { opt-level = 3 }
+zune-core = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
+jpeg-encoder = { opt-level = 3 }
+png = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+adler2 = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+tiny-skia = { opt-level = 3 }
+tiny-skia-path = { opt-level = 3 }
+swash = { opt-level = 3 }
+skrifa = { opt-level = 3 }
+read-fonts = { opt-level = 3 }
+font-types = { opt-level = 3 }
+zeno = { opt-level = 3 }
+yazi = { opt-level = 3 }
+bytemuck = { opt-level = 3 }
+memchr = { opt-level = 3 }
+ring = { opt-level = 3 }
+chacha20 = { opt-level = 3 }
+bcrypt = { opt-level = 3 }
+blowfish = { opt-level = 3 }
+ed25519-compact = { opt-level = 3 }
+sha1 = { opt-level = 3 }

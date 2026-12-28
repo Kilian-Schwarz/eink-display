@@ -310,3 +310,125 @@ fn ansehen() {
         std::thread::sleep(Duration::from_secs(60));
     }
 }
+
+/// Frisch ausgepackt, der Rahmen sendet seinen Hotspot.
+fn unpacked() -> Server {
+    let mut setup = Setup { password: false, seed: false, ..Setup::default() };
+    setup.config.manage_device = true;
+    setup.config.hotspot_ip = [127, 0, 0, 1].into();
+    let s = Server::start(setup);
+    s.device.set_hotspot(true);
+    s.device.set_new();
+    s
+}
+
+fn finish(s: &Server, body: Value) -> u16 {
+    s.send(Request::new("POST", "/api/setup/finish").json(&body)).status
+}
+
+fn start(s: &Server, start: &str) -> Response {
+    s.send(Request::new("POST", "/api/auth/login").json(&json!({ "start": start })))
+}
+
+/// WLAN und Passwort genügen, der Rest hat Vorgaben.
+#[test]
+fn setup_needs_only_wifi_and_password() {
+    let wifi = json!({ "ssid": "Heimnetz", "password": "wlan-geheim" });
+    for (language, name) in [("de", "Bilderrahmen"), ("en", "Picture-frame")] {
+        let s = unpacked();
+        let body = json!({ "wifi": wifi, "password": "rahmen-passwort", "language": language });
+        assert_eq!(finish(&s, body.clone()), 202);
+        assert_eq!(s.store.prefs().device_name, name);
+        assert!(s.store.prefs().place.is_none());
+        assert_eq!(s.device.template.lock().unwrap().as_deref(), Some("foto-datum"));
+        // Zweiter Versuch, eine Seite gibt es inzwischen: keine zweite.
+        s.store.create_design("Foto", vec![serde_json::from_value(json!({
+            "id": "a", "type": "text", "x": 0, "y": 0, "width": 9, "height": 9, "properties": {}
+        })).unwrap()], Default::default(), "2026-12-28T12:00:00Z".parse().unwrap()).unwrap();
+        assert_eq!(finish(&s, body), 202);
+        assert_eq!(*s.device.template.lock().unwrap(), None);
+    }
+}
+
+/// Der QR-Code nach dem Verbinden meldet genau ein Handy an.
+#[test]
+fn the_first_sign_in_works_once_and_only_with_the_secret() {
+    let wifi = |password: &str| json!({ "ssid": "Heimnetz", "password": password });
+    let s = unpacked();
+    assert_eq!(finish(&s, json!({ "wifi": wifi("falsch-falsch"), "password": "rahmen-passwort" })), 202);
+    let first = s.device.start.lock().unwrap().take().unwrap();
+    // Falsches WLAN-Passwort: nur das WLAN noch einmal, der alte Code verfällt.
+    assert_eq!(finish(&s, json!({ "wifi": wifi("wlan-geheim") })), 202);
+    let second = s.device.start.lock().unwrap().take().unwrap();
+    assert!(first != second && second.len() == 43);
+
+    // Vergisst man das Scannen, gilt nur noch das Passwort.
+    assert_eq!(finish(&s, json!({ "wifi": wifi("wlan-geheim") })), 202);
+    let late = s.device.start.lock().unwrap().take().unwrap();
+    assert_eq!(start(&s, &second).status, 401);
+    assert_eq!(finish(&s, json!({ "wifi": wifi("wlan-geheim") })), 202);
+    let second = s.device.start.lock().unwrap().take().unwrap();
+    assert_eq!(start(&s, &late).status, 401);
+    s.clock.advance(Duration::from_secs(5 * 60));
+
+    for wrong in [first.as_str(), "x", "rahmen-passwort"] {
+        assert_eq!(start(&s, wrong).status, 401);
+    }
+    let r = start(&s, &second);
+    assert_eq!(r.status, 200);
+    let cookie = r.header("set-cookie").split(';').next().unwrap().to_string();
+    assert_eq!(s.send(Request::new("GET", "/api/prefs").header("Cookie", &cookie)).status, 200);
+    assert_eq!(start(&s, &second).status, 401, "gilt nur einmal");
+    assert_eq!(login(&s, "rahmen-passwort"), 200, "das Passwort gilt daneben");
+}
+
+#[test]
+fn the_first_sign_in_expires() {
+    let s = unpacked();
+    let wifi = json!({ "ssid": "Heimnetz", "password": "wlan-geheim" });
+    assert_eq!(finish(&s, json!({ "wifi": wifi, "password": "rahmen-passwort" })), 202);
+    let code = s.device.start.lock().unwrap().take().unwrap();
+    s.clock.advance(Duration::from_secs(16 * 60));
+    assert_eq!(start(&s, &code).status, 401);
+    assert_eq!(login(&s, "rahmen-passwort"), 200);
+}
+
+/// Wer später das Display sieht, darf ein anderes WLAN eintragen, sonst nichts:
+/// kein neues Passwort, keine Anmeldung, kein neuer Name, keine andere Seite.
+#[test]
+fn others_cannot_take_over_through_the_hotspot() {
+    let s = managed(true);
+    s.device.set_hotspot(true);
+    let before = (s.store.auth_hash(), s.store.prefs());
+    assert_eq!(finish(&s, json!({
+        "wifi": { "ssid": "Fremdnetz", "password": "fremd-fremd" }, "password": "gekapert-gekapert",
+        "name": "fremd", "template": "woche", "timezone": "Asia/Tokyo", "holiday_state": "BY",
+        "place": { "name": "Fremdort", "lat": 1.0, "lon": 2.0 },
+    })), 202);
+    assert!(s.device.start.lock().unwrap().is_none() && s.device.template.lock().unwrap().is_none());
+    assert_eq!((s.store.auth_hash(), s.store.prefs()), before);
+    assert_eq!(login(&s, "gekapert-gekapert"), 401);
+}
+
+/// Dreimal eingesteckt: Das Handy landet von selbst bei der Eingabe des Codes.
+#[test]
+fn the_reset_code_leads_straight_to_its_page() {
+    for own_mode in [true, false] {
+        let s = managed(true);
+        if own_mode { s.device.set_own(true) } else { s.device.set_hotspot(true) }
+        let ask = |path: &str, host: Option<&str>| {
+            let r = Request::new("GET", path);
+            s.send(match host { Some(h) => r.header("Host", h), None => r })
+        };
+        assert_eq!(ask("/api/auth/status", None).json()["reset"], false);
+        s.device.shown.store(true, std::sync::atomic::Ordering::SeqCst);
+        let r = ask("/hotspot-detect.html", Some("captive.apple.com"));
+        assert_eq!((r.status, r.header("location")), (302, "http://127.0.0.1/"));
+        let r = ask("/", None);
+        assert_eq!((r.status, r.header("location")), (302, "/login"));
+        let status = ask("/api/auth/status", None).json();
+        assert_eq!((&status["reset"], &status["setup"]), (&json!(true), &json!(!own_mode)));
+        assert_eq!(ask("/setup", None).status, if own_mode { 401 } else { 200 });
+        assert_eq!(login(&s, "geraten-geraten"), 401);
+    }
+}

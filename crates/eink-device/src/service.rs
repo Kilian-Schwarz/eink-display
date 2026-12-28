@@ -706,6 +706,15 @@ impl DevicePort for Device {
         self.send(Job::Net(Input::Rescan))
     }
 
+    fn reset_code_shown(&self) -> bool {
+        let now = (self.mono)();
+        lock(&self.shared.code).as_ref().is_some_and(|c| now < c.until)
+    }
+
+    fn sign_in_with(&self, start: String) {
+        let _ = self.send(Job::Net(Input::SignIn(start)));
+    }
+
     fn connect(&self, wifi: Credentials, template: Option<String>) -> Result<(), PortError> {
         if self.shared.connecting.swap(true, Ordering::SeqCst) {
             return Err(busy());

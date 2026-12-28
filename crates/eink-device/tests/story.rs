@@ -33,7 +33,7 @@ fn first_start_to_first_picture() {
     assert_eq!(r.display.template.lock().unwrap().as_deref(), Some("kalender"));
     assert!(!r.device.hotspot_active());
     assert_eq!(r.device.setup_progress().unwrap().state, "online");
-    let Seen::Show(Screen::Connected { url_ip, url_name }) = r.last() else { panic!() };
+    let Seen::Show(Screen::Connected { url_ip, url_name, start: None }) = r.last() else { panic!() };
     assert_eq!(url_ip, "http://192.0.2.10");
     assert!(url_name.starts_with("http://eink-display-") && url_name.ends_with(".local"));
     assert_eq!(r.shows(), 2);
@@ -60,6 +60,31 @@ fn wrong_password_then_right() {
     r.work();
     assert!(r.runner.machine().online());
     assert_eq!(r.shows(), 3, "höchstens drei Bilder je Einrichtung");
+}
+
+/// Das Geheimnis für die erste Anmeldung übersteht ein falsches Passwort und
+/// steht danach genau einmal auf dem Display.
+#[test]
+fn the_first_sign_in_is_shown_once() {
+    let mut r = first_run();
+    r.device.sign_in_with("alt".into());
+    r.work();
+    r.device.connect(login(HOME, "falschfalsch"), None).unwrap();
+    r.work();
+    r.device.sign_in_with("geheim".into());
+    r.work();
+    r.device.connect(login(HOME, PW), None).unwrap();
+    r.work();
+    let codes: Vec<_> = r.seen().into_iter().filter_map(|s| match s {
+        Seen::Show(Screen::Connected { start, .. }) => Some(start),
+        _ => None,
+    }).collect();
+    assert_eq!(codes, [Some("geheim".to_string())]);
+    r.device.open_hotspot().unwrap();
+    r.work();
+    r.device.connect(login(HOME, PW), None).unwrap();
+    r.work();
+    assert!(matches!(r.last(), Seen::Show(Screen::Connected { start: None, .. })), "{:?}", r.last());
 }
 
 #[test]

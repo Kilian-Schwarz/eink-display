@@ -57,6 +57,16 @@ fn black_white_panel_is_certain() {
     assert_eq!(v, found(Confidence::Certain, Gray4::Memory));
 }
 
+/// The answer of a real 7.3 inch (E), read on 2026-12-28.
+#[test]
+fn six_color_panel_is_certain() {
+    let e73 = Verdict::Found { model: Model::Epd7in3e, confidence: Confidence::Certain, gray4: None };
+    assert_eq!(verdict(&answers(&[1, 1, 4, 0, 0, 0, 0], None)), e73);
+    for other in [[1, 1, 4, 0, 0, 0, 1], [1, 1, 3, 0, 0, 0, 0], [0, 1, 4, 0, 0, 0, 0]] {
+        assert_eq!(verdict(&answers(&other, None)), Verdict::Unknown(Unknown::Unrecognised), "{other:?}");
+    }
+}
+
 #[test]
 fn failed_cross_check_is_only_likely() {
     let v = verdict(&answers(&[1, 2, 3, 4, 5, 6, 0x0C], Some(memory())));

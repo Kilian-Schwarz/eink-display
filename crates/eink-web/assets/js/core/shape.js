@@ -63,6 +63,7 @@ const status = object({
   language: or(one('de', 'en'), 'de'),
   shown: or(object({ hash: id, page, reason: or(reason), since: when, label })),
   next: or(object({ at: when, page, reason: or(reason), label })),
+  following: or(object({ id, name, title: or(name, ''), since: or(when), waits: or(flag, false), ended: or(flag, false) }), undefined),
   override: or(object({ show: object({ type: or(name, undefined), id: or(id, undefined), name: or(id, undefined), hold: or(flag, undefined) }), until: or(when) })),
   panel: object({ mode: or(one('mono', 'gray4', 'color6'), 'mono'), state: or(one('idle', 'refreshing', 'error'), 'idle'), last_full: or(when), last_partial: or(when), next_full_allowed_s: or(count, 0) }),
   wear: or(object({ full: or(count, 0), partial: or(count, 0), at_least: or(flag, false), forecast }), undefined),
@@ -147,6 +148,16 @@ const thumbs = (v) => {
 const photosOf = (max) => object({ photos: list(photo, max, 'filename'), total: count, page: or(count, 1), limit: or(count, max), own: or(count), bundled_missing: or(count, 0) });
 
 /** Weg ohne Kennung im Pfad ({f}) -> Form der Antwort. Eine Route, die hier fehlt, liefert nichts, worauf die Oberfläche baut. */
+const share = one('all', 'lead', 'follow');
+const frameCard = object({ id, name, addr: () => '', panel: object({ model: or(id, ''), mode: or(one('mono', 'gray4', 'color6'), 'mono') }) });
+const linkState = (v) => (isObject(v) ? object({ needs_update: object({ who: id }) })(v) : one('same', 'transferring', 'unreachable', 'unknown', 'low_space')(v));
+const frames = object({
+  me: frameCard, lost: () => [], pairing: () => null, allowed_s: () => 0,
+  peers: list(object({
+    card: frameCard, state: linkState, last_ok: or(when), waiting: or(count, 0), done: or(count, 0), total: or(count, 0), showing: or(name),
+    mode: or(share, 'all'), switching: or(share, undefined), kept: or(one('wifi', 'hidden', 'missing', 'too_big'), undefined), paused: or(flag, false), ended: or(flag, false),
+  }), 10),
+});
 const SHAPES = {
   'GET /api/status': status,
   'GET /api/panel': object({ state: one('ready', 'checking', 'confirm', 'choose', 'unsupported', 'no_hardware'), display_type: or(id, undefined) }),
@@ -187,11 +198,11 @@ Object.assign(SHAPES, {
 });
 Object.assign(SHAPES, {
   'POST /api/media/images/upload': facts, 'POST /api/trigger_refresh': facts, 'POST /api/clock/seconds': facts, 'DELETE /api/clock/seconds': facts,
-  'POST /api/pickups': facts,
+  'POST /api/pickups': facts, 'GET /api/frames': frames, 'POST /api/frames/{f}/mirror': object({}),
 });
 SHAPES['DELETE /api/show_now'] = SHAPES['POST /api/show_now'];
 
-const pattern = (path) => path.replace(/^(\/api\/(?:photos|albums|designs|templates|gone-designs|gone-templates|page-folders|widget_layouts|plan\/history))\/(?!bulk$)[^/]+/, '$1/{f}').replace(/(\/history)\/(?!\{f\})[^/]+/, '$1/{f}');
+const pattern = (path) => path.replace(/^(\/api\/(?:photos|albums|designs|templates|gone-designs|gone-templates|page-folders|widget_layouts|frames|plan\/history))\/(?!bulk$)[^/]+/, '$1/{f}').replace(/(\/history)\/(?!\{f\})[^/]+/, '$1/{f}');
 /** Antwort eines Rahmens in brauchbarer Form; wirft, wenn sie im Ganzen nicht passt. Unbekannte Wege ergeben null. */
 export function check(method, path, data) {
   const at = new URL(path, 'http://rahmen');

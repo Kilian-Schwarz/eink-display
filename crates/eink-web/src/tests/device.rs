@@ -16,6 +16,11 @@ pub struct TestDevice {
     used: AtomicUsize,
     /// `None`: abgelaufen oder verbraucht.
     code: Mutex<Option<&'static str>>,
+    /// Geheimnis für den QR-Code nach dem Verbinden und die erste Seite.
+    pub start: Mutex<Option<String>>,
+    pub template: Mutex<Option<String>>,
+    /// Der Code steht auf dem Display.
+    pub shown: AtomicBool,
 }
 
 impl Default for TestDevice {
@@ -37,6 +42,9 @@ impl Default for TestDevice {
             }),
             used: AtomicUsize::new(0),
             code: Mutex::new(Some(CODE)),
+            start: Mutex::default(),
+            template: Mutex::default(),
+            shown: AtomicBool::new(false),
         }
     }
 }
@@ -125,7 +133,14 @@ impl DevicePort for TestDevice {
     fn rescan(&self) -> Result<(), PortError> {
         self.inner.rescan()
     }
+    fn reset_code_shown(&self) -> bool {
+        self.shown.load(Ordering::SeqCst)
+    }
+    fn sign_in_with(&self, start: String) {
+        *self.start.lock().unwrap() = Some(start);
+    }
     fn connect(&self, wifi: Credentials, template: Option<String>) -> Result<(), PortError> {
+        *self.template.lock().unwrap() = template.clone();
         self.inner.connect(wifi, template)
     }
     fn open_hotspot(&self) -> Result<(), PortError> {

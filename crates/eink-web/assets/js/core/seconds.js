@@ -7,19 +7,18 @@ import { choiceField, selectField } from './fields.js';
 import { clock as clockText, dayOffset, dayTime, number } from './format.js';
 import { t } from './sprache.js';
 import { frame, refreshStatus, setStatus } from './status.js';
-import { button, confirmDialog, notice, openDialog } from './ui.js';
+import { button, confirmDialog, disclosure, notice, openDialog } from './ui.js';
 
 const STEPS = { 1: t('Every second'), 5: t('Every 5 seconds'), 10: t('Every 10 seconds'), 30: t('Every 30 seconds') };
 /** 1, 5, 60 … als „jede Sekunde“, „alle 5 Sekunden“, „jede Minute“. */
 const every = (s) => (s === 1 ? t('every second') : s === 60 ? t('every minute') : s < 60 ? t('every {n} seconds', { n: s }) : t('every {n} minutes', { n: number(s / 60) }));
 const about = (n) => number(n < 100 ? n : n < 10000 ? Math.round(n / 10) * 10 : Math.round(n / 1000) * 1000);
-/** Grobe Dauer: Der Nennwert gibt keine genaue Zahl her. left: "noch etwa 3 Tage" statt "in etwa 3 Tagen", nur im Deutschen verschieden. */
-export function span(days, left = false) {
-  if (days < 2) return left ? t('about one day|left') : t('about one day');
-  if (days < 60) return left ? t('about {n} days|left', { n: number(days) }) : t('about {n} days', { n: number(days) });
-  if (days < 730) { const n = number(Math.round(days / 30.4)); return left ? t('about {n} months|left', { n }) : t('about {n} months', { n }); }
-  const n = number(Math.round(days / 365));
-  return left ? t('about {n} years|left', { n }) : t('about {n} years', { n });
+/** Grobe Dauer: Der Nennwert gibt keine genaue Zahl her. */
+export function span(days) {
+  if (days < 2) return t('about one day');
+  if (days < 60) return t('about {n} days', { n: number(days) });
+  if (days < 730) return t('about {n} months', { n: number(Math.round(days / 30.4)) });
+  return t('about {n} years', { n: number(Math.round(days / 365)) });
 }
 const option = (clock, step) => clock.options?.find((o) => o.step === step);
 const until = (value) => (dayOffset(value) === 0 ? clockText(value) : dayTime(value));
@@ -28,22 +27,22 @@ const until = (value) => (dayOffset(value) === 0 ? clockText(value) : dayTime(va
 function wearLines(clock) {
   if (!clock.rated) return [t('The manufacturer does not say how many refreshes this display can take.')];
   const rest = clock.left === 0 ? t('It has already passed that.') : clock.left / clock.rated > 0.99 ? t('Hardly any of that has been used so far.') : t('About {left} of them are left.', { left: about(clock.left) });
-  return [t('The manufacturer rates this display for {rated} refreshes. {rest} That is a rating, not a fixed end: the display usually keeps working after that, but it may get paler or show shadows.', { rated: number(clock.rated), rest })];
+  return [t('The manufacturer rates this display for {rated} refreshes. {rest} It usually keeps working after that, but may get paler.', { rated: number(clock.rated), rest })];
 }
-const power = (o) => (o.extra_wh_day < 0.1 ? t('The extra power hardly matters.') : t('Power: an estimated {extra_wh_day} watt-hours more per day if it always runs. That would be about {number} kilowatt-hours a year.', { extra_wh_day: number(o.extra_wh_day, 1), number: number(o.extra_wh_day * 0.365, 1) }));
+const power = (o) => (o.extra_wh_day < 0.1 ? t('The extra power hardly matters.') : t('It also uses more power, an estimated {extra_wh_day} watt-hours a day if it always runs.', { extra_wh_day: number(o.extra_wh_day, 1) }));
 
 /** Rückfrage vor "jede Minute". Liefert true oder false. */
 export async function askMinute() {
   const clock = await latest();
   const o = clock && option(clock, 60);
   const lines = o ? [
-    t('The frame then redraws the clock about {per_day} times a day, five times as often as every 5 minutes. Every 15 minutes it redraws the whole picture and flickers briefly.', { per_day: about(o.per_day) }),
+    t('That is about {per_day} refreshes a day. Every 15 minutes the picture flickers briefly.', { per_day: about(o.per_day) }),
     o.days_left !== null && clock.left > 0 && t('If the clock always ran like this, it would reach the manufacturer’s rating in {days_left}.', { days_left: span(o.days_left) }),
     ...wearLines(clock), power(o)].filter(Boolean)
-    : [t('The display is redrawn five times as often as with 5 minutes and wears out faster.')];
+    : [];
   return (await openDialog({
     title: t('Update the clock every minute?'),
-    body: h('div', { class: 'stapel' }, lines.map((line) => h('p', null, line))),
+    body: h('div', { class: 'stapel' }, h('p', null, t('Your display wears out faster this way.')), lines.length > 0 && disclosure({ title: t('Details'), children: lines.map((line) => h('p', null, line)) })),
     actions: (d) => [button({ label: t('Cancel'), onClick: () => d.close() }), button({ label: t('Use every minute'), kind: 'main', onClick: () => d.close(true) })],
   }).result) === true;
 }
@@ -59,7 +58,7 @@ const SECONDS = { '10m': 600, '1h': 3600 };
 const TURN_ON = { '10m': t('Turn on for 10 minutes'), '1h': t('Turn on for one hour'), evening: t('Turn on until this evening'), forever: t('Turn on permanently…') };
 const REFRESHES = { '10m': (n) => t('In 10 minutes, that is about {n} refreshes.', { n }), '1h': (n) => t('In one hour, that is about {n} refreshes.', { n }) };
 
-const ELSEWHERE = t('Seconds always run on the page that is on the frame right now. Show this page on the frame first, then you can turn them on here.');
+const ELSEWHERE = t('Show this page on the frame first. Then you can turn on seconds here.');
 
 /** Sekunden einschalten, mit Warnung. design: Seite, an der gerade gearbeitet wird. Liefert den neuen Stand oder undefined. */
 export async function secondsDialog({ design, dirty = false } = {}) {
@@ -81,12 +80,12 @@ export async function secondsDialog({ design, dirty = false } = {}) {
     const o = option(clock, step);
     const real = step === 1 ? clock.fastest_s : step;
     const n = about(Math.round((SECONDS[length] || 3600) / real));
-    const always = o.days_left !== null && clock.left > 0 ? ` ${t('If it always ran like this, it would reach the manufacturer’s rating in {span}.', { span: span(o.days_left) })}` : '';
-    fill(facts, notice({ kind: 'warning', title: t('Seconds put heavy wear on your display'), text: `${REFRESHES[length]?.(n) || t('That is about {n} refreshes every hour.', { n })}${always}` }));
+    fill(facts, notice({ kind: 'warning', title: t('Seconds put heavy wear on your display'), text: `${REFRESHES[length]?.(n) || t('That is about {n} refreshes every hour.', { n })} ${power(o)}` }));
     fill(more, [
-      clock.plain && t('While seconds are running, the frame shows the page in pure black and white. Photos are then made up of fine dots.'),
-      t('Every 10 minutes the frame redraws the whole picture and flickers briefly. Seconds do not run during quiet hours or after a restart.'),
-      ...wearLines(clock), power(o)].filter(Boolean).map((line) => h('p', null, line)));
+      clock.plain && t('While it runs, the picture is pure black and white.'),
+      t('Every 10 minutes the picture flickers briefly. Seconds stop during quiet hours and after a restart.'),
+      o.days_left !== null && clock.left > 0 && t('If the clock always ran like this, it would reach the manufacturer’s rating in {days_left}.', { days_left: span(o.days_left) }),
+      ...wearLines(clock)].filter(Boolean).map((line) => h('p', null, line)));
     go?.setLabel(TURN_ON[length]);
   };
   let go;
@@ -96,7 +95,7 @@ export async function secondsDialog({ design, dirty = false } = {}) {
       facts,
       selectField({ label: t('How often does the clock move?'), value: String(step), options: Object.entries(STEPS).map(([value, label]) => ({ value, label: value === '1' && clock.fastest_s > 1 ? t('As often as possible, {fastest_s}', { fastest_s: every(clock.fastest_s) }) : label })), onChange: (v) => { step = Number(v); draw(); } }),
       choiceField({ label: t('For how long?'), layout: 'liste', value: length, hint: remote ? t('Longer is only possible at home.') : undefined, options: lengths().map(([value, label]) => ({ value, label, text: value === 'evening' ? t('Until quiet hours, otherwise until 22:00') : undefined })), onChange: (v) => { length = v; draw(); } }),
-      more),
+      disclosure({ title: t('Details'), children: more })),
     actions: (d) => [button({ label: t('Cancel'), onClick: () => d.close() }), go = button({ label: t('Turn on'), kind: 'main', busy: t('One moment'), onClick: async () => {
       const o = option(clock, step);
       if (length === 'forever' && !(await confirmDialog({
@@ -126,13 +125,12 @@ async function switchOff(clock) {
 function words(clock) {
   if (clock.seconds) {
     const pace = every(clock.actual_s || (clock.tick_s === 1 ? clock.fastest_s : clock.tick_s));
-    const rest = !clock.until && clock.days_left !== null && clock.left > 0 && t('At this pace, it reaches the manufacturer’s rating in {span}.', { span: span(clock.days_left) });
     const end = clock.until ? t('It moves {pace}, until {until}.', { pace, until: until(clock.until) }) : t('It moves {pace}, with no end.', { pace });
     return clock.possible
-      ? { kind: 'warning', title: t('The clock is running with seconds'), text: [end, t('This puts heavy wear on your display.'), rest, clock.plain && t('While it runs, the picture is pure black and white.')].filter(Boolean).join(' ') }
+      ? { kind: 'warning', title: t('The clock is running with seconds'), text: [end, t('This puts heavy wear on your display.'), clock.plain && t('While it runs, the picture is pure black and white.')].filter(Boolean).join(' ') }
       : { kind: 'warning', title: t('Seconds are turned on but paused'), text: `${clock.why} ${clock.until ? t('Turned on until {until}.', { until: until(clock.until) }) : t('After that they continue by themselves, with no end.')}` };
   }
-  if (clock.tick_s === 60 && clock.design) return { kind: 'info', title: t('The clock moves every minute'), text: [t('This wears your display more than updating every 5 minutes.'), clock.days_left !== null && clock.left > 0 && t('At this pace, the manufacturer’s rating is {span} away.', { span: span(clock.days_left, true) })].filter(Boolean).join(' ') };
+  if (clock.tick_s === 60 && clock.design) return { kind: 'info', title: t('The clock moves every minute'), text: t('This wears your display more than updating every 5 minutes.') };
   return null;
 }
 

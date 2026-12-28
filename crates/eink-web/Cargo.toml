@@ -11,6 +11,7 @@ axum = { workspace = true, features = ["matched-path"] }
 bcrypt.workspace = true
 eink-core.workspace = true
 eink-device.workspace = true
+eink-direkt.workspace = true
 eink-render.workspace = true
 eink-schedule.workspace = true
 eink-tunnel.workspace = true
@@ -30,4 +31,5 @@ flate2.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+eink-direkt = { workspace = true, features = ["gegenstelle"] }
 eink-core = { workspace = true, features = ["testing"] }

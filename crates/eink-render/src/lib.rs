@@ -21,6 +21,8 @@ mod since;
 mod widgets;
 mod words;
 
+pub use page::SHOWN_LINE;
+pub use widgets::MISSED_TWICE;
 pub use font::{check_font, font_gaps};
 #[doc(hidden)]
 pub use font::{WORK_ELEMENT, WORK_PAGE};
@@ -58,7 +60,7 @@ pub fn render_counted(input: &RenderInput<'_>) -> (Rendered, u64) {
             b.y = frame.height as i32 - b.y - b.h;
         }
     }
-    let r = Rendered { frame, boxes, valid_until, used: out.used, live: areas.live, data: areas.data, still: out.still, cells: areas.cells };
+    let r = Rendered { frame, boxes, valid_until, used: out.used, live: areas.live, data: areas.data, still: out.still, photos: out.photos, cells: areas.cells };
     (r, work)
 }
 
@@ -67,6 +69,11 @@ pub fn render_counted(input: &RenderInput<'_>) -> (Rendered, u64) {
 /// `input.page` spielt keine Rolle.
 pub fn widget_text(kind: &str, p: &Props, input: &RenderInput<'_>) -> Option<String> {
     widgets::plain(page::known(kind), p, &widgets::Context::new(input))
+}
+
+/// Quellen eines Elements.
+pub fn keys_of(e: &eink_core::Element) -> Vec<SourceKey> {
+    widgets::keys(page::kind(e), &e.properties)
 }
 
 /// Quellen, die eine Seite braucht.

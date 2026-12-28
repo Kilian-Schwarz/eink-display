@@ -6,7 +6,7 @@ Photos, calendars and weather on a display that looks like printed paper and dra
 
 ![Six example pages: weather, photo with date, waste collection, clock, birthday, meal plan](docs/images/examples.png)
 
-**There is no finished version to download yet.** The SD card image has been built and checked on a computer, but never started on a Pi. Once that has worked, you will find it under [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). The user interface is in German; menu names are quoted in German below.
+**There is no finished version to download yet.** The SD card image has been set up once on a Raspberry Pi 3 with the 7.3 inch color display, from writing the card to the home Wi-Fi. More testing is needed before it appears under [Releases](https://github.com/Kilian-Schwarz/eink-display/releases). The interface is in English and German.
 
 ## What you need
 
@@ -21,13 +21,13 @@ Other displays of the same size often look identical and still do not work. Chec
 ## Setting up
 
 1. Write the image from the releases to the SD card with the Raspberry Pi Imager.
-2. Put the card into the Pi, connect the power supply and wait a few minutes. The display shows two QR codes.
-3. Scan both with your phone, one after the other. The first one connects you to the frame's Wi-Fi, which is called `E-Ink-Display-` plus four characters. Then set a password and choose your own Wi-Fi.
-4. Switch the phone back to your Wi-Fi, open the address shown on the display and upload photos.
+2. Put the card into the Pi, connect the power supply and wait a few minutes. The display shows a QR code.
+3. Scan it with your phone. It connects you to the frame's Wi-Fi, which is called `E-Ink-Display-` plus four characters. A page opens: tap your own Wi-Fi, enter its password, then set a password for the frame.
+4. Switch the phone back to your Wi-Fi, scan the new code on the display and upload photos.
 
-With pictures, including moving house, a forgotten password and a blank display: [help](docs/help.md). Every detail, including writing the card: [docs/guide.md](docs/guide.md).
+If you have a finished frame, the [help page](docs/help.md) explains everything with pictures, including moving house and a forgotten password.
 
-If you build a frame for someone else, put the [leaflet](docs/print/leaflet-a4.pdf) in with it. One A4 sheet printed on both sides makes four.
+Building one yourself, to keep or to give away? The [building guide](docs/guide.md) covers parts, memory card, cables, fitting and a checklist, also [for printing](docs/print/building-guide-a4.pdf). Put the [leaflet](docs/print/leaflet-a4.pdf) in with every frame. One A4 sheet printed on both sides makes two.
 
 ## What else it does
 
@@ -45,15 +45,15 @@ If you build a frame for someone else, put the [leaflet](docs/print/leaflet-a4.p
 
 **Waste collection.** The frame shows which bin is collected next, as a notice or as a list. The dates come from a calendar address or from a calendar file provided by your waste company. It has not been checked with a real file from a waste company yet.
 
-**Device overview.** The **Gerät** (device) page lists all settings in four groups, many of them with their current state. Problems are shown at the top.
+**Device overview.** The **Settings** page lists all settings in four groups, many of them with their current state. Problems are shown at the top.
 
-**Two frames.** They can share photos and pages. A frame only accepts the connection after you allow it under **Gerät** on that frame, and the permission expires after a few minutes.
+**Two frames.** They can share photos and pages. A frame only accepts the connection after you allow it under **Settings** on that frame, and the permission expires after a few minutes.
 
-**Away from home.** You can set up a VPN (NetBird, Tailscale or WireGuard) in the interface. There is also **Von unterwegs** (away from home) under **Gerät**, which needs no VPN: the frame keeps a connection to a server, and you operate it through that server. It is off by default. The server is a separate project and not public; the preset one is running as a trial and is not open to everyone. Whoever operates it could technically see what you view while away. The frame tells you so before you turn it on.
+**Away from home.** You can set up a VPN (NetBird, Tailscale or WireGuard) in the interface. There is also **Away from home** under **Settings**, which needs no VPN: the frame keeps a connection to a server, and you operate it through that server. It is off by default. The server is a separate project and not public; the preset one is running as a trial and is not open to everyone. Whoever operates it could technically see what you view while away. The frame tells you so before you turn it on.
 
 ## What data leaves the frame
 
-Photos and settings are stored on the SD card in the frame. It goes online for what you turn on: weather, calendar, news. Each provider sees your internet address, and the weather service also sees the location. At night the frame asks GitHub for a new version. It sends no statistics while doing so. The one exception comes with **Von unterwegs**: the frame can then report to the server once a day how often the picture changed, how long it ran and how often it started, plus the display model and a checksum of the device number. You can switch that off there. The connection between phone and frame is not encrypted on your own Wi-Fi, so do not expose the frame to the internet.
+Photos and settings are stored on the SD card in the frame. It goes online for what you turn on: weather, calendar, news. Each provider sees your internet address, and the weather service also sees the location. At night the frame asks GitHub for a new version. It sends no statistics while doing so. The one exception comes with **Away from home**: the frame can then report to the server once a day how often the picture changed, how long it ran and how often it started, plus the display model and a checksum of the device number. You can switch that off there. The connection between phone and frame is not encrypted on your own Wi-Fi, so do not expose the frame to the internet.
 
 ## License
 

@@ -12,9 +12,9 @@ use crate::away::{tests::routes, HOME};
 use crate::gaeste::{Gaeste, Rolle};
 use crate::Via;
 
-const HOST: &str = "eink.portal.example";
+pub(super) const HOST: &str = "eink.portal.example";
 
-fn away_in(s: &Server, r: Request, vorraum: bool) -> Response {
+pub(super) fn away_in(s: &Server, r: Request, vorraum: bool) -> Response {
     let mut q = http::Request::builder().method(r.method.as_str()).uri(&r.path);
     if !r.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
         q = q.header("host", HOST);
@@ -37,7 +37,7 @@ pub(super) fn away(s: &Server, r: Request) -> Response {
     away_in(s, r, false)
 }
 
-fn person(n: u8, name: &str) -> Vorstellung {
+pub(super) fn person(n: u8, name: &str) -> Vorstellung {
     Vorstellung {
         rahmen: "ab".repeat(32),
         ursprung: format!("https://{HOST}"),
@@ -53,7 +53,7 @@ pub(super) fn with_guests(setup: Setup, who: &[(u8, Art)]) -> (Server, Vec<Strin
     let mut s = Server::start(setup);
     let now = eink_core::Clock::now(&*s.clock);
     let g = Gaeste::new(&s.dir);
-    let tokens = who.iter().map(|(n, art)| g.aufnehmen(*art, &person(*n, "Anna"), false, now, true).unwrap()).collect();
+    let tokens = who.iter().map(|(n, art)| g.aufnehmen(*art, &person(*n, "Anna"), now, true).unwrap().unwrap()).collect();
     s.reload();
     (s, tokens)
 }
@@ -126,7 +126,7 @@ fn each_side_has_its_own_pot() {
     s.sign_in();
     let g = Gaeste::new(&s.dir);
     let now = eink_core::Clock::now(&*s.clock);
-    let all: Vec<_> = (0..40).map(|_| g.aufnehmen(Art::Dazu, &person(1, "Anna"), false, now, true).unwrap()).collect();
+    let all: Vec<_> = (0..40).map(|_| g.aufnehmen(Art::Dazu, &person(1, "Anna"), now, true).unwrap().unwrap()).collect();
     assert_eq!(all.iter().filter(|t| g.person(t, now, true).is_some()).count(), 6);
     let later = now + jiff::Span::new().hours(91 * 24);
     assert!(g.person(&all[39], later, true).is_none(), "90 Tage unbenutzt");
@@ -139,21 +139,20 @@ fn nobody_pushes_out_the_devices_of_others() {
     let s = Server::start(Setup::default());
     let g = Gaeste::new(&s.dir);
     let now = eink_core::Clock::now(&*s.clock);
-    let add = |n: u8| g.aufnehmen(Art::Dazu, &person(n, "Anna"), false, now, true);
-    let first = add(1).unwrap();
-    let mine: Vec<_> = (0..40).map(|_| add(2).unwrap()).collect();
+    let add = |n: u8| g.aufnehmen(Art::Dazu, &person(n, "Anna"), now, true).unwrap().unwrap();
+    let first = add(1);
+    let mine: Vec<_> = (0..40).map(|_| add(2)).collect();
     assert!(g.person(&first, now, true).is_some());
     assert_eq!(mine.iter().map(|t| g.person(t, now, true).is_some()).collect::<Vec<_>>(), (0..40).map(|i| i >= 34).collect::<Vec<_>>());
-    // 1 + 6 + 4 * 6 = 31, noch eins passt, dann ist Schluss, ohne dass jemand fällt.
-    for n in 3..7 {
-        (0..6).for_each(|_| drop(add(n).unwrap()));
+    // Zwanzig Personen mit je sechs Geräten haben Platz, ohne dass jemand fällt.
+    for n in 3..=20 {
+        (0..6).for_each(|_| drop(add(n)));
     }
-    let last = add(7).unwrap();
-    assert!(add(8).is_err());
-    assert!([&first, &last, &mine[39]].iter().all(|t| g.person(t, now, true).is_some()));
-    assert!(g.personen().iter().all(|p| p.person != person(8, "Anna").person), "abgelehnt heißt: gar nicht erst eingetragen");
+    assert!([&first, &mine[39]].iter().all(|t| g.person(t, now, true).is_some()));
+    assert!(g.aufnehmen(Art::Dazu, &person(21, "Anna"), now, true).unwrap().is_none());
+    assert!(g.personen().iter().all(|p| p.person != person(21, "Anna").person), "abgelehnt heißt: gar nicht erst eingetragen");
     // Wer schon da ist, kann trotzdem ein Gerät tauschen.
-    assert!(add(2).is_ok());
+    add(2);
 }
 
 #[test]
@@ -202,7 +201,7 @@ fn every_listed_route_asks_for_a_session_and_none_works_in_the_lobby() {
     }
     assert!(seen >= 24, "{seen}");
     assert_eq!(away_in(&s, Request::new("GET", "/leitung/stand"), true).status, 200);
-    for p in ["entfernen", "rolle", "abmelden", "abschied"] {
+    for p in ["entfernen", "rolle", "abmelden", "abschied", "anmelden", "passkeys"] {
         assert_eq!(away_in(&s, Request::new("POST", &format!("/leitung/{p}")).json(&json!({})), true).status, 403);
     }
 }
@@ -349,7 +348,9 @@ fn with_use(sichern: bool) -> (Server, String) {
     w.record(eink_core::RefreshKind::Gray, 12, &now.to_zoned(jiff::tz::TimeZone::UTC));
     w.record(eink_core::RefreshKind::Partial, 40, &now.to_zoned(jiff::tz::TimeZone::UTC));
     s.store.set_wear(&w).unwrap();
-    let token = Gaeste::new(&s.dir).aufnehmen(Art::Neu, &person(1, "Anna"), sichern, now, true).unwrap();
+    let g = Gaeste::new(&s.dir);
+    let token = g.aufnehmen(Art::Neu, &person(1, "Anna"), now, true).unwrap().unwrap();
+    g.sichern_setzen(sichern).unwrap();
     s.reload();
     s.sign_in();
     (s, token)
@@ -473,9 +474,9 @@ fn leaving_the_server_takes_the_tick_away() {
     // Wer dazukommt, ändert den Haken nicht; wer neu anfängt, wählt neu.
     let (s, _) = with_use(true);
     let (g, now) = (Gaeste::new(&s.dir), eink_core::Clock::now(&*s.clock));
-    g.aufnehmen(Art::Dazu, &person(2, "Hugo"), false, now, true).unwrap();
+    g.aufnehmen(Art::Dazu, &person(2, "Hugo"), now, true).unwrap().unwrap();
     assert!(g.sichern().an);
-    g.aufnehmen(Art::Neu, &person(2, "Hugo"), false, now, true).unwrap();
+    g.aufnehmen(Art::Neu, &person(2, "Hugo"), now, true).unwrap().unwrap();
     assert!(!g.sichern().an);
 }
 
@@ -523,10 +524,10 @@ fn changing_the_plan_counts_as_changing_the_picture() {
 }
 
 /// Einladung, wie sie ein Browser im Portal erzeugt.
-struct Karte(Geheimnis);
+pub(super) struct Karte(pub(super) Geheimnis);
 
 impl Karte {
-    fn neu() -> Self {
+    pub(super) fn neu() -> Self {
         Karte(Geheimnis::neu().unwrap())
     }
 
@@ -534,7 +535,7 @@ impl Karte {
         self.0.karte().pruefsumme()[..16].into()
     }
 
-    fn laden(&self, s: &Server, token: &str, rolle: &str, person: Option<&str>, sekunden: i64) -> u16 {
+    pub(super) fn laden(&self, s: &Server, token: &str, rolle: &str, person: Option<&str>, sekunden: i64) -> u16 {
         let body = json!({ "nr": self.nr(), "vertrauen": self.0.fuer_rahmen(&"ab".repeat(32)).text(), "rolle": rolle, "person": person, "sekunden": sekunden });
         away(s, Request::new("POST", "/leitung/einladung").header("X-Eink-Sitzung", token).json(&body)).status
     }
@@ -544,19 +545,19 @@ impl Karte {
         json!({ "pruefsumme": self.0.karte().pruefsumme(), "beleg": beleg })
     }
 
-    fn einloesen(&self, s: &Server, v: &Vorstellung) -> Value {
+    pub(super) fn einloesen(&self, s: &Server, v: &Vorstellung) -> Value {
         away(s, Request::new("POST", "/leitung/vorstellen").json(&self.vorlage(v))).json()
     }
 }
 
 /// Eingerichtet am Server [`HOST`], zu Hause angemeldet.
-fn guests(who: &[(u8, Art)]) -> (Server, Vec<String>) {
+pub(super) fn guests(who: &[(u8, Art)]) -> (Server, Vec<String>) {
     let mut s = Server::start(Setup::default());
     s.sign_in();
     assert_eq!(s.call("PATCH", "/api/zentrale", json!({ "server": HOST })).status, 200);
     let g = Gaeste::new(&s.dir);
     let now = eink_core::Clock::now(&*s.clock);
-    let tokens = who.iter().map(|(n, art)| g.aufnehmen(*art, &person(*n, "Anna"), false, now, true).unwrap()).collect();
+    let tokens = who.iter().map(|(n, art)| g.aufnehmen(*art, &person(*n, "Anna"), now, true).unwrap().unwrap()).collect();
     s.reload();
     (s, tokens)
 }
@@ -781,7 +782,10 @@ fn someone_new_stands_out_at_home_until_seen() {
         let all = s.get("/api/zentrale").json()["personen"].clone();
         all.as_array().unwrap().iter().find(|p| p["person"] == format!("{n:02x}").repeat(16)).unwrap()["neu"].clone()
     };
-    assert_eq!((neu(&s, 1), neu(&s, 2)), (json!(false), json!(false)), "zu Hause bestätigt");
+    // Auch wer über den Link vom Rahmen kam; „In Ordnung“ gilt je Person.
+    assert_eq!((neu(&s, 1), neu(&s, 2)), (json!(true), json!(true)));
+    assert_eq!(s.call("POST", &format!("/api/zentrale/personen/{}/gesehen", "01".repeat(16)), json!({})).status, 200);
+    assert_eq!((neu(&s, 1), neu(&s, 2)), (json!(false), json!(true)));
     let k = Karte::neu();
     assert_eq!(k.laden(&s, &t[0], "gast", None, 600), 200);
     assert_eq!(k.einloesen(&s, &person(9, "Hugo"))["ergebnis"], "ja");
@@ -799,4 +803,53 @@ fn someone_new_stands_out_at_home_until_seen() {
     s.reload();
     assert_eq!(neu(&s, 9), false);
     assert_eq!(s.call("POST", &weg, json!({})).status, 200, "mehrfach unschädlich");
+}
+
+/// Umstellen geht von überall mit Änderungsrecht, koppeln und trennen nur zu Hause.
+#[test]
+fn a_second_frame_is_switched_from_away_but_never_connected() {
+    let (s, t) = with_guests(Setup::default(), &[(1, Art::Neu), (2, Art::Dazu)]);
+    let ask = |token: &str, method: &str, path: &str| {
+        away(&s, Request::new(method, path).header("X-Eink-Sitzung", token).json(&json!({ "mode": "follow" })))
+    };
+    let path = "/api/frames/00000000000000bb/mirror";
+    assert_eq!(ask("falsch", "POST", path).status, 401);
+    assert_eq!(away(&s, Request::new("POST", path).json(&json!({ "mode": "follow" }))).status, 401, "ohne Marke");
+    let send = |path: &str, body: serde_json::Value| away(&s, Request::new("POST", path).header("X-Eink-Sitzung", &t[0]).json(&body)).status;
+    for body in [json!({}), json!({ "mode": "all" }), json!({ "mode": 1 }), json!([])] {
+        assert_eq!(send(path, body.clone()), 400, "{body}");
+    }
+    assert_eq!(send("/api/frames/00000000000000dd/mirror", json!({ "mode": "lead" })), 404);
+    assert_eq!(send(path, json!({ "mode": "off" })), 409);
+    assert_eq!(ask(&t[0], "POST", path).status, 200);
+    let r = get(&s, &t[0], "/api/frames");
+    let text = String::from_utf8_lossy(&r.body).into_owned();
+    assert!(r.status == 200 && text.contains("Wohnzimmer") && !text.contains("192.168.") && !text.contains("geheim"), "{text}");
+    for (m, p) in [("DELETE", "/api/frames/00000000000000bb"), ("POST", "/api/frames/search"), ("POST", "/api/frames/pair"), ("DELETE", "/api/frames/pair"), ("POST", "/api/frames/pair/code"), ("POST", "/api/frames/pair/keep"), ("POST", "/api/frames/allow"), ("DELETE", "/api/frames/allow"), ("POST", "/api/frames/lost/1/restore")] {
+        let r = ask(&t[0], m, p);
+        assert!(r.status == 403 && String::from_utf8_lossy(&r.body).contains("nur_zuhause"), "{m} {p}");
+    }
+    for (m, p) in [("GET", "/api/peer/hello"), ("POST", "/api/peer/pair"), ("POST", "/api/peer/x")] {
+        let status = ask(&t[0], m, p).status;
+        assert!((400..500).contains(&status), "{m} {p}: {status}");
+    }
+    let r = away(&s, Request::new("POST", "/leitung/rolle").json(&json!({ "person": "02".repeat(16), "rolle": Rolle::Gast })));
+    assert!(r.status < 300, "{}", r.status);
+    for r in [ask(&t[1], "POST", path), get(&s, &t[1], "/api/frames")] {
+        assert!(r.status == 403 && String::from_utf8_lossy(&r.body).contains("nur_ansehen"));
+    }
+}
+
+/// „Im Heimnetz auf der Cloud-Seite anzeigen“: an, bis jemand es ausschaltet, und es bleibt dabei.
+#[test]
+fn being_found_at_home_can_be_switched_off() {
+    let (mut s, _) = signed_in();
+    s.sign_in();
+    let set = |body| { let r = s.call("PATCH", "/api/zentrale", body); assert_eq!(r.status, 200); r.json()["finden"].clone() };
+    assert_eq!(s.get("/api/zentrale").json()["finden"], true);
+    assert_eq!(set(json!({ "finden": false })), false);
+    assert!(s.store.prefs().nearby_hidden);
+    assert_eq!(set(json!({ "sichern": false })), false);
+    assert_eq!(set(json!({ "finden": true })), true);
+    assert!(!s.store.prefs().nearby_hidden);
 }

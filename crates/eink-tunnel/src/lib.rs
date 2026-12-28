@@ -7,10 +7,12 @@
 
 pub mod anmeldung;
 pub mod bild;
+pub mod direkt;
 pub mod fehler;
 pub mod link;
 pub mod login;
 pub mod pipe;
+pub mod probe;
 pub mod routen;
 pub mod server;
 pub mod sprache;

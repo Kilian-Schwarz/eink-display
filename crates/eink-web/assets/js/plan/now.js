@@ -3,7 +3,7 @@ import { can } from '../core/basis.js';
 import { h, fill, icon } from '../core/dom.js';
 import { choiceField, dateField, timeField } from '../core/fields.js';
 import { dayTime, wallNow } from '../core/format.js';
-import { editTarget, pageTitle, reasonText } from '../core/start.js';
+import { editTarget, isFollowing, nowText, pageTitle } from '../core/start.js';
 import { onStatus, showNow, frame } from '../core/status.js';
 import * as way from '../core/way.js';
 import { button, notice, openDialog } from '../core/ui.js';
@@ -69,11 +69,12 @@ export function nowCard(data, signal) {
   const draw = (status) => {
     if (!status) { fill(text, h('h2', null, t('No word from the frame right now'))); fill(actions); return; }
     const { shown, override, next } = status;
+    const now = shown && nowText(status, data.catalog.designs, data.plan);
     fill(text,
-      h('h2', null, override ? icon(override.show?.hold ? 'pause' : 'clock', { size: 20 }) : null, shown ? t('Now: {page}', { page: pageTitle(shown.page, data.catalog.designs, shown.label) }) : t('No picture yet')),
-      shown && h('p', null, override?.show?.hold ? (override.until ? t('On hold until {until}. This picture stays.', { until: dayTime(override.until) }) : t('On hold. This picture stays.')) : reasonText(shown.reason, { plan: data.plan, override })),
+      h('h2', null, override ? icon(override.show?.hold ? 'pause' : 'clock', { size: 20 }) : null, shown ? t('Now: {page}', { page: now.page }) : t('No picture yet')),
+      shown && h('p', null, override?.show?.hold ? (override.until ? t('On hold until {until}. This picture stays.', { until: dayTime(override.until) }) : t('On hold. This picture stays.')) : now.reason),
       next && !override && h('p', { class: 'plan-leise' }, t('Next change: {at}, {page}', { at: dayTime(next.at), page: pageTitle(next.page, data.catalog.designs, next.label) })));
-    const edit = shown && editTarget(shown.page, data.catalog.designs);
+    const edit = shown && !isFollowing(status) && editTarget(shown.page, data.catalog.designs);
     fill(actions, can('POST /api/show_now') && [
       override && button({ label: t('Back to schedule|plan'), icon: 'play', onClick: () => run(null) }),
       edit && button(edit),

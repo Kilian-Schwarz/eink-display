@@ -1,0 +1,31 @@
+[package]
+name = "eink-direkt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Direct connection from a browser on the same network, WebRTC data channel, ICE lite"
+
+[features]
+# Nur für Tests: ein Browser, der auch Unfug schickt.
+gegenstelle = []
+
+[dependencies]
+# Ohne Merkmale: Jede mitgelieferte Verschlüsselung brächte aws-lc (C) mit. `krypto` nimmt ring.
+dimpl = { workspace = true }
+eink-tunnel.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+# Spurmeldungen liest hier niemand, sie machen das Programm nur größer. Die
+# feinste Stufe des Rahmens ist „debug“ (`EINK_LOG`).
+log = { workspace = true, features = ["release_max_level_debug"] }
+tracing = { workspace = true, features = ["release_max_level_off"] }
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+str0m.workspace = true
+str0m-proto.workspace = true
+tokio = { workspace = true, features = ["macros"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

@@ -1,10 +1,11 @@
 //! Der eine Wächter vor allen Routen (Vertrag 3.1, Reihenfolge verbindlich).
 
+use eink_core::peer::HOME_NAME;
 use eink_core::say;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -109,7 +110,7 @@ fn harden(path: &str, response: &mut Response) {
     }
 }
 
-fn host_of(headers: &HeaderMap) -> &str {
+pub(crate) fn host_of(headers: &HeaderMap) -> &str {
     headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("")
 }
 
@@ -129,7 +130,7 @@ async fn learn_vpn_name(ctx: &Ctx, peer: Option<&Peer>, headers: &HeaderMap) {
 }
 
 /// Die Anfrage kam an der VPN-Adresse des Rahmens an.
-fn over_vpn(ctx: &Ctx, peer: Option<&Peer>) -> bool {
+pub(crate) fn over_vpn(ctx: &Ctx, peer: Option<&Peer>) -> bool {
     peer.is_some_and(|p| ctx.app.remote.over_tunnel(p.local.ip().to_canonical()))
 }
 
@@ -156,6 +157,9 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     let get = method == Method::GET || method == Method::HEAD;
     let path = request.uri().path();
     let headers = request.headers();
+    if !hotspot && !config.cloud && home_name(host_of(headers)) {
+        return Err(to_own_name(ctx, peer, &method, request.uri()));
+    }
     // Andere Rahmen weisen sich mit ihrem Schlüssel aus, nicht mit Sitzung und Namen.
     // Fragen des Servers kommen nur durch die eigene Verbindung, nie aus dem Netz.
     if path.starts_with("/leitung/") {
@@ -174,7 +178,7 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     // Rahmen gibt, nur für Anfragen, die auch über das VPN kommen.
     let vpn_name = || app.remote.knows_host(without_port(host)) && over_vpn(ctx, peer);
     if !config.cloud && !local_host(host, &config.allowed_hosts) && !vpn_name() {
-        return Err(if own {
+        return Err(if own && !app.device.reset_code_shown() {
             // Ohne Umleitung: Sonst hält das Handy den Rahmen für ein Anmelde-WLAN
             // und öffnet ein Fenster, statt nebenher mobile Daten zu nutzen.
             StatusCode::NOT_FOUND.into_response()
@@ -188,7 +192,7 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     }
 
     let public = if get {
-        matches!(path, "/health" | "/login" | "/favicon.ico" | "/api/auth/status" | "/api/setup/status")
+        matches!(path, "/health" | "/login" | "/favicon.ico" | "/api/auth/status" | "/api/setup/status" | "/api/neighbours")
             || path.starts_with("/static/")
     } else {
         method == Method::POST && matches!(path, "/api/auth/login" | "/api/auth/setup" | "/api/auth/reset")
@@ -257,7 +261,41 @@ fn asked_by_itself(path: &str) -> bool {
     ) || path.starts_with("/api/setup/")
 }
 
-fn same_origin(headers: &HeaderMap, host: &str, listed: &[String]) -> bool {
+fn home_name(host: &str) -> bool {
+    without_port(host).trim_end_matches('.').eq_ignore_ascii_case(HOME_NAME)
+}
+
+/// `eink.local` ist nur der Einstieg: Morgen antwortet dort vielleicht ein
+/// anderer Rahmen. Seiten gehen darum an den Namen, den nur dieser hat, sonst an
+/// die Adresse, an der die Anfrage ankam. Vom Host-Kopf kommt nichts ins Ziel.
+/// Alles andere wird abgelehnt, damit niemand auf dem falschen Rahmen speichert.
+fn to_own_name(ctx: &Ctx, peer: Option<&Peer>, method: &Method, uri: &Uri) -> Response {
+    let path = uri.path();
+    let data = ["/api/", "/leitung/", "/image/", "/font/"].iter().any(|p| path.starts_with(p))
+        || matches!(path, "/settings" | "/preview" | "/location_search" | "/display_profiles");
+    let page = (method == Method::GET || method == Method::HEAD) && !data;
+    let (Some(peer), true) = (peer, page) else {
+        return ApiError::new(
+            StatusCode::MISDIRECTED_REQUEST,
+            "entry_only",
+            say!(de: "Lade die Seite bitte neu. Es wurde nichts geändert.", en: "Please reload the page. Nothing was changed."),
+        )
+        .into_response();
+    };
+    let ip = SocketAddr::new(peer.local.ip().to_canonical(), peer.local.port());
+    // Über das VPN gibt es keine Namen auf `.local`.
+    let own = ctx.app.peers.own_host().filter(|_| !over_vpn(ctx, Some(peer)));
+    let place = match (own, ip.port()) {
+        (Some(name), 80) => name,
+        (Some(name), port) => format!("{name}:{port}"),
+        (None, 80) if ip.is_ipv4() => ip.ip().to_string(),
+        (None, _) => ip.to_string(),
+    };
+    let to = format!("http://{place}{}", uri.path_and_query().map_or("/", |p| p.as_str()));
+    (StatusCode::FOUND, [(header::LOCATION, to.as_str()), (header::CACHE_CONTROL, "no-store")]).into_response()
+}
+
+pub(crate) fn same_origin(headers: &HeaderMap, host: &str, listed: &[String]) -> bool {
     match headers.get(header::ORIGIN) {
         Some(origin) => origin.to_str().is_ok_and(|o| {
             ["http://", "https://"]
@@ -313,7 +351,11 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-pub async fn root_page(on: OnHotspot, headers: &HeaderMap) -> Response {
+pub async fn root_page(ctx: &Ctx, on: OnHotspot, here: AtHotspot, headers: &HeaderMap) -> Response {
+    // Wer den Code auf dem Display hat, soll nichts suchen müssen.
+    if here.0 && ctx.app.device.reset_code_shown() {
+        return (StatusCode::FOUND, [(header::LOCATION, "/login")]).into_response();
+    }
     if on.0 {
         if let Some(a) = assets::find("setup/index.html") {
             return assets::serve(headers, a);

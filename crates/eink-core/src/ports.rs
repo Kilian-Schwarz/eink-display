@@ -165,6 +165,13 @@ pub trait DevicePort: Send + Sync {
     }
     /// Stößt den Verbindungsversuch an und kehrt sofort zurück. Passwort,
     /// Ort und Zeitzone sind dann schon gespeichert.
+    /// Auf dem Display steht gerade ein Code für ein neues Rahmen-Passwort.
+    fn reset_code_shown(&self) -> bool {
+        false
+    }
+    /// Geheimnis, mit dem der QR-Code nach dem nächsten Verbinden das Handy
+    /// anmeldet. Es kommt nur auf das Display.
+    fn sign_in_with(&self, _start: String) {}
     fn connect(&self, _wifi: Credentials, _template: Option<String>) -> Result<(), PortError> {
         Err(PortError::unavailable())
     }

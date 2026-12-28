@@ -42,7 +42,7 @@ export async function choosePhoto(context) {
   return dialog.result;
 }
 
-/** Ortssuche. onPick({ name, lat, lon }) */
+/** Ortssuche. onPick({ name, lat, lon }, treffer) */
 export function placeSearch({ onPick, signal, autofocus = false }) {
   if (isOffline()) return offlineNote(t('The frame looks up places on the internet, and the weather comes from there too.'));
   const results = h('div', { class: 'pages-treffer', aria: { live: 'polite' } });
@@ -55,7 +55,7 @@ export function placeSearch({ onPick, signal, autofocus = false }) {
     return load(results, (s) => api.get(`/location_search${query({ q })}`, { signal: s, timeout: 20000 }), {
       signal, placeholder: () => spinner(t('Looking for places')),
       empty: (list) => !list.length && h('p', null, t('No results for “{q}”. Check the spelling and whether the frame is online.', { q: shorten(q, 40) })),
-      render: (list) => h('div', { class: 'zeilenliste' }, list.slice(0, 6).map((x) => row({ title: x.label || x.display_name, icon: 'map-pin', onClick: () => onPick({ name: x.city || x.name || x.label, lat: Number(x.lat), lon: Number(x.lon) }) }))),
+      render: (list) => h('div', { class: 'zeilenliste' }, list.slice(0, 6).map((x) => row({ title: x.label || x.display_name, icon: 'map-pin', onClick: () => onPick({ name: x.city || x.name || x.label, lat: Number(x.lat), lon: Number(x.lon) }, x) }))),
     });
   };
   const go = button({ label: t('Search'), icon: 'search', onClick: search });

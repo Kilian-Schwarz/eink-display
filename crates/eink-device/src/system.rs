@@ -13,6 +13,7 @@ use crate::System;
 const MARK: &str = "zuruecksetzen.json";
 /// Gehört zum Gerät, nicht zum Besitzer: Verschleiß und Art des Displays.
 const HARDWARE: [&str; 3] = ["wear.json", "leben.json", "panel.json"];
+const PREFS: &str = "eink.json";
 const PHOTOS: [&str; 3] = ["uploaded_images", "photos.json", "media_meta.json"];
 
 /// Sucht und installiert neue Versionen (`update.rs`).
@@ -80,6 +81,20 @@ impl System for LinuxSystem {
     }
 }
 
+/// Wie herum das Display im Rahmen sitzt, bestimmt, wer ihn gebaut hat. Alles
+/// andere aus `eink.json` (Ort, Geburtstage, Name) gehört zum Besitzer.
+fn keep_mounting(data: &Path) -> io::Result<bool> {
+    let path = data.join(PREFS);
+    let turned = fs::read(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+        .is_some_and(|v| v["rotate180"] == true);
+    if turned {
+        write_private(&path, br#"{"version":1,"rotate180":true}"#)?;
+    }
+    Ok(turned)
+}
+
 /// Vor dem Öffnen des Datenordners aufrufen. `true`, wenn gelöscht wurde.
 /// Bricht der Strom mittendrin ab, holt der nächste Start den Rest nach.
 pub fn apply_pending_reset(data: &Path) -> io::Result<bool> {
@@ -94,12 +109,16 @@ pub fn apply_pending_reset(data: &Path) -> io::Result<bool> {
         .ok()
         .and_then(|v| v["keep_photos"].as_bool())
         .unwrap_or(true);
+    let mounting = keep_mounting(data).unwrap_or_else(|e| {
+        log::error!("factory reset: rotation is lost: {e}");
+        false
+    });
     let mut failed = None;
     for entry in fs::read_dir(data)? {
         let entry = entry?;
         let name = entry.file_name();
         let keep = |list: &[&str]| list.iter().any(|k| name == **k);
-        if name == MARK || keep(&HARDWARE) || (keep_photos && keep(&PHOTOS)) {
+        if name == MARK || (mounting && name == PREFS) || keep(&HARDWARE) || (keep_photos && keep(&PHOTOS)) {
             continue;
         }
         let gone = if entry.file_type()?.is_dir() {

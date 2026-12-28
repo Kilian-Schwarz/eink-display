@@ -72,6 +72,11 @@ pub struct Zutritt {
     pub route: &'static Route,
 }
 
+/// Derselbe Router noch einmal, für die Anfragen einer direkten Verbindung.
+/// Hängt nur an `/leitung/direkt`: Hielte der Zustand ihn, hielten sich beide.
+#[derive(Clone)]
+pub struct Wieder(pub axum::Router);
+
 #[path = "koerper.rs"]
 pub mod koerper;
 pub use koerper::{herein, Takt};
@@ -85,6 +90,9 @@ where
 {
     let mut request = request.map(Body::new);
     request.extensions_mut().insert(via);
+    if request.uri().path() == "/leitung/direkt" {
+        request.extensions_mut().insert(Wieder(router.clone()));
+    }
     match router.call(request).await {
         Ok(response) => response,
         Err(never) => match never {},
@@ -95,6 +103,8 @@ where
 const LEITUNG: &[(&str, &str, bool)] = &[
     ("/leitung/stand", "GET", true),
     ("/leitung/vorstellen", "POST", true),
+    ("/leitung/anmelden", "POST", false),
+    ("/leitung/passkeys", "POST", false),
     ("/leitung/entfernen", "POST", false),
     ("/leitung/rolle", "POST", false),
     ("/leitung/abmelden", "POST", false),
@@ -104,6 +114,9 @@ const LEITUNG: &[(&str, &str, bool)] = &[
     ("/leitung/einladung", "POST", false),
     ("/leitung/einladung/{nr}", "DELETE", false),
     ("/leitung/diagnose", "GET", false),
+    ("/leitung/direkt", "POST", false),
+    ("/leitung/direkt/{id}/weiter", "POST", false),
+    ("/leitung/finden", "POST", false),
 ];
 
 /// Was nur zu Hause geht. Zählt nicht zur Entscheidung, sondern zwingt jede
@@ -119,6 +132,7 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/hass/config", "POST"),
     // Zurücksetzen des Passworts geht nur über den Hotspot des Rahmens.
     ("/api/auth/reset", "POST"),
+    ("/api/neighbours", "GET"),
     ("/api/clock", "POST"),
     ("/api/device/hotspot", "GET POST"),
     ("/api/device/hotspot/show", "POST"),
@@ -185,12 +199,10 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/device/diary", "GET"),
     ("/api/device/power_off", "POST"),
     ("/api/zentrale", "GET"),
-    ("/api/frames", "GET"),
     ("/api/frames/lost/{id}", "DELETE"),
     ("/api/frames/lost/{id}/restore", "POST"),
     ("/api/zentrale/einrichten", "POST DELETE"),
     ("/api/leben/neu", "POST DELETE"),
-    ("/api/zentrale/antwort", "POST"),
     ("/api/zentrale/diagnose", "GET"),
     ("/api/zentrale/personen/{id}", "DELETE"),
     ("/api/zentrale/personen/{id}/rolle", "POST"),

@@ -68,6 +68,15 @@ fn no_password_no_remote_access() {
     assert!(s.store.auth_hash().is_none());
 }
 
+/// Wer über das VPN kommt, erfährt nichts über die anderen Rahmen zu Hause.
+#[test]
+fn neighbours_are_not_told_over_the_vpn() {
+    let s = open(true);
+    assert_eq!(s.get("/api/neighbours").status, 200);
+    tunnel(&s);
+    assert_eq!(s.get("/api/neighbours").status, 404);
+}
+
 #[test]
 fn setting_it_up_needs_password_and_session() {
     let s = Server::start(Setup { password: false, ..Setup::default() });

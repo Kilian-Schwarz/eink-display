@@ -210,7 +210,7 @@ fn pages() -> Vec<(&'static str, Page)> {
             en: "Nobody used the new hotspot, so the old one is back."))))),
         ("verbunden", Page::Screen(Screen::Connected {
             url_ip: "http://192.168.178.42".into(),
-            url_name: "http://eink-display-7f3a.local".into(),
+            url_name: "http://eink-display-7f3a.local".into(), start: Some("Zq3vN8xKfT0aLwR5uYb7HsJd2EoCgM9iPnXl4QzV1kA".into()),
         })),
         ("hotspot-eigen", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", None, None))),
         ("hotspot-eigen-meldung", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", None,

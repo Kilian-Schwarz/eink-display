@@ -277,7 +277,7 @@ fn setup_sets_the_first_password_once() {
     assert_eq!(results.iter().filter(|&&r| r == 200).count(), 1, "{results:?}");
     assert_eq!(results.iter().filter(|&&r| r == 403).count(), 2, "{results:?}");
     let status = s.send(Request::new("GET", "/api/auth/status")).json();
-    assert_eq!(status, json!({ "password_set": true, "authenticated": false, "hotspot": false, "away": false }));
+    assert_eq!(status, json!({ "password_set": true, "authenticated": false, "hotspot": false, "reset": false, "setup": false, "name": "eink", "away": false }));
 }
 
 #[test]
@@ -454,4 +454,60 @@ fn only_names_nobody_can_buy_count_as_local() {
         assert!(local_host(good, &[]), "{good}");
     }
     assert!(local_host("mein.box", &["mein.box".into()]), "eigens freigegeben");
+}
+
+/// `eink.local` ist nur der Einstieg, gearbeitet wird unter dem eigenen Namen.
+#[test]
+fn the_shared_name_only_leads_to_the_own_one() {
+    let mut s = Server::signed_in();
+    let port = s.addr.port();
+    let at = |s: &Server, m: &str, p: &str, host: &str| s.send(s.authed(m, p).header("Host", host));
+
+    for (path, host) in [
+        ("/", "eink.local"), ("/designer?a=1&b=%2F", "eink.local:80"), ("/login", "EINK.local."),
+        ("/static/css/app.css", "eink.local"), ("//boese.example/x", "eink.local"), ("/@boese.example", "eink.local:9999"),
+    ] {
+        let r = at(&s, "GET", path, host);
+        assert_eq!((r.status, r.header("cache-control")), (302, "no-store"), "{path}");
+        assert_eq!(r.header("location"), format!("http://kueche.local:{port}{path}"), "Host und Anschluss nie aus der Anfrage");
+    }
+    assert_eq!(at(&s, "HEAD", "/designer", "eink.local").status, 302);
+
+    // Nichts speichern, nichts abfragen, auch nicht angemeldet und mit passender Herkunft.
+    for (m, p) in [
+        ("POST", "/api/auth/login"), ("POST", "/update_settings"), ("DELETE", "/api/designs/d-advent"), ("PUT", "/api/plan"),
+        ("POST", "/"), ("GET", "/api/status"), ("GET", "/api/neighbours"), ("GET", "/settings"), ("GET", "/api/peer/hello"), ("POST", "/api/peer/pair"),
+    ] {
+        let r = s.send(s.authed(m, p).header("Host", "eink.local").header("Origin", "http://eink.local"));
+        assert_eq!((r.status, r.json()["code"].as_str().unwrap()), (421, "entry_only"), "{m} {p}");
+        assert!(r.header("location").is_empty());
+    }
+    assert_eq!(s.get("/api/designs/d-advent").status, 200, "noch da");
+
+    // Ähnliche und fremde Namen führen nirgendwohin.
+    for host in ["eink.local.boese.example", "xeink.local.example", "boese.example", "eink.local@boese.example", "eink.local/boese"] {
+        let r = at(&s, "GET", "/", host);
+        assert_eq!((r.status, r.header("location")), (421, ""), "{host}");
+    }
+    // Der eigene Name und die Adresse bleiben, wie sie sind: keine Schleife.
+    for host in ["kueche.local", "127.0.0.1", "eink.fritz.box"] {
+        assert_eq!(at(&s, "GET", "/designer", host).status, 200, "{host}");
+    }
+
+    // Im Hotspot gibt es nur diesen Rahmen und vielleicht keine Namen.
+    for own in [false, true] {
+        // Der Dauerbetrieb schaltet in der Attrappe den Hotspot mit um.
+        s.device.set_own(own);
+        s.device.set_hotspot(true);
+        assert_eq!(at(&s, "GET", "/designer", "eink.local").status, 200, "{own}");
+        assert_eq!(at(&s, "GET", "/api/status", "eink.local").status, 200, "{own}");
+    }
+    s.device.set_own(false);
+    s.device.set_hotspot(false);
+
+    // avahi kennt den eigenen Namen gerade nicht: an die Adresse, an der es ankam.
+    s.state.peers = std::sync::Arc::new(eink_core::FakePeers { own_host: None, ..Default::default() });
+    s.reload();
+    let r = at(&s, "GET", "/designer", "eink.local");
+    assert_eq!((r.status, r.header("location")), (302, &*format!("http://{}/designer", s.addr)));
 }

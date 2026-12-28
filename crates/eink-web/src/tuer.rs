@@ -1,4 +1,5 @@
-//! Der Einrichtungslink am Rahmen und die Rückfrage, wer ihn eingelöst hat.
+//! Der Einrichtungslink am Rahmen. Wer ihn einlöst, gehört dazu: Das Ja gab,
+//! wer ihn zu Hause erzeugt hat. Er gilt einmal und höchstens eine Viertelstunde.
 //! Nur im Arbeitsspeicher: Ein Neustart macht jeden Link ungültig.
 
 use std::io;
@@ -16,12 +17,6 @@ use crate::auth::lock;
 /// nach dem Ja abreißt.
 pub const NACHHALL: Duration = Duration::from_secs(5 * 60);
 
-struct Frage {
-    nr: u64,
-    beleg: Beleg,
-    wer: Vorstellung,
-}
-
 struct Offen {
     art: Art,
     geheimnis: Geheimnis,
@@ -29,7 +24,6 @@ struct Offen {
     vertrauen: Vertrauen,
     /// `Clock::mono`.
     bis: Duration,
-    frage: Option<Frage>,
 }
 
 struct Erledigt {
@@ -43,7 +37,6 @@ struct Erledigt {
 struct Inner {
     offen: Option<Offen>,
     erledigt: Vec<Erledigt>,
-    nr: u64,
 }
 
 /// Was die Seite zu Hause vom offenen Link zeigt.
@@ -54,23 +47,9 @@ pub struct LinkZeile {
     pub sekunden: u64,
 }
 
-#[derive(Serialize)]
-pub struct FrageZeile {
-    pub nr: u64,
-    pub name: String,
-    pub geraet: String,
-    pub art: Art,
-}
-
-pub enum Antwort {
-    Sofort(Entscheidung),
-    /// Jemand muss zu Hause entscheiden, höchstens so lange.
-    Warten(Duration),
-}
-
 pub struct Tuer {
     inner: Mutex<Inner>,
-    /// Zählt jede Änderung am Angebot und jede Entscheidung.
+    /// Zählt jede Änderung am Angebot und an den Proben.
     pub neu: watch::Sender<u64>,
 }
 
@@ -99,7 +78,7 @@ impl Tuer {
         self.neu.send_modify(|n| *n += 1);
     }
 
-    /// Ein neuer Link ersetzt den alten, auch wenn dort gerade jemand wartet.
+    /// Ein neuer Link ersetzt den alten.
     pub fn oeffnen(&self, art: Art, schluessel: &str, now: Duration) -> io::Result<()> {
         let geheimnis = Geheimnis::neu()?;
         let mut i = lock(&self.inner);
@@ -109,7 +88,6 @@ impl Tuer {
             vertrauen: geheimnis.fuer_rahmen(schluessel),
             geheimnis,
             bis: now + Duration::from_secs(GILT.into()),
-            frage: None,
         });
         drop(i);
         self.melden();
@@ -123,14 +101,11 @@ impl Tuer {
     }
 
     /// Nach dem Einlösen ist der Link verbraucht und wird nicht mehr gezeigt.
-    pub fn zeigen(&self, server: &str, now: Duration) -> (Option<LinkZeile>, Option<FrageZeile>) {
+    pub fn zeigen(&self, server: &str, now: Duration) -> Option<LinkZeile> {
         let mut i = lock(&self.inner);
         i.aufraeumen(now);
-        let Some(o) = &i.offen else { return (None, None) };
-        match &o.frage {
-            Some(f) => (None, Some(FrageZeile { nr: f.nr, name: f.wer.name.clone(), geraet: f.wer.geraet.clone(), art: o.art })),
-            None => (Some(LinkZeile { adresse: o.geheimnis.adresse(server), art: o.art, sekunden: (o.bis - now).as_secs() }), None),
-        }
+        let o = i.offen.as_ref()?;
+        Some(LinkZeile { adresse: o.geheimnis.adresse(server), art: o.art, sekunden: (o.bis - now).as_secs() })
     }
 
     pub fn angebot(&self, now: Duration) -> Option<Angebot> {
@@ -142,76 +117,41 @@ impl Tuer {
     }
 
     /// Der Server legt den Beleg eines Browsers vor, auch mehrmals denselben.
-    /// Passt kein Link vom Rahmen, entscheidet `einladung`, unter derselben Sperre.
+    /// `aufnehmen` legt die Sitzung an, `None` heißt: kein Platz. Passt kein Link
+    /// vom Rahmen, entscheidet `einladung`. Beides unter der Sperre: Wer den Link
+    /// schließt, ist danach sicher, dass niemand mehr darüber hereinkommt.
     pub fn vorstellen(
         &self,
         v: &Vorstellen,
         schluessel: &str,
         server: &str,
         now: Duration,
+        aufnehmen: impl FnOnce(Art, &Vorstellung) -> io::Result<Option<String>>,
         einladung: impl FnOnce() -> io::Result<Entscheidung>,
-    ) -> io::Result<Antwort> {
+    ) -> io::Result<Entscheidung> {
         let mut i = lock(&self.inner);
         i.aufraeumen(now);
         if let Some(e) = i.erledigt.iter().find(|e| e.pruefsumme == v.pruefsumme && e.beleg == v.beleg) {
-            return Ok(Antwort::Sofort(e.antwort.clone()));
+            return Ok(e.antwort.clone());
         }
-        let nr = i.nr + 1;
-        let Some(o) = i.offen.as_mut().filter(|o| o.pruefsumme == v.pruefsumme) else {
-            let antwort = einladung()?;
-            if antwort.ergebnis == Ergebnis::Ja {
-                i.erledigt.push(Erledigt { pruefsumme: v.pruefsumme.clone(), beleg: v.beleg.clone(), antwort: antwort.clone(), bis: now + NACHHALL });
+        let antwort = match i.offen.as_ref().filter(|o| o.pruefsumme == v.pruefsumme) {
+            None => einladung()?,
+            Some(o) => {
+                let wer = o.vertrauen.pruefen(Seite::Browser, &v.beleg).then(|| serde_json::from_str::<Vorstellung>(&v.beleg.inhalt).ok()).flatten();
+                // Ein falscher Beleg verbraucht den Link nicht.
+                let Some(wer) = wer.filter(|w| w.gueltig(schluessel, server)) else { return Ok(nur(Ergebnis::Falsch)) };
+                let Some(sitzung) = aufnehmen(o.art, &wer)? else { return Ok(nur(Ergebnis::Nein)) };
+                let text = serde_json::to_string(&Zusage { rahmen: wer.rahmen, person: wer.person, ergebnis: Ergebnis::Ja })?;
+                let beleg = o.vertrauen.belegen(Seite::Rahmen, text);
+                i.offen = None;
+                Entscheidung { ergebnis: Ergebnis::Ja, sitzung: Some(sitzung), beleg: Some(beleg) }
             }
-            return Ok(Antwort::Sofort(antwort));
         };
-        let rest = o.bis - now;
-        match &o.frage {
-            Some(f) if f.beleg == v.beleg => return Ok(Antwort::Warten(rest)),
-            // Der Link gilt einmal.
-            Some(_) => return Ok(Antwort::Sofort(nur(Ergebnis::Abgelaufen))),
-            None => {}
+        if antwort.ergebnis == Ergebnis::Ja {
+            i.erledigt.push(Erledigt { pruefsumme: v.pruefsumme.clone(), beleg: v.beleg.clone(), antwort: antwort.clone(), bis: now + NACHHALL });
+            drop(i);
+            self.melden();
         }
-        let wer = o.vertrauen.pruefen(Seite::Browser, &v.beleg).then(|| serde_json::from_str::<Vorstellung>(&v.beleg.inhalt).ok()).flatten();
-        let Some(wer) = wer.filter(|w| w.gueltig(schluessel, server)) else {
-            return Ok(Antwort::Sofort(nur(Ergebnis::Falsch)));
-        };
-        o.frage = Some(Frage { nr, beleg: v.beleg.clone(), wer });
-        i.nr = nr;
-        Ok(Antwort::Warten(rest))
-    }
-
-    /// Ja oder Nein von zu Hause. `aufnehmen` legt bei Ja die Sitzung an.
-    /// `Ok(None)`: Die Frage gibt es nicht mehr.
-    pub fn entscheiden(
-        &self,
-        nr: u64,
-        ja: bool,
-        now: Duration,
-        aufnehmen: impl FnOnce(Art, &Vorstellung) -> io::Result<String>,
-    ) -> io::Result<Option<bool>> {
-        let mut i = lock(&self.inner);
-        i.aufraeumen(now);
-        let Some(o) = i.offen.take_if(|o| o.frage.as_ref().is_some_and(|f| f.nr == nr)) else { return Ok(None) };
-        let Some(f) = &o.frage else { return Ok(None) };
-        let antwort = if ja {
-            let sitzung = match aufnehmen(o.art, &f.wer) {
-                Ok(s) => s,
-                Err(e) => {
-                    // Nicht gespeichert: Die Frage bleibt stehen.
-                    i.offen = Some(o);
-                    return Err(e);
-                }
-            };
-            let zusage = Zusage { rahmen: f.wer.rahmen.clone(), person: f.wer.person.clone(), ergebnis: Ergebnis::Ja };
-            let text = serde_json::to_string(&zusage)?;
-            Entscheidung { ergebnis: Ergebnis::Ja, sitzung: Some(sitzung), beleg: Some(o.vertrauen.belegen(Seite::Rahmen, text)) }
-        } else {
-            nur(Ergebnis::Nein)
-        };
-        let beleg = f.beleg.clone();
-        i.erledigt.push(Erledigt { pruefsumme: o.pruefsumme, beleg, antwort, bis: now + NACHHALL });
-        drop(i);
-        self.melden();
-        Ok(Some(ja))
+        Ok(antwort)
     }
 }

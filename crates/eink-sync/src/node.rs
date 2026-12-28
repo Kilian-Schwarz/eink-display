@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,6 +18,7 @@ use crate::blob::{valid_sha, Blobs};
 use crate::crypto::{
     base64, hex, open, random, renewed, reply_aad, request_aad, seal, unbase64, unhex, Once, NONCE,
 };
+use crate::mirror::MirrorFile;
 use crate::model::{Entry, *};
 use crate::pair::{valid_card, Asking, Guest};
 use crate::wire::*;
@@ -29,7 +30,7 @@ const RETRY: [u64; 5] = [10, 60, 300, 900, 3600];
 const SETTLE: Duration = Duration::from_secs(2);
 /// Lebenszeichen, wenn sonst nichts zu sagen ist.
 const IDLE: Duration = Duration::from_secs(6 * 3600);
-const CALL: Duration = Duration::from_secs(30);
+pub(crate) const CALL: Duration = Duration::from_secs(30);
 const ROUNDS: usize = 8;
 /// So oft holt ein Start ein unterbrochenes Übernehmen nach.
 const MAX_TRIES: u8 = 3;
@@ -38,6 +39,9 @@ const PER_RUN: usize = 1024;
 /// So lange gilt eine Kennung: Auch eine abgefangene, nie zugestellte
 /// Nachricht verfällt.
 const RUN: Duration = Duration::from_secs(600);
+/// So oft fragt der Vorgebende nach, wenn der andere beendet hat oder ihn selbst
+/// nicht erreicht: „Wieder folgen“ könnte sonst niemand melden.
+const ASK: Duration = Duration::from_secs(300);
 
 /// Was der Gleichlauf vom übrigen Programm braucht.
 pub trait Host: Send + Sync {
@@ -79,6 +83,25 @@ pub trait Host: Send + Sync {
     /// Code und Name des Anfragenden groß zeigen; `None` = zurück zum Bild.
     fn show_code(&self, code: Option<(&str, &str)>);
     fn sources(&self, keys: &[SourceKey], fresh_since: Timestamp) -> Vec<(SourceKey, Fetched)>;
+    /// `spiegel.json`: Partner mit „Nur das Gezeigte“.
+    fn mirror_load(&self) -> Option<Vec<u8>>;
+    fn mirror_save(&self, bytes: Option<&[u8]>) -> Result<(), StoreError>;
+    /// Was dieser Rahmen vorgibt. `None`: nichts oder nichts, was hinaus darf.
+    fn given(&self) -> Option<Shown>;
+    /// Grund, aus dem [`Host::given`] gerade nichts liefert.
+    fn kept(&self) -> Option<String> {
+        None
+    }
+    /// Der Vorgebende hat sich gemeldet, auch ohne neues Bild.
+    fn heard(&self, _from: &str) {}
+    /// Datei zu [`Host::given`].
+    fn given_file(&self, sha: &str) -> Option<PathBuf>;
+    /// Kennung des Stands, der von diesem Partner da ist.
+    fn mirrored(&self, from: &str) -> Option<String>;
+    fn mirror_has(&self, sha: &str) -> bool;
+    /// Neuer Stand samt Dateien, die dafür angekommen sind; sie werden verschoben.
+    fn mirror(&self, from: &str, shown: &Shown, files: &[(String, PathBuf)]) -> Result<(), StoreError>;
+    fn mirror_mode(&self, id: &str, mode: PeerMode);
     /// Es gibt Arbeit für [`Node::work`]. Darf nicht blockieren.
     fn wake(&self);
 }
@@ -124,6 +147,8 @@ pub enum Outcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fail {
+    /// Der andere steht schon auf dieser Art.
+    Mode(PeerMode),
     Unreachable,
     Unknown,
     NeedsUpdate,
@@ -135,6 +160,7 @@ pub(crate) enum Fail {
     Late,
     /// Kannte die Kennung nicht, etwa nach einem Neustart.
     Again,
+    Chain,
     Io,
 }
 
@@ -157,7 +183,7 @@ pub(crate) struct Link {
     pub last_ok: Option<Timestamp>,
     /// Wann sich der andere zuletzt von sich aus gemeldet hat.
     pub heard: Option<Duration>,
-    failures: usize,
+    pub failures: usize,
     pub next_at: Duration,
     showing: Option<String>,
     done: u32,
@@ -165,6 +191,14 @@ pub(crate) struct Link {
     low: bool,
     /// Die Kennung, die der andere in Anfragen erwartet.
     run: String,
+    /// Zuletzt gemeldeter Stand bei „Nur das Gezeigte“.
+    pub sent: Option<String>,
+    /// Grund des Vorgebenden, warum sein Bild nicht mitkommt.
+    pub kept: Option<String>,
+    /// Der andere hat das Folgen beendet.
+    pub ended: bool,
+    /// Der andere erreicht diesen Rahmen nicht von sich aus.
+    blocked: bool,
 }
 
 impl Default for Link {
@@ -180,6 +214,10 @@ impl Default for Link {
             total: 0,
             low: false,
             run: String::new(),
+            sent: None,
+            kept: None,
+            ended: false,
+            blocked: false,
         }
     }
 }
@@ -189,13 +227,17 @@ pub(crate) struct State {
     /// Neuere `sync.json`: nichts anfassen.
     frozen: bool,
     /// Schlüssel, die es in diesem Prozess schon gab.
-    seen: BTreeSet<ItemKey>,
+    pub seen: BTreeSet<ItemKey>,
     /// Der Datenordner steht auf einem älteren Stand als `sync.json`.
     rolled_back: bool,
     /// Schreiben gescheitert: Was hier steht, ist keine Änderung von Hand.
     suspect: BTreeSet<ItemKey>,
     pub dirty: bool,
     paths: HashMap<String, PathBuf>,
+    /// Dateien, die der Vorgebende bringen darf.
+    pub expect: HashSet<String>,
+    /// `spiegel.json`, wie sie auf der Karte steht.
+    mirrors: Option<Vec<u8>>,
     pub links: HashMap<DeviceId, Link>,
     pub guest: Option<Guest>,
     pub asking: Option<Asking>,
@@ -293,6 +335,17 @@ impl Node {
                 (SyncFile::new(&me), false)
             }
         };
+        let mut file = file;
+        let mirrors = host.mirror_load().filter(|_| !frozen);
+        let side = mirrors.as_deref().and_then(|b| serde_json::from_slice::<MirrorFile>(b).ok());
+        for m in side.filter(|s| s.me == me).into_iter().flat_map(|s| s.peers) {
+            match file.peers.iter().position(|p| p.id == m.id) {
+                // Inzwischen neu gekoppelt; sonst starb das Programm beim Umstellen.
+                Some(at) if file.peers[at].key != m.key => {}
+                Some(at) => file.peers[at] = m,
+                None => file.peers.push(m),
+            }
+        }
         let blobs = Blobs::new(host.part_dir());
         let marker = host.rollback();
         let rolled_back = marker.is_some() && marker != file.rollback;
@@ -306,6 +359,8 @@ impl Node {
                 rolled_back,
                 suspect: BTreeSet::new(),
                 paths: HashMap::new(),
+                expect: HashSet::new(),
+                mirrors,
                 links: HashMap::new(),
                 guest: None,
                 asking: None,
@@ -356,7 +411,7 @@ impl Node {
         } else {
             self.clear_journal();
         }
-        if !st.file.peers.is_empty() {
+        if Self::sharing(&st) {
             if let Err(e) = self.refresh(&mut st) {
                 log::error!("Gleichlauf: {e}");
             }
@@ -382,9 +437,25 @@ impl Node {
         if !st.dirty || st.frozen {
             return true;
         }
-        let saved = serde_json::to_vec(&st.file)
-            .map_err(|e| StoreError::Io(e.to_string()))
-            .and_then(|b| self.host.save(&b));
+        let (full, mirrors): (Vec<Peer>, Vec<Peer>) = std::mem::take(&mut st.file.peers).into_iter().partition(|p| p.mode.is_all());
+        st.file.peers = full;
+        let main = serde_json::to_vec(&st.file);
+        let side = MirrorFile { me: self.me.clone(), peers: mirrors };
+        let bytes = if side.peers.is_empty() { Ok(None) } else { serde_json::to_vec(&side).map(Some) };
+        st.file.peers.extend(side.peers);
+        let saved = main.and_then(|m| Ok((m, bytes?))).map_err(|e| StoreError::Io(e.to_string())).and_then(|(main, side)| {
+            // Vor `sync.json`, damit beim Umstellen kein Partner verloren geht.
+            if side.is_some() && side != st.mirrors {
+                self.host.mirror_save(side.as_deref())?;
+                st.mirrors.clone_from(&side);
+            }
+            self.host.save(&main)?;
+            if side != st.mirrors {
+                self.host.mirror_save(None)?;
+                st.mirrors = None;
+            }
+            Ok(())
+        });
         match saved {
             Ok(()) => st.dirty = false,
             Err(e) => log::error!("sync.json: {e}"),
@@ -402,6 +473,11 @@ impl Node {
         !self.lock().file.peers.is_empty()
     }
 
+    /// Wem dieser Rahmen gerade folgt.
+    pub fn leader(&self) -> Option<DeviceId> {
+        self.lock().file.peers.iter().find(|p| p.mode == PeerMode::Follow && !p.paused).map(|p| p.id.clone())
+    }
+
     pub fn digest(&self) -> String {
         digest(&self.lock().file.entries, crate::PROTO)
     }
@@ -410,7 +486,7 @@ impl Node {
     /// `None`. Bestimmt den gemeinsamen Abruftakt.
     pub fn smallest(&self) -> Option<DeviceId> {
         let st = self.lock();
-        let ready = st.file.peers.iter().filter(|p| p.ready).map(|p| &p.id);
+        let ready = st.file.peers.iter().filter(|p| p.ready && p.mode.is_all()).map(|p| &p.id);
         ready.min().map(|id| id.min(&self.me).clone())
     }
 
@@ -782,8 +858,11 @@ impl Node {
         let blocked = st.links.get(from).is_some_and(|l| l.failures > 0);
         let digest = digest(&st.file.entries, proto);
         let run = st.run.clone();
+        let all = st.file.peers.iter().all(|p| p.id != from || p.mode.is_all());
+        let paused = st.file.peers.iter().any(|p| p.id == from && p.paused);
         drop(st);
-        let env = ReplyEnvelope { proto, can: crate::PROTO, card: Some(self.own_card()), digest, showing: self.host.showing(), blocked, run, reply };
+        let showing = self.host.showing().filter(|_| all);
+        let env = ReplyEnvelope { proto, can: crate::PROTO, card: Some(self.own_card()), digest, showing, blocked, paused, run, reply };
         let bytes = serde_json::to_vec(&env).map_err(|_| PeerError::Io)?;
         Ok(seal(&key, &reply_aad(&self.me, from, sealed), &bytes))
     }
@@ -807,7 +886,7 @@ impl Node {
     }
 
     /// Handelt einen neuen Schlüssel aus, wenn einer fällig ist.
-    fn rekey(&self, id: &str, link: &mut dyn PeerLink) -> Result<(), Fail> {
+    pub(crate) fn rekey(&self, id: &str, link: &mut dyn PeerLink) -> Result<(), Fail> {
         let old = {
             let st = self.lock();
             let due = st.file.peers.iter().find(|p| p.id == id && p.renew && p.ready && p.pending.is_none());
@@ -911,6 +990,7 @@ impl Node {
         l.heard = Some(mono);
         l.last_ok = Some(self.host.clock().now());
         l.showing.clone_from(&env.showing);
+        (l.ended, l.blocked) = (env.paused, env.blocked);
         if l.failures > 0 {
             // Er ist wieder da: gleich versuchen statt in einer Stunde.
             l.next_at = mono;
@@ -919,6 +999,24 @@ impl Node {
         let again = matches!(env.msg, PeerMsg::Adopt) && st.file.joining.as_deref() == Some(from);
         if joining && !again && !matches!(env.msg, PeerMsg::Bye | PeerMsg::Sources { .. }) {
             return no("busy");
+        }
+        let mode = st.file.peers.iter().find(|p| p.id == from).map_or(PeerMode::All, |p| p.mode);
+        // Mit „Nur das Gezeigte“ bleiben Sammlung und Plan für den anderen zu.
+        let open = match &env.msg {
+            PeerMsg::Mode { .. } | PeerMsg::Rekey { .. } | PeerMsg::Bye => true,
+            PeerMsg::Shown { .. } => mode == PeerMode::Follow,
+            PeerMsg::Given { .. } => mode == PeerMode::Lead,
+            PeerMsg::Push { sha256, .. } => mode.is_all() || mode == PeerMode::Follow && st.expect.contains(sha256),
+            PeerMsg::Blob { .. } => mode != PeerMode::Follow,
+            _ => mode.is_all(),
+        };
+        if !open {
+            // Meine Art steht dabei: Ging beim Umstellen die Antwort verloren, zieht der andere nach.
+            return no(match mode {
+                PeerMode::All => "mode",
+                PeerMode::Lead => "mode_lead",
+                PeerMode::Follow => "mode_follow",
+            });
         }
         let failed = |e: StoreError| {
             log::error!("Gleichlauf: {e}");
@@ -968,6 +1066,33 @@ impl Node {
                 }
                 Err(e) => failed(e),
             },
+            PeerMsg::Mode { lead } => match self.on_mode(&mut st, from, &lead) {
+                Ok(mode) => {
+                    drop(st);
+                    self.host.mirror_mode(from, mode);
+                    self.host.wake();
+                    (PeerReply::Ok, proto)
+                }
+                Err(code) => no(code),
+            },
+            PeerMsg::Shown { shown, kept } => {
+                self.save(&mut st);
+                drop(st);
+                self.on_shown(from, shown, kept).map_or_else(no, |r| (r, proto))
+            }
+            PeerMsg::Given { rev } => {
+                self.save(&mut st);
+                drop(st);
+                let shown = self.host.given().filter(|s| !env.paused && Some(&s.rev) != rev.as_ref());
+                (PeerReply::Shown { shown, kept: self.host.kept() }, proto)
+            }
+            PeerMsg::Blob { sha256, offset } if mode == PeerMode::Lead => {
+                drop(st);
+                match self.given_blob(&sha256, offset) {
+                    Some((data, end)) => (PeerReply::Blob { data: base64(&data), end }, proto),
+                    None => no("gone"),
+                }
+            }
             PeerMsg::Blob { sha256, offset } => {
                 let read = |st: &State| Blobs::read(st.paths.get(&sha256)?, offset).ok();
                 let mut got = read(&st);
@@ -1058,7 +1183,7 @@ impl Node {
         }
     }
 
-    fn link<R>(&self, id: &str, f: impl FnOnce(&mut Link) -> R) -> R {
+    pub(crate) fn link<R>(&self, id: &str, f: impl FnOnce(&mut Link) -> R) -> R {
         f(self.lock().links.entry(id.into()).or_default())
     }
 
@@ -1083,13 +1208,14 @@ impl Node {
         if st.file.joining.as_deref() == Some(id) {
             st.file.joining = None;
         }
-        if st.file.peers.is_empty() {
+        if !Self::sharing(st) {
             // Der letzte Stempel bleibt, damit spätere nie älter sind.
             st.file.entries.clear();
             st.seen.clear();
         }
         self.renew_all(st);
         self.save(st);
+        self.host.mirror_mode(id, PeerMode::All);
         self.host.wake();
     }
 
@@ -1129,6 +1255,7 @@ impl Node {
             showing: Option<String>,
             addr: String,
             blocked: bool,
+            paused: bool,
             run: String,
             msg: &'a PeerMsg,
         }
@@ -1141,9 +1268,10 @@ impl Node {
                 can: crate::PROTO,
                 card: FrameCard { addr: String::new(), ..card.clone() },
                 digest: digest(&st.file.entries, peer.proto),
-                showing: self.host.showing(),
+                showing: self.host.showing().filter(|_| peer.mode.is_all()),
                 addr: card.addr,
                 blocked: st.links.get(id).is_some_and(|l| l.failures > 0),
+                paused: peer.paused,
                 run: st.links.get(id).map(|l| l.run.clone()).unwrap_or_default(),
                 msg,
             };
@@ -1187,6 +1315,7 @@ impl Node {
         self.link(id, |l| {
             l.last_ok = Some(now);
             l.showing.clone_from(&reply.showing);
+            (l.ended, l.blocked) = (reply.paused, reply.blocked);
             l.run.clone_from(&reply.run);
         });
         match &reply.reply {
@@ -1197,6 +1326,9 @@ impl Node {
                 "gone" => Fail::Gone,
                 "late" => Fail::Late,
                 "again" => Fail::Again,
+                "chain" => Fail::Chain,
+                "mode_lead" => Fail::Mode(PeerMode::Lead),
+                "mode_follow" => Fail::Mode(PeerMode::Follow),
                 _ => Fail::Io,
             }),
             _ => Ok(reply),
@@ -1205,12 +1337,15 @@ impl Node {
 
     /// Gleicht mit einem Partner ab, bis beide denselben Stand haben.
     pub fn exchange(&self, id: &str, link: &mut dyn PeerLink) -> Outcome {
-        let r = self.try_exchange(id, link);
+        let mode = self.lock().file.peers.iter().find(|p| p.id == id).map_or(PeerMode::All, |p| p.mode);
+        let r = if mode.is_all() { self.try_exchange(id, link) } else { self.mirror_turn(id, mode, link) };
+        let healed = self.settle(id, mode, &r);
         let mut st = self.lock();
         let l = st.links.entry(id.into()).or_default();
         (l.done, l.total) = (0, 0);
         let outcome = match r {
             Ok(o) => o,
+            Err(Fail::Mode(_)) if healed => Outcome::Same,
             Err(Fail::Unknown) => Outcome::Unknown,
             Err(Fail::NeedsUpdate) => Outcome::NeedsUpdate,
             Err(Fail::NoSpace) => Outcome::LowSpace,
@@ -1460,6 +1595,10 @@ impl Node {
 
     fn push_blob(&self, id: &str, b: &BlobRef, link: &mut dyn PeerLink) -> Result<(), Fail> {
         let path = self.lock().paths.get(&b.sha256).cloned().ok_or(Fail::Gone)?;
+        self.push_file(id, b, &path, link)
+    }
+
+    pub(crate) fn push_file(&self, id: &str, b: &BlobRef, path: &Path, link: &mut dyn PeerLink) -> Result<(), Fail> {
         let mut data = String::new();
         let mut offset = 0;
         let mut calls = 2 * (b.size / CHUNK as u64 + 3);
@@ -1471,7 +1610,7 @@ impl Node {
                 return Ok(());
             }
             offset = size;
-            let (bytes, _) = Blobs::read(&path, offset).map_err(|_| Fail::Gone)?;
+            let (bytes, _) = Blobs::read(path, offset).map_err(|_| Fail::Gone)?;
             if bytes.is_empty() {
                 return Err(Fail::Gone);
             }
@@ -1671,10 +1810,12 @@ impl Node {
             let mut st = self.lock();
             if st.change_at.is_some_and(|t| t <= mono) {
                 st.change_at = None;
+                if Self::sharing(&st) {
                 match self.refresh(&mut st) {
                     Ok((_, s)) if !s.changed.is_empty() || !s.damaged.is_empty() => self.contact_all(&mut st),
                     Ok(_) => {}
                     Err(e) => log::error!("Gleichlauf: {e}"),
+                }
                 }
             }
             let quiet = self.host.quiet() && !self.owes(&st);
@@ -1706,14 +1847,21 @@ impl Node {
             outcome = self.exchange(id, link);
         }
         let mono = self.mono();
+        let leads = self.lock().file.peers.iter().any(|p| p.id == id && p.mode == PeerMode::Lead);
         let takt = self.host.interval().max(Duration::from_secs(60));
         self.link(id, |l| match outcome {
             Outcome::Same | Outcome::Stuck | Outcome::LowSpace => {
                 l.failures = 0;
                 // Meldet er sich nie von selbst, erreicht er uns wohl nicht;
                 // dann holen wir seine Änderungen im Takt.
-                let silent = l.heard.is_none_or(|h| mono.saturating_sub(h) > 2 * IDLE);
-                l.next_at = mono + if silent || outcome != Outcome::Same { takt.min(IDLE) } else { IDLE };
+                let silent = !leads && l.heard.is_none_or(|h| mono.saturating_sub(h) > 2 * IDLE);
+                l.next_at = mono + if leads && (l.ended || l.blocked) {
+                    ASK
+                } else if silent || outcome != Outcome::Same {
+                    takt.min(IDLE)
+                } else {
+                    IDLE
+                };
             }
             Outcome::Busy => l.next_at = mono + Duration::from_secs(3),
             _ => {
@@ -1781,7 +1929,7 @@ impl Node {
         let mono = self.mono();
         let first = {
             let mut st = self.lock();
-            let ready = st.file.peers.iter().filter(|p| p.ready).map(|p| p.id.clone()).min();
+            let ready = st.file.peers.iter().filter(|p| p.ready && p.mode.is_all()).map(|p| p.id.clone()).min();
             let Some(id) = ready.filter(|id| *id < self.me) else { return Vec::new() };
             let l = st.links.entry(id.clone()).or_default();
             // Eben erst vergeblich versucht: nicht noch einmal warten.
@@ -1826,7 +1974,7 @@ impl Node {
 
     /// Ob irgendein Partner noch auf eine Änderung von hier wartet.
     fn owes(&self, st: &State) -> bool {
-        st.file.peers.iter().any(|p| p.ready && self.waiting(st, p) > 0)
+        st.file.peers.iter().any(|p| p.ready && p.mode.is_all() && self.waiting(st, p) > 0)
     }
 
     // --- Auskunft ---
@@ -1856,7 +2004,16 @@ impl Node {
                         version: String::new(),
                         paired: true,
                     },
-                    waiting: if state == LinkState::Same { 0 } else { self.waiting(&st, p) },
+                    mode: p.mode,
+                    paused: p.paused,
+                    ended: p.mode == PeerMode::Lead && l.is_some_and(|l| l.ended),
+                    switching: p.wish,
+                    kept: match p.mode {
+                        PeerMode::All => None,
+                        PeerMode::Lead => self.host.kept(),
+                        PeerMode::Follow => l.and_then(|l| l.kept.clone()),
+                    },
+                    waiting: if state == LinkState::Same || !p.mode.is_all() { 0 } else { self.waiting(&st, p) },
                     state,
                     last_ok: l.and_then(|l| l.last_ok),
                     done: l.map_or(0, |l| l.done),

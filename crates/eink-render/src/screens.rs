@@ -194,7 +194,7 @@ pub fn screen(which: &Screen, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) ->
             };
             hotspot(&mut s, l, *both, ssid, password, url, problem.as_ref(), words);
         }
-        Screen::Connected { url_ip, url_name } => connected(&mut s, l, url_ip, url_name),
+        Screen::Connected { url_ip, url_name, start } => connected(&mut s, l, url_ip, url_name, start.as_deref()),
         Screen::Notice { title, lines, qr } => notice(&mut s, l, title, lines, qr.as_deref()),
     }
     canvas
@@ -237,23 +237,17 @@ fn hotspot(
         }
         top = 52;
     }
-    let (title, second, hint) = match words {
-        Words::Setup => (
-            say!(de: "Rahmen mit dem WLAN verbinden", en: "Connect the frame to Wi-Fi"),
-            say!(de: "Einrichtung öffnen", en: "Open setup"),
-            say!(de: "Öffnet sich meist von selbst, sonst:", en: "Usually opens by itself. If not:"),
-        ),
-        Words::Own => (
-            say!(de: "Rahmen ohne Internet nutzen", en: "Use the frame without internet"),
-            say!(de: "Seite öffnen", en: "Open the page"),
-            say!(de: "Oder im Browser eingeben:", en: "Or type this in your browser:"),
-        ),
-        Words::Code(_) => (
-            say!(de: "Passwort vergessen?", en: "Forgot your password?"),
-            say!(de: "Seite öffnen", en: "Open the page"),
-            say!(de: "Oder im Browser eingeben:", en: "Or type this in your browser:"),
-        ),
+    let code = match words {
+        Words::Setup => Some(None),
+        Words::Code(c) => Some(Some(c)),
+        Words::Own => None,
     };
+    if let Some(code) = code {
+        return setup(s, l, both, ssid, password, url, top, code);
+    }
+    let title = say!(de: "Rahmen ohne Internet nutzen", en: "Use the frame without internet");
+    let second = say!(de: "Seite öffnen", en: "Open the page");
+    let hint = say!(de: "Oder im Browser eingeben:", en: "Or type this in your browser:");
     let title = if both {
         vec![Row::line(vec![bold(title.de)]), Row::line(vec![text(title.en).scaled(0.73)])]
     } else {
@@ -266,12 +260,8 @@ fn hotspot(
     }
     let connect = say!(de: "Handy verbinden", en: "Connect your phone");
     let join = wifi_code(ssid, password);
-    // Der Code braucht unten eine eigene Zeile: Dann steht der Text neben den
-    // QR-Codes statt darunter.
-    let foot = if matches!(words, Words::Code(_)) { 92 } else { 0 };
-    let beside = foot > 0;
     let long = password.chars().count() > 24 || ssid.chars().count() > 22;
-    let side = if beside { 162 } else if long || problem.is_some() { 176 } else { 206 };
+    let side = if long || problem.is_some() { 176 } else { 206 };
     let steps = [
         (32, "1", connect, join.as_str()),
         (424, "2", second, url),
@@ -290,19 +280,13 @@ fn hotspot(
         s.qr(code, (x, top + 158, side));
     }
     let under = top + 158 + side + 20;
-    let place = |x: i32, w: i32| {
-        if beside {
-            (x + side + 14, top + 158, w - side - 14, 472 - foot - top - 158)
-        } else {
-            (x, under, w, 472 - under)
-        }
-    };
-    let (few, many) = if beside { (2, 6) } else if long { (1, 3) } else { (1, 1) };
-    let mut rows = vec![Row::line(vec![text(format!("{}: ", one(&say!(de: "WLAN", en: "Wi-Fi")))), bold(ssid)]).max_lines(if beside { 4 } else if long { 2 } else { 1 })];
+    let place = |x: i32, w: i32| (x, under, w, 472 - under);
+    let (few, many) = if long { (1, 3) } else { (1, 1) };
+    let mut rows = vec![Row::line(vec![text(format!("{}: ", one(&say!(de: "WLAN", en: "Wi-Fi")))), bold(ssid)]).max_lines(if long { 2 } else { 1 })];
     if !password.is_empty() {
         rows.push(Row::line(vec![text(format!("{}: ", one(&say!(de: "Passwort", en: "Password")))), bold(password)]).max_lines(many));
     }
-    s.put(rows, place(32, if beside { 366 } else { 360 }), 24, left, VAlign::Top, BLACK);
+    s.put(rows, place(32, 360), 24, left, VAlign::Top, BLACK);
     let mut rows = vec![Row::line(vec![bold(url)]).max_lines(2)];
     if both {
         rows.insert(0, Row::line(vec![text(hint.en)]).max_lines(1));
@@ -311,19 +295,82 @@ fn hotspot(
         rows.insert(0, Row::line(vec![text(hint.get(l))]).max_lines(few));
     }
     s.put(rows, place(424, 352), 22, left, VAlign::Top, BLACK);
-    if let Words::Code(code) = words {
-        let line = s.area((32, 382, 736, 2));
-        s.canvas.fill_pure(line, BLACK);
-        let code = vec![Row::line(vec![bold(code)])];
-        s.put(code, (32, 388, 220, 86), 60, left, mid, BLACK);
-        let rows = vec![Row::line(vec![
-            text(l.pick(
-                "Rahmen-Passwort vergessen? Auf der Anmeldeseite „Passwort vergessen?“ antippen und diesen Code eingeben. Er gilt 15 Minuten.",
-                "Forgot the frame password? Tap “Forgot your password?” on the sign-in page and enter this code. It is valid for 15 minutes.",
-            )),
-        ])];
-        s.put(rows, (268, 388, 500, 86), 21, left, mid, BLACK);
+}
+
+/// Einrichtung: ein einziger QR-Code, daneben drei kurze Schritte. Zwei Codes
+/// nebeneinander liest die Kamera durcheinander; die Seite öffnet sich nach dem
+/// Verbinden von selbst, sonst steht die Adresse da. Mit `code` (dreimal
+/// eingesteckt) öffnet sich die Seite für ein neues Rahmen-Passwort.
+#[allow(clippy::too_many_arguments)]
+fn setup(s: &mut Sheet<'_, '_, '_>, l: Lang, both: bool, ssid: &str, password: &str, url: &str, top: i32, code: Option<&str>) {
+    let (left, mid) = (Align::Left, VAlign::Middle);
+    let title = match code {
+        None => say!(de: "Rahmen mit dem WLAN verbinden", en: "Connect the frame to Wi-Fi"),
+        Some(_) => say!(de: "Passwort vergessen?", en: "Forgot your password?"),
+    };
+    if both {
+        let rows = vec![Row::line(vec![bold(title.de)]), Row::line(vec![text(title.en).scaled(0.8)])];
+        s.put(rows, (32, if top > 0 { 76 } else { 14 }, 736, 76), 34, left, mid, BLACK);
+    } else {
+        s.put(vec![Row::line(vec![bold(title.get(l))])], (32, top + 24, 736, 56), 40, left, mid, BLACK);
     }
+    let y = if top > 0 { 162 } else { 102 };
+    let side = match (top > 0, password.len() > 40) {
+        (true, true) => 200, // darunter braucht das Passwort drei Zeilen
+        (false, false) => 270,
+        _ => 230,
+    };
+    s.qr(&wifi_code(ssid, password), (40, y, side));
+    let rows = vec![
+        Row::line(vec![text(l.pick("WLAN: ", "Wi-Fi: ")), bold(ssid)]).max_lines(3),
+        Row::line(vec![text(if both { "Passwort / Password: " } else { l.pick("Passwort: ", "Password: ") }), bold(password)]).max_lines(5),
+    ];
+    let under = y + side + 22;
+    s.put(rows, (32, under, 330, 472 - under), 22, left, VAlign::Top, BLACK);
+
+    let steps = [
+        say!(de: "Code mit der Handykamera scannen", en: "Scan the code with your phone camera"),
+        say!(de: "Auf dem Handy „Verbinden“ antippen", en: "Tap “Connect” on your phone"),
+        match code {
+            None => say!(de: "Die Seite öffnet sich von selbst", en: "The page opens by itself"),
+            Some(_) => say!(de: "Auf dem Handy diese Zahl eingeben:", en: "Enter this number on your phone:"),
+        },
+    ];
+    let (x, each) = (384, match (top > 0, code) {
+        (true, Some(_)) => 58,
+        (true, None) | (false, Some(_)) => 72,
+        (false, None) => 88,
+    });
+    for (i, step) in (0i32..).zip(steps) {
+        let at = y + i * each;
+        let badge = s.area((x, at + 6, 44, 44));
+        s.canvas.fill_pure(badge, BLACK);
+        s.put(vec![Row::line(vec![bold((i + 1).to_string())])], (x, at + 6, 44, 44), 30, Align::Center, mid, WHITE);
+        let rows = if both {
+            vec![Row::line(vec![bold(step.de)]).max_lines(1), Row::line(vec![text(step.en)]).max_lines(1)]
+        } else {
+            vec![Row::line(vec![bold(step.get(l))]).max_lines(2)]
+        };
+        s.put(rows, (x + 58, at - 6, 344, each.min(68)), if both || each < 60 { 22 } else { 27 }, left, mid, BLACK);
+    }
+    let none = say!(de: "Keine Seite? Im Browser eingeben:", en: "No page? Type in your browser:");
+    let mut rows = vec![];
+    if both {
+        rows.push(Row::line(vec![text(none.de)]).max_lines(1));
+        rows.push(Row::line(vec![text(none.en)]).max_lines(1));
+    } else {
+        rows.push(Row::line(vec![text(none.get(l))]).max_lines(1));
+    }
+    rows.push(Row::line(vec![bold(url.trim_start_matches("http://")).scaled(1.2)]).max_lines(1));
+    let mut from = y + 3 * each + 6;
+    if let Some(code) = code {
+        let tall = if top > 0 { 66 } else { 84 };
+        s.put(vec![Row::line(vec![bold(code.replace(' ', "\u{a0}"))])], (x + 58, from - 14, 326, tall), 76, left, mid, BLACK);
+        from += tall - 6;
+    }
+    let rule = s.area((x, from - 4, 384, 2));
+    s.canvas.fill_pure(rule, BLACK);
+    s.put(rows, (x, from + 2, 384, 470 - from), 23, left, mid, BLACK);
 }
 
 /// Inhalt, den Handykameras als WLAN erkennen.
@@ -345,17 +392,20 @@ pub fn wifi_code(ssid: &str, password: &str) -> String {
     }
 }
 
-fn connected(s: &mut Sheet<'_, '_, '_>, l: Lang, url_ip: &str, url_name: &str) {
+fn connected(s: &mut Sheet<'_, '_, '_>, l: Lang, url_ip: &str, url_name: &str, start: Option<&str>) {
+    // Mit dem Geheimnis meldet der Code das Handy gleich an. Es steht nur darin.
+    let code = start.map_or_else(|| url_ip.to_string(), |c| format!("{url_ip}/login#start={c}"));
     let rows = vec![
         Row::line(vec![icon(Icon::Check, 1.0), text("\u{a0}"), bold(l.pick("Verbunden", "Connected"))]),
-        Row::line(vec![text(l.pick("Jetzt am Handy oder Computer Fotos hinzufügen:", "Now add photos on your phone or computer:")).scaled(0.44)])
-            .gap(0.4),
-        Row::line(vec![bold(url_name).scaled(0.5)]).gap(0.35),
-        Row::line(vec![text(l.pick("oder ", "or ")).scaled(0.44), bold(url_ip).scaled(0.44)]).gap(0.1),
+        Row::line(vec![bold(l.pick("Handy wieder im eigenen WLAN? Dann Code scannen.", "Phone back on your own Wi-Fi? Then scan the code.")).scaled(0.6)])
+            .gap(0.35),
+        Row::line(vec![text(l.pick("Oder im Browser:", "Or in your browser:")).scaled(0.4)]).gap(0.7),
+        Row::line(vec![text(url_name).scaled(0.4)]).gap(0.1),
+        Row::line(vec![text(url_ip).scaled(0.4)]).gap(0.1),
     ];
-    s.put(rows, (40, 60, 400, 360), 58, Align::Left, VAlign::Middle, BLACK);
+    s.put(rows, (32, 40, 400, 400), 58, Align::Left, VAlign::Middle, BLACK);
     // Die Adresse mit IP geht auch auf Geräten, die .local nicht auflösen.
-    s.qr(url_ip, (500, 110, 260));
+    s.qr(&code, (460, 90, 300));
 }
 
 fn notice(s: &mut Sheet<'_, '_, '_>, l: Lang, title: &Say, lines: &[Say], code: Option<&str>) {

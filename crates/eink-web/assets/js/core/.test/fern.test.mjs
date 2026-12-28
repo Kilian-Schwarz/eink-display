@@ -16,7 +16,10 @@ test('alter Rahmen: neue Wege fehlen, alte bleiben; Gast sieht nur an', () => {
   Object.assign(far, { role: 'besitzer', wege: 1 });
   assert.ok(can('PUT /api/plan') && !can('PUT /api/designs/{id}') && !can('GET /settings') && !can('POST /api/device/restart'));
   far.wege = 2;
-  assert.ok(can('PUT /api/designs/{id}') && can('POST /api/device/restart'));
+  assert.ok(can('PUT /api/designs/{id}') && can('POST /api/device/restart') && can('GET /api/status') && can('DELETE /api/clock/seconds'));
+  assert.ok(!can('GET /api/frames') && !can('POST /api/frames/{id}/mirror'));
+  far.wege = 3;
+  assert.ok(can('GET /api/frames') && can('POST /api/frames/{id}/mirror') && !can('DELETE /api/frames/{id}') && can('POST /api/device/restart'));
   far.role = 'mitglied'; assert.ok(can('PUT /api/designs/{id}') && !can('POST /api/device/restart'));
   far.role = 'gast'; assert.ok(!can('PUT /api/designs/{id}') && !can('GET /settings') && can('GET /api/designs'));
 });

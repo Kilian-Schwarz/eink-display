@@ -1,6 +1,12 @@
 // Elemente bauen. Texte landen immer als Text im Dokument, nie als HTML.
 import { ICONS } from './icons.js';
 
+let image = null;
+/** direkt.js hinterlegt hier, wie Bilder vom Rahmen kommen, wenn er direkt zu erreichen ist: (img, src, lazy) => übernommen? */
+export function onImage(handler) { image = handler; }
+/** Setzt die Adresse eines <img>. */
+export function setImage(img, src, lazy = false) { if (!image?.(img, src, lazy)) img.src = src; }
+
 /**
  * h('button', { class: 'knopf', on: { click: fn }, aria: { pressed: true } }, 'Text', kindElement)
  * Kinder: Text, Zahl, Element, Liste; null, undefined und false werden übergangen.
@@ -10,6 +16,7 @@ export function h(tag, props, ...children) {
   for (const [key, value] of Object.entries(props || {})) {
     if (value === undefined || value === null) continue;
     if (key === 'class') el.className = value;
+    else if (key === 'src' && tag === 'img') setImage(el, String(value), props.loading === 'lazy');
     else if (key === 'on') for (const [name, fn] of Object.entries(value)) { if (fn) el.addEventListener(name, fn); }
     else if (key === 'data') Object.assign(el.dataset, value);
     else if (key === 'aria') for (const [name, v] of Object.entries(value)) { if (v !== undefined && v !== null) el.setAttribute(`aria-${name}`, String(v)); }

@@ -7,6 +7,7 @@ mod display;
 mod energy;
 mod hotspot;
 mod media;
+mod neighbours;
 mod pages;
 mod photos;
 mod plan;
@@ -44,7 +45,7 @@ pub struct Inner {
     pub sessions: Sessions,
     /// Personen und Sitzungen von unterwegs.
     pub gaeste: crate::gaeste::Gaeste,
-    /// Offener Einrichtungslink und die Rückfrage dazu.
+    /// Offener Einrichtungslink.
     pub tuer: crate::tuer::Tuer,
     /// „Jetzt zeigen“ von unterwegs.
     pub bremse: crate::away::Bremse,
@@ -60,6 +61,8 @@ pub struct Inner {
     pub decoding: Semaphore,
     /// Bremse für andere Rahmen.
     pub gate: crate::frames::Gate,
+    /// Verbindungen aus dem eigenen Netz, ausgehandelt über den Server.
+    pub direkt: Option<eink_direkt::Direkt>,
 }
 
 pub type Ctx = Arc<Inner>;
@@ -87,6 +90,7 @@ pub fn router(app: AppState) -> Router {
         uploads: Semaphore::new(2),
         decoding: Semaphore::new(1),
         gate: crate::frames::Gate::new(),
+        direkt: config.direkt.then(leitung::direkt_neu),
     });
     Router::new()
         .route("/", get(root))
@@ -107,6 +111,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/clock", post(hotspot::clock))
         .route("/api/auth/status", get(status))
         .route("/api/auth/password", post(password))
+        .route("/api/neighbours", get(neighbours::get))
         .route("/api/designs", get(designs::list).post(designs::create))
         .route("/api/designs/active", get(designs::active))
         .route("/api/gone-designs", get(designs::gone))
@@ -212,7 +217,6 @@ pub fn router(app: AppState) -> Router {
         .route("/api/zentrale", get(zentrale::get).patch(zentrale::patch))
         .route("/api/zentrale/einrichten", post(zentrale::einrichten).delete(zentrale::abbrechen))
         .route("/api/zentrale/diagnose", get(zentrale::diagnose))
-        .route("/api/zentrale/antwort", post(zentrale::antwort))
         .route("/api/zentrale/personen/{id}", delete(zentrale::person_entfernen))
         .route("/api/zentrale/personen/{id}/rolle", post(zentrale::person_rolle))
         .route("/api/zentrale/personen/{id}/gesehen", post(zentrale::person_gesehen))
@@ -222,6 +226,8 @@ pub fn router(app: AppState) -> Router {
         .route("/leitung/leben", post(leben::vom_server))
         .route("/leitung/stand", get(leitung::stand))
         .route("/leitung/vorstellen", post(leitung::vorstellen))
+        .route("/leitung/anmelden", post(leitung::anmelden))
+        .route("/leitung/passkeys", post(leitung::passkeys))
         .route("/leitung/entfernen", post(leitung::entfernen))
         .route("/leitung/rolle", post(leitung::rolle))
         .route("/leitung/abmelden", post(leitung::abmelden))
@@ -230,6 +236,9 @@ pub fn router(app: AppState) -> Router {
         .route("/leitung/einladung/{nr}", delete(leitung::ausladen))
         .route("/leitung/diagnose", get(leitung::diagnose))
         .route("/leitung/ausweis", post(leitung::ausweis))
+        .route("/leitung/finden", post(leitung::finden))
+        .route("/leitung/direkt", post(leitung::direkt))
+        .route("/leitung/direkt/{id}/weiter", post(leitung::direkt_weiter))
         .route("/api/device/restart", post(device::restart))
         .route("/api/device/power_off", post(device::power_off))
         .route("/api/device/reset", post(device::reset))
@@ -285,8 +294,8 @@ pub fn png(frame: &Frame, look: Look) -> ApiResult<Vec<u8>> {
     Ok(frame.to_png(look))
 }
 
-async fn root(Extension(on): Extension<OnHotspot>, headers: HeaderMap) -> Response {
-    guard::root_page(on, &headers).await
+async fn root(State(ctx): State<Ctx>, Extension(on): Extension<OnHotspot>, Extension(here): Extension<AtHotspot>, headers: HeaderMap) -> Response {
+    guard::root_page(&ctx, on, here, &headers).await
 }
 
 async fn setup_page(State(ctx): State<Ctx>, headers: HeaderMap) -> ApiResult {
@@ -324,6 +333,9 @@ struct Password {
     /// For the display, only read by [`setup`].
     #[serde(default)]
     language: String,
+    /// Statt `password`: das Geheimnis aus dem QR-Code, nur für [`login`].
+    #[serde(default)]
+    start: String,
 }
 
 async fn start_session(ctx: &Ctx) -> ApiResult {
@@ -348,6 +360,14 @@ async fn login(
     let Some(hash) = ctx.app.store.auth_hash() else {
         return Err(ApiError::old(StatusCode::BAD_REQUEST, "no password set"));
     };
+    if !body.start.is_empty() {
+        if !ctx.sessions.take_start(&body.start, ctx.app.clock.mono()) {
+            return Err(ApiError::old(StatusCode::UNAUTHORIZED, "code used or expired"));
+        }
+        ctx.sessions.forgive(from);
+        log::info!("Erste Anmeldung mit dem QR-Code von {}", from.ip);
+        return start_session(&ctx).await;
+    }
     if !ctx.sessions.verify(body.password, hash).await? {
         log::warn!("Anmeldung mit falschem Passwort von {}", from.ip);
         return Err(ApiError::old(StatusCode::UNAUTHORIZED, "invalid password"));
@@ -421,6 +441,7 @@ async fn never_online(ctx: &Ctx) -> bool {
 async fn status(
     State(ctx): State<Ctx>,
     Extension(AtHotspot(here)): Extension<AtHotspot>,
+    Extension(on): Extension<OnHotspot>,
     headers: HeaderMap,
 ) -> ApiResult {
     ok(&json!({
@@ -428,6 +449,11 @@ async fn status(
         "authenticated": ctx.sessions.check(&headers, ctx.app.clock.now(), ctx.app.clock.synced()),
         // Nur dort lässt sich ein vergessenes Passwort neu setzen.
         "hotspot": here,
+        // Auf dem Display steht der Code dafür; `setup`: auch ein anderes WLAN geht.
+        "reset": here && ctx.app.device.reset_code_shown(),
+        "setup": on.0,
+        // Bei mehreren Rahmen steht auf der Anmeldeseite groß, welcher das ist.
+        "name": ctx.app.store.prefs().device_name,
         // Die Seite selbst kommt immer aus dem Heimnetz.
         "away": false,
     }))

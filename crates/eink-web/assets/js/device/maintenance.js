@@ -4,7 +4,7 @@ import { h, fill } from '../core/dom.js';
 import { api, reach } from '../core/api.js';
 import { lang, t, tn } from '../core/sprache.js';
 import { checkField, filePicker, switchField } from '../core/fields.js';
-import { button, confirmDialog, notice, openDialog, spinner } from '../core/ui.js';
+import { button, confirmDialog, disclosure, notice, openDialog, spinner } from '../core/ui.js';
 import { date, dayTime } from '../core/format.js';
 
 const pause = (ms, signal) => new Promise((resolve) => { const t = setTimeout(resolve, ms); signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
@@ -19,7 +19,7 @@ export function updateBody(update, draft, signal, done) {
   const auto = switchField({ label: t('Update automatically at night'), hint: t('If an update fails, the frame goes back to the old version.'), value: draft.value.auto_update, onChange: (v) => draft.set({ auto_update: v }) });
   draft.onReset(() => { auto.value = draft.value.auto_update; });
 
-  const early = switchField({ label: t('Take new versions right away'), hint: t('Otherwise the frame waits a few days to see whether they hold up.'), value: draft.value.update_channel === 'preview', onChange: (v) => draft.set({ update_channel: v ? 'preview' : 'stable' }) });
+  const early = switchField({ label: t('Take new versions right away'), hint: t('Otherwise the frame waits a few days.'), value: draft.value.update_channel === 'preview', onChange: (v) => draft.set({ update_channel: v ? 'preview' : 'stable' }) });
   draft.onReset(() => { early.value = draft.value.update_channel === 'preview'; });
 
   const follow = async (target) => {
@@ -31,7 +31,7 @@ export function updateBody(update, draft, signal, done) {
       try { now = await api.get('/api/device/update', { signal, timeout: 5000 }); } catch { /* während des Neustarts still */ }
       if (now?.state === 'failed') { show(now); return; }
       if (now?.current === target) { show(now); done(now); box.prepend(notice({ kind: 'success', title: t('Update done'), text: t('The frame now runs version {target}.', { target }) })); return; }
-      if (Date.now() > until) { fill(box, notice({ kind: 'error', title: t('The update isn’t reporting back'), text: t('Wait a few more minutes and reload the page. If the old version is still running, everything is as before.') })); return; }
+      if (Date.now() > until) { fill(box, notice({ kind: 'error', title: t('The update isn’t reporting back'), text: t('Wait a few more minutes and reload the page.') })); return; }
       fill(box, spinner(now ? STEPS[now.state] || t('The update is running.') : t('The frame is restarting.')), h('p', { class: 'feld__hinweis' }, t('Keep the plug in. This takes a few minutes.')));
     }
   };
@@ -43,33 +43,33 @@ export function updateBody(update, draft, signal, done) {
   function show(u) {
     if (!u.enabled) {
       fill(box, h('p', null, t('The frame runs version {current}.', { current: u.current })),
-        h('p', { class: 'feld__hinweis' }, t('This version can’t load updates yet. The switch applies once a version with updates is installed.')));
+        h('p', { class: 'feld__hinweis' }, t('This version can’t load updates yet.')));
       return;
     }
     const busy = u.state in STEPS;
     fill(box,
       busy && spinner(STEPS[u.state]),
       u.state === 'failed' && notice({ kind: 'error', title: t('The update didn’t work'), text: `${u.error || ''} ${t('The frame keeps running version {current}.', { current: u.current })}`.trim() }),
-      ...(u.failed || []).map((v) => notice({ kind: 'info', text: t('Version {v} did not run on this frame and was rolled back. It is waiting for the next one.', { v }) })),
+      ...(u.failed || []).map((v) => notice({ kind: 'info', text: t('Version {v} did not run here and was rolled back.', { v }) })),
       h('p', null, u.available ? t('Version {available} is here. You have {current}.', { available: u.available, current: u.current }) : t('You have version {current}. Nothing newer is known.', { current: u.current })),
       u.available && u.next_try && h('p', null, t('It will be installed during the night before {next_try}.', { next_try: morning(u.next_try) })),
       h('p', { class: 'feld__hinweis' }, u.last_check ? t('Last checked: {last_check}', { last_check: dayTime(u.last_check) }) : t('Not checked yet.')),
       u.available && u.notes && h('p', { class: 'feld__hinweis' }, u.notes),
       !busy && h('div', { class: 'knopfreihe' }, u.available && can('POST /api/device/update/install') && button({ label: t('Update to {available}', { available: u.available }), icon: 'download', onClick: () => { confirmDialog({
-        title: t('Update to version {available}?', { available: u.available }), text: t('This takes a few minutes. The frame restarts along the way, and the picture stays as it is meanwhile. Your photos and pages stay.'),
+        title: t('Update to version {available}?', { available: u.available }), text: t('This takes a few minutes. Your photos and pages stay.'),
         confirm: t('Update now'), busy: t('Starting'),
         onConfirm: async () => { await api.post('/api/device/update/install'); fill(box, spinner(t('The update is running.'))); follow(u.available); },
       }); } }), search()),
-      u.history?.length > 0 && h('div', null, h('h3', null, t('Past updates')), h('ul', null, u.history.map((x) => h('li', null, t('{installed_at}: version {version}', { installed_at: date(x.installed_at), version: x.version }))))));
+      u.history?.length > 0 && disclosure({ title: t('Past updates'), children: h('ul', null, u.history.map((x) => h('li', null, t('{installed_at}: version {version}', { installed_at: date(x.installed_at), version: x.version })))) }));
   }
   show(update);
   if (update.state in STEPS && update.available) follow(update.available);
   return remote ? [box] : [box, auto, early]; // ob und wann er selbst sucht, steht nur zu Hause zur Wahl
 }
 
-export function backupBody({ managed, reload }) {
+/** Knopf und die Zeile, die danach sagt, wo die Datei liegt. */
+function backupButton() {
   const last = h('p', { class: 'feld__hinweis', role: 'status', hidden: true });
-  const result = h('div', { class: 'stapel' });
   const download = button({ label: t('Download backup'), icon: 'download', busy: t('Putting it together'), onClick: async () => {
     const blob = await api.blob('/api/device/backup', { timeout: 180000 });
     const a = h('a', { href: URL.createObjectURL(blob), download: `eink-display-${new Date().toISOString().slice(0, 10)}.tar` });
@@ -78,6 +78,11 @@ export function backupBody({ managed, reload }) {
     last.hidden = false;
     last.textContent = t('Downloaded {dayTime}. The file is in your downloads.', { dayTime: dayTime(new Date()) });
   } });
+  return [h('div', { class: 'knopfreihe' }, download), last];
+}
+
+export function backupBody({ managed, reload }) {
+  const result = h('div', { class: 'stapel' });
   const restore = async (file) => {
     fill(result);
     if (!/\.tar$/i.test(file.name)) { fill(result, notice({ kind: 'error', text: t('This isn’t a backup. Choose the file that ends in .tar.') })); return; }
@@ -100,9 +105,9 @@ export function backupBody({ managed, reload }) {
     }
   };
   return [
-    h('p', null, t('Contains pages, photos, albums and schedule. The password and the frame’s own Wi-Fi access are not included.')),
-    notice({ kind: 'warning', title: t('Don’t share the backup'), text: t('If you have a page with a Wi-Fi code or calendar, the file also contains your Wi-Fi password and the calendar’s address.') }),
-    h('div', { class: 'knopfreihe' }, download), last,
+    h('p', null, t('Saves pages, photos, albums and schedule in one file.')),
+    backupButton(),
+    notice({ kind: 'warning', title: t('Don’t share the backup'), text: t('It can contain your Wi-Fi password and your calendar’s address.') }),
     managed && filePicker({ label: t('Choose backup and restore'), accept: '.tar,application/x-tar', kind: 'plain', icon: 'upload', onFiles: ([f]) => restore(f) }),
     result,
   ];
@@ -117,12 +122,12 @@ export function powerBody({ away, signal }) {
   };
   return [h('div', { class: 'knopfreihe' },
     button({ label: t('Restart'), icon: 'refresh-cw', onClick: () => { confirmDialog({
-      title: t('Restart the frame?'), text: t('It can’t be reached for about two minutes. The picture stays as it is.'), confirm: t('Restart'), busy: t('One moment'),
-      onConfirm: async () => { await api.post('/api/device/restart'); away({ title: t('The frame is restarting'), text: t('This page reloads on its own once it’s back. That takes about two minutes.') }); waitBack(); },
+      title: t('Restart the frame?'), text: t('It can’t be reached for about two minutes.'), confirm: t('Restart'), busy: t('One moment'),
+      onConfirm: async () => { await api.post('/api/device/restart'); away({ title: t('The frame is restarting'), text: t('This page reloads on its own in about two minutes.') }); waitBack(); },
     }); } }),
     can('POST /api/device/power_off') && button({ label: t('Shut down'), icon: 'power', onClick: () => { confirmDialog({
-      title: t('Shut down the frame?'), text: reach.away ? t('You can’t switch it back on from away. Someone at home has to pull the plug and plug it back in.') : t('To switch it on you have to pull the plug and plug it back in. The picture stays as it is.'), confirm: t('Shut down'), busy: t('One moment'),
-      onConfirm: async () => { await api.post('/api/device/power_off'); away({ title: t('The frame is shutting down'), text: t('Wait a minute, then you can pull the plug. To switch it on, plug it back in.') }); },
+      title: t('Shut down the frame?'), text: reach.away ? t('Only someone at home can switch it back on, by unplugging it and plugging it back in.') : t('To switch it on, unplug it and plug it back in.'), confirm: t('Shut down'), busy: t('One moment'),
+      onConfirm: async () => { await api.post('/api/device/power_off'); away({ title: t('The frame is shutting down'), text: t('Wait a minute, then you can pull the plug.') }); },
     }); } }))];
 }
 
@@ -132,18 +137,18 @@ export function resetBody({ away }) {
     const sure = checkField({ label: t('I understand that this can’t be undone.') });
     openDialog({
       title: t('Reset the frame?'),
-      body: h('div', { class: 'stapel' }, h('p', null, t('Pages, schedule, Wi-Fi access and password will be deleted. After that you set up the frame like on the first day. Tip: download a backup first.')), keep, sure),
+      body: h('div', { class: 'stapel' }, h('p', null, DELETES), backupButton(), keep, sure),
       actions: (d) => [
         button({ label: t('Cancel'), onClick: () => d.close() }),
         button({ label: t('Reset now'), kind: 'danger', busy: t('Resetting'), onClick: async () => {
           if (!sure.value) { sure.setError(t('Please tick the box first.')); sure.input.focus(); return; }
           await api.post('/api/device/reset', { confirm: lang === 'en' ? 'RESET' : 'ZURÜCKSETZEN', keep_photos: keep.value });
           d.close();
-          away({ title: t('The frame is being reset'), text: t('Look at the display. After a few minutes it shows its own Wi-Fi again, with a QR code for setup.') });
+          away({ title: t('The frame is being reset'), text: t('In a few minutes the display shows a QR code for setup.') });
         } }),
       ],
     });
   };
-  return [h('p', null, keepText), h('div', { class: 'knopfreihe' }, button({ label: t('Reset frame'), icon: 'trash-2', kind: 'danger', onClick: open }))];
+  return [h('p', null, DELETES), h('div', { class: 'knopfreihe' }, button({ label: t('Reset frame'), icon: 'trash-2', kind: 'danger', onClick: open }))];
 }
-const keepText = t('Deletes pages, schedule, Wi-Fi access and password. You can keep your photos. You’ll be asked first.');
+const DELETES = t('Pages, schedule, Wi-Fi and password will be deleted.');

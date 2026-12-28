@@ -9,6 +9,7 @@ mod fs;
 mod pages;
 mod photos;
 mod space;
+mod spiegel;
 mod sync;
 mod templates;
 mod versions;
@@ -33,13 +34,14 @@ use crate::leben::{leer, Frueher, Leben};
 use crate::wear::Wear;
 
 use designs::Designs;
-pub use bundled::{is_bundled, BUNDLED_ALBUM};
+pub use bundled::{bundled_bytes, is_bundled, BUNDLED_ALBUM};
 pub use designs::{DesignCard, DesignPatch, GonePage, HistorySnapshot};
 pub use diary::{Diary, DiaryEvent};
 use doc::Doc;
 pub use fs::{write_atomic, SECRET};
 pub use pages::{PageBook, PageFolder};
 pub use photos::{Added, PhotoUses, TempUpload};
+pub use spiegel::{Ended, Mirrored};
 pub use space::{Share, Storage, StorageLevel};
 #[cfg(feature = "testing")]
 pub use fs::fault;

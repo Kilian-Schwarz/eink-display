@@ -430,6 +430,12 @@ impl DevicePort for WithUpdates {
     fn rescan(&self) -> Result<(), PortError> {
         self.device.rescan()
     }
+    fn reset_code_shown(&self) -> bool {
+        self.device.reset_code_shown()
+    }
+    fn sign_in_with(&self, start: String) {
+        self.device.sign_in_with(start);
+    }
     fn connect(&self, wifi: Credentials, template: Option<String>) -> Result<(), PortError> {
         self.device.connect(wifi, template)
     }

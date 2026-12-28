@@ -1,6 +1,6 @@
 //! Nachrichten im Umschlag.
 
-use eink_core::{Amount, BlobRef, Fetched, FrameCard, Item, ItemKey, SourceKey, Stamp};
+use eink_core::{Amount, BlobRef, DeviceId, Fetched, FrameCard, Item, ItemKey, Shown, SourceKey, Stamp};
 use serde::{Deserialize, Serialize};
 
 /// So viel Rohdaten je Stück einer Datei.
@@ -33,6 +33,9 @@ pub struct Envelope {
     /// Der Absender hat den Empfänger zuletzt nicht erreicht.
     #[serde(default)]
     pub blocked: bool,
+    /// Der Absender hat das Folgen beendet. Ältere Fassungen überlesen das Feld.
+    #[serde(default)]
+    pub paused: bool,
     /// Die Kennung aus der letzten Antwort des Empfängers. Er lehnt alles ab,
     /// was seine jetzige nicht nennt: So nützt ein Mitschnitt nichts.
     #[serde(default)]
@@ -57,6 +60,18 @@ pub enum PeerMsg {
     /// dann bleibt der bisherige.
     Rekey { pk: String },
     Bye,
+    /// „Nur das Gezeigte“, `lead` gibt vor. Ab da gelten von diesem Partner nur
+    /// noch die folgenden Nachrichten, dazu `Blob`, `Push`, `Rekey` und `Bye`.
+    Mode { lead: DeviceId },
+    /// Der Vorgebende: das zeige ich. Leer: nur ein Lebenszeichen; `kept` ist der
+    /// Grund, aus dem das Bild nicht mitkommt.
+    Shown {
+        shown: Option<Shown>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept: Option<String>,
+    },
+    /// Der Folgende fragt; `rev` ist, was er hat.
+    Given { rev: Option<String> },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,6 +86,8 @@ pub struct ReplyEnvelope {
     pub showing: Option<String>,
     #[serde(default)]
     pub blocked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
     /// Gehört in die nächste Anfrage.
     #[serde(default)]
     pub run: String,
@@ -88,6 +105,14 @@ pub enum PeerReply {
     Have { size: u64 },
     Sources { found: Vec<(SourceKey, Fetched)> },
     Rekeyed { pk: String },
+    /// Diese Dateien fehlen noch.
+    Want { blobs: Vec<BlobRef> },
+    /// Leer: nichts Neues.
+    Shown {
+        shown: Option<Shown>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept: Option<String>,
+    },
     Refused { code: String },
 }
 

@@ -35,10 +35,21 @@ fn page(text: &str, lang: Lang) -> serde_json::Result<Design> {
     serde_json::from_value(file)
 }
 
+/// Wetter ohne eigenen Ort nimmt den des Rahmens, auch wenn der erst später
+/// bekannt wird (wie `followPlace` in model.js).
+fn follow_place(d: &mut Design) {
+    for e in &mut d.elements {
+        if e.properties.get("slot").and_then(Value::as_str) == Some("ort") && !e.properties.contains_key("latitude") {
+            e.properties.insert("usePlace".into(), true.into());
+        }
+    }
+}
+
 /// Legt aus der Vorlage eine Seite in der Sprache des Rahmens an und zeigt sie.
 pub fn activate(store: &Store, id: &str, now: jiff::Timestamp) -> Result<(), String> {
     let (_, text) = ALL.iter().find(|(path, _)| id_of(path) == id).ok_or("gibt es nicht")?;
-    let t = page(text, store.settings().lang()).map_err(|e| e.to_string())?;
+    let mut t = page(text, store.settings().lang()).map_err(|e| e.to_string())?;
+    follow_place(&mut t);
     let d = store.create_design(&t.name, t.elements, t.canvas, now).map_err(|e| format!("{e:?}"))?;
     store.activate(&d.id).map_err(|e| format!("{e:?}"))
 }
@@ -61,12 +72,23 @@ mod tests {
     }
 
     #[test]
+    fn weather_waits_for_the_place_of_the_frame() {
+        for (path, text) in ALL {
+            let mut d = page(text, Lang::De).unwrap();
+            follow_place(&mut d);
+            for e in d.elements.iter().filter(|e| ["widget_weather", "widget_forecast"].contains(&e.kind.as_str())) {
+                assert_eq!(e.properties.get("usePlace"), Some(&Value::Bool(true)), "{path} {}", e.id);
+            }
+        }
+    }
+
+    #[test]
     fn every_listed_template_can_be_used() {
         let index = include_str!("../../eink-web/assets/templates/index.json");
         let index: Vec<serde_json::Value> = serde_json::from_str(index).unwrap();
         let dir = std::env::temp_dir().join(format!("eink-templates-{}", std::process::id()));
         let store = Store::open(&dir).unwrap();
-        // Hier stehen nur die Vorlagen der Einrichtung; die Oberfläche kennt mehr.
+        // Hier steht, was `/api/setup/finish` annimmt; die Oberfläche kennt mehr.
         for (path, _) in ALL {
             let id = id_of(path);
             assert!(index.iter().any(|t| t["id"] == id), "{id}");
@@ -76,9 +98,5 @@ mod tests {
             assert!(activate(&store, gone, jiff::Timestamp::UNIX_EPOCH).is_err());
         }
         std::fs::remove_dir_all(dir).unwrap();
-        let setup = include_str!("../../eink-web/assets/setup/index.html");
-        for (path, _) in ALL {
-            assert!(setup.contains(&format!("['{}',", id_of(path))), "{path}");
-        }
     }
 }

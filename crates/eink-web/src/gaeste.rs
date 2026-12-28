@@ -6,17 +6,20 @@ use eink_core::say;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use eink_tunnel::link::{
-    Entscheidung, Ergebnis, Passkey, Seite, Vertrauen, Vorstellen, Vorstellung, Zusage, GILT_EINLADUNG,
+    ist_anzeigename, Entscheidung, Ergebnis, Passkey, Seite, Vertrauen, Vorstellen, Vorstellung, Zusage, GILT_EINLADUNG,
 };
+use eink_tunnel::probe::{self, Anmelden, Angemeldet, Ausgang, Fehlt};
 use eink_tunnel::stand::Art;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::{digest, lock, new_token, seconds, write_secret};
 use crate::http::{ApiError, ApiResult};
+use crate::proben::Proben;
 
 pub const FILE: &str = "unterwegs.json";
 const DAY_S: u64 = 24 * 3600;
@@ -25,7 +28,6 @@ const SESSION_S: u64 = 90 * DAY_S;
 const RENEW_S: u64 = 7 * DAY_S;
 /// Geräte je Person. Darüber fällt ihr ältestes weg, nie das eines anderen.
 const JE_PERSON: usize = 6;
-const MAX_SESSIONS: usize = 32;
 const MAX_PERSONS: usize = 20;
 const MAX_EINLADUNGEN: usize = 10;
 /// So lange bleibt die Diagnose nach dem Einschalten an.
@@ -50,9 +52,12 @@ struct Person {
     /// Mehr Rechte, die der Server für sie gemeldet hat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wunsch: Option<Wunsch>,
-    /// Kam per Einladung dazu, und zu Hause hat das noch niemand gesehen.
+    /// Kam gerade dazu, und zu Hause hat das noch niemand gesehen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     neu: bool,
+    /// Zuletzt über den Link vom Rahmen, nicht über eine Einladung.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    per_link: bool,
 }
 
 /// Gilt erst nach einem Ja zu Hause: Sonst machte ein übernommener Server jeden zum Besitzer.
@@ -99,28 +104,24 @@ impl Datei {
         self.einladungen.clear();
     }
 
-    /// Neue Sitzung für jemanden aus `personen`. `false`: Der Rahmen ist voll,
-    /// dann gilt nichts davon.
-    fn anmelden(&mut self, v: &Vorstellung, token: &str, now: u64, synced: bool) -> bool {
+    /// Neue Sitzung für jemanden aus `personen`. Mehr als `JE_PERSON` je Person
+    /// gibt es nie, darum braucht es keine Grenze für alle zusammen.
+    fn anmelden(&mut self, person: &str, geraet: &str, token: &str, now: u64, synced: bool) {
         self.sitzungen.retain(|s| s.undated || s.expires > now);
-        let eigene = self.sitzungen.iter().filter(|s| s.person == v.person).count();
+        let eigene = self.sitzungen.iter().filter(|s| s.person == person).count();
         let mut weg = (eigene + 1).saturating_sub(JE_PERSON);
         self.sitzungen.retain(|s| {
-            let faellt = weg > 0 && s.person == v.person;
+            let faellt = weg > 0 && s.person == person;
             weg -= usize::from(faellt);
             !faellt
         });
-        if self.sitzungen.len() >= MAX_SESSIONS {
-            return false;
-        }
         self.sitzungen.push(Sitzung {
             id: digest(token),
-            person: v.person.clone(),
-            geraet: v.geraet.clone(),
+            person: person.into(),
+            geraet: geraet.into(),
             expires: now + SESSION_S,
             undated: !synced,
         });
-        true
     }
 
     /// Person hinter einer gültigen Sitzung.
@@ -209,12 +210,16 @@ pub struct PersonZeile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wunsch: Option<Rolle>,
     pub neu: bool,
+    pub per_link: bool,
     pub geraete: Vec<GeraetZeile>,
 }
 
 pub struct Gaeste {
     path: PathBuf,
     live: Mutex<Datei>,
+    /// Wer etwas entzieht, verwirft die Proben noch unter der Sperre von `live`;
+    /// `passkey` prüft und legt an unter derselben. So gewinnt das Entziehen immer.
+    proben: Mutex<Proben>,
 }
 
 /// Kürzel eines Geräts für die Oberfläche.
@@ -230,7 +235,7 @@ impl Gaeste {
             .and_then(|b| serde_json::from_slice::<Datei>(&b).ok())
             .filter(|d| d.version == 1)
             .unwrap_or_default();
-        Gaeste { path, live: Mutex::new(live) }
+        Gaeste { path, live: Mutex::new(live), proben: Mutex::default() }
     }
 
     /// Erst auf der Karte, dann gültig: Ein Entfernen, das nicht gespeichert
@@ -245,43 +250,116 @@ impl Gaeste {
         Ok(out)
     }
 
-    /// Nach dem Ja am Rahmen. `Neu` entfernt alle, die vorher Zugang hatten, und
-    /// nur dabei zählt `sichern`.
-    pub fn aufnehmen(&self, art: Art, v: &Vorstellung, sichern: bool, now: Timestamp, synced: bool) -> io::Result<String> {
+    /// Für den Stand. `None` nur, wenn der Zufall fehlt.
+    pub fn probe(&self, mono: Duration) -> Option<String> {
+        lock(&self.proben).zeigen(mono).ok()
+    }
+
+    /// Keine Unterschrift von vorher gilt mehr.
+    pub fn proben_verwerfen(&self) {
+        let _live = lock(&self.live);
+        lock(&self.proben).verwerfen();
+    }
+
+    /// Anmeldung mit dem Passkey. Der Rahmen prüft selbst: Person und Passkey aus
+    /// der eigenen Liste, die Unterschrift, eine eigene Probe darin, und nur einmal.
+    /// `mit`: Rahmensitzung, die der Browser schon hat.
+    #[allow(clippy::too_many_arguments)]
+    pub fn passkey(&self, a: &Anmelden, mit: &str, schluessel: &str, server: &str, now: Timestamp, synced: bool, mono: Duration) -> io::Result<Angemeldet> {
+        let nur = |ausgang| Ok(Angemeldet { ausgang, sitzung: None });
+        let now = seconds(now);
+        let mut live = lock(&self.live);
+        let Some(p) = live.personen.iter().find(|p| p.person == a.person) else { return nur(Ausgang::PersonUnbekannt) };
+        let Some(passkey) = p.passkeys.iter().find(|k| k.id == a.unterschrift.id) else { return nur(Ausgang::PasskeyUnbekannt) };
+        let mut proben = lock(&self.proben);
+        let aufgabe = match probe::pruefen(&a.unterschrift, &a.weg, passkey, schluessel, server, proben.gueltige(mono)) {
+            Ok(aufgabe) => aufgabe,
+            Err(Fehlt::Falsch) => return nur(Ausgang::Falsch),
+            Err(Fehlt::Veraltet) => return nur(Ausgang::Veraltet),
+        };
+        if proben.benutzt(&aufgabe) {
+            return nur(Ausgang::Veraltet);
+        }
+        if !ist_anzeigename(&a.geraet) {
+            return nur(Ausgang::Falsch);
+        }
+        let token = if live.person(&digest(mit), now).is_some_and(|p| p.person == a.person) {
+            mit.to_string()
+        } else {
+            let token = new_token()?;
+            let mut new = live.clone();
+            new.version = 1;
+            new.anmelden(&a.person, &a.geraet, &token, now, synced);
+            write_secret(&self.path, &new)?;
+            *live = new;
+            token
+        };
+        proben.verbrauchen(aufgabe, mono);
+        Ok(Angemeldet { ausgang: Ausgang::Ja, sitzung: Some(token) })
+    }
+
+    /// Alle Passkeys der Person hinter der Sitzung `token`. Einen bekannten
+    /// Schlüssel tauscht niemand aus. `None`: Die Sitzung gilt nicht.
+    pub fn nachreichen(&self, token: &str, neue: Vec<Passkey>, now: Timestamp) -> ApiResult<Option<()>> {
+        let mut live = lock(&self.live);
+        let Some(p) = live.person(&digest(token), seconds(now)) else { return Ok(None) };
+        let person = p.person.clone();
+        // Dieselben Regeln wie beim Verbinden.
+        let form = Vorstellung { rahmen: String::new(), ursprung: "https://".into(), person: person.clone(), name: "x".into(), geraet: "x".into(), passkeys: neue };
+        let gut = !form.passkeys.is_empty() && form.gueltig("", "");
+        let neue = form.passkeys;
+        let doppelt = neue.iter().enumerate().any(|(i, k)| neue[..i].iter().any(|v| v.id == k.id));
+        let fremd = live.personen.iter().filter(|p| p.person != person).any(|p| p.passkeys.iter().any(|k| neue.iter().any(|n| n.id == k.id)));
+        if !gut || doppelt || fremd {
+            return Err(ApiError::invalid(say!(de: "Diese Liste stimmt nicht.", en: "This list is not right.")));
+        }
+        let liste: Vec<Passkey> = neue.into_iter().map(|n| p.passkeys.iter().find(|k| k.id == n.id).cloned().unwrap_or(n)).collect();
+        // Nur eine andere Reihenfolge ist kein Grund zu schreiben.
+        if liste.len() == p.passkeys.len() && liste.iter().all(|k| p.passkeys.contains(k)) {
+            return Ok(Some(()));
+        }
+        let mut new = live.clone();
+        new.personen.iter_mut().filter(|p| p.person == person).for_each(|p| p.passkeys = liste.clone());
+        write_secret(&self.path, &new).map_err(ApiError::internal)?;
+        *live = new;
+        Ok(Some(()))
+    }
+
+    /// Über den Link vom Rahmen. `Neu` entfernt alle, die vorher Zugang hatten.
+    /// `None`: kein Platz für jemand Neues.
+    pub fn aufnehmen(&self, art: Art, v: &Vorstellung, now: Timestamp, synced: bool) -> io::Result<Option<String>> {
         let token = new_token()?;
         let now = seconds(now);
-        if art == Art::Dazu && lock(&self.live).personen.iter().filter(|p| p.person != v.person).count() >= MAX_PERSONS {
-            return Err(io::Error::other("too many people"));
-        }
         let mut live = lock(&self.live);
         let mut new = live.clone();
         new.version = 1;
-        {
-            let d = &mut new;
-            if art == Art::Neu {
-                (d.personen, d.sitzungen) = (Vec::new(), Vec::new());
-                d.haushalt_vergessen();
-                d.sichern.an = sichern;
-            }
-            match d.personen.iter_mut().find(|p| p.person == v.person) {
-                Some(p) => (p.name, p.passkeys) = (v.name.clone(), v.passkeys.clone()),
-                None => d.personen.push(Person {
-                    person: v.person.clone(),
-                    name: v.name.clone(),
-                    rolle: if art == Art::Neu { Rolle::Besitzer } else { Rolle::Mitglied },
-                    passkeys: v.passkeys.clone(),
-                    wunsch: None,
-                    // Dazu hat eben jemand zu Hause Ja gesagt.
-                    neu: false,
-                }),
-            }
-            if !d.anmelden(v, &token, now, synced) {
-                return Err(io::Error::other("too many devices"));
-            }
+        if art == Art::Neu {
+            lock(&self.proben).verwerfen();
+            (new.personen, new.sitzungen) = (Vec::new(), Vec::new());
+            new.haushalt_vergessen();
         }
+        let voll = new.personen.len() >= MAX_PERSONS;
+        match new.personen.iter_mut().find(|p| p.person == v.person) {
+            Some(p) => {
+                (p.name, p.passkeys) = (v.name.clone(), v.passkeys.clone());
+                // Eine Einladung, die noch niemand gesehen hat, bleibt als solche stehen.
+                (p.per_link, p.neu) = (p.per_link || !p.neu, true);
+            }
+            None if voll => return Ok(None),
+            None => new.personen.push(Person {
+                person: v.person.clone(),
+                name: v.name.clone(),
+                rolle: if art == Art::Neu { Rolle::Besitzer } else { Rolle::Mitglied },
+                passkeys: v.passkeys.clone(),
+                wunsch: None,
+                neu: true,
+                per_link: true,
+            }),
+        }
+        new.anmelden(&v.person, &v.geraet, &token, now, synced);
         write_secret(&self.path, &new)?;
         *live = new;
-        Ok(token)
+        Ok(Some(token))
     }
 
     /// Lädt mit der Sitzung `token` ein: jemand Neues nur als Besitzer, ein
@@ -362,12 +440,10 @@ impl Gaeste {
             (None, Some(b)) if b.rolle < e.rolle => return nur(Ergebnis::Falsch),
             (None, Some(b)) => (b.name, b.passkeys, b.rolle, b.wunsch) = (wer.name.clone(), wer.passkeys.clone(), e.rolle, None),
             (None, None) if voll => return nur(Ergebnis::Nein),
-            (None, None) => new.personen.push(Person { person: wer.person.clone(), name: wer.name.clone(), rolle: e.rolle, passkeys: wer.passkeys.clone(), wunsch: None, neu: true }),
+            (None, None) => new.personen.push(Person { person: wer.person.clone(), name: wer.name.clone(), rolle: e.rolle, passkeys: wer.passkeys.clone(), wunsch: None, neu: true, per_link: false }),
         }
         let token = new_token()?;
-        if !new.anmelden(&wer, &token, now, synced) {
-            return nur(Ergebnis::Nein);
-        }
+        new.anmelden(&wer.person, &wer.geraet, &token, now, synced);
         let zusage = Zusage { rahmen: wer.rahmen, person: wer.person, ergebnis: Ergebnis::Ja };
         let beleg = vertrauen.belegen(Seite::Rahmen, serde_json::to_string(&zusage)?);
         write_secret(&self.path, &new)?;
@@ -403,7 +479,7 @@ impl Gaeste {
             let own = live.sitzungen.iter().filter(|s| s.person == person);
             own.map(|s| GeraetZeile { id: kurz(&s.id).into(), geraet: s.geraet.clone() }).collect()
         };
-        let row = |p: &Person| PersonZeile { person: p.person.clone(), name: p.name.clone(), rolle: p.rolle, wunsch: p.wunsch.filter(|w| !w.nein).map(|w| w.rolle), neu: p.neu, geraete: geraete(&p.person) };
+        let row = |p: &Person| PersonZeile { person: p.person.clone(), name: p.name.clone(), rolle: p.rolle, wunsch: p.wunsch.filter(|w| !w.nein).map(|w| w.rolle), neu: p.neu, per_link: p.per_link, geraete: geraete(&p.person) };
         live.personen.iter().map(row).collect()
     }
 
@@ -417,6 +493,7 @@ impl Gaeste {
             return Ok(false);
         }
         self.change(|d| {
+            lock(&self.proben).verwerfen();
             d.personen.retain(|p| p.person != person);
             d.sitzungen.retain(|s| s.person != person);
             d.einladungen.retain(|e| e.von != person);
@@ -430,10 +507,13 @@ impl Gaeste {
     /// Auch Einladungen von diesem Gerät: Ein verlorenes Handy könnte sich sonst
     /// vorher selbst eine ausgestellt haben.
     pub fn geraet_entfernen(&self, id: &str) -> io::Result<bool> {
+        // Auch ohne diese Sitzung: Eine Unterschrift von dort könnte noch unterwegs sein.
+        self.proben_verwerfen();
         if !lock(&self.live).sitzungen.iter().any(|s| kurz(&s.id) == id) {
             return Ok(false);
         }
         self.change(|d| {
+            lock(&self.proben).verwerfen();
             d.sitzungen.retain(|s| kurz(&s.id) != id);
             d.einladungen.retain(|e| kurz(&e.sitzung) != id);
         })?;
@@ -443,10 +523,14 @@ impl Gaeste {
     /// Wer sich selbst abmeldet, etwa nach dem Wechsel aufs neue Handy, behält seine Einladungen.
     pub fn abmelden(&self, token: &str) -> io::Result<bool> {
         let id = digest(token);
+        self.proben_verwerfen();
         if !lock(&self.live).sitzungen.iter().any(|s| s.id == id) {
             return Ok(false);
         }
-        self.change(|d| d.sitzungen.retain(|s| s.id != id))?;
+        self.change(|d| {
+            lock(&self.proben).verwerfen();
+            d.sitzungen.retain(|s| s.id != id);
+        })?;
         Ok(true)
     }
 
@@ -460,6 +544,9 @@ impl Gaeste {
             }
         } else if rolle != jetzt || wunsch.is_some() {
             self.change(|d| {
+                if rolle > jetzt {
+                    lock(&self.proben).verwerfen();
+                }
                 d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| (p.rolle, p.wunsch) = (p.rolle.max(rolle), None));
                 // Andere einladen darf nur, wer Besitzer ist. Das eigene neue Gerät bleibt.
                 d.einladungen.retain(|e| e.von != person || e.person.is_some() || rolle == Rolle::Besitzer);
@@ -473,7 +560,7 @@ impl Gaeste {
         if !lock(&self.live).personen.iter().any(|p| p.person == person && p.neu) {
             return Ok(());
         }
-        self.change(|d| d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| p.neu = false))
+        self.change(|d| d.personen.iter_mut().filter(|p| p.person == person).for_each(|p| (p.neu, p.per_link) = (false, false)))
     }
 
     /// Ja oder Nein zu Hause. `rolle`: was dort stand; inzwischen anderes gilt nicht. `false`: vorbei.
@@ -493,12 +580,14 @@ impl Gaeste {
     pub fn alle_entfernen(&self) -> io::Result<()> {
         {
             let d = lock(&self.live);
+            lock(&self.proben).verwerfen();
             let leer = d.personen.is_empty() && d.sitzungen.is_empty() && d.einladungen.is_empty();
             if leer && d.sichern == Sichern::default() && d.diagnose == Diagnose::default() {
                 return Ok(());
             }
         }
         self.change(|d| {
+            lock(&self.proben).verwerfen();
             (d.personen, d.sitzungen) = (Vec::new(), Vec::new());
             d.haushalt_vergessen();
         })

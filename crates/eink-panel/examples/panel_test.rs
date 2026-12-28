@@ -3,6 +3,7 @@
 //! panel_test [--dry-run] [--model 7in5|7in3e] <job>
 //!
 //! gray4-bars, mono-bars, image <file.pgm> [--mono], clear: one full refresh
+//! indices <file.bin>   one byte per pixel, 0 to 5: black, white, yellow, red, blue, green (7in3e)
 //! fast                 one shortened full refresh (7in5)
 //! partial-clock        one full refresh, then a clock and test fields (7in5)
 //! gray4-then-partial   the same clock on a 4 gray image (7in5)
@@ -33,7 +34,7 @@ use eink_panel::{
 };
 
 const USAGE: &str = "usage: panel_test [--dry-run] [--model 7in5|7in3e] [--mono] \
-                     [--steps <n>] [--pause <s>] gray4-bars | mono-bars | image <file.pgm> | \
+                     [--steps <n>] [--pause <s>] gray4-bars | mono-bars | image <file.pgm> | indices <file.bin> | \
                      clear | fast | partial-clock | gray4-then-partial | gray-clock | sensor [dump.bin] | \
                      detect [dump.txt] | waveforms; options --source --gray --partial --vcom --slow: see the source file";
 
@@ -477,6 +478,13 @@ fn app() -> Result<(), Box<dyn Error>> {
     let job = match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["gray4-bars"] => Job::Frame(Mode::Gray4, gray4_bars()),
         ["mono-bars"] => Job::Frame(bw, mono_bars()),
+        ["indices", path] => {
+            let pixels = std::fs::read(path)?;
+            if pixels.len() != PIXELS || pixels.iter().any(|&p| p > 5) || model != Model::Epd7in3e {
+                return Err("indices needs --model 7in3e and 800x480 bytes from 0 to 5".into());
+            }
+            Job::Frame(Mode::Color6, pixels)
+        }
         ["image", path] if mono || model == Model::Epd7in3e => {
             Job::Frame(bw, dither(read_pgm(path)?, 2))
         }

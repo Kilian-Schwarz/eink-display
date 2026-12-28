@@ -34,6 +34,9 @@ pub enum Screen {
     Connected {
         url_ip: String,
         url_name: String,
+        /// Einmaliges Geheimnis für die erste Anmeldung, steht nur im QR-Code.
+        #[serde(default)]
+        start: Option<String>,
     },
     Notice {
         title: Say,
@@ -183,9 +186,21 @@ pub struct Rendered {
     /// und Daten. `None`: unbekannt, etwa bei festen Seiten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub still: Option<u64>,
+    /// Fotos einer Seite, so wie gerade gewählt.
+    #[serde(skip)]
+    pub photos: Vec<DrawnPhoto>,
     /// Ziffern der Uhren, nur mit [`RenderInput::seconds`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<Cell>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnPhoto {
+    /// Stelle in [`Design::elements`].
+    pub element: usize,
+    pub name: String,
+    /// Zusatz unten links, etwa „Heute vor 3 Jahren“.
+    pub line: String,
 }
 
 /// Platz einer Ziffer. In ihm liegt jede der zehn Ziffern ganz.

@@ -4,29 +4,29 @@ import { h, fill } from '../core/dom.js';
 import { api, isAborted } from '../core/api.js';
 import { t, tx } from '../core/sprache.js';
 import { choiceField, filePicker, form, passwordField, switchField, textField } from '../core/fields.js';
-import { button, buttonRow, confirmDialog, copyRow, notice, problem, spinner } from '../core/ui.js';
+import { button, buttonRow, confirmDialog, copyRow, disclosure, notice, problem, spinner } from '../core/ui.js';
 import { date } from '../core/format.js';
 
 const PROVIDERS = {
   netbird: {
-    name: 'NetBird', text: t('For most people. German provider, free for up to 5 people and 100 devices.'),
-    size: t('about 16 MB to download and 40 MB of space used'), site: 'https://app.netbird.io', free: 200,
-    keyHint: t('In NetBird, create a one-time key under “Setup Keys” and paste it here.'),
-    keyText: t('Stays connected for good. Best for frames that hang somewhere else.'),
-    linkText: t('Faster, but NetBird signs the frame out again after 24 hours until you turn that off in your account.'),
+    name: 'NetBird', text: t('For most people. Free for up to 5 people.'),
+    site: 'https://app.netbird.io', free: 200,
+    keyHint: t('Create it in NetBird under “Setup Keys”.'),
+    keyText: t('Stays connected for good.'),
+    linkText: t('Faster, but signed out after 24 hours.'),
   },
   tailscale: {
-    name: 'Tailscale', text: t('Very popular. Free for personal use, up to 6 people.'),
-    size: t('about 37 MB to download and 70 MB of space used'), site: 'https://login.tailscale.com', free: 300,
-    keyHint: t('In Tailscale, create an “Auth key” under “Settings”, “Keys”. It starts with tskey-auth-.'),
-    keyText: t('Handy if you set up several frames.'),
-    linkText: t('You open a link and sign in. The easiest way.'),
+    name: 'Tailscale', text: t('Free for up to 6 people.'),
+    site: 'https://login.tailscale.com', free: 300,
+    keyHint: t('Create an “Auth key” in Tailscale under “Settings”, “Keys”.'),
+    keyText: t('Handy for several frames.'),
+    linkText: t('The easiest way.'),
   },
-  wireguard: { name: 'WireGuard', text: t('For FRITZ!Box or your own server. No account, but you need a file from it.') },
+  wireguard: { name: 'WireGuard', text: t('For FRITZ!Box or your own server.') },
 };
 const STEPS = {
   loading: t('Loading the program.'), installing: t('Installing the program.'), connecting: t('The frame is connecting.'),
-  checking: t('The frame is checking that everything still works at home. This takes half a minute.'), disconnecting: t('Disconnecting remote access.'), removing: t('Removing remote access.'),
+  checking: t('Checking that everything still works at home.'), disconnecting: t('Disconnecting remote access.'), removing: t('Removing remote access.'),
 };
 const EVERY = 10000;
 const BUSY = ['working', 'login', 'connecting'];
@@ -35,15 +35,7 @@ const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener nor
 
 const qr = (what, alt) => h('img', { class: 'device-qr', src: `/api/remote/qr/${what}?${Date.now()}`, alt, width: '176', height: '176' });
 
-function about() {
-  return h('div', { class: 'stapel' },
-    h('p', null, t('This lets you set up the frame even when you’re not on its Wi-Fi, for example the one at your parents’ place. The frame and your phone get their own encrypted connection (VPN) for this.')),
-    h('ul', { class: 'device-punkte' },
-      h('li', null, t('The frame isn’t open to the internet. Only devices you add yourself can reach it, and your password is still required.')),
-      h('li', null, t('This does not make other devices on your home network reachable.')),
-      h('li', null, t('It doesn’t help when the frame is off or has no Wi-Fi.')),
-      h('li', null, t('The connection stays open all the time. That uses a bit more power and memory.'))));
-}
+const about = () => h('p', null, t('Access through your own VPN, only for devices you add yourself.'));
 
 function setupForm(state, run) {
   let config = '';
@@ -63,23 +55,22 @@ function setupForm(state, run) {
         },
       });
       fill(box,
-        h('p', null, t('In the FRITZ!Box: “Internet”, “Permit Access”, “VPN (WireGuard)”, choose “Connect a single device” there, then “Download Settings”. Use a separate file for each frame.')),
-        h('p', { class: 'feld__hinweis' }, t('The frame only takes over the connection. It leaves out commands and any rerouting of all internet traffic from the file.')),
         file, chosen, error,
         buttonRow(button({ label: t('Set up WireGuard'), kind: 'main', busy: t('One moment'), onClick: async () => {
           if (!config) { error.hidden = false; error.textContent = t('Please choose the file first.'); return; }
           await run({ provider: id, config });
-        } })));
+        } })),
+        disclosure({ title: t('Where to find the file on a FRITZ!Box'), children: h('p', null, t('“Internet”, “Permit Access”, “VPN (WireGuard)”, “Connect a single device”, “Download Settings”. Use a separate file for each frame.')) }));
       return;
     }
     const key = passwordField({ label: t('Key'), autocomplete: 'off', hint: p.keyHint });
-    const server = textField({ label: t('Server address'), type: 'url', inputmode: 'url', hint: id === 'tailscale' ? t('Starts with https://, for example your Headscale.') : t('Starts with https://.') });
+    const server = textField({ label: t('Server address'), type: 'url', inputmode: 'url', hint: t('Starts with https://.') });
     const how = choiceField({
       label: t('How do you want to sign the frame in?'), layout: 'liste', value: id === 'netbird' ? 'key' : 'link',
       options: (id === 'netbird' ? ['key', 'link'] : ['link', 'key']).map((v) => ({ value: v, label: v === 'key' ? t('With a key') : t('With a link'), text: v === 'key' ? p.keyText : p.linkText })),
       onChange: () => sync(),
     });
-    const own = switchField({ label: t('Use your own server'), hint: t('Only if you or someone you know runs {server} yourselves.', { server: id === 'tailscale' ? 'Headscale' : 'NetBird' }), value: false, onChange: () => sync() });
+    const own = switchField({ label: t('Use your own server'), hint: id === 'tailscale' ? 'Headscale' : undefined, value: false, onChange: () => sync() });
     const sync = () => {
       // Headscale kennt keine Anmeldeseite für Laien, dort geht nur der Schlüssel.
       const only = own.value && id === 'tailscale';
@@ -90,16 +81,16 @@ function setupForm(state, run) {
     };
     sync();
     fill(box,
-      h('p', null, tx('You need an account: {link}. Also install their app on your phone.', { link: link(p.site, t('Open {name}', { name: p.name })) })),
+      h('p', null, tx('You need an account and the app on your phone: {link}', { link: link(p.site, t('Open {name}', { name: p.name })) })),
       form({
-        fields: [how, key, own, server], submit: t('Set up {name}', { name: p.name }), busy: t('One moment'),
+        fields: [how, key, disclosure({ children: h('div', { class: 'felder' }, own, server) })], submit: t('Set up {name}', { name: p.name }), busy: t('One moment'),
         check: () => [
           own.value && !/^https:\/\/[^\s/]+/.test(server.value.trim()) && [server, t('The address starts with https://.')],
           how.value === 'key' && !key.value.trim() && [key, t('Please paste the key.')],
         ],
         onSubmit: () => run({ provider: id, server: own.value ? server.value.trim() : '', key: how.value === 'key' ? key.value.trim() : '' }),
       }),
-      state.provider !== id && h('p', { class: 'feld__hinweis' }, t('Setting up means {size}. {free} MB need to be free. On small frames this takes a few minutes.', { size: p.size, free: p.free })));
+      state.provider !== id && h('p', { class: 'feld__hinweis' }, t('Needs {free} MB of free space and takes a few minutes.', { free: p.free })));
   };
   if (state.provider) {
     draw(state.provider);
@@ -122,13 +113,10 @@ export function remoteBody({ signal, summary }) {
   const act = (path, body) => async () => { await api.post(path, body); shown = ''; await refresh(); };
   const stop = (label, kind) => button({ label, kind, busy: t('One moment'), onClick: act('/api/remote/disconnect') });
   const ask = (s, remove) => {
-    const name = PROVIDERS[s.provider].name;
-    const here = s.here ? t(' You are using this connection right now: afterwards you can only reach the frame on its Wi-Fi.') : t(' On its Wi-Fi you can reach the frame as usual.');
+    const here = s.here ? t(' You are using this connection right now: afterwards you can only reach the frame on its Wi-Fi.') : '';
     confirmDialog({
       title: remove ? t('Remove remote access?') : t('Disconnect remote access?'), danger: remove,
-      text: (!remove ? t('You can switch it on again later without signing in again.')
-        : s.provider === 'wireguard' ? t('The frame deletes its sign-in with {name}. To set it up again, you have to sign it in again.', { name })
-          : t('The frame deletes its sign-in with {name} and the program. To set it up again, you have to sign it in again.', { name })) + here,
+      text: (remove ? t('To use it again, you have to set it up from scratch.') : t('You can switch it on again at any time.')) + here,
       confirm: remove ? t('Remove remote access') : t('Disconnect remote access'), busy: t('One moment'),
       onConfirm: act(remove ? '/api/remote/remove' : '/api/remote/disconnect'),
     });
@@ -142,18 +130,18 @@ export function remoteBody({ signal, summary }) {
     const address = s.address && `http://${s.address}${port()}`;
     return [
       s.answered === false
-        ? notice({ kind: 'warning', title: t('The other side isn’t answering yet'), text: t('Check again in a few minutes. If it stays like this, the file is wrong or the other router can’t be reached.') })
+        ? notice({ kind: 'warning', title: t('The other side isn’t answering yet'), text: t('If it stays like this for a few minutes, check the file and the other router.') })
         : notice({ kind: 'success', title: t('Reachable away from home'), text: t('The frame is connected via {name}.', { name }) }),
       address && h('div', { class: 'device-fern' },
         h('div', { class: 'stapel' }, copyRow(t('Address for away from home'), address), s.name && copyRow(t('Or by name'), `http://${s.name}${port()}`)),
         qr('address', t('QR code with the address for away from home'))),
       h('p', null, s.provider === 'wireguard'
-        ? t('Away from home, turn on the VPN on your phone first, then open this address.')
-        : t('Install {name} on your phone, sign in with the same account and open this address. Save it as a bookmark.', { name })),
+        ? t('Turn on the VPN on your phone first, then open this address.')
+        : t('Sign in to {name} on your phone with the same account, then open this address.', { name })),
       s.expires && s.managed && notice({ kind: 'info', title: t('The sign-in is valid until {expires}', { expires: date(s.expires) }), text: s.provider === 'tailscale'
-        ? t('After that you have to sign the frame in again. To avoid that for good: in Tailscale under “Machines”, choose “Disable key expiry” for the frame.')
-        : t('After that you have to sign the frame in again. To avoid that for good: in NetBird, turn off session expiry for the frame.') }),
-      s.managed ? buttonRow(off(s), gone(s)) : h('p', { class: 'feld__hinweis' }, t('This access was set up by hand. The frame only shows it and changes nothing.')),
+        ? t('To keep it from expiring, choose “Disable key expiry” for the frame in Tailscale under “Machines”.')
+        : t('To keep it from expiring, turn off session expiry for the frame in NetBird.') }),
+      s.managed ? buttonRow(off(s), gone(s)) : h('p', { class: 'feld__hinweis' }, t('Set up by hand. The frame only shows this access.')),
     ];
   };
 
@@ -172,9 +160,9 @@ export function remoteBody({ signal, summary }) {
     if (s.state === 'connected') return connected(s);
     if (s.state === 'approval') return [
       notice({ kind: 'warning', title: t('One more approval needed'), text: t('Approve the frame in your {name} account. It then continues here on its own.', { name: p.name }) }), buttonRow(off(s), gone(s))];
-    if (s.provider && !s.managed) return [notice({ kind: 'info', title: t('{name} is there, but not connected', { name: p.name }), text: t('This access was set up by hand. The frame only shows it and changes nothing.') })];
-    if (!s.available) return [about(), notice({ kind: 'info', text: t('This frame can’t set this up on its own yet. It needs the ready-made memory card image for that.') })];
-    if (!s.password_set) return [about(), notice({ kind: 'warning', title: t('Set a password first'), text: t('Without a password there is no access away from home.'), actions: button({ label: t('Go to password'), small: true, href: '#geraet/passwort' }) })];
+    if (s.provider && !s.managed) return [notice({ kind: 'info', title: t('{name} is there, but not connected', { name: p.name }), text: t('Set up by hand. The frame only shows this access.') })];
+    if (!s.available) return [notice({ kind: 'info', text: t('This only works with the ready-made memory card image.') })];
+    if (!s.password_set) return [notice({ kind: 'warning', title: t('Set a password first'), text: t('Without a password there is no access away from home.'), actions: button({ label: t('Go to password'), small: true, href: '#geraet/passwort' }) })];
     if (s.state === 'off') {
       // Mit falschem Schlüssel hilft kein Wiederverbinden, nur eine neue Anmeldung.
       const again = s.problem && ['bad_key', 'key_expired', 'login_timeout', 'bad_config'].includes(s.problem.code);
@@ -190,7 +178,7 @@ export function remoteBody({ signal, summary }) {
   const brief = (s) => {
     if (s.state === 'connected') return t('Connected via {name}', { name: PROVIDERS[s.provider].name });
     if (BUSY.includes(s.state)) return t('Being set up');
-    return s.provider ? t('Switched off') : t('Set up the frame without being on its Wi-Fi');
+    return s.provider ? t('Switched off') : t('For advanced users, with a separate app');
   };
 
   // Jede Frage weckt auf dem Rahmen einige Dienste: höchstens alle zehn Sekunden und nur,

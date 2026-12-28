@@ -90,7 +90,7 @@ impl<P: PanelPort> Client<P> {
         let got: PanelMode = serde_json::from_value(head("x-eink-mode").into()).map_err(|e| e.to_string())?;
         let bytes = res.body_mut().with_config().limit(1 << 20).read_to_vec().map_err(|e| e.to_string())?;
         let frame = unpack(got, 800, 480, &bytes).ok_or("Bild hat eine falsche Länge")?;
-        let rendered = Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live, data: vec![], still: None, cells: vec![] };
+        let rendered = Rendered { frame, boxes: vec![], valid_until: None, used: vec![], live, data: vec![], photos: vec![], still: None, cells: vec![] };
         Ok(Some(Answer { rendered, etag, next }))
     }
 

@@ -5,7 +5,7 @@ globalThis.document ??= { addEventListener() {}, querySelectorAll: () => [] };
 const { awayState, reports } = await import('../meldungen.js');
 
 const now = Date.parse('2026-12-27T12:00:00Z');
-const z = { an: true, zustand: 'connected', text: '', personen: [{ name: 'Anna' }], link: null, frage: null };
+const z = { an: true, zustand: 'connected', text: '', personen: [{ name: 'Anna' }], link: null };
 const u = { enabled: true, current: '2.0.0', available: null, state: 'idle', next_try: null };
 const f = { peers: [], lost: [], pairing: null };
 const peer = (state, last_ok) => ({ ...f, peers: [{ card: { id: 'p1', name: 'Flur' }, state, last_ok }] });
@@ -52,5 +52,7 @@ test('jemand Neues wird gemeldet, bis es zu Hause gesehen wurde, und lässt sich
   const [r] = reports({ zentrale: s }, now);
   assert.ok(r.id === 'neu-09' && r.title.includes('Hugo') && r.href === '#geraet/zentrale' && !r.once);
   assert.equal(summaryOf(s), 'Jemand Neues hat Zugang');
+  assert.match(r.text, /Einladung/);
+  assert.match(reports({ zentrale: { ...s, personen: [{ ...hugo, per_link: true }] } }, now)[0].text, /Link von diesem Rahmen/);
   assert.deepEqual(ids({ zentrale: { ...s, personen: [{ ...hugo, neu: false }] } }), []);
 });

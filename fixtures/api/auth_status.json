@@ -2,5 +2,8 @@
   "password_set": true,
   "authenticated": true,
   "hotspot": false,
+  "reset": false,
+  "setup": false,
+  "name": "eink",
   "away": false
 }

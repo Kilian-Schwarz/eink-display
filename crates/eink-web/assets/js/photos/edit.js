@@ -2,7 +2,7 @@
 import { api, ApiError, isAborted, url } from '../core/api.js';
 import { choiceField, sliderField, switchField, textField } from '../core/fields.js';
 import { can } from '../core/basis.js';
-import { h, fill } from '../core/dom.js';
+import { h, fill, setImage } from '../core/dom.js';
 import { dayTime, shorten } from '../core/format.js';
 import { panelView, renderPage } from '../core/panel.js';
 import { hint } from '../core/thumbs.js';
@@ -95,7 +95,7 @@ function editor(ctx, photo, back) {
   // --- wichtige Stelle antippen, Ausschnitt sofort sehen ---
   // Das Original bleibt auf dem Rahmen ungedreht; die Drehung wird hier nachgezeichnet.
   const source = new Image();
-  source.src = original(name);
+  setImage(source, original(name));
   const image = h('canvas', { class: 'photos-stelle__bild', width: 1, height: 1, role: 'img', aria: { label: titleOf(photo) } });
   let drawn = null;
   const turnSource = () => {

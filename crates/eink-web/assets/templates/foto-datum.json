@@ -15,10 +15,9 @@
   {"id":"tag","type":"widget_clock","x":12,"y":366,"width":136,"height":112,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":100,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"wochentag","type":"widget_clock","x":168,"y":372,"width":330,"height":52,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":42,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink"}},
   {"id":"monat","type":"widget_clock","x":168,"y":424,"width":330,"height":46,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":32,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink"}},
-  {"id":"wetter","type":"widget_weather","x":540,"y":372,"width":244,"height":100,"properties":{"layout":"custom","customTemplate":"%icon% %temperature%°","whenEmpty":"text","emptyText":"Wetter folgt","slot":"ort","fontSize":72,"textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","onColor":{"iconColors":{"sun":"#FFFF00"}}}}
+  {"id":"wetter","type":"widget_weather","x":540,"y":372,"width":244,"height":100,"properties":{"layout":"custom","customTemplate":"%icon% %temperature%°","slot":"ort","fontSize":72,"textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","onColor":{"iconColors":{"sun":"#FFFF00"}}}}
  ],
  "en": {"name": "Photo with Date", "about": "One big photo with day and weather below", "elements": {
-   "ohne-foto": {"text":"Your photos go here.\nOpen the app and tap “Add photos”."},
-   "wetter": {"emptyText":"Weather to follow"}
+   "ohne-foto": {"text":"Your photos go here.\nOpen the app and tap “Add photos”."}
  }}
 }

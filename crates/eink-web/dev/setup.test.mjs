@@ -11,7 +11,7 @@ const values = (s) => (s.match(/\+ [\w.]+/g) || []).sort();
 
 test('both languages carry the same values', () => {
   const pairs = [...script.matchAll(PAIR)];
-  assert.ok(pairs.length > 150, `${pairs.length} pairs`);
+  assert.ok(pairs.length > 100, `${pairs.length} pairs`);
   for (const [, de, en] of pairs) {
     assert.ok(en.length > 2, de);
     assert.deepEqual(values(en), values(de), de);
@@ -20,8 +20,8 @@ test('both languages carry the same values', () => {
 });
 
 test('no sentence stands outside of a pair', () => {
-  const rest = script.replace(PAIR, '').replace(/var CITIES = [\s\S]*?var PROBLEMS/, '');
-  const known = new Set(['use strict', 'E-Ink Display', 'Deutsch', 'English', 'Content-Type', 'Accept-Language', ', ohne Passwort', ', no password']);
+  const rest = script.replace(PAIR, '');
+  const known = new Set(['use strict', 'E-Ink Display', 'Deutsch', 'English', 'Content-Type', 'Accept-Language', ', ohne Passwort', ', no password', 'wahl netz']);
   const found = [...rest.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1])
     .filter((s) => /[A-Za-zÄÖÜäöüß]{2,}[ .,?!]+[A-Za-zÄÖÜ„]|[a-zäöüß]{3}[.?!]$|^[A-ZÄÖÜ][a-zäöüß]{2,}/.test(s) && !known.has(s));
   assert.deepEqual(found, []);

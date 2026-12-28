@@ -34,6 +34,9 @@ const SHARED: u32 = 20;
 const REFILL: Duration = Duration::from_secs(3);
 /// So lange wie der Code auf dem Display.
 const PAID: Duration = Duration::from_secs(15 * 60);
+/// So lange gilt der QR-Code nach der Einrichtung: höchstens 4 Minuten
+/// Verbinden, 10 Minuten auf dem Display, etwas Luft.
+const START: Duration = Duration::from_secs(16 * 60);
 const MAX_KNOWN: usize = 64;
 pub const COOKIE: &str = "eink_session";
 
@@ -98,6 +101,9 @@ pub struct Sessions {
     /// Prüfsumme des Codes, den das Gerät schon angenommen hat, solange das
     /// neue Passwort noch nicht gespeichert ist, und bis wann er so gilt.
     paid: Mutex<Option<(String, Duration)>>,
+    /// Prüfsumme des Geheimnisses aus dem QR-Code nach der Einrichtung und bis
+    /// wann es gilt. Nur im Speicher, gilt genau einmal.
+    start: Mutex<Option<(String, Duration)>>,
 }
 
 impl Sessions {
@@ -114,6 +120,7 @@ impl Sessions {
             attempts: Mutex::default(),
             hashing: Arc::new(Semaphore::new(1)),
             paid: Mutex::default(),
+            start: Mutex::default(),
         }
     }
 
@@ -178,6 +185,29 @@ impl Sessions {
         live.clear();
         self.save(&live);
         *lock(&self.paid) = None;
+        *lock(&self.start) = None;
+    }
+
+    /// Neues Geheimnis für die erste Anmeldung; das vorige gilt nicht mehr.
+    pub fn new_start(&self, now: Duration) -> io::Result<String> {
+        let start = new_token()?;
+        *lock(&self.start) = Some((digest(&start), now + START));
+        Ok(start)
+    }
+
+    /// Die Einrichtung hat eins ausgegeben, und noch niemand hat es benutzt.
+    pub fn start_open(&self, now: Duration) -> bool {
+        lock(&self.start).as_ref().is_some_and(|(_, until)| now < *until)
+    }
+
+    /// Löst das Geheimnis ein. Ein falsches verbraucht es nicht.
+    pub fn take_start(&self, start: &str, now: Duration) -> bool {
+        let mut slot = lock(&self.start);
+        let right = slot.as_ref().is_some_and(|(id, until)| now < *until && *id == digest(start));
+        if right {
+            *slot = None;
+        }
+        right
     }
 
     pub fn pay_code(&self, code: &str, now: Duration) {
@@ -189,6 +219,7 @@ impl Sessions {
     }
 
     pub fn end_others(&self, headers: &HeaderMap) {
+        *lock(&self.start) = None;
         let keep: Vec<String> = tokens(headers).map(digest).collect();
         let mut live = lock(&self.live);
         live.retain(|s| keep.contains(&s.id));

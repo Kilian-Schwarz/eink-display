@@ -11,7 +11,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::Router;
-use eink_core::{say, Keep, PairRequest, Pairing, PeerError};
+use eink_core::{say, Keep, MirrorWish, PairRequest, Pairing, PeerError};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -41,6 +41,7 @@ pub fn routes() -> Router<Ctx> {
         .route("/api/frames/pair/code", post(code))
         .route("/api/frames/pair/keep", post(keep))
         .route("/api/frames/{id}", delete(unpair))
+        .route("/api/frames/{id}/mirror", post(mirror))
         .route("/api/frames/lost/{id}", delete(dismiss))
         .route("/api/frames/lost/{id}/restore", post(restore))
         .route("/api/peer/hello", get(hello))
@@ -162,6 +163,19 @@ fn refused(e: PeerError) -> ApiError {
             "full",
             say!(de: "Einer der Rahmen ist schon mit vier anderen verbunden. Trenne dort erst einen.", en: "One of the frames is already connected to four others. Disconnect one there first."),
         ),
+        PeerError::Chain => new(
+            StatusCode::CONFLICT,
+            "chain",
+            say!(de: "Das geht hier nicht. Ein Rahmen, der einem anderen folgt, kann nicht selbst vorgeben, und er kann nur einem folgen.", en: "That isn’t possible here. A frame that follows another one can’t lead, and it can only follow one."),
+        ),
+        PeerError::NotFollowing => {
+            new(StatusCode::CONFLICT, "not_following", say!(de: "Dieser Rahmen folgt gerade keinem anderen.", en: "This frame isn’t following another one right now."))
+        }
+        PeerError::NotHome => new(
+            StatusCode::BAD_REQUEST,
+            "not_home",
+            say!(de: "Verbinden geht nur im selben WLAN. Diese Adresse liegt nicht im Heimnetz.", en: "Connecting only works on the same Wi-Fi. This address isn’t in your home network."),
+        ),
         PeerError::NeedsUpdate => new(
             StatusCode::CONFLICT,
             "needs_update",
@@ -267,6 +281,30 @@ async fn keep(State(ctx): State<Ctx>, Json(body): Json<Choice>) -> ApiResult {
     Ok(reply(StatusCode::ACCEPTED, &p))
 }
 
+#[derive(Deserialize)]
+struct Mirror {
+    mode: MirrorWish,
+}
+
+/// Umstellen, Folgen beenden (`off`), wieder folgen. Geht von überall; die
+/// Kopplung selbst bleibt zu Hause.
+async fn mirror(State(ctx): State<Ctx>, Path(id): Path<String>, Json(body): Json<Mirror>) -> ApiResult {
+    peers(&ctx, move |p| p.mirror(&id, body.mode)).await?.map_err(|e| match e {
+        PeerError::NotFound => ApiError::missing(say!(de: "Mit diesem Rahmen ist keiner mehr verbunden.", en: "That frame is no longer connected.")),
+        PeerError::Unreachable => ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "unreachable",
+            say!(de: "Der andere Rahmen hat nicht geantwortet. Sieh gleich noch einmal nach. Hat sich nichts geändert, versuche es noch einmal.", en: "The other frame didn’t respond. Check again in a moment. If nothing has changed, try once more."),
+        ),
+        e => refused(e),
+    })?;
+    message(match body.mode {
+        MirrorWish::Lead => say!(de: "Der andere Rahmen zeigt jetzt, was dieser zeigt.", en: "The other frame now shows what this one shows."),
+        MirrorWish::Follow => say!(de: "Dieser Rahmen zeigt jetzt, was der andere zeigt.", en: "This frame now shows what the other one shows."),
+        MirrorWish::Off => say!(de: "Dieser Rahmen folgt nicht mehr. Das letzte Bild bleibt, bis er selbst etwas Neues zeigt, höchstens einen Tag.", en: "This frame no longer follows. The last picture stays until it shows something new of its own, for one day at most."),
+    })
+}
+
 async fn unpair(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
     peers(&ctx, move |p| p.unpair(&id)).await?.map_err(refused)?;
     message(say!(de: "Die Rahmen sind getrennt. Beide behalten alle Inhalte.", en: "The frames are disconnected. Both keep all their content."))
@@ -304,6 +342,9 @@ async fn on_pair(
     request: Request,
 ) -> ApiResult {
     ctx.gate.ask(ip, ctx.app.clock.mono())?;
+    if !eink_core::peer::home_ip(ip) {
+        return Err(refused(PeerError::NotHome));
+    }
     let bytes = read_body(request, MAX_PAIR).await?;
     let body: PairRequest =
         serde_json::from_slice(&bytes).map_err(|_| ApiError::invalid("invalid request body"))?;

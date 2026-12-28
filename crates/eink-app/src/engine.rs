@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use eink_core::ports::{FrameDownload, PortError};
@@ -22,6 +22,7 @@ use crate::detect::swapped;
 use crate::feeds::{shift, Cadence, Feeds};
 use crate::own::Own;
 use crate::panel::{self, How};
+use crate::spiegel::{with_line, Follow, Shot};
 use crate::seconds::{self, Atlas, Digits, Progress};
 use crate::thumbs::{self, Prepared, Stamp, Thumbs};
 
@@ -51,6 +52,10 @@ const RETRY: [Duration; 4] = [
 ];
 /// Am Gerät gemessene Helligkeit der geladenen Graustufen (sRGB).
 pub const GRAY_LEVELS: [u8; 4] = [0, 40, 146, 255];
+/// So lange zeigt ein Folgender das letzte Bild, wenn der andere weg ist.
+const GONE: SignedDuration = SignedDuration::from_hours(24);
+/// Neue Bilder eines anderen auf einem Farbdisplay: nur neue Daten, sonst.
+const FOLLOW_GAP: (Duration, Duration) = (Duration::from_secs(3600), Duration::from_secs(600));
 /// Ruhezeit der Uhr, wenn keine allgemeine eingestellt ist.
 const CLOCK_QUIET: (&str, &str) = ("23:00", "06:00");
 
@@ -66,6 +71,8 @@ pub enum Msg {
     /// Gemeinsamer Versatz der Abrufe gekoppelter Rahmen.
     Seed(u64),
     Changed(Change),
+    /// In `Shared::follow` steht etwas Neues.
+    Mirror,
     /// Im Briefkasten liegen neue Daten.
     Fetched,
     /// Jemand wartet auf Vorschaubilder (`Shared::thumbs`).
@@ -112,6 +119,28 @@ pub struct Shared {
     pub thumbs: Mutex<Thumbs>,
     /// Dringende Nachrichten, die noch in der Leitung stecken.
     pub waiting: AtomicU32,
+    /// Was am Panel steht, mit laufender Nummer: Stoff für folgende Rahmen.
+    pub shot: Mutex<Option<(u64, Arc<Shot>)>>,
+    /// Nach jedem neuen `shot`. Darf nicht blockieren.
+    pub on_shot: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    pub follow: Mutex<Option<Lead>>,
+}
+
+/// Stand des Rahmens, dem dieser folgt.
+#[derive(Clone)]
+pub struct Lead {
+    pub stand: Arc<Follow>,
+    /// Letzter Kontakt, auch ohne neues Bild.
+    pub heard: Timestamp,
+    /// Beendet: Es bleibt nur das letzte Bild, siehe [`Core::ending`].
+    pub ended: Option<Ended>,
+}
+
+impl Lead {
+    /// So lange gilt der Stand ohne den anderen.
+    fn until(&self) -> Timestamp {
+        self.ended.as_ref().map_or(self.heard, |e| e.at).saturating_add(GONE).unwrap_or(Timestamp::MAX)
+    }
 }
 
 pub struct View {
@@ -156,6 +185,8 @@ struct Busy {
     save: bool,
     still: Option<u64>,
     data: Vec<Rect>,
+    /// `None`: Das hat ein anderer Rahmen vorgegeben oder das Gerät selbst.
+    shot: Option<Shot>,
     /// Etwas über Grau fehlt in `frame` noch.
     rest: bool,
     /// Nur bei einer Uhr mit Sekunden.
@@ -224,6 +255,8 @@ pub struct Core {
     /// Beim Start fehlten womöglich Zählungen.
     lossy: bool,
 
+    /// Zuletzt gezeichneter Stand eines anderen.
+    mirror: Option<Arc<Follow>>,
     target: Option<(Option<Resolved>, Quiet, bool)>,
     keys: Vec<SourceKey>,
     dirty: bool,
@@ -281,6 +314,9 @@ impl Core {
             mailbox: Mutex::new(Vec::new()),
             thumbs: Mutex::new(Thumbs::open(&store.dir().join("cache"))),
             waiting: AtomicU32::new(0),
+            shot: Mutex::default(),
+            on_shot: OnceLock::new(),
+            follow: Mutex::default(),
         });
         let born = clock.now();
         let base = (born - SignedDuration::try_from(mono).unwrap_or_default(), clock.synced());
@@ -296,6 +332,7 @@ impl Core {
             store,
             clock,
             shared,
+            mirror: None,
             jobs: Vec::new(),
             seed,
             own: Own::never(),
@@ -437,7 +474,7 @@ impl Core {
                 // Seiten, die ohne ihre Daten gezeichnet wurden, sind jetzt überholt.
                 self.queue_thumbs();
             }
-            Msg::Wanted => {}
+            Msg::Wanted | Msg::Mirror => {}
             Msg::PanelDone(r) => self.panel_done(r),
             Msg::Seconds(wish, reply) => {
                 let r = self.set_seconds(wish);
@@ -695,6 +732,9 @@ impl Core {
         self.shown_still = job.still;
         self.shown_data = job.data;
         self.private = job.private;
+        if let Some(shot) = job.shot {
+            self.publish_shot(shot);
+        }
         {
             let mut v = lock(&self.shared.view);
             (v.private, v.shown) = (job.private, Some(job.frame.clone()));
@@ -828,6 +868,68 @@ impl Core {
         (z.timestamp() < until).then_some(ov)
     }
 
+    /// Wem gerade gefolgt wird. Vorrang haben Hinweise des Geräts, „Jetzt
+    /// anzeigen“, Pause und ein eigener Anlass.
+    fn follows(&self, resolved: Option<&Resolved>, paused: bool, now: Timestamp, known: bool) -> Option<Arc<Follow>> {
+        let resolved = resolved?;
+        if paused {
+            // Die Pause hält auch ein Bild des anderen fest.
+            return self.mirror.clone().filter(|m| self.page.as_ref() == Some(&mirrored(m)));
+        }
+        if matches!(resolved.reason, Reason::Override | Reason::Occasion { .. }) {
+            return None;
+        }
+        let lead = lock(&self.shared.follow).clone()?;
+        let gone = known && lead.until() <= now;
+        (!gone).then_some(lead.stand)
+    }
+
+    /// Nach dem Beenden steht das letzte Bild, bis dieser Rahmen selbst etwas
+    /// Neues zeigen will, höchstens einen Tag. Danach ist der Spiegel leer.
+    fn ending(&self, resolved: Option<&Resolved>, paused: bool, now: Timestamp, known: bool) {
+        let mut follow = lock(&self.shared.follow);
+        let Some(lead) = follow.as_mut() else { return };
+        let until = lead.until();
+        let Some(end) = &mut lead.ended else { return };
+        // Ohne Uhr oder in der Pause sagt der eigene Plan nichts.
+        let Some(own) = resolved.filter(|_| known && !paused) else { return };
+        // Stand schon etwas Eigenes am Panel, gibt es nichts zu behalten.
+        let mine = self.page.as_ref().is_some_and(|p| !p.line.de.starts_with(MIRROR));
+        let wanted = matches!(own.reason, Reason::Override | Reason::Occasion { .. }) || end.own.as_ref().is_some_and(|t| *t != own.target);
+        if mine || wanted || until <= now || now.saturating_add(JUMP).is_ok_and(|t| t < end.at) {
+            *follow = None;
+            self.store.clear_mirrored();
+        } else if end.own.is_none() {
+            end.own = Some(own.target.clone());
+            self.store.end_mirrored(Some(end.clone()));
+        }
+    }
+
+    fn shot(&self, page: &Page, r: Option<&Resolved>, drawn: &[DrawnPhoto], now: Timestamp) -> Option<Shot> {
+        let r = r.filter(|_| !matches!(page, Page::Screen(_)))?;
+        let title = match page {
+            Page::Design(d) => d.name.clone(),
+            _ => String::new(),
+        };
+        let tz = self.store.prefs().timezone;
+        let tz = if tz.is_empty() { self.tz().iana_name().unwrap_or_default().into() } else { tz };
+        Some(Shot::new(&self.store, page, r.line.get(self.lang()), title, drawn, &self.feeds, &tz, r.reason == Reason::Override, now))
+    }
+
+    fn publish_shot(&self, shot: Shot) {
+        {
+            let mut s = lock(&self.shared.shot);
+            if s.as_ref().is_some_and(|(_, old)| old.same(&shot)) {
+                return;
+            }
+            let n = s.as_ref().map_or(1, |(n, _)| n + 1);
+            *s = Some((n, Arc::new(shot)));
+        }
+        if let Some(tell) = self.shared.on_shot.get() {
+            tell();
+        }
+    }
+
     fn page_of(&self, target: &Target) -> Page {
         match target {
             Target::Design(id) => match self.store.design(id) {
@@ -903,6 +1005,13 @@ impl Core {
         } else {
             Some(eink_schedule::resolve(&plan, ov.as_ref(), &z, active.as_deref(), &self.store))
         };
+        self.ending(resolved.as_ref(), paused, now, synced);
+        let follow = self.follows(resolved.as_ref(), paused, now, synced);
+        let resolved = match &follow {
+            Some(f) => Some(mirrored(f)),
+            None => resolved,
+        };
+        self.mirror.clone_from(&follow);
         let next_stale = self.next.as_ref().is_none_or(|(at, _)| *at <= now);
         if next_stale {
             let at = eink_schedule::next_change(&plan, ov.as_ref(), &z, active.as_deref(), &self.store, 48);
@@ -941,6 +1050,7 @@ impl Core {
                 }
                 Page::Screen(s)
             }
+            _ if follow.is_some() => follow.as_ref().map_or(Page::Builtin, |f| f.page.clone()),
             (None, Some(r)) => self.page_of(&r.target),
             (None, None) => Page::Builtin,
         };
@@ -949,8 +1059,10 @@ impl Core {
             Page::Design(d) => d.has_wifi_code(),
             Page::Photo(_) | Page::Builtin => false,
         };
-        self.keys = eink_render::sources_of(&page, &self.store);
+        // Wer folgt, ruft für dieses Bild nichts selbst ab.
+        self.keys = if follow.is_some() { Vec::new() } else { eink_render::sources_of(&page, &self.store) };
         self.feeds.touch(&self.keys);
+        let drawn_at = follow.as_ref().map_or_else(|| z.clone(), |f| now.to_zoned(f.tz.clone()));
 
         // Schlaf bis zum Ende der Ruhezeit bzw. Pause; nur ein Mensch weckt.
         let edge = if synced { self.quiet_edge(&z) } else { Timestamp::MAX };
@@ -959,6 +1071,9 @@ impl Core {
             if !quiet.all {
                 sleep = sleep.min(until(*at));
             }
+        }
+        if let Some(end) = lock(&self.shared.follow).as_ref().filter(|_| follow.is_some()).map(Lead::until) {
+            sleep = sleep.min(until(end));
         }
         if self.wear_unsaved {
             let every = if self.clockwork.atlas.is_some() { SECONDS_FLUSH } else { WEAR_FLUSH };
@@ -1062,7 +1177,7 @@ impl Core {
 
         let profile = self.profile(None);
         self.clockwork.tick_s = clock_tick(&page, profile.mode);
-        if synced && !quiet.clocks && self.clockwork.wants(resolved.as_ref(), &page, profile.mode, now) {
+        if synced && !quiet.clocks && follow.is_none() && self.clockwork.wants(resolved.as_ref(), &page, profile.mode, now) {
             let zero = self.draw_seconds(&page, &z, 0);
             let gap = if self.manual { MANUAL_GAP } else { self.limits().min_full_gap };
             let left = self.last_full.map_or(Duration::ZERO, |t| gap.saturating_sub(t.elapsed(mono)));
@@ -1077,6 +1192,7 @@ impl Core {
                 self.data_at = None;
                 return self.sleep_valid(sleep, still, now);
             }
+            let zero_shot = self.shot(&page, resolved.as_ref(), &zero.photos, now);
             let (zero_still, zero_data) = (zero.still, zero.data.clone());
             let atlas = match same {
                 Some(_) if !due => Ok(None),
@@ -1104,7 +1220,7 @@ impl Core {
                     let frame = Arc::new(atlas.frame(&digits));
                     let atlas = Some((atlas, digits));
                     self.jobs.push(Job::Show { frame: frame.clone(), how: How::Full, manual: self.manual });
-                    self.busy = Some(Busy { frame, page: resolved, private, save: saves, still: zero_still, data: zero_data, rest: false, atlas });
+                    self.busy = Some(Busy { frame, shot: zero_shot, page: resolved, private, save: saves, still: zero_still, data: zero_data, rest: false, atlas });
                     self.manual = false;
                     self.rested = true;
                     return MAX_SLEEP;
@@ -1118,14 +1234,23 @@ impl Core {
         let new = eink_render::render(&RenderInput {
             lang: self.lang(),
             page: &page,
-            at: &z,
+            at: &drawn_at,
             clock_ok: synced,
             quiet: quiet.clocks,
             seconds: None,
             panel: &profile,
-            sources: &self.feeds,
-            media: &Media { line: resolved.as_ref().map_or("", |r| r.line.get(self.lang())), keep: true, ..Media::new(&self.store, &self.prepared) },
+            sources: match &follow {
+                Some(f) => &**f,
+                None => &self.feeds,
+            },
+            media: &Media {
+                line: resolved.as_ref().filter(|_| follow.is_none()).map_or("", |r| r.line.get(self.lang())),
+                follow: follow.as_deref(),
+                keep: true,
+                ..Media::new(&self.store, &self.prepared)
+            },
         });
+        let mut shot = follow.is_none().then(|| self.shot(&page, resolved.as_ref(), &new.photos, now)).flatten();
         self.valid = new.valid_until.filter(|v| v.at > now);
         let color_clock = profile.mode == PanelMode::Color6 && ticks_on_color(&page);
         // Stehen noch Sekunden am Panel, müssen sie auch in der Ruhezeit weg.
@@ -1133,7 +1258,23 @@ impl Core {
         self.dirty = false;
         self.data_at = None;
         self.sparse = self.feeds.loading(&self.keys, now);
-        let decision = self.decide(&new, &z, mono);
+        // Drüben hat jemand „Jetzt anzeigen“ gedrückt: Es gilt derselbe kurze
+        // Abstand wie hier von Hand.
+        let hand = follow.as_ref().is_some_and(|f| {
+            let same = new.still.is_some() && new.still == self.shown_still;
+            f.hand && !same && self.page.as_ref() != Some(&mirrored(f)) && self.shown.as_deref() != Some(&new.frame)
+        });
+        let manual = self.manual || hand;
+        let decision = match self.decide(&new, &z, mono, manual) {
+            d @ (Decision::Partial { .. } | Decision::Full(_)) => {
+                let same = new.still.is_some() && new.still == self.shown_still;
+                match follow.as_ref().map_or(Duration::ZERO, |f| self.follow_wait(f, same, color_clock, mono)) {
+                    Duration::ZERO => d,
+                    left => Decision::Wait(left),
+                }
+            }
+            d => d,
+        };
         let rest = matches!(decision, Decision::Hold | Decision::Partial { rest: true, .. });
         match decision {
             Decision::Nothing | Decision::Hold => {
@@ -1145,6 +1286,9 @@ impl Core {
                     self.set_private(private);
                     self.shown_still = new.still;
                     self.shown_data = new.data;
+                    if let Some(shot) = shot.take() {
+                        self.publish_shot(shot);
+                    }
                 }
                 if self.shown.is_some() && resolved.is_some() && self.page != resolved {
                     self.page = resolved;
@@ -1182,14 +1326,25 @@ impl Core {
                     _ => unreachable!(),
                 };
                 let frame = Arc::new(frame);
-                self.jobs.push(Job::Show { frame: frame.clone(), how, manual: self.manual });
-                self.busy = Some(Busy { frame, page: resolved, private: private || rest && self.private, save, still: new.still, data: new.data, rest, atlas: None });
+                self.jobs.push(Job::Show { frame: frame.clone(), how, manual });
+                self.busy = Some(Busy { frame, shot, page: resolved, private: private || rest && self.private, save, still: new.still, data: new.data, rest, atlas: None });
                 self.manual = false;
                 self.rested = true;
                 return MAX_SLEEP;
             }
         }
         self.sleep_valid(sleep, still, now)
+    }
+
+    /// So lange wartet ein neuer Stand des anderen auf einem Farbdisplay noch.
+    fn follow_wait(&self, f: &Follow, same: bool, clock: bool, mono: Duration) -> Duration {
+        let before = self.page.as_ref().is_some_and(|p| p.line.de.starts_with(MIRROR));
+        let new = self.page.as_ref() != Some(&mirrored(f));
+        if self.manual || clock || !before || !new || f.hand && !same || self.profile(None).mode != PanelMode::Color6 {
+            return Duration::ZERO;
+        }
+        let gap = if same { FOLLOW_GAP.0 } else { FOLLOW_GAP.1 };
+        self.last_full.map_or(Duration::ZERO, |t| gap.saturating_sub(t.elapsed(mono)))
     }
 
     /// Seite mit Sekunden, alle Stellen zeigen `digit`. Immer in reinem
@@ -1228,7 +1383,7 @@ impl Core {
         panel::limits(model, self.profile(None).mode)
     }
 
-    fn decide(&self, new: &Rendered, z: &Zoned, mono: Duration) -> Decision {
+    fn decide(&self, new: &Rendered, z: &Zoned, mono: Duration, manual: bool) -> Decision {
         let mut limits = self.limits();
         if self.clockwork.tick_s == 60 {
             limits.max_partials = limits.max_partials.map(|_| panel::MINUTE_PARTIALS);
@@ -1256,9 +1411,9 @@ impl Core {
                 wear.partials_since_full = max;
             }
         }
-        let d = decide(shown, new, &wear, &limits, self.manual);
+        let d = decide(shown, new, &wear, &limits, manual);
         if matches!(d, Decision::Partial { .. } | Decision::Hold) && !self.known {
-            return decide(None, new, &wear, &limits, self.manual);
+            return decide(None, new, &wear, &limits, manual);
         }
         // Ohne Uhr fehlt der Rhythmus. Die tägliche Pflege kommt deshalb mit
         // dem neuen Datum um Mitternacht, nicht als eigenes Aufblitzen am Tag.
@@ -1602,19 +1757,24 @@ impl Core {
             return Some(f.clone());
         }
         let resolved = self.resolve_at(&z, known);
-        let page = self.page_of(&resolved.target);
-        let keys = eink_render::sources_of(&page, &self.store);
+        let follow = self.follows(Some(&resolved), false, z.timestamp(), known);
+        let page = follow.as_ref().map_or_else(|| self.page_of(&resolved.target), |f| f.page.clone());
+        let keys = if follow.is_some() { Vec::new() } else { eink_render::sources_of(&page, &self.store) };
+        let drawn_at = follow.as_ref().map_or_else(|| z.clone(), |f| z.with_time_zone(f.tz.clone()));
         self.feeds.touch(&keys);
         let out = eink_render::render(&RenderInput {
             lang: self.lang(),
             page: &page,
-            at: &z,
+            at: &drawn_at,
             clock_ok: known,
             quiet: quiet.clocks,
             seconds: None,
             panel: &profile,
-            sources: &self.feeds,
-            media: &Media { line: resolved.line.get(self.lang()), keep: true, ..Media::new(&self.store, &self.prepared) },
+            sources: match &follow {
+                Some(f) => &**f,
+                None => &self.feeds,
+            },
+            media: &Media { line: if follow.is_some() { "" } else { resolved.line.get(self.lang()) }, follow: follow.as_deref(), keep: true, ..Media::new(&self.store, &self.prepared) },
         });
         let next = [
             out.valid_until.map(|v| v.at),
@@ -1647,8 +1807,21 @@ impl Core {
             reason: p.reason.clone(),
             since: self.since.unwrap_or(now),
         });
+        let ended = lock(&self.shared.follow).as_ref().is_some_and(|l| l.ended.is_some());
+        let following = self.mirror.as_ref().filter(|_| self.screen.is_none()).map(|m| Following {
+            ended,
+            id: m.from.clone(),
+            name: m.name.clone(),
+            title: m.title.clone(),
+            since: m.at,
+            waits: self.page.as_ref() != Some(&mirrored(m)),
+        });
         let next = self.next.as_ref().and_then(|(at, r)| {
             let r = r.as_ref()?;
+            // Der eigene Plan ruht, nur Anlässe kommen dazwischen.
+            if following.is_some() && !ended && !matches!(r.reason, Reason::Occasion { .. }) {
+                return None;
+            }
             Some(NextPage { at: *at, page: r.target.clone(), reason: r.reason.clone() })
         });
         let ticks = self.clock_ticks(&limits, now);
@@ -1665,6 +1838,7 @@ impl Core {
         v.status = Status {
             shown,
             next,
+            following,
             // Abgelaufenes bleibt in der Datei, gehört aber nicht in die Anzeige.
             override_: self
                 .state
@@ -1719,6 +1893,8 @@ struct Media<'a> {
     prepared: &'a Prepared,
     /// Zusatz im Foto, siehe [`Resolved::line`].
     line: &'a str,
+    /// Bilder und Schriften eines anderen statt der eigenen.
+    follow: Option<&'a Follow>,
     /// Foto mit ungespeicherten Reglern.
     photo: Option<(&'a str, &'a PhotoExtra)>,
     /// Neu Aufbereitetes auf die Karte legen.
@@ -1731,7 +1907,7 @@ struct Media<'a> {
 
 impl<'a> Media<'a> {
     fn new(store: &'a Store, prepared: &'a Prepared) -> Self {
-        Media { store, prepared, line: "", photo: None, keep: false, waiting: None, stopped: Cell::new(false) }
+        Media { store, prepared, line: "", follow: None, photo: None, keep: false, waiting: None, stopped: Cell::new(false) }
     }
 
     fn stop(&self) -> bool {
@@ -1747,25 +1923,40 @@ impl MediaView for Media<'_> {
         if self.stop() {
             return None;
         }
-        let image = self.store.image(name)?;
+        let image = match self.follow {
+            Some(f) => f.image(name),
+            None => self.store.image(name),
+        }?;
         // Nach dem Dekodieren kommt das Aufbereiten, noch einmal so lang.
         (!self.stop()).then_some(image)
     }
+    fn stamp(&self, name: &str) -> Option<u64> {
+        // Der Name ist die Prüfsumme.
+        self.follow.map(|_| name.bytes().fold(0, |n, b| n * 31 % 0xffff_ffff_ffff + u64::from(b)))
+    }
     fn photo(&self, name: &str) -> PhotoExtra {
+        if let Some(f) = self.follow {
+            return f.photo(name);
+        }
         let mut extra = match self.photo {
             Some((n, e)) if n == name => e.clone(),
             _ => self.store.photo(name),
         };
         if !self.line.is_empty() {
-            let own = extra.caption.trim();
-            extra.caption = if own.is_empty() { self.line.into() } else { format!("{}: {own}", self.line) };
+            extra.caption = with_line(self.line, &extra.caption);
         }
         extra
     }
     fn font(&self, name: &str) -> Option<Arc<Vec<u8>>> {
-        self.store.font(name)
+        match self.follow {
+            Some(f) => f.font(name),
+            None => self.store.font(name),
+        }
     }
     fn album(&self, id: &str) -> Vec<PhotoKey> {
+        if self.follow.is_some() {
+            return Vec::new();
+        }
         MediaView::album(self.store, id)
     }
     fn prepared(&self, key: &str) -> Option<Vec<u8>> {
@@ -1776,6 +1967,14 @@ impl MediaView for Media<'_> {
             self.prepared.put(key, data);
         }
     }
+}
+
+const MIRROR: &str = "\u{1}spiegel ";
+
+/// Platz eines vorgegebenen Bilds im Ablauf. Die Zeile wird nie gezeichnet, sie
+/// unterscheidet nur die Stände.
+fn mirrored(f: &Follow) -> Resolved {
+    Resolved { target: Target::Builtin, line: Say::name(format!("{MIRROR}{}", f.rev)), reason: Reason::Default }
 }
 
 fn day_of(z: &Zoned) -> u32 {
@@ -1881,6 +2080,7 @@ fn empty_status(wear: &Wear) -> Status {
     Status {
         shown: None,
         next: None,
+        following: None,
         override_: None,
         panel: PanelStatus {
             mode: PanelMode::Mono,

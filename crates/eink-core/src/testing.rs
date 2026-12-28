@@ -215,6 +215,7 @@ impl FakeEngine {
         let now = "2027-03-01T08:00:00Z".parse().expect("fester Zeitpunkt");
         let frame = Frame::filled(800, 480, PanelMode::Mono, 1);
         let status = Status {
+            following: None,
             shown: Some(ShownPage {
                 hash: frame.hash(),
                 page: Target::Builtin,

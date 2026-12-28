@@ -274,7 +274,7 @@ impl LookupPort for Handle {
         if self.own.offline() {
             return Vec::new();
         }
-        self.places.search(query)
+        self.places.search(query, &self.store.prefs().timezone)
     }
 
     fn widget_content(&self, kind: &str, properties: &Props) -> Option<String> {
@@ -322,13 +322,37 @@ fn wall(clock: &dyn Clock, store: &Store) -> Option<u16> {
     })
 }
 
+/// Heißt im WLAN schon ein Rahmen so, bekommt dieser eine Nummer.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn free_name<'a>(own: &str, others: impl Iterator<Item = &'a str>) -> Option<String> {
+    let taken: Vec<String> = others.map(str::to_lowercase).collect();
+    let free = |n: &String| !taken.contains(&n.to_lowercase());
+    if free(&own.to_string()) {
+        return None;
+    }
+    (2..100).map(|i| format!("{own}-{i}")).find(free)
+}
+
 /// Wünsche der Einrichtung an das Display.
 #[cfg(target_os = "linux")]
 struct Host(Arc<Handle>);
 
 #[cfg(target_os = "linux")]
 impl eink_device::Host for Host {
-    fn show(&self, screen: Screen) {
+    fn show(&self, mut screen: Screen) {
+        // Nur nach der ersten Einrichtung: Da hat niemand den Namen gewählt.
+        if let Screen::Connected { url_name, start: Some(_), .. } = &mut screen {
+            let h = &self.0;
+            let own = h.store.prefs().device_name;
+            let others = h.sync.get().map(|s| eink_core::peer::Peers::search(&**s)).unwrap_or_default();
+            if let Some(name) = free_name(&own, others.iter().map(|c| c.name.as_str())) {
+                *url_name = url_name.replacen(&format!("//{}.", own.to_lowercase()), &format!("//{}.", name.to_lowercase()), 1);
+                if let Err(e) = h.store.edit_prefs(|p| p.device_name = name) {
+                    log::warn!("name: {e}");
+                }
+                Engine::changed(&**h, Change::Settings);
+            }
+        }
         self.0.send(Msg::Screen(Some(screen)));
     }
     fn resume_plan(&self) {
@@ -517,7 +541,7 @@ pub fn wait_for_stop(set: &libc::sigset_t) {
 
 pub fn run(mut o: Options) -> Result<(), String> {
     let signals = block_signals();
-    let config = Config::from_env();
+    let mut config = Config { port: o.port, ..Config::from_env() };
     if config.manage_device {
         eink_device::apply_pending_reset(&o.data).map_err(|e| e.to_string())?;
     }
@@ -542,6 +566,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
         Err(e) if o.port == 80 => {
             log::error!("{e}, staying on port {OLD_PORT}");
             o.port = OLD_PORT;
+            config.port = OLD_PORT;
             bind(OLD_PORT)?
         }
         l => l?,
@@ -628,6 +653,8 @@ pub fn run(mut o: Options) -> Result<(), String> {
     spawn("pflege", Box::new(move || worker.run()))?;
 
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let hotspot_ip = config.hotspot_ip;
+    let named = sync.clone();
     let state = AppState {
         store,
         engine: handle.clone(),
@@ -670,6 +697,11 @@ pub fn run(mut o: Options) -> Result<(), String> {
     if crate::update::root().join("pending").exists() {
         let (h, port, beats) = (handle.clone(), o.port, [beat_engine.clone(), beat_panel.clone()]);
         spawn("gesund", Box::new(move || confirm_later(&h, port, &beats, had_display)))?;
+    }
+    if o.port == 80 && crate::homename::enabled(&std::env::var("EINK_HOME_NAME").unwrap_or_default()) {
+        let device = handle.device.get().cloned();
+        let hotspot = move || device.as_ref().is_some_and(|d| d.hotspot_active()).then_some(hotspot_ip);
+        spawn("heimname", Box::new(move || crate::homename::run(move || hotspot().or_else(local_ip), move |own| named.set_own_host(own))))?;
     }
     let port = o.port;
     spawn("leben", Box::new(move || watchdog::run(vec![beat_engine, beat_panel, beat_device], || health(port))))?;

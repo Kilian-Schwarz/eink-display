@@ -10,6 +10,8 @@ mod remote;
 mod support;
 mod templates;
 mod fern;
+mod passkey;
 mod unterwegs;
 mod device;
+mod direkt;
 mod hotspot;

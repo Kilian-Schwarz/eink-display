@@ -84,7 +84,9 @@ impl log::Log for Log {
     fn enabled(&self, m: &log::Metadata<'_>) -> bool {
         // ureq und rustls schrieben sonst ganze Adressen mit, auch geheime.
         let noisy = ["ureq", "rustls"].iter().any(|t| m.target().starts_with(t));
-        m.level() <= log::max_level() && (!noisy || m.level() <= log::Level::Warn)
+        // Beschreiben schon bei einem doppelten Paket ihre ganze Warteschlange.
+        let chatty = ["dimpl", "sctp_proto"].iter().any(|t| m.target().starts_with(t));
+        m.level() <= log::max_level() && (!noisy || m.level() <= log::Level::Warn) && (!chatty || m.level() <= log::Level::Error)
     }
 
     fn log(&self, r: &log::Record<'_>) {

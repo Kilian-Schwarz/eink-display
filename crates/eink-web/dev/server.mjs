@@ -23,6 +23,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src '
 export const CASES = ['normal', 'leer', 'langsam', 'fehler', 'aus', 'stumm', 'abgemeldet', 'display', 'uhr'];
 let mode = 'normal';
 let signedIn = true;
+let nachbarn = new URLSearchParams();
 let refreshUntil = 0;
 let pendingImage = null;
 let rev = 1;
@@ -144,10 +145,12 @@ const png = async (name) => readFile(join(DEV, 'bilder', `${name}.png`));
 /** Rückgabe: Objekt (200), [status, Objekt] oder { file } */
 const routes = {
   'GET /health': () => ({ status: 'ok', version: '0.1.0-dev' }),
-  'GET /api/auth/status': () => ({ password_set: true, authenticated: signedIn, away: geraet.zentrale.away }),
+  // GET /dev/nachbarn?n=0|1|3|gleich&suche=1 stellt die anderen Rahmen im Netz ein.
+  'GET /api/neighbours': () => ({ searching: nachbarn.get('suche') === '1', frames: ({ 1: ['Flur'], 3: ['Flur', '<b>Gästezimmer</b> im Obergeschoss neben', 'Wohnzimmer'], gleich: ['E-Ink Display', 'E-Ink Display'] }[nachbarn.get('n')] || []).map((name, i) => ({ name, url: `http://192.168.1.${21 + i}${i === 1 ? ':5000' : ''}` })) }),
+  'GET /api/auth/status': () => ({ name: 'Küche', password_set: true, authenticated: signedIn, away: geraet.zentrale.away }),
   'POST /api/auth/login': (b) => { if (b.password !== 'rahmen') return [401, { message: 'invalid password' }]; signedIn = true; if (mode === 'abgemeldet') mode = 'normal'; return { ok: true }; },
   'POST /api/auth/logout': () => { signedIn = false; return { ok: true }; },
-  'GET /api/status': async () => { const s = await status(); return geraet.zentrale.away ? { ...s, net: { ...s.net, ssid: null, ip: null } } : s; },
+  'GET /api/status': async () => { const s = { ...await status(), ...rahmen.following() }; return geraet.zentrale.away ? { ...s, net: { ...s.net, ssid: null, ip: null } } : s; },
   'GET /api/shown.png': () => ({ file: join(DEV, 'bilder', `${shown.image}.png`) }),
   'GET /api/designs': designs,
   'POST /api/designs': async (b) => {
@@ -233,6 +236,7 @@ createServer(async (req, res) => {
     if (pathname.startsWith('/static/')) return await file(res, inside(ASSETS, decodeURIComponent(pathname.slice(8))));
     if (await geraet.setup(req, res, new URL(req.url, 'http://x'), body, ASSETS, json)) return undefined;
     if (pathname === '/dev/rahmen') return json(res, 200, rahmen.set(searchParams));
+    if (pathname === '/dev/nachbarn') { nachbarn = searchParams; return json(res, 200, { ok: true }); }
     if (pathname === '/dev/fotos') { resetFotos(); return json(res, 200, { ok: true }); }
     if (pathname === '/dev/ordner') { pageFolders = [{ id: 'f-alt', name: 'Alt' }]; inFolder.clear(); inFolder.set('d-advent', 'f-alt'); return json(res, 200, { ok: true }); }
     if (pathname === '/dev/fall') {
@@ -249,7 +253,7 @@ createServer(async (req, res) => {
     if (mode === 'aus') return req.socket.destroy();
     if (mode === 'stumm') return undefined;
     if (mode === 'langsam') await new Promise((r) => { setTimeout(r, 2500); });
-    if (!signedIn && !auth) return json(res, 401, { message: 'authentication required' });
+    if (!signedIn && !auth && pathname !== '/api/neighbours') return json(res, 401, { message: 'authentication required' });
     if (mode === 'fehler' && writing && !auth) return json(res, 500, { message: 'internal error' });
     // Herkunftsprüfung wie Vertrag 3.1 Punkt 8
     if (writing && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { message: 'cross-origin request rejected' });

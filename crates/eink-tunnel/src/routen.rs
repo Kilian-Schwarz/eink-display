@@ -12,7 +12,7 @@ pub enum Recht {
 
 /// Stand dieser Liste. Der Rahmen meldet ihn in `Stand::wege`; der Server lässt
 /// einen Weg nur durch, wenn der Rahmen mindestens `Route::seit` meldet.
-pub const WEGE: u32 = 2;
+pub const WEGE: u32 = 3;
 
 /// Ein Rahmen, der nichts meldet, kennt nur die erste Liste.
 pub const fn erste() -> u32 {
@@ -84,6 +84,11 @@ const fn tun(methode: &'static str, pfad: &'static str, anfrage: u64) -> Route {
 /// Mit Stand 2 dazugekommen.
 const fn neu(methode: &'static str, pfad: &'static str, recht: Recht, anfrage: u64) -> Route {
     Route { methode, pfad, recht, inhalt: Inhalt::Json, anfrage, seit: 2 }
+}
+
+/// Mit Stand 3 dazugekommen: was ein zweiter Rahmen zeigt.
+const fn zweiter(methode: &'static str, pfad: &'static str, anfrage: u64) -> Route {
+    Route { methode, pfad, recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage, seit: 3 }
 }
 
 /// Eine ganze Seite; Bilder stehen darin nur mit Namen.
@@ -164,6 +169,8 @@ pub static ROUTEN: &[Route] = &[
     neu("POST", "/api/device/update/check", Recht::Besitzer, KB),
     neu("POST", "/api/device/update/install", Recht::Besitzer, KB),
     neu("POST", "/api/device/restart", Recht::Besitzer, KB),
+    zweiter("GET", "/api/frames", 0),
+    zweiter("POST", "/api/frames/{id}/mirror", KB),
 ];
 
 /// Ein Pfadteil, der für einen Platzhalter stehen darf: entschlüsselt weder

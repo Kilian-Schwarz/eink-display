@@ -547,7 +547,7 @@ fn system_values() {
 const HITS: &str = r#"[
  {"display_name":"Hannover, Region Hannover, Niedersachsen, Deutschland","lat":"52.37","lon":"9.73",
   "name":"Hannover","addresstype":"city","type":"administrative",
-  "address":{"city":"Hannover","state":"Niedersachsen","country":"Deutschland"}},
+  "address":{"city":"Hannover","state":"Niedersachsen","country":"Deutschland","country_code":"de","ISO3166-2-lvl4":"DE-NI"}},
  {"display_name":"30159, Hannover, Niedersachsen, Deutschland","lat":"52.37","lon":"9.74",
   "addresstype":"postcode",
   "address":{"postcode":"30159","city":"Hannover","state":"Niedersachsen","country":"Deutschland"}}
@@ -568,10 +568,11 @@ fn places(url: &str) -> (PlaceSearch, Arc<AtomicU64>) {
 fn places_labels_cache_and_rate_limit() {
     let server = Server::ok(HITS);
     let (search, clock) = places(&server.url);
-    assert!(search.search("   ").is_empty());
-    let hits = search.search("Hannover Mitte");
+    assert!(search.search("   ", "").is_empty());
+    let hits = search.search("Hannover Mitte", "");
     assert_eq!(hits[0]["label"], "Hannover, Niedersachsen, Deutschland");
     assert_eq!(hits[0]["lat"], "52.37");
+    assert_eq!((&hits[0]["country_code"], &hits[0]["state_code"]), (&"de".into(), &"DE-NI".into()));
     assert_eq!(hits[0]["type"], "city");
     assert_eq!(
         hits[1]["label"],
@@ -592,14 +593,45 @@ fn places_labels_cache_and_rate_limit() {
         .contains("user-agent: eink-display/"));
 
     // Gleiche Suche in anderer Schreibweise kommt aus dem Speicher.
-    assert_eq!(search.search("  hannover   MITTE "), hits);
-    assert!(search.search("Berlin").is_empty());
+    assert_eq!(search.search("  hannover   MITTE ", ""), hits);
+    assert!(search.search("Berlin", "").is_empty());
     assert_eq!(server.requests().len(), 1);
     clock.store(1000, Ordering::SeqCst);
-    assert_eq!(search.search("Berlin").len(), 2);
+    assert_eq!(search.search("Berlin", "").len(), 2);
     clock.store(12 * 3_600_000 + 2000, Ordering::SeqCst);
-    search.search("Hannover Mitte");
+    search.search("Hannover Mitte", "");
     assert_eq!(server.requests().len(), 3);
+}
+
+#[test]
+fn postal_codes_are_looked_up_near_the_frame_first() {
+    let server = Server::ok(HITS);
+    let (search, clock) = places(&server.url);
+    for (query, zone, want) in [
+        ("30159", "Europe/Berlin", "&countrycodes=de,at,ch,li"),
+        ("1010", "", "&countrycodes=de,at,ch,li"),
+        ("10001", "America/New_York", "&countrycodes=us,ca"),
+        ("SW1A 1AA", "Europe/London", "&countrycodes=gb"),
+        ("100-0001", "Asia/Tokyo", ""),
+        ("Hannover", "Europe/Berlin", ""),
+    ] {
+        clock.fetch_add(1000, Ordering::SeqCst);
+        assert_eq!(search.search(query, zone).len(), 2);
+        let request = server.requests().last().unwrap().clone();
+        assert_eq!(request.contains("countrycodes"), !want.is_empty(), "{request}");
+        assert!(request.contains(want), "{request}");
+    }
+    // Zu schnell gefragt heißt nicht „gibt es hier nicht“.
+    let before = server.requests().len();
+    assert!(search.search("80331", "Europe/Berlin").is_empty());
+    assert_eq!(server.requests().len(), before);
+
+    // Hier unbekannt: noch einmal überall.
+    let none = Server::ok("[]");
+    let search = PlaceSearch::new().with_url(format!("{}/search", none.url));
+    assert!(search.search("99999", "Europe/Berlin").is_empty());
+    let asked = none.requests();
+    assert!(asked.len() == 2 && asked[0].contains("countrycodes") && !asked[1].contains("countrycodes"));
 }
 
 #[test]
@@ -608,12 +640,12 @@ fn places_cache_is_bounded() {
     let (search, clock) = places(&server.url);
     for i in 0..130 {
         clock.fetch_add(1000, Ordering::SeqCst);
-        search.search(&format!("Ort {i}"));
+        search.search(&format!("Ort {i}"), "Asia/Tokyo");
     }
     clock.fetch_add(1000, Ordering::SeqCst);
-    search.search("Ort 129");
+    search.search("Ort 129", "Asia/Tokyo");
     assert_eq!(server.requests().len(), 130);
-    search.search("Ort 0");
+    search.search("Ort 0", "Asia/Tokyo");
     assert_eq!(server.requests().len(), 131);
 }
 
@@ -625,7 +657,7 @@ fn places_fail_open() {
         Reply::Full(200, "", vec![b' '; (1 << 20) + 1]),
     ] {
         let server = Server::fixed(reply);
-        assert!(places(&server.url).0.search("x").is_empty());
+        assert!(places(&server.url).0.search("x", "").is_empty());
     }
 }
 

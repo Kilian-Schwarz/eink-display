@@ -536,7 +536,7 @@ fn second_plug_hints_at_the_third() {
         let mut r = pull(r, "c");
         let Seen::Show(Screen::Hotspot { ssid, password, code, url, .. }) = r.last() else { panic!("kein Zugang") };
         assert!(ssid == SPOT && password == KEY && code.is_some());
-        assert_eq!(url, "http://10.42.0.1/login", "der Code gehört auf die Anmeldeseite");
+        assert_eq!(url, "http://10.42.0.1", "kurz genug zum Abtippen");
         r.drive_for(min(16));
         assert_eq!(r.last(), Seen::Resume);
         r = pull(r, "d");

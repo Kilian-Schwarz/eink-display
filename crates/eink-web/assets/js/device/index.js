@@ -20,6 +20,7 @@ import { energyBody } from './energy.js';
 import { remoteBody } from './remote.js';
 import { hotspotSection } from './hotspot.js';
 import { offlineNote } from '../core/offline.js';
+import { nearbyBox } from '../core/nearby.js';
 import { summaryOf, zentraleBody } from './zentrale.js';
 import { framesSection, loadFrames } from './frames.js';
 import { updateBody, backupBody, powerBody, resetBody } from './maintenance.js';
@@ -68,7 +69,7 @@ export async function mount(root, ctx) {
       optional('/api/panel', signal),
       can('GET /api/hass/config') && optional('/api/hass/config', signal),
       optional('/api/device/update', signal),
-      !outside && loadFrames(signal),
+      can('GET /api/frames') && loadFrames(signal),
       !outside && optional('/api/device/hotspot', signal),
       !outside && optional('/api/auth/status', signal),
     ]);
@@ -197,11 +198,13 @@ export async function mount(root, ctx) {
         small[id] = rows[id].querySelector('small');
         return rows[id];
       };
-      const atHome = outside && notice({ kind: 'info', title: t('Only at home'), text: t('You change Wi-Fi, password, display, your own fonts, second frame, Home Assistant, backup, turning off and resetting in your own Wi-Fi. That way you cannot lock yourself out from here.') });
+      const atHome = outside && notice({ kind: 'info', title: t('Only at home'), text: t('Wi-Fi, password, backup and a few other settings can only be changed at home.') });
       if (atHome) atHome.tabIndex = -1;
       const all = h('div', { class: 'device-uebersicht' },
         h('div', { class: 'stapel device-oben' }, ticking, alerts, atHome),
-        GROUPS.filter(([, ids]) => ids.some((id) => parts.has(id) || actions[id])).map(([title, ids]) => section({ title, children: h('div', { class: 'karte zeilenliste' }, ids.filter((id) => parts.has(id) || actions[id]).map(line)) })));
+        GROUPS.filter(([, ids]) => ids.some((id) => parts.has(id) || actions[id])).map(([title, ids]) => section({ title, children: h('div', { class: 'karte zeilenliste' }, ids.filter((id) => parts.has(id) || actions[id]).map(line)) })),
+        // Ganz unten: Die Liste kommt später und schiebt so nichts weg.
+        !outside && !offline && nearbyBox({ here: status.net?.name, signal: ctx.signal }));
       const box = h('div', { class: 'device' }, all, [...parts.values()], saveBar(draft));
 
       let at = null; // gezeigter Abschnitt, '' ist die Übersicht

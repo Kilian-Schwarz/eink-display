@@ -275,6 +275,9 @@ pub struct Prefs {
     pub update_channel: UpdateChannel,
     /// Ob Uhren in der Ruhezeit `whenQuiet` zeigen.
     pub clock_quiet: bool,
+    /// Im Heimnetz nicht auf der Cloud-Seite anzeigen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nearby_hidden: bool,
     #[serde(skip_serializing_if = "EnergyPrefs::is_empty")]
     pub energy: EnergyPrefs,
     #[serde(flatten)]
@@ -298,6 +301,7 @@ impl Default for Prefs {
             auto_update: true,
             update_channel: UpdateChannel::Stable,
             clock_quiet: true,
+            nearby_hidden: false,
             energy: EnergyPrefs::default(),
             extra: Props::new(),
         }

@@ -24,7 +24,7 @@ use crate::layout::{
 
 /// Ab dem zweiten verpassten Abruf steht der Stand dabei. `eink-app` versucht
 /// es 2 Minuten nach dem ersten Fehler wieder.
-const MISSED_TWICE: SignedDuration = SignedDuration::from_mins(2);
+pub const MISSED_TWICE: SignedDuration = SignedDuration::from_mins(2);
 
 pub struct Context<'a> {
     pub now: Zoned,

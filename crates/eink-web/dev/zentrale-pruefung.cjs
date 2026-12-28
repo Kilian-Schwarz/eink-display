@@ -45,12 +45,12 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
 
     // Jeder Zustand: der richtige Satz, kein seitliches Rollen, ein gefüllter Knopf.
     const cases = {
-      neu: 'Einrichten', umstieg: 'Einmal neu einrichten', verbindet: 'Schritt 1 von 3', link: 'Schritt 2 von 3', frage: 'möchte diesen Rahmen von unterwegs nutzen',
-      verbunden: 'Von unterwegs erreichbar', gesichert: 'Von unterwegs erreichbar', diagnose: 'Von unterwegs erreichbar', aus: 'Einschalten', wartet: 'Gerade nicht verbunden', gesperrt: 'gesperrt', falsch: 'nichts übertragen', unbekannt: 'Neu einrichten', 'ohne-passwort': 'Zuerst ein Passwort', fehlt: 'Das gibt es auf diesem Rahmen nicht',
+      neu: 'Einrichten', umstieg: 'Einmal neu einrichten', verbindet: 'Der Rahmen verbindet sich mit dem Server', link: 'Handy verbinden',
+      verbunden: 'Von unterwegs erreichbar', dazu: 'Anna ist jetzt verbunden', gesichert: 'Von unterwegs erreichbar', diagnose: 'Von unterwegs erreichbar', aus: 'Einschalten', wartet: 'Gerade nicht verbunden', gesperrt: 'gesperrt', falsch: 'nichts übertragen', unbekannt: 'Neu einrichten', 'ohne-passwort': 'Zuerst ein Passwort', fehlt: 'Das gibt es auf diesem Rahmen nicht',
     };
     for (const [state, text] of Object.entries(cases)) {
       await set(`zentrale=${state}`);
-      for (const [width, scheme] of [[390, 'light'], [1440, 'light'], [390, 'dark'], [1440, 'dark'], ...(['link', 'verbunden', 'diagnose'].includes(state) ? [[320, 'light']] : [])]) {
+      for (const [width, scheme] of [[390, 'light'], [1440, 'light'], [390, 'dark'], [1440, 'dark'], ...(['link', 'dazu', 'verbunden', 'diagnose'].includes(state) ? [[320, 'light']] : [])]) {
         const { context, page, part } = await open(width, scheme);
         await part.getByText(text).first().waitFor();
         if (state === 'gesichert') { await part.getByText('Einzelheiten').click(); await part.getByText('Zuletzt gemeldet am').waitFor(); }
@@ -75,41 +75,41 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
     const { page, part } = await open(390);
     const click = (name) => part.getByRole('button', { name }).click();
     await click('Einrichten');
-    await part.getByText('Schritt 1 von 3').waitFor();
-    await part.getByText('Schritt 2 von 3').waitFor();
+    await part.getByText('Der Rahmen verbindet sich mit dem Server').waitFor();
+    await part.getByText('Handy verbinden').waitFor();
     const href = await part.getByRole('link', { name: 'Auf diesem Gerät öffnen' }).getAttribute('href');
     check(href.includes('/einrichten#1.') && await part.locator('svg.device-qr').count() === 1, 'Link und QR-Code da');
-    await set('zentrale=frage');
-    await part.getByText('möchte diesen Rahmen von unterwegs nutzen').waitFor();
-    check(await part.locator('svg.device-qr').count() === 0, 'nach dem Einlösen kein Link mehr');
+    await set('zentrale=dazu');
+    await part.getByText('Anna ist jetzt verbunden').waitFor();
+    check(await part.locator('svg.device-qr').count() === 0, 'nach dem Einlösen kein Link mehr, niemand wird gefragt');
+    check(await part.getByText('Verbunden über den Link von diesem Rahmen').isVisible() && await part.getByText('Kam über eine Einladung dazu').isVisible(), 'Link und Einladung sind zu unterscheiden');
+    await part.getByRole('button', { name: 'In Ordnung' }).first().click();
+    await part.getByText('Anna ist jetzt verbunden').waitFor({ state: 'detached' });
+    await part.getByRole('button', { name: 'Trennen', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Trennen' }).click();
+    await part.getByText('Hugo').first().waitFor({ state: 'detached' });
+    check(true, 'der Hinweis verschwindet mit „In Ordnung“, „Trennen“ nimmt die Person weg');
     const tick = part.getByRole('switch', { name: 'Nutzung des Displays sichern' });
-    check(!(await tick.isChecked()), 'Haken ist von Haus aus aus');
-    await tick.click();
-    await click('Ja, erlauben');
-    await part.getByText('Wird verbunden').waitFor();
-    await part.getByText('Von unterwegs erreichbar').waitFor();
-    check(true, 'nach dem Ja: Wird verbunden, dann erreichbar');
     await part.getByText('Einzelheiten').click();
-    check(await tick.isChecked(), 'der Haken vom Zustimmen gilt');
-    await tick.click();
-    await part.getByText('Noch nichts gemeldet.').waitFor({ state: 'detached' });
-    check(await tick.isVisible() && !(await tick.isChecked()), 'Haken entfernt, Einzelheiten bleiben offen');
+    check(!(await tick.isChecked()), 'Haken ist von Haus aus aus');
     await part.getByRole('button', { name: 'Gerät abmelden' }).first().click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Gerät abmelden' }).click();
     await part.getByText('iPhone').waitFor({ state: 'detached' });
     check(await part.getByText('Computer').isVisible(), 'ein Gerät einzeln abgemeldet');
-    await click('Anna entfernen');
+    await click('Anna trennen');
     check((await page.getByRole('dialog').innerText()).includes('Danach ist der Zugang von unterwegs aus'), 'letzte Person: Folge steht im Dialog');
-    await page.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Trennen' }).click();
     await part.getByRole('button', { name: 'Einrichten' }).waitFor();
     check(true, 'danach wieder am Anfang');
 
-    await set('zentrale=frage');
+    // Vom Hinweis auf der Startseite einmal tippen bis zum Link.
+    await set('zentrale=neu');
+    await page.goto(`${BASE}/designer#start`);
     await page.reload();
-    await part.waitFor();
-    await part.getByRole('button', { name: 'Nein, ablehnen' }).click();
-    await part.getByRole('button', { name: 'Einrichten' }).waitFor();
-    check(true, 'Nein führt ruhig zurück an den Anfang');
+    await page.getByText('Den Rahmen auch unterwegs nutzen').waitFor();
+    await page.getByRole('link', { name: 'Einrichten' }).click();
+    await part.getByText('Handy verbinden').waitFor();
+    check(await part.locator('svg.device-qr').count() === 1, 'ein Tipp von der Startseite bis zum Link');
 
     // Nur mit der Tastatur: Schalter und Aufklapper, der Fokus bleibt, wo er war.
     for (const width of [390, 1440]) {
@@ -142,13 +142,13 @@ const set = (q) => fetch(`${BASE}/dev/geraet?${q}`).then((r) => r.json());
       await page.keyboard.press('Enter');
       await part.getByText('Ausgeschaltet').first().waitFor();
       check(await page.evaluate(() => document.activeElement !== document.body), `Tastatur ${width}: nach dem Ausschalten geht der Fokus nicht verloren`);
-      await part.getByRole('button', { name: 'Anna entfernen' }).focus();
+      await part.getByRole('button', { name: 'Anna trennen' }).focus();
       await page.keyboard.press('Enter');
       await page.getByRole('dialog').waitFor();
       check(await page.evaluate(() => !!document.activeElement.closest('dialog, [role=dialog]')), `Tastatur ${width}: Fokus im Dialog`);
       await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({ state: 'detached' });
-      check((await at()) === 'Anna entfernen', `Tastatur ${width}: Esc schließt und kehrt zum Knopf zurück`);
+      check((await at()) === 'Anna trennen', `Tastatur ${width}: Esc schließt und kehrt zum Knopf zurück`);
       await context.close();
     }
 

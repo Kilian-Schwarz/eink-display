@@ -1,6 +1,7 @@
 // Zweiter Rahmen: Antworten mit Gedächtnis. Zustand umschalten:
 // GET /dev/rahmen?stand=leer|gleich|uebertragung|abgleich|weg|nie|update-hier|update-dort|fremd|platz|drei|code|wahl|laeuft|vorbereitung|gescheitert|alt|fehler
 //   &streit=1  zusätzlich zwei Streitfälle   &fund=viele|keiner|gleiche|verbunden|lange   &fehler=<Fehlercode der nächsten Anfrage>
+//   dazu für „Nur zeigen“: stand=gibtvor|folgt|foto|wartet|eigenes|beendet|umstellen|vorgeben-weg|folgt-weg, &grund=wifi|hidden|missing|too_big
 // Richtiger Code: 4827 1935. "0000 0000" ist abgelaufen. Danach läuft die Übertragung etwa 12 s.
 const card = (id, name, color, addr, more) => ({ id, name, addr, version: '2.0.0', paired: false, ...more,
   panel: { model: color ? 'waveshare_7in3_e' : 'waveshare_7in5_v2', width: 800, height: 480, mode: color ? 'color6' : 'gray4', rotate180: false, live: !color, takes_s: color ? 30 : 5 } });
@@ -23,7 +24,7 @@ const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let s;
 let calls = [];
 const waiting = () => ({ step: 'waiting', name: FLUR.name, takes_s: 30, until: new Date(Date.now() + 6e5).toISOString() });
-const choose = () => ({ step: 'choose', mine: { pages: 2, photos: 3 }, theirs: { pages: 5, photos: 40 }, name: FLUR.name });
+const choose = () => ({ step: 'choose', id: FLUR.id, mine: { pages: 2, photos: 3 }, theirs: { pages: 5, photos: 40 }, name: FLUR.name });
 
 export function set(q) {
   const old = calls;
@@ -36,6 +37,10 @@ export function set(q) {
     weg: () => one('unreachable', { last_ok: ago(20), waiting: 2 }), nie: () => one('unreachable', { last_ok: null, waiting: 1 }),
     'update-hier': () => one({ needs_update: { who: ME.id } }), 'update-dort': () => one({ needs_update: { who: FLUR.id } }, { waiting: 1 }),
     fremd: () => one('unknown'), platz: () => one('low_space'), drei: () => { s.peers = [peer(FLUR, 'same'), peer(LANG, 'unreachable', { last_ok: ago(50) })]; },
+    gibtvor: () => one('same', { mode: 'lead', kept: q.get('grund') || undefined }), folgt: () => { one('same', { mode: 'follow', kept: q.get('grund') || undefined }); s.following = {}; },
+    foto: () => { one('same', { mode: 'follow' }); s.following = { title: '' }; }, wartet: () => { one('same', { mode: 'follow' }); s.following = { waits: true }; }, eigenes: () => one('same', { mode: 'follow' }),
+    beendet: () => { one('same', { mode: 'follow', paused: true }); s.following = { ended: true }; }, drueben: () => one('same', { mode: 'lead', ended: true }), umstellen: () => one('unreachable', { switching: 'lead' }),
+    'vorgeben-weg': () => one('unreachable', { mode: 'lead', last_ok: ago(20) }), 'folgt-weg': () => { one('unreachable', { mode: 'follow', last_ok: ago(20) }); s.following = {}; },
     code: () => { s.pairing = waiting(); }, wahl: () => { s.pairing = choose(); }, laeuft: () => { s.start = Date.now(); }, vorbereitung: () => { s.pairing = { step: 'joining', done: 0, total: 0 }; },
     gescheitert: () => { s.pairing = { step: 'failed', message: 'Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.' }; } }[what] || (() => {}))();
   return { stand: what };
@@ -49,6 +54,9 @@ function now() {
   }
   return { me: ME, peers: s.peers, lost: s.lost, pairing: s.pairing, allowed_s: Math.max(0, Math.ceil(((s.allowed || 0) - Date.now()) / 1000)) };
 }
+
+/** Zusatz zu /api/status. */
+export const following = () => (s.following ? { shown: { hash: 'aa', page: 'builtin', reason: { kind: 'default' }, since: ago(1) }, next: null, following: { id: FLUR.id, name: FLUR.name, title: 'Küche heute', since: ago(1), waits: false, ...s.following } } : {});
 
 export async function answer(method, path, data, q) {
   const key = `${method} ${path}`;
@@ -79,6 +87,14 @@ export async function answer(method, path, data, q) {
     const before = s.lost.length;
     s.lost = s.lost.filter((l) => l.id !== Number(lost[1]));
     return before === s.lost.length ? [404, { code: 'not_found', message: 'Diese Fassung gibt es nicht mehr.' }] : { message: 'Erledigt.' };
+  }
+  if (path.endsWith('/mirror')) {
+    await wait(600);
+    let p = s.peers.find((x) => path.includes(x.card.id));
+    if (!p && s.pairing?.step === 'choose') { s.pairing = null; s.peers = [p = peer(FLUR, 'same')]; }
+    if (!p) return error('not_found');
+    if (data.mode === 'off') { p.paused = true; if (s.following) s.following.ended = true; } else { p.mode = data.mode; p.paused = false; s.following = data.mode === 'follow' ? {} : null; }
+    return { message: 'ok' };
   }
   if (method === 'DELETE') { s.peers = s.peers.filter((p) => !path.endsWith(p.card.id)); return { message: 'Die Rahmen sind getrennt. Beide behalten alle Inhalte.' }; }
   return undefined;

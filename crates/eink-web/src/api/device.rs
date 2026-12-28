@@ -10,7 +10,7 @@ use axum::extract::{Extension, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use eink_core::ports::{DevicePort, HotspotConfig, PortError};
-use eink_core::{Change, ConnectError, Credentials, Place, Settings};
+use eink_core::{Change, ConnectError, Credentials, Lang, Place, Settings};
 use http_body::{Body as HttpBody, Frame};
 use serde::Deserialize;
 use serde_json::json;
@@ -128,6 +128,9 @@ pub struct Finish {
     holiday_state: Option<String>,
 }
 
+/// Foto mit Datum, dazu das Wetter, sobald der Ort bekannt ist.
+const FIRST_PAGE: &str = "foto-datum";
+
 enum Target {
     Home(Credentials),
     Own(HotspotConfig),
@@ -169,7 +172,16 @@ pub async fn setup_finish(
         }
         (None, None) => return Err(ApiError::invalid(say!(de: "Bitte wähle ein WLAN.", en: "Please choose a Wi-Fi network."))),
     };
+    // Danach ändert die Einrichtung nur noch das WLAN: Sie ist ohne Anmeldung
+    // offen für alle, die das Display sehen.
+    let new = ctx.app.store.auth_hash().is_none();
+    let first = new || super::never_online(&ctx).await;
     let mut prefs = ctx.app.store.prefs();
+    if !first {
+        body.timezone.clear();
+        body.name.clear();
+        (body.place, body.holiday_state, body.template) = (None, None, None);
+    }
     if !body.timezone.is_empty() {
         prefs.timezone.clone_from(&body.timezone);
     }
@@ -178,6 +190,9 @@ pub async fn setup_finish(
     }
     if !body.name.trim().is_empty() {
         prefs.device_name = body.name.trim().into();
+    } else if first && prefs.device_name == eink_core::Prefs::default().device_name {
+        let lang = Lang::parse(&body.language).unwrap_or_else(crate::http::lang);
+        prefs.device_name = lang.pick("Bilderrahmen", "Picture-frame").into();
     }
     if let Some(state) = body.holiday_state.take() {
         prefs.holiday_state = state;
@@ -185,7 +200,7 @@ pub async fn setup_finish(
     valid_prefs(&prefs).map_err(ApiError::invalid)?;
 
     // Ein vorhandenes Passwort bleibt: Wer nur das WLAN wechselt, ändert es nicht.
-    let hash = if ctx.app.store.auth_hash().is_none() {
+    let hash = if new {
         let password = body.password.take().filter(|p| !p.is_empty()).ok_or_else(|| {
             ApiError::invalid(say!(de: "Bitte lege ein Passwort für den Rahmen fest.", en: "Please set a password for the frame."))
         })?;
@@ -196,6 +211,17 @@ pub async fn setup_finish(
         None
     };
     body.password = None;
+    // Schön auch ohne Ort und eigene Fotos. Ein zweiter Versuch mit dem WLAN
+    // legt keine zweite Seite an.
+    let store = ctx.app.store.clone();
+    let template = if first && blocking(move || store.is_pristine()).await? {
+        Some(body.template.take().unwrap_or_else(|| FIRST_PAGE.into()))
+    } else {
+        None
+    };
+    // Wer den Rahmen gerade einrichtet, muss sich danach nicht noch anmelden.
+    let mono = ctx.app.clock.mono();
+    let start = matches!(to, Target::Home(_)) && (new || (first && ctx.sessions.start_open(mono)));
     super::adopt_language(&ctx, &body.language).await?;
     ctx.write(move |s| {
         if let Some(hash) = hash {
@@ -208,7 +234,15 @@ pub async fn setup_finish(
     ctx.changed(Change::Settings);
     match to {
         Target::Home(wifi) => {
-            call(&ctx, move |d| d.connect(wifi, body.template)).await?;
+            if start {
+                let start = ctx.sessions.new_start(mono).map_err(ApiError::internal)?;
+                call(&ctx, move |d| {
+                    d.sign_in_with(start);
+                    Ok(())
+                })
+                .await?;
+            }
+            call(&ctx, move |d| d.connect(wifi, template)).await?;
             accepted(say!(de: "Der Rahmen verbindet sich jetzt mit deinem WLAN.", en: "The frame is now connecting to your Wi-Fi."))
         }
         Target::Own(own) => {

@@ -70,7 +70,23 @@ impl PlaceSearch {
 
     /// Bis zu 10 Treffer im Format von `GET /location_search`. Jeder Fehler und
     /// eine zu schnelle Folge ergeben eine leere Liste.
-    pub fn search(&self, query: &str) -> Vec<Value> {
+    ///
+    /// `zone`: Zeitzone des Rahmens. Postleitzahlen gibt es in vielen Ländern
+    /// zugleich; ohne sie fände „10115“ New York und Zagreb, aber nicht Berlin.
+    pub fn search(&self, query: &str, zone: &str) -> Vec<Value> {
+        let near = if query.bytes().any(|b| b.is_ascii_digit()) { neighbours(zone) } else { "" };
+        match self.lookup(query, near) {
+            // Dort gibt es sie nicht: dann überall.
+            Some(found) if found.is_empty() && !near.is_empty() => {
+                std::thread::sleep(INTERVAL);
+                self.lookup(query, "").unwrap_or_default()
+            }
+            found => found.unwrap_or_default(),
+        }
+    }
+
+    /// `None`: Fehler oder zu schnelle Folge.
+    fn lookup(&self, query: &str, near: &str) -> Option<Vec<Value>> {
         let query: String = query.trim().chars().take(MAX_QUERY_CHARS).collect();
         let key = query
             .to_lowercase()
@@ -78,8 +94,9 @@ impl PlaceSearch {
             .collect::<Vec<_>>()
             .join(" ");
         if key.is_empty() {
-            return Vec::new();
+            return None;
         }
+        let key = format!("{near}|{key}");
         {
             let now = (self.now)();
             let mut memory = self.memory();
@@ -87,19 +104,17 @@ impl PlaceSearch {
                 .cache
                 .retain(|(_, at, _)| now.saturating_duration_since(*at) < TTL);
             if let Some((_, _, hit)) = memory.cache.iter().find(|(k, _, _)| *k == key) {
-                return hit.clone();
+                return Some(hit.clone());
             }
             if memory
                 .last_request
                 .is_some_and(|t| now.saturating_duration_since(t) < INTERVAL)
             {
-                return Vec::new();
+                return None;
             }
             memory.last_request = Some(now);
         }
-        let Some(results) = self.request(&query) else {
-            return Vec::new();
-        };
+        let results = self.request(&query, near)?;
         let now = (self.now)();
         let mut memory = self.memory();
         memory.cache.retain(|(k, _, _)| *k != key);
@@ -107,10 +122,10 @@ impl PlaceSearch {
         if memory.cache.len() > MAX_ENTRIES {
             memory.cache.remove(0);
         }
-        results
+        Some(results)
     }
 
-    fn request(&self, query: &str) -> Option<Vec<Value>> {
+    fn request(&self, query: &str, near: &str) -> Option<Vec<Value>> {
         let encoded: String = query
             .bytes()
             .map(|b| match b {
@@ -120,8 +135,9 @@ impl PlaceSearch {
                 _ => format!("%{b:02X}"),
             })
             .collect();
+        let near = if near.is_empty() { String::new() } else { format!("&countrycodes={near}") };
         let url = format!(
-            "{}?accept-language={}&addressdetails=1&format=json&limit={MAX_RESULTS}&q={encoded}",
+            "{}?accept-language={}&addressdetails=1&format=json&limit={MAX_RESULTS}&q={encoded}{near}",
             self.url,
             eink_core::text::spoken().code()
         );
@@ -141,6 +157,27 @@ impl PlaceSearch {
             .map_err(|_| log::warn!("place search: unreadable answer"))
             .ok()?;
         Some(raw.iter().take(MAX_RESULTS).map(enrich).collect())
+    }
+}
+
+/// Länder, in denen eine Postleitzahl zuerst gesucht wird.
+fn neighbours(zone: &str) -> &'static str {
+    match zone {
+        "" | "Europe/Berlin" | "Europe/Busingen" | "Europe/Vienna" | "Europe/Zurich" | "Europe/Vaduz" => "de,at,ch,li",
+        "Europe/Luxembourg" => "lu,de",
+        "Europe/London" => "gb",
+        "Europe/Dublin" => "ie",
+        "Europe/Amsterdam" => "nl",
+        "Europe/Brussels" => "be",
+        "Europe/Paris" => "fr",
+        "Europe/Rome" => "it",
+        "Europe/Madrid" => "es",
+        "Europe/Copenhagen" => "dk",
+        "Europe/Warsaw" => "pl",
+        "Europe/Prague" => "cz",
+        _ if zone.starts_with("America/") => "us,ca",
+        _ if zone.starts_with("Australia/") => "au",
+        _ => "",
     }
 }
 
@@ -185,6 +222,8 @@ fn enrich(item: &Value) -> Value {
         "city": city,
         "region": region,
         "country": country,
+        "country_code": first(address, &["country_code"]),
+        "state_code": first(address, &["ISO3166-2-lvl4"]),
         "label": parts.join(", "),
     })
 }

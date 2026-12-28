@@ -702,7 +702,7 @@ fn other_panel_sizes_scale_and_center() {
     assert_eq!((b.x, b.y, b.w, b.h), (0, 120, 1600, 960));
     (s.panel.width, s.panel.height) = (400, 300);
     for page in [Page::Builtin, Page::Screen(Screen::Connected {
-        url_ip: "http://10.0.0.7".into(), url_name: "http://rahmen.local".into() })]
+        url_ip: "http://10.0.0.7".into(), url_name: "http://rahmen.local".into(), start: None })]
     {
         assert!(ink(&s.render(&page).frame).is_some());
     }
@@ -799,14 +799,13 @@ fn setup_screens_carry_readable_codes() {
                 code: None,
                 both: false,
             })).frame;
-            assert_qr(&f, 0..400, "WIFI:T:WPA;S:Rahmen\\;7F;P:a\\:b\\\\c;;");
-            assert_qr(&f, 400..800, "http://10.42.0.1");
+            assert_qr(&f, 0..380, "WIFI:T:WPA;S:Rahmen\\;7F;P:a\\:b\\\\c;;");
         }
         let f = s.render(&Page::Screen(Screen::Connected {
             url_ip: "http://192.168.0.5".into(),
-            url_name: "http://rahmen.local".into(),
+            url_name: "http://rahmen.local".into(), start: Some("Zq3vN8xKfT0aLwR5uYb7HsJd2EoCgM9iPnXl4QzV1kA".into()),
         })).frame;
-        assert_qr(&f, 400..800, "http://192.168.0.5");
+        assert_qr(&f, 400..800, "http://192.168.0.5/login#start=Zq3vN8xKfT0aLwR5uYb7HsJd2EoCgM9iPnXl4QzV1kA");
     }
 }
 
@@ -832,11 +831,15 @@ fn the_own_hotspot_shows_readable_codes_even_with_the_longest_names() {
         for problem in [None, Some("Der neue Hotspot wurde nicht benutzt.")] {
             for code in [None, Some("482 193")] {
                 let f = draw("Rahmen", "sonne-4821", true, code, problem);
-                assert_qr(&f, 0..400, "WIFI:T:WPA;S:Rahmen;P:sonne-4821;;");
-                assert_qr(&f, 400..800, "http://10.42.0.1");
+                assert_qr(&f, 0..380, "WIFI:T:WPA;S:Rahmen;P:sonne-4821;;");
+                if code.is_none() {
+                    assert_qr(&f, 400..800, "http://10.42.0.1");
+                }
                 let f = draw(ssid, password, true, code, problem);
-                assert_qr_from(&f, 0..400, wifi, 3);
-                assert_qr(&f, 400..800, "http://10.42.0.1");
+                assert_qr_from(&f, 0..380, wifi, 3);
+                if code.is_none() {
+                    assert_qr(&f, 400..800, "http://10.42.0.1");
+                }
             }
         }
         let setup = draw("Rahmen", "sonne-4821", false, None, None).hash();

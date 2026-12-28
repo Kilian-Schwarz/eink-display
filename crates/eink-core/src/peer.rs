@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
@@ -134,6 +135,69 @@ pub struct PeerStatus {
     pub total: u32,
     /// Klartext der dort gezeigten Seite, Stand `last_ok`.
     pub showing: Option<String>,
+    #[serde(default)]
+    pub mode: PeerMode,
+    /// Dorthin wird gerade umgestellt, die Antwort des anderen fehlt noch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switching: Option<PeerMode>,
+    /// Warum der Vorgebende sein Bild gerade nicht weitergibt: `wifi`, `hidden`,
+    /// `missing`, `too_big`. Drüben bleibt das vorige stehen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
+    /// Hier wurde das Folgen beendet. Die Kopplung bleibt, „Wieder folgen“ genügt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
+    /// Dieser Rahmen gibt vor, aber drüben wurde das Folgen beendet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
+}
+
+/// Was an der Karte eines Partners verlangt werden kann.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MirrorWish {
+    /// Dieser Rahmen gibt vor.
+    Lead,
+    /// Dieser Rahmen folgt, auch wieder nach [`MirrorWish::Off`].
+    Follow,
+    /// Nicht mehr folgen.
+    Off,
+}
+
+/// Was mit einem Partner geteilt wird, aus Sicht dieses Rahmens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeerMode {
+    /// Fotos, Seiten, Vorlagen, Plan.
+    #[default]
+    All,
+    /// Dieser Rahmen gibt vor, der andere zeigt es.
+    Lead,
+    /// Dieser Rahmen zeigt, was der andere vorgibt.
+    Follow,
+}
+
+impl PeerMode {
+    pub fn is_all(&self) -> bool {
+        *self == PeerMode::All
+    }
+}
+
+/// „Nur das Gezeigte“: ein Stand. Den Inhalt von `doc` kennt nur `eink-app`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shown {
+    /// Ändert sich mit dem Inhalt.
+    pub rev: String,
+    pub doc: Doc,
+    #[serde(default)]
+    pub blobs: Vec<BlobRef>,
+}
+
+/// Ohne Inhalt: Darin stehen Termine.
+impl fmt::Debug for Shown {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Shown").field("rev", &self.rev).finish_non_exhaustive()
+    }
 }
 
 /// Unterlegene Fassung, die der andere nie gesehen hatte.
@@ -172,7 +236,14 @@ pub enum Pairing {
     Waiting { name: String, takes_s: u32, until: jiff::Timestamp },
     /// `theirs` fehlt, wenn der andere es gerade nicht sagen kann. Das ist nicht
     /// dasselbe wie leer: Eine Vorauswahl wäre geraten.
-    Choose { mine: Amount, theirs: Option<Amount>, name: String },
+    Choose {
+        /// Der andere Rahmen, für [`Peers::mirror`].
+        #[serde(default)]
+        id: DeviceId,
+        mine: Amount,
+        theirs: Option<Amount>,
+        name: String,
+    },
     Joining { done: u32, total: u32 },
     Failed { message: crate::Say },
 }
@@ -208,11 +279,58 @@ pub enum PeerError {
     Busy,
     /// Am anderen Rahmen hat niemand „Verbinden erlauben“ gedrückt.
     NotAllowed,
+    /// Wer selbst folgt, gibt nichts weiter und folgt nur einem.
+    Chain,
+    /// Dieser Rahmen folgt dem anderen nicht.
+    NotFollowing,
+    /// Die Adresse liegt nicht im Heimnetz.
+    NotHome,
     Io,
+}
+
+/// Adressen, an denen gekoppelt werden darf: Heimnetz, dieses Gerät und VPN
+/// (auch 100.64.0.0/10). Eine Liste des Erlaubten, alles Unbekannte ist draußen.
+/// Weltweite IPv6-Adressen auch im eigenen WLAN: Man sieht ihnen nicht an, wo sie stehen.
+pub fn home_ip(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_private() || v4.is_loopback() || v4.is_link_local() || (a == 100 && b & 0xc0 == 64)
+        }
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+    }
+}
+
+/// Der Name, unter dem im Heimnetz immer ein Rahmen antwortet. Steht nur hier.
+pub const HOME_NAME: &str = "eink.local";
+
+/// Ein anderer Rahmen im Heimnetz, zum Öffnen im Browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Neighbour {
+    pub name: String,
+    /// `http://192.168.1.20`, immer eine private Adresse.
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Neighbours {
+    pub frames: Vec<Neighbour>,
+    /// Es läuft gerade eine Suche; in ein paar Sekunden steht mehr fest.
+    pub searching: bool,
 }
 
 /// Aufrufe blockieren und gehören nicht in den Web-Faden.
 pub trait Peers: Send + Sync {
+    /// `<Hostname>.local`, wie ihn avahi gerade für diesen Rahmen führt; leer,
+    /// solange das nicht feststeht. Kehrt sofort zurück.
+    fn own_host(&self) -> Option<String> {
+        None
+    }
+    /// Andere Rahmen im Heimnetz aus dem Zwischenspeicher. Kehrt sofort zurück
+    /// und stößt höchstens einmal je Minute eine Suche an.
+    fn neighbours(&self) -> Neighbours {
+        Neighbours::default()
+    }
     /// Öffentliche Auskunft.
     fn hello(&self) -> FrameCard;
     /// `ask`: Partner einmal anfragen, blockiert bis 5 s.
@@ -228,6 +346,8 @@ pub trait Peers: Send + Sync {
     fn allow(&self, on: bool) -> u32;
     /// Neue gemeinsame Schlüssel mit allen Partnern, etwa nach einem neuen Passwort.
     fn renew(&self);
+    /// „Nur zeigen, was der andere zeigt“: umstellen, beenden, wieder folgen.
+    fn mirror(&self, id: &str, wish: MirrorWish) -> Result<(), PeerError>;
     fn unpair(&self, id: &str) -> Result<(), PeerError>;
     fn restore_lost(&self, id: u32) -> Result<(), PeerError>;
     /// Hinweis weggetippt.
@@ -261,6 +381,7 @@ pub enum PairResponse {
 /// Attrappe: ein gekoppelter Farbrahmen, Koppelcode `48271935`.
 #[cfg(feature = "testing")]
 pub struct FakePeers {
+    pub own_host: Option<String>,
     pub calls: std::sync::Mutex<Vec<String>>,
 }
 
@@ -270,7 +391,7 @@ mod fake {
 
     impl Default for FakePeers {
         fn default() -> Self {
-            FakePeers { calls: std::sync::Mutex::new(Vec::new()) }
+            FakePeers { own_host: Some("kueche.local".into()), calls: std::sync::Mutex::new(Vec::new()) }
         }
     }
 
@@ -303,6 +424,13 @@ mod fake {
         fn hello(&self) -> FrameCard {
             Self::card("00000000000000aa", "Küche", PanelMode::Mono)
         }
+        fn own_host(&self) -> Option<String> {
+            self.own_host.clone()
+        }
+        fn neighbours(&self) -> Neighbours {
+            self.note("neighbours".into());
+            Neighbours { frames: vec![Neighbour { name: "Flur".into(), url: "http://192.168.1.21".into() }], searching: true }
+        }
         fn frames(&self, ask: bool) -> Frames {
             self.note(format!("frames {ask}"));
             let at = "2027-03-01T07:59:00Z".parse().unwrap();
@@ -311,6 +439,9 @@ mod fake {
             Frames {
                 me: self.hello(),
                 peers: vec![PeerStatus {
+                    kept: None,
+                    paused: false,
+                    ended: false,
                     card,
                     state: LinkState::Same,
                     last_ok: Some(at),
@@ -318,6 +449,8 @@ mod fake {
                     done: 0,
                     total: 0,
                     showing: Some("Küche".into()),
+                    mode: PeerMode::All,
+                    switching: None,
                 }],
                 lost: vec![Lost {
                     id: 1,
@@ -350,6 +483,7 @@ mod fake {
         fn pair_code(&self, code: &str) -> Result<Pairing, PeerError> {
             match code {
                 "48271935" => Ok(Pairing::Choose {
+                    id: "00000000000000cc".into(),
                     mine: Amount { pages: 2, photos: 3 },
                     theirs: Some(Amount { pages: 5, photos: 40 }),
                     name: "Flur".into(),
@@ -373,6 +507,16 @@ mod fake {
         }
         fn renew(&self) {
             self.note("renew".into());
+        }
+        fn mirror(&self, id: &str, wish: MirrorWish) -> Result<(), PeerError> {
+            self.note(format!("mirror {id} {wish:?}"));
+            match (id, wish) {
+                ("00000000000000bb", MirrorWish::Off) => Err(PeerError::NotFollowing),
+                ("00000000000000bb", _) => Ok(()),
+                ("00000000000000cc", MirrorWish::Lead) => Err(PeerError::Chain),
+                ("00000000000000cc", _) => Err(PeerError::Unreachable),
+                _ => Err(PeerError::NotFound),
+            }
         }
         fn unpair(&self, id: &str) -> Result<(), PeerError> {
             self.note(format!("unpair {id}"));
@@ -403,6 +547,26 @@ mod fake {
             } else {
                 Err(PeerError::Unknown)
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_home_addresses_count_as_home() {
+        let home = |s: &str| home_ip(s.parse().unwrap());
+        for s in ["10.0.0.5", "172.16.0.1", "172.31.255.1", "192.168.1.20", "127.0.0.1", "169.254.3.4", "100.64.0.1", "100.127.9.9",
+            "::1", "fd12:3456::1", "fc00::1", "fe80::1", "::ffff:192.168.1.20"]
+        {
+            assert!(home(s), "{s}");
+        }
+        for s in ["8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.0.1", "100.63.0.1", "100.128.0.1", "0.0.0.0", "224.0.0.251", "255.255.255.255",
+            "2a00:1450::1", "::", "::ffff:8.8.8.8", "::8.8.8.8", "64:ff9b::c0a8:101", "2002:c0a8:101::1", "fec0::1", "ff02::fb"]
+        {
+            assert!(!home(s), "{s}");
         }
     }
 }

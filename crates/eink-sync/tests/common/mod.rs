@@ -54,6 +54,8 @@ pub struct PowerCut;
 /// Was auf der Karte liegt.
 #[derive(Clone, Default)]
 pub struct Disk {
+    pub mirrors: Option<Vec<u8>>,
+    pub mirrored: Option<(String, Shown)>,
     pub docs: BTreeMap<String, Value>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub sync: Option<Vec<u8>>,
@@ -79,6 +81,11 @@ pub struct FakeHost {
     pub marker: Mutex<Option<String>>,
     pub changes: AtomicU32,
     pub full: AtomicBool,
+    pub given: Mutex<Option<Shown>>,
+}
+
+pub fn sha(bytes: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl FakeHost {
@@ -102,7 +109,22 @@ impl FakeHost {
             marker: Mutex::new(None),
             changes: AtomicU32::new(0),
             full: AtomicBool::new(false),
+            given: Mutex::new(None),
         }
+    }
+
+    /// Das steht jetzt am Display.
+    pub fn give(&self, rev: &str, files: &[&[u8]]) {
+        std::fs::create_dir_all(self.dir.join("vor")).unwrap();
+        let blobs = files.iter().map(|f| {
+            std::fs::write(self.dir.join("vor").join(sha(f)), f).unwrap();
+            BlobRef { sha256: sha(f), size: f.len() as u64 }
+        });
+        *self.given.lock().unwrap() = Some(Shown { rev: rev.into(), doc: serde_json::json!({}), blobs: blobs.collect() });
+    }
+
+    pub fn mirror_bytes(&self, like: &[u8]) -> Option<Vec<u8>> {
+        std::fs::read(self.dir.join("nach").join(sha(like))).ok()
     }
 
     pub fn disk(&self) -> std::sync::MutexGuard<'_, Disk> {
@@ -314,6 +336,35 @@ impl Host for FakeHost {
         Vec::new()
     }
     fn wake(&self) {}
+    fn mirror_load(&self) -> Option<Vec<u8>> {
+        self.disk().mirrors.clone()
+    }
+    fn mirror_save(&self, bytes: Option<&[u8]>) -> Result<(), StoreError> {
+        self.write();
+        self.disk().mirrors = bytes.map(<[u8]>::to_vec);
+        Ok(())
+    }
+    fn given(&self) -> Option<Shown> {
+        self.given.lock().unwrap().clone()
+    }
+    fn given_file(&self, sha: &str) -> Option<PathBuf> {
+        Some(self.dir.join("vor").join(sha)).filter(|p| p.exists())
+    }
+    fn mirrored(&self, from: &str) -> Option<String> {
+        self.disk().mirrored.clone().filter(|(f, _)| f == from).map(|(_, s)| s.rev)
+    }
+    fn mirror_has(&self, sha: &str) -> bool {
+        self.dir.join("nach").join(sha).exists()
+    }
+    fn mirror(&self, from: &str, shown: &Shown, files: &[(String, PathBuf)]) -> Result<(), StoreError> {
+        std::fs::create_dir_all(self.dir.join("nach"))?;
+        for (sha, path) in files {
+            std::fs::rename(path, self.dir.join("nach").join(sha))?;
+        }
+        self.disk().mirrored = Some((from.into(), shown.clone()));
+        Ok(())
+    }
+    fn mirror_mode(&self, _: &str, _: PeerMode) {}
 }
 
 /// Ein Gerät: Die Karte überlebt, das Programm startet neu.
@@ -396,6 +447,9 @@ impl Net {
                 mine: false,
                 proto: 1,
                 same_ms: None,
+                wish: None,
+                mode: PeerMode::All,
+                paused: false,
             });
             host.disk().sync = Some(serde_json::to_vec(&f).unwrap());
         }
@@ -458,6 +512,27 @@ impl Net {
         let node = self.node(a)?;
         let id = self.devices[b].host.id.clone();
         self.guard(a, || node.exchange(&id, &mut self.link(a)))
+    }
+
+    /// Eine einzelne Nachricht mit gültigem Schlüssel, an der Oberfläche vorbei.
+    pub fn ask(self: &Arc<Self>, from: usize, to: usize, msg: PeerMsg) -> PeerReply {
+        use eink_sync::crypto::{reply_aad, request_aad};
+        let (me, id) = (&self.devices[from].host.id, &self.devices[to].host.id);
+        let key = [0x11; 32];
+        let (mut run, msg) = (String::new(), serde_json::to_value(msg).unwrap());
+        loop {
+            let first = run.is_empty();
+            let env = serde_json::json!({ "proto": PROTO, "digest": "", "run": run, "msg": msg });
+            let aad = request_aad(me, id);
+            let sealed = seal(&key, &aad, &serde_json::to_vec(&env).unwrap());
+            let back = self.node(to).unwrap().on_message(me, &sealed).unwrap();
+            let plain = open(&key, &reply_aad(id, me, &sealed), &back).unwrap();
+            let r: ReplyEnvelope = serde_json::from_slice(&plain).unwrap();
+            if !first {
+                return r.reply;
+            }
+            run = r.run;
+        }
     }
 
     pub fn index(&self, addr: &str) -> Option<usize> {

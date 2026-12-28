@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, UdpSocket};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -18,9 +18,13 @@ use eink_sync::{Finder, Host, LinkError, Node, PeerLink};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use ureq::config::Config;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
-use crate::engine::{lock, Msg, Shared};
+use crate::engine::{lock, Lead, Msg, Shared};
 use crate::own::Own;
+use crate::spiegel::{pack, Follow, Packed, Sums};
 
 /// So frisch müssen Daten sein, damit sie für beide Rahmen genügen.
 const OWN_FRESH: SignedDuration = SignedDuration::from_secs(30);
@@ -69,7 +73,16 @@ impl Hub {
     }
 }
 
+/// Zum zuletzt gezeigten Bild, siehe [`Shared::shot`].
+#[derive(Default)]
+struct Given {
+    of: u64,
+    packed: Option<Result<Arc<Packed>, &'static str>>,
+    sums: Sums,
+}
+
 struct AppHost {
+    given: Mutex<Given>,
     store: Store,
     clock: Arc<dyn Clock>,
     tx: Sender<Msg>,
@@ -88,7 +101,11 @@ pub struct Sync {
     node: OnceLock<Node>,
     thread: Mutex<Thread>,
     signal: Condvar,
+    /// Am Panel steht etwas Neues, das noch zu melden ist.
+    new_shot: AtomicBool,
     found: Mutex<Vec<String>>,
+    neighbours: Arc<crate::neighbours::Cache>,
+    own_host: Mutex<Option<String>>,
     seed: u64,
 }
 
@@ -119,6 +136,7 @@ impl Sync {
         let set = |name| std::env::var_os(name).is_some_and(|v: std::ffi::OsString| !v.is_empty());
         let host = Arc::new(AppHost {
             id: own_id(&store),
+            given: Mutex::default(),
             over: Mutex::new(Over { over: state.over, set_at: state.over_set_at }),
             hub: Hub { fetcher: Mutex::new(fetcher), recent: Mutex::default(), own },
             own_hass: set("EINK_HASS_URL") && set("EINK_HASS_TOKEN"),
@@ -134,15 +152,35 @@ impl Sync {
             node: OnceLock::new(),
             thread: Mutex::default(),
             signal: Condvar::new(),
+            new_shot: AtomicBool::new(false),
             found: Mutex::default(),
+            neighbours: Arc::default(),
+            own_host: Mutex::default(),
             seed,
         });
         let _ = host.owner.set(Arc::downgrade(&sync));
-        let _ = sync.node.set(Node::new(host));
+        let _ = sync.node.set(Node::new(host.clone()));
+        host.load_mirror(sync.node().leader().as_deref());
+        let me = Arc::downgrade(&sync);
+        let _ = host.shared.on_shot.set(Box::new(move || {
+            if let Some(s) = me.upgrade() {
+                s.shot();
+            }
+        }));
         if sync.node().coupled() {
             sync.wake();
         }
         sync
+    }
+
+    /// Aus dem Faden der Engine: weckt nur, wenn überhaupt jemand gekoppelt ist.
+    fn shot(&self) {
+        self.new_shot.store(true, Ordering::SeqCst);
+        let mut t = lock(&self.thread);
+        if t.running {
+            t.asked = true;
+            self.signal.notify_all();
+        }
     }
 
     fn own(&self) -> &Own {
@@ -187,6 +225,9 @@ impl Sync {
                 return;
             }
             lock(&self.thread).asked = false;
+            if self.new_shot.swap(false, Ordering::SeqCst) {
+                self.node().given_changed();
+            }
             let sleep = self.node().work(&mut link, &mut finder);
             self.follow_seed();
             let mut t = lock(&self.thread);
@@ -230,6 +271,11 @@ impl Sync {
         }
     }
 
+    /// Siehe [`Peers::own_host`].
+    pub fn set_own_host(&self, name: Option<String>) {
+        *lock(&self.own_host) = name;
+    }
+
     pub fn changed(&self) {
         self.node().local_change(false);
     }
@@ -254,6 +300,39 @@ impl Sync {
 }
 
 impl AppHost {
+    fn packed(&self) -> Option<Result<Arc<Packed>, &'static str>> {
+        let (n, shot) = lock(&self.shared.shot).clone()?;
+        let mut g = lock(&self.given);
+        if g.of != n || g.packed.is_none() {
+            let name = self.card().name;
+            let made = pack(&self.store, &mut g.sums, &shot, &name, self.clock.now()).map(Arc::new);
+            if let Err(why) = &made {
+                log::info!("Bild wird nicht weitergegeben: {why}");
+            }
+            (g.of, g.packed) = (n, Some(made));
+        }
+        g.packed.clone()
+    }
+
+    /// Nach dem Start: `leader` ist, wem laut Kopplung gefolgt wird. Ein Stand
+    /// von jemand anderem ist nur noch das letzte Bild.
+    fn load_mirror(&self, leader: Option<&str>) {
+        let Some(m) = self.store.mirrored() else { return };
+        let ended = if leader == Some(m.from.as_str()) { None } else { Some(m.ended.unwrap_or(Ended { at: self.clock.now(), own: None })) };
+        self.store.end_mirrored(ended);
+        self.lead(&mut lock(&self.shared.follow));
+    }
+
+    /// Der gespeicherte Stand gilt ab jetzt für die Engine. Wer ihn auf der Karte
+    /// ändert, hält dabei `follow`: Die Engine räumt ihn sonst gerade weg.
+    fn lead(&self, follow: &mut Option<Lead>) {
+        let Some(m) = self.store.mirrored() else { return };
+        let ended = m.ended.clone();
+        let Some(stand) = Follow::read(&self.store, m) else { return };
+        *follow = Some(Lead { stand: Arc::new(stand), heard: self.clock.now(), ended });
+        let _ = self.tx.send(Msg::Mirror);
+    }
+
     /// Reihenfolge am Kanal und im Spiegel ist dieselbe.
     fn set_over(&self, new: Over, manual: bool) {
         let mut over = lock(&self.over);
@@ -345,7 +424,11 @@ impl Host for AppHost {
 
     // "Ein Foto" und "Datum" gehen so an den Partner; dessen Oberfläche übersetzt sie beim Lesen.
     fn showing(&self) -> Option<String> {
-        let page = lock(&self.shared.view).status.shown.as_ref()?.page.clone();
+        let status = lock(&self.shared.view).status.clone();
+        if let Some(f) = status.following {
+            return Some(if f.title.is_empty() { "Ein Foto".into() } else { f.title });
+        }
+        let page = status.shown?.page;
         Some(match page {
             Target::Design(id) => self.store.design(&id).ok()?.name.clone(),
             Target::Photo(name) => {
@@ -530,6 +613,74 @@ impl Host for AppHost {
         out
     }
 
+    fn mirror_load(&self) -> Option<Vec<u8>> {
+        self.store.mirror_file()
+    }
+
+    fn mirror_save(&self, bytes: Option<&[u8]>) -> Result<(), StoreError> {
+        self.store.set_mirror_file(bytes)
+    }
+
+    fn given(&self) -> Option<Shown> {
+        self.packed()?.ok().map(|p| p.shown.clone())
+    }
+
+    fn given_file(&self, sha: &str) -> Option<PathBuf> {
+        self.packed()?.ok()?.files.get(sha).cloned()
+    }
+
+    fn kept(&self) -> Option<String> {
+        self.packed()?.err().map(String::from)
+    }
+
+    fn heard(&self, from: &str) {
+        let now = self.clock.now();
+        let mut follow = lock(&self.shared.follow);
+        let Some(lead) = follow.as_mut().filter(|l| l.stand.from == from) else { return };
+        let was = std::mem::replace(&mut lead.heard, now);
+        drop(follow);
+        // Nach langer Funkstille lief hier der eigene Plan.
+        if now.duration_since(was) >= SignedDuration::from_hours(24) {
+            let _ = self.tx.send(Msg::Mirror);
+        }
+    }
+
+    fn mirrored(&self, from: &str) -> Option<String> {
+        self.store.mirrored().filter(|m| m.from == from && m.ended.is_none()).map(|m| m.shown.rev)
+    }
+
+    fn mirror_has(&self, sha: &str) -> bool {
+        self.store.mirror_path(sha).is_some()
+    }
+
+    fn mirror(&self, from: &str, shown: &Shown, files: &[(String, PathBuf)]) -> Result<(), StoreError> {
+        // Dieselbe Prüfung wie beim Hochladen. `doc.fonts`: Name der Schrift zu
+        // Prüfsumme; was hier nicht steht, wird nie als Schrift benutzt.
+        for sha in shown.doc["fonts"].as_object().into_iter().flatten().filter_map(|(_, s)| s.as_str()) {
+            let new = files.iter().find(|(s, _)| s == sha).map(|(_, p)| p.clone());
+            let path = new.or_else(|| self.store.mirror_path(sha)).ok_or(StoreError::NotFound)?;
+            if eink_render::check_font(Arc::new(std::fs::read(path)?)).is_err() {
+                return Err(StoreError::BadName);
+            }
+        }
+        let mut follow = lock(&self.shared.follow);
+        self.store.set_mirrored(&Mirrored { from: from.into(), at: self.clock.now(), shown: shown.clone(), ended: None }, files)?;
+        self.lead(&mut follow);
+        Ok(())
+    }
+
+    fn mirror_mode(&self, id: &str, mode: PeerMode) {
+        // Läuft auch, während der Knoten gesperrt ist: nie zurück in `Node`.
+        let mut follow = lock(&self.shared.follow);
+        let Some(m) = self.store.mirrored().filter(|m| m.from == id) else { return };
+        if (mode == PeerMode::Follow) == m.ended.is_none() {
+            return;
+        }
+        // Beendet bleibt das letzte Bild, bis die Engine ein eigenes zeigt.
+        self.store.end_mirrored((mode != PeerMode::Follow).then(|| Ended { at: self.clock.now(), own: None }));
+        self.lead(&mut follow);
+    }
+
     fn wake(&self) {
         if let Some(s) = self.owner.get().and_then(Weak::upgrade) {
             s.wake();
@@ -562,21 +713,39 @@ impl Peers for Sync {
         cards
     }
 
+    fn own_host(&self) -> Option<String> {
+        lock(&self.own_host).clone()
+    }
+
+    fn neighbours(&self) -> Neighbours {
+        if self.own().offline() {
+            return Neighbours::default();
+        }
+        let me = self.host.id.clone();
+        self.neighbours.ask(self.host.clock.mono(), move || {
+            crate::neighbours::look(&me, &mut Network, &mut HttpLink::home())
+        })
+    }
+
     fn pair(&self, addr: &str) -> Result<Pairing, PeerError> {
         let typed = !lock(&self.found).iter().any(|a| a == addr);
-        self.node().pair(addr, typed, &mut HttpLink::new())
+        let mut link = HttpLink::home();
+        self.node().pair(addr, typed, &mut link).map_err(|e| match e {
+            PeerError::Unreachable if link.refused() => PeerError::NotHome,
+            e => e,
+        })
     }
 
     fn pair_code(&self, code: &str) -> Result<Pairing, PeerError> {
-        self.node().pair_code(code, &mut HttpLink::new())
+        self.node().pair_code(code, &mut HttpLink::home())
     }
 
     fn pair_keep(&self, keep: Keep) -> Result<Pairing, PeerError> {
-        self.node().pair_keep(keep, &mut HttpLink::new())
+        self.node().pair_keep(keep, &mut HttpLink::home())
     }
 
     fn pair_cancel(&self) {
-        self.node().pair_cancel(&mut HttpLink::new());
+        self.node().pair_cancel(&mut HttpLink::home());
     }
 
     fn allow(&self, on: bool) -> u32 {
@@ -585,6 +754,15 @@ impl Peers for Sync {
 
     fn renew(&self) {
         self.node().renew();
+    }
+
+    fn mirror(&self, id: &str, wish: MirrorWish) -> Result<(), PeerError> {
+        let paused = self.node().frames().peers.iter().any(|p| p.card.id == id && p.paused);
+        match wish {
+            MirrorWish::Off => self.node().set_paused(id, true),
+            MirrorWish::Follow if paused => self.node().set_paused(id, false),
+            _ => self.node().set_mirror(id, wish == MirrorWish::Follow, &mut HttpLink::new()),
+        }
     }
 
     fn unpair(&self, id: &str) -> Result<(), PeerError> {
@@ -668,19 +846,48 @@ fn size(dir: &Path, depth: u32) -> u64 {
 }
 
 /// HTTP zu einem anderen Rahmen, ohne TLS: Der Umschlag schützt den Inhalt.
-struct HttpLink(ureq::Agent);
+struct HttpLink(ureq::Agent, Arc<AtomicBool>);
+
+/// Lässt beim Koppeln nur Adressen im Heimnetz übrig. Geprüft wird, was gleich
+/// benutzt wird: Ein Name kann beim nächsten Nachschlagen woanders hinzeigen.
+#[derive(Debug)]
+struct AtHome<R>(R, Arc<AtomicBool>);
+
+impl<R: Resolver> Resolver for AtHome<R> {
+    fn resolve(&self, uri: &ureq::http::Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let found = self.0.resolve(uri, config, timeout)?;
+        // Die Fritz!Box nennt zu einem Namen beides, privat und weltweit.
+        let mut home = self.0.empty();
+        found.iter().filter(|a| peer::home_ip(a.ip())).for_each(|a| home.push(*a));
+        self.1.store(home.is_empty(), Ordering::SeqCst);
+        if home.is_empty() { Err(ureq::Error::HostNotFound) } else { Ok(home) }
+    }
+}
 
 impl HttpLink {
+    fn config() -> Config {
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .proxy(None)
+            .build()
+    }
+
     fn new() -> Self {
-        HttpLink(
-            ureq::Agent::config_builder()
-                .timeout_connect(Some(Duration::from_secs(5)))
-                .max_redirects(0)
-                .http_status_as_error(false)
-                .proxy(None)
-                .build()
-                .new_agent(),
-        )
+        HttpLink(Self::config().new_agent(), Arc::default())
+    }
+
+    /// Zum Koppeln.
+    fn home() -> Self {
+        let refused = Arc::new(AtomicBool::new(false));
+        let guard = AtHome(DefaultResolver::default(), refused.clone());
+        HttpLink(ureq::Agent::with_parts(Self::config(), DefaultConnector::default(), guard), refused)
+    }
+
+    /// Die letzte Adresse lag nicht im Heimnetz.
+    fn refused(&self) -> bool {
+        self.1.load(Ordering::SeqCst)
     }
 
     fn read(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Vec<u8>, LinkError> {
@@ -845,6 +1052,84 @@ mod own_hotspot {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Echte Namensauflösung und echte Verbindung, nur ohne Internet.
+    #[test]
+    fn pairing_stays_in_the_home_network() {
+        #[derive(Debug)]
+        struct Fixed(Vec<SocketAddr>);
+        impl Resolver for Fixed {
+            fn resolve(&self, _: &ureq::http::Uri, _: &Config, _: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+                let mut out = self.empty();
+                self.0.iter().for_each(|a| out.push(*a));
+                Ok(out)
+            }
+        }
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let at = |ip: &str| SocketAddr::new(ip.parse().unwrap(), port);
+        let try_name = |found: Vec<SocketAddr>| {
+            let refused = Arc::new(AtomicBool::new(false));
+            let agent = ureq::Agent::with_parts(HttpLink::config(), DefaultConnector::default(), AtHome(Fixed(found), refused.clone()));
+            let mut link = HttpLink(agent, refused);
+            let r = link.post(&format!("rahmen.example:{port}"), "/api/peer/pair", None, b"{}", Duration::from_millis(300));
+            assert!(r.is_err());
+            link.refused()
+        };
+        assert!(try_name(vec![at("203.0.113.9")]), "Name zeigt ins Internet");
+        assert!(try_name(vec![at("2001:db8::9")]));
+        assert!(!try_name(vec![at("203.0.113.9"), at("127.0.0.1")]), "die private Adresse bleibt");
+        server.set_nonblocking(true).unwrap();
+        assert!(server.accept().is_ok(), "nur dorthin wurde verbunden");
+
+        let mut link = HttpLink::home();
+        for a in ["203.0.113.9:80", "[2001:db8::9]:80", "[::ffff:8.8.8.8]:80"] {
+            assert!(link.post(a, "/api/peer/pair", None, b"{}", Duration::from_millis(300)).is_err() && link.refused(), "{a}");
+        }
+        for a in [format!("127.0.0.1:{port}"), format!("localhost:{port}")] {
+            let _ = link.post(&a, "/api/peer/pair", None, b"{}", Duration::from_millis(300));
+            assert!(!link.refused(), "{a}");
+        }
+    }
+
+    /// Beenden, wieder folgen und trennen, wie `Node` es ruft.
+    #[test]
+    fn the_end_keeps_the_last_picture_and_a_new_start_takes_it_back() {
+        struct Nobody;
+        impl Fetcher for Nobody {
+            fn fetch(&mut self, _: &SourceKey, _: Timestamp) -> Result<SourceData, FetchError> {
+                Err(FetchError::Offline)
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("eink-peers-ende-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).unwrap();
+        let clock: Arc<dyn Clock> = Arc::new(eink_core::testing::FakeClock::at("2027-03-01T10:00:00+01:00"));
+        let shared = crate::engine::Core::new(store.clone(), clock.clone(), 0).shared();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let sync = Sync::new(store, clock, tx, shared, Box::new(Nobody), 80, 0, Own::never());
+        let (a, b) = ("00000000000000aa", "00000000000000bb");
+        let host = &sync.host;
+        let state = || (host.store.mirrored().map(|m| m.ended.is_some()), lock(&host.shared.follow).as_ref().map(|l| l.ended.is_some()));
+        let doc = json!({ "v": 1, "name": "Flur", "title": "", "page": "builtin", "tz": "UTC", "hand": false });
+        assert_eq!(host.mirror(a, &Shown { rev: "1".into(), doc, blobs: vec![] }, &[]), Ok(()));
+        assert_eq!(state().0, Some(false));
+        let known = state().1.is_some();
+        host.mirror_mode(b, PeerMode::All);
+        assert_eq!(state().0, Some(false), "ein anderer Partner zählt nicht");
+        host.mirror_mode(a, PeerMode::All);
+        let first = host.store.mirrored().unwrap().ended;
+        assert_eq!(state(), (Some(true), known.then_some(true)));
+        assert_eq!(host.mirrored(a), None, "beim nächsten Mal neu holen");
+        host.mirror_mode(a, PeerMode::All);
+        assert_eq!(host.store.mirrored().unwrap().ended, first, "der Tag beginnt nicht neu");
+        host.mirror_mode(a, PeerMode::Follow);
+        assert_eq!(state(), (Some(false), known.then_some(false)));
+        // Kopplung weg, aber das Ende nicht mehr vermerkt: der Start holt es nach.
+        host.load_mirror(None);
+        assert_eq!(state().0, Some(true));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Eine Schrift vom Partner durchläuft dieselbe Prüfung wie eine hochgeladene.
     #[test]
     fn a_broken_font_from_a_partner_is_not_kept() {
@@ -867,6 +1152,16 @@ mod own_hotspot {
         let put = Put { key: "font/a.ttf".into(), doc: Some(doc), blob: Some(blob.clone()), was: None, keep: false };
         assert!(matches!(sync.host.apply(&[put])[..], [Err(StoreError::BadName)]));
         assert!(blob.exists(), "nicht abgelegt");
+
+        // Ebenso bei „Nur das Gezeigte“, auch wenn die Datei als Bild schon da ist.
+        let sha = "ab".repeat(32);
+        let stand = |doc| Shown { rev: "1".into(), doc, blobs: vec![BlobRef { sha256: sha.clone(), size: 10 }] };
+        let files = [(sha.clone(), blob.clone())];
+        let font = || stand(json!({ "fonts": { "a.ttf": sha } }));
+        assert_eq!(sync.host.mirror("00000000000000aa", &font(), &files), Err(StoreError::BadName));
+        assert!(sync.host.store.mirrored().is_none() && blob.exists());
+        assert_eq!(sync.host.mirror("00000000000000aa", &stand(json!({})), &files), Ok(()));
+        assert_eq!(sync.host.mirror("00000000000000aa", &font(), &[]), Err(StoreError::BadName));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

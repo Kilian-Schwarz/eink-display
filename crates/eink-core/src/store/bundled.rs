@@ -57,6 +57,11 @@ pub fn is_bundled(name: &str) -> bool {
     PICTURES.iter().any(|p| p.name == name)
 }
 
+/// Auch dann da, wenn das Bild hier gelöscht wurde.
+pub fn bundled_bytes(name: &str) -> Option<&'static [u8]> {
+    PICTURES.iter().find(|p| p.name == name).map(|p| p.bytes)
+}
+
 impl Store {
     fn bundled_state(&self) -> Option<String> {
         self.0.photos.get().extra.get(STATE).and_then(|v| v.as_str()).map(str::to_owned)

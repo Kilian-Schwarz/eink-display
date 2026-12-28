@@ -2,104 +2,163 @@
 
 [English](help.md) · Deutsch
 
-- [Einstecken und einrichten](#einstecken-und-einrichten)
+- [Einrichten](#einrichten)
 - [Passwort vergessen](#passwort-vergessen)
-- [Umzug, neuer Router, anderes WLAN](#umzug-neuer-router-anderes-wlan)
-- [Alles auf Anfang](#alles-auf-anfang)
-- [Leeres oder altes Bild](#leeres-oder-altes-bild)
-- [Stecker, Flackern, Pflege](#stecker-flackern-pflege)
+- [Adresse vergessen](#adresse-vergessen)
+- [Anderes WLAN](#anderes-wlan)
+- [Bild ändert sich nicht](#bild-ändert-sich-nicht)
+- [Fotos schicken](#fotos-schicken)
 
-## Einstecken und einrichten
+<!-- nur-github -->
+Du baust Rahmen selbst? Dafür gibt es die [Bauanleitung](guide.de.md).
+<!-- /nur-github -->
 
-**1. Einstecken.** Beim ersten Mal dauert es ein paar Minuten. Dann zeigt das Display zwei QR-Codes, also zwei Quadrate mit Punktmuster.
+## Einrichten
 
-<img src="images/help/einstecken.svg" width="320" alt="Rahmen mit zwei QR-Codes, der Stecker steckt in der Steckdose">
+Du brauchst dein Handy und dein WLAN-Passwort. Es steht meist auf einem Aufkleber am Router, hinten oder unten. Der Router ist das Kästchen, von dem dein Internet kommt.
 
-**2. Linken Code scannen.** Öffne die Kamera am Handy, halte sie auf den linken Code und tippe auf die Meldung, die erscheint. Dein Handy ist jetzt mit dem Rahmen verbunden statt mit deinem WLAN. Warnt es vor „kein Internet“, bleib trotzdem verbunden.
+<img src="images/help/router.svg" width="320" alt="Ein Router von hinten. Auf dem Aufkleber stehen WLAN-Name und Passwort">
 
-<img src="images/help/scannen.svg" width="320" alt="Ein Handy scannt den linken der beiden QR-Codes">
+### 1. Strom anschließen
 
-**3. Fragen beantworten.** Meist öffnet sich von selbst eine Seite. Wenn nicht, scanne den rechten Code. Du wirst nach zwei Passwörtern gefragt:
+Steck den Rahmen ein und warte etwa 5 Minuten. Auf dem Display steht dann „Rahmen mit dem WLAN verbinden“ mit einem QR-Code. Das ist ein Quadrat mit Punktmuster.
 
-- Das **WLAN-Passwort** gehört zu deinem Internet. Es steht oft auf der Rückseite des Routers.
-- Das **Passwort für den Rahmen** denkst du dir selbst aus, mindestens 8 Zeichen. Schreib es auf.
+<img src="images/help/einstecken.svg" width="320" alt="Rahmen mit einem QR-Code, der Stecker steckt in der Steckdose">
 
-<img src="images/help/eingeben.svg" width="320" alt="Am Handy das WLAN auswählen, das Passwort eintippen und auf einen Zettel schreiben">
+War der Code schon vorher zu sehen? Warte trotzdem. Er funktioniert erst, wenn der Rahmen eine Weile Strom hat.
 
-Tippst du am Ende auf „Jetzt verbinden“, verliert dein Handy die Verbindung zum Rahmen. Das muss so sein.
+### 2. Code scannen
 
-**4. Fotos hochladen.** Nach ein bis zwei Minuten steht „Verbunden“ auf dem Display, mit einem neuen QR-Code. Verbinde dein Handy wieder mit deinem WLAN, scanne den Code und melde dich mit dem Passwort des Rahmens an.
+Öffne die Kamera am Handy und halte sie auf den Code. Tippe auf „Verbinden“. Dein Handy ist jetzt mit dem Rahmen verbunden. Meldet es „kein Internet“, ist das richtig. Bleib verbunden.
 
-<img src="images/help/verbunden.svg" width="320" alt="Der Rahmen zeigt einen Haken und einen QR-Code, daneben ein Handy mit Fotos">
+<img src="images/help/scannen.svg" width="320" alt="Ein Handy scannt den QR-Code auf dem Rahmen">
 
-Erscheinen stattdessen wieder zwei Codes, war meistens das WLAN-Passwort falsch. Oben auf dem Display steht der Grund. Fang noch einmal bei Schritt 2 an.
+Am Handy geht eine Seite auf. Wenn nicht, öffne den Browser, also Safari oder Chrome. Tippe oben diese Zahlen ein: `10.42.0.1`
 
-Dein WLAN fehlt in der Liste? Ältere Rahmen können nur WLAN mit 2,4 GHz. Das schaltest du am Router ein.
+### 3. WLAN verbinden
+
+<img src="images/help/eingeben.svg" width="320" alt="Am Handy das WLAN auswählen, das Passwort eintippen und das Passwort für den Rahmen auf einen Zettel schreiben">
+
+- **„Welches ist dein WLAN?“** Tippe es in der Liste an.
+- **„WLAN-Passwort eingeben“:** Tippe das Passwort vom Router ab und dann auf „Weiter“.
+- **„Passwort für den Rahmen“:** Denk dir ein neues aus, mindestens 8 Zeichen. Schreib es auf und tippe auf „Verbinden“.
+
+Schau jetzt auf den Rahmen. Dein Handy verliert die Verbindung zu ihm, das ist richtig so. Nach ein bis zwei Minuten steht „Verbunden“ auf dem Display.
+
+### Danach
+
+Verbinde dein Handy wieder mit deinem WLAN und scanne den neuen Code. Du bist dann gleich angemeldet. Der Code steht 10 Minuten da und gilt nur einmal.
+
+Der Rahmen fragt einmal nach deiner Postleitzahl oder deinem Ort, damit das Wetter stimmt. Du kannst auch „Später“ antippen.
+
+Tippe dann auf „Fotos hinzufügen“ und auf „Aus der Galerie“. Such deine Fotos aus. Fertig!
+
+### Wenn der erste Code wiederkommt
+
+Dann stimmte meist das WLAN-Passwort nicht. Der Grund steht oben auf dem Display. Scanne den Code noch einmal und gib nur das WLAN-Passwort neu ein. Das Passwort des Rahmens bleibt.
+
+Fehlt dein WLAN in der Liste? Stell den Rahmen näher an den Router. Tippe auf „Mein WLAN fehlt“ und dann auf „Neu suchen“. Hilft das nicht, frag die Person, von der du den Rahmen hast.
 
 ## Passwort vergessen
 
-Du brauchst nur den Stecker und eine Uhr. Fotos und Seiten bleiben.
+Du brauchst nur den Stecker und eine Uhr. Deine Fotos bleiben.
 
-<img src="images/help/dreimal.svg" width="640" alt="Dreimal: Stecker ziehen, einstecken, 2 Minuten warten. Dann steht eine sechsstellige Zahl auf dem Display">
+<img src="images/help/dreimal.svg" width="640" alt="Dreimal: Stecker ziehen, einstecken, 2 Minuten warten. Dann zeigt das Display einen QR-Code und eine sechsstellige Zahl">
 
-1. Stecker ziehen, wieder einstecken, 2 Minuten warten. Das dreimal hintereinander. Beim dritten Mal bleibt der Stecker drin. Auf die Sekunde kommt es nicht an, alles zwischen anderthalb und vier Minuten zählt.
-2. Das Display zeigt eine Zahl mit sechs Ziffern und zwei QR-Codes. Scanne den linken.
-3. Geht von selbst eine Seite auf, schließe sie. Fragt das iPhone dabei nach, wähle „Ohne Internet verwenden“.
-4. Öffne den Browser, also Safari oder Chrome, und tippe oben in die Adresszeile: `http://10.42.0.1/login`
-5. Tippe auf „Passwort vergessen?“, gib die Zahl ein und lege ein neues Passwort fest.
+1. Zieh den Stecker, steck ihn wieder ein und warte 2 Minuten.
+2. Mach das noch zweimal. Beim dritten Mal bleibt der Stecker drin.
+3. Auf dem Display steht jetzt „Passwort vergessen?“. Scanne den Code mit der Handykamera.
+4. Tippe auf dem Handy auf „Verbinden“. Eine Seite geht auf.
+5. Gib die Zahl vom Display ein und denk dir ein neues Passwort aus.
+6. Tippe auf „Neues Passwort speichern“.
 
-Die Zahl gilt 15 Minuten, und du hast fünf Versuche. Kommt keine Zahl oder ist die Zeit um, fang von vorn an. Danach geht der Rahmen von selbst zurück in dein WLAN, spätestens nach etwa einer halben Stunde. Alle anderen Handys müssen sich neu anmelden.
+Auf die Sekunde kommt es nicht an. Die Zahl gilt 15 Minuten. War die Zeit zu knapp, fang von vorn an.
 
-Das Display ist kaputt? Dann geht es über die Speicherkarte: [Anleitung](guide.de.md#das-display-ist-kaputt).
+Es geht keine Seite auf? Öffne den Browser, also Safari oder Chrome. Tippe oben diese Zahlen ein: `10.42.0.1`
 
-## Umzug, neuer Router, anderes WLAN
+Danach geht der Rahmen von selbst zurück in dein WLAN. Das dauert höchstens eine halbe Stunde. Alle anderen Handys müssen sich neu anmelden.
+
+## Adresse vergessen
+
+Du willst auf die Seite deines Rahmens und weißt nicht mehr, wo sie ist? Zu Hause geht das so:
+
+1. Verbinde dein Handy mit deinem WLAN.
+2. Öffne den Browser, also Safari oder Chrome. Tippe oben ein: `eink.local`
+
+Kommt nur eine Suche, tippe `http://eink.local` ein.
+
+**Du hast mehrere Rahmen?** Es öffnet sich einer davon. Unter der Anmeldung steht „Andere Rahmen in deinem Netz“. Tippe beim richtigen auf „Öffnen“.
+
+**Du nutzt „Von unterwegs“?** Dann kannst du auch `eink.mysvc.de` öffnen. Bist du zu Hause, steht unter dem Anmelden „In deinem Netz gefunden“. Tippe dort auf „Öffnen“.
+
+## Anderes WLAN
+
+Du bist umgezogen oder hast einen neuen Router? Das Passwort des Rahmens bleibt, deine Fotos auch.
 
 <img src="images/help/neueswlan.svg" width="320" alt="Von einem Haus mit WLAN zum nächsten">
 
-**Das alte WLAN gibt es nicht mehr:** Steck den Rahmen ein und warte etwa 10 Minuten. Er sucht erst sein altes WLAN, dann zeigt er wieder zwei QR-Codes. Weiter bei [Schritt 2](#einstecken-und-einrichten). Das Passwort des Rahmens bleibt.
+**Das alte WLAN gibt es nicht mehr:** Steck den Rahmen ein und warte etwa 10 Minuten. Er zeigt dann wieder den Code vom ersten Tag. Mach bei [Einrichten](#einrichten) mit Schritt 2 weiter. Du wählst nur das neue WLAN aus und gibst sein Passwort ein.
 
-**Das alte WLAN läuft noch:** Öffne die Seite des Rahmens, tippe auf „Gerät“, „WLAN“ und „WLAN wechseln“. Danach zeigt das Display die zwei Codes.
+**Das alte WLAN läuft noch:** Öffne die Seite des Rahmens. Tippe auf „Gerät“, dann „WLAN“, dann „WLAN wechseln“. Danach zeigt das Display wieder den Code zum Einrichten.
 
-**Du kommst nicht mehr auf die Seite, oder die Adresse ist weg:** Dreimal ein- und ausstecken wie unter [Passwort vergessen](#passwort-vergessen). Sobald die zwei QR-Codes da sind, mach bei [Schritt 2](#einstecken-und-einrichten) weiter und wähle dein WLAN. Am Ende steht die Adresse auf dem Display.
+**Du kommst nicht auf die Seite des Rahmens:** Zieh dreimal den Stecker wie bei [Passwort vergessen](#passwort-vergessen) und scanne den Code. Tippe am Handy auf „Nur das WLAN ändern“.
 
-## Alles auf Anfang
+## Bild ändert sich nicht
 
-Zum Beispiel, wenn du den Rahmen verschenkst. Seiten, Plan, WLAN-Zugang und Passwort werden gelöscht. Zurückholen lässt sich davon nichts.
-
-1. Öffne die Seite des Rahmens und tippe unten auf „Gerät“.
-2. Tippe auf „Zurücksetzen“ und dann auf „Rahmen zurücksetzen“.
-3. Sollen auch die Fotos weg, nimm den Haken bei „Meine Fotos behalten“ heraus.
-4. Setz den Haken darunter und tippe auf „Jetzt zurücksetzen“.
-
-Nach ein paar Minuten zeigt das Display wieder zwei QR-Codes wie am ersten Tag. Hast du das Passwort vergessen, leg zuerst [ein neues fest](#passwort-vergessen).
-
-## Leeres oder altes Bild
+Das Bild bleibt auch ohne Strom stehen. Ein Bild heißt also nicht, dass der Rahmen läuft.
 
 <img src="images/help/ohnestrom.svg" width="320" alt="Der Stecker ist gezogen, das Bild steht noch auf dem Rahmen">
 
-Das Bild bleibt auch ohne Strom stehen. Ein Bild auf dem Display heißt also nicht, dass der Rahmen läuft.
-
 1. Sitzt der Stecker, und hat die Steckdose Strom?
-2. Stecker ziehen, 10 Sekunden warten, wieder einstecken, 5 Minuten warten.
-3. Ist das Display beim ersten Start nach 15 Minuten noch leer, nimm ein anderes Netzteil. Darauf muss mindestens 1,2 A stehen.
-4. Immer noch leer? Dann muss die Speicherkarte neu beschrieben werden: [Anleitung](guide.de.md#am-computer). Frag am besten den, der den Rahmen gebaut hat.
+2. Zieh den Stecker, warte 10 Sekunden und steck ihn wieder ein. Warte dann 5 Minuten.
+3. Nimm das Netzteil, das beim Rahmen dabei war. Andere sind oft zu schwach.
 
-Steht „WLAN nicht erreichbar“ oben auf dem Display, schau nach dem Router. Sobald er wieder läuft, verbindet sich der Rahmen von selbst. Nachts wechselt das Bild nicht, wenn unter „Gerät“ eine Ruhezeit eingestellt ist.
+**Oben steht „WLAN nicht erreichbar“:** Schau nach dem Router. Läuft er wieder, verbindet sich der Rahmen von selbst.
 
-## Stecker, Flackern, Pflege
+**Nachts ändert sich nichts:** Dann ist wohl eine Ruhezeit eingestellt. Du findest sie unter „Gerät“.
+
+**Das Display bleibt länger als 15 Minuten leer:** Frag die Person, von der du den Rahmen hast. Öffne ihn nicht selbst.
+
+## Fotos schicken
+
+**Zu Hause:** Dein Handy muss im selben WLAN sein wie der Rahmen.
+
+<img src="images/help/verbunden.svg" width="320" alt="Der Rahmen zeigt einen Haken und einen QR-Code, daneben ein Handy mit Fotos">
+
+1. Öffne die Seite des Rahmens. Du weißt nicht, wie? Sieh bei [Adresse vergessen](#adresse-vergessen) nach.
+2. Melde dich mit dem Passwort des Rahmens an.
+3. Tippe auf „Fotos hinzufügen“, dann auf „Aus der Galerie“.
+4. Such deine Fotos aus. Du kannst viele auf einmal nehmen.
+
+Speichere die Seite gleich als Lesezeichen. Dann findest du sie wieder.
+
+**Von unterwegs:** Das geht erst, wenn du es zu Hause einschaltest. Tippe auf „Gerät“ und dann auf „Von unterwegs nutzen“. Folge den Schritten dort.
+
+## Stecker und Pflege
 
 <img src="images/help/pflege.svg" width="440" alt="Keine Sonne, keine Nässe, nicht auf das Display drücken">
 
-**Darf ich den Stecker ziehen?** Ja. Warte nach Änderungen 5 Minuten, damit alles gespeichert ist. Nicht ziehen, während ein Update läuft; das passiert meist nachts.
-
 **Das Bild flackert.** Beim Wechsel ist das normal. Schwarz-weiße Displays brauchen ein paar Sekunden, farbige rund 20.
 
-**Pflege.** Halte direkte Sonne und Nässe fern und drück nicht auf das Display. Ausgelegt ist es für 0 bis 50 °C, also nicht für draußen im Winter.
+**Darfst du den Stecker ziehen?** Ja. Warte nach Änderungen 5 Minuten, damit alles gespeichert ist. Läuft gerade ein Update, lass ihn drin.
 
+**Was schadet dem Display?** Pralle Sonne, Nässe, Frost und Druck.
+
+## Weitergeben
+
+Gibst du den Rahmen weiter, lösch vorher deine Daten. Seiten, Plan, WLAN und Passwort sind danach endgültig weg.
+
+1. Öffne die Seite des Rahmens und tippe auf „Gerät“.
+2. Tippe auf „Zurücksetzen“ und dann auf „Rahmen zurücksetzen“.
+3. Sollen auch die Fotos weg? Dann nimm den Haken bei „Meine Fotos behalten“ heraus.
+4. Setz den Haken darunter und tippe auf „Jetzt zurücksetzen“.
+
+Nach ein paar Minuten zeigt das Display wieder den Code zum Einrichten.
+
+<!-- nur-github -->
 ---
 
-Den Zettel zum Nachdrucken gibt es [auf Deutsch](print/beipackzettel-a4.pdf) und [auf Englisch](print/leaflet-a4.pdf): beidseitig drucken, über die lange Kante wenden, Größe 100 %, dann an den Marken schneiden. Ein Blatt ergibt vier Zettel.
+Zettel zum Nachdrucken: [deutsch](print/beipackzettel-a4.pdf) und [englisch](print/leaflet-a4.pdf). Beidseitig drucken, über die kurze Kante wenden, Größe 100 %, in der Mitte durchschneiden.
 
-Der Rahmen ist ein privates Bastelprojekt. Einrichten, Zurücksetzen und der Weg mit dem Stecker sind bisher nur am Computer durchgespielt, noch nicht an einem fertigen Rahmen. Läuft es bei dir anders als hier beschrieben, [schreib uns das bitte](https://github.com/Kilian-Schwarz/eink-display/issues).
-
-Mehr Einzelheiten stehen in der [ausführlichen Anleitung](guide.de.md).
+Der Rahmen ist ein privates Bastelprojekt. Das Einrichten ist in dieser kurzen Form noch an keinem echten Rahmen geprüft. Der Weg mit dreimal Stecker und das Zurücksetzen sind ebenfalls nur am Computer durchgespielt. Läuft es bei dir anders als hier beschrieben, [schreib uns das bitte](https://github.com/Kilian-Schwarz/eink-display/issues).
+<!-- /nur-github -->

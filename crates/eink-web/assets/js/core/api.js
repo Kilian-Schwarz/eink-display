@@ -2,6 +2,7 @@
 // Es gibt bewusst kein "ok"-Feld zum Vergessen: Wer nach await weiterläuft, hat Erfolg.
 
 import { at, far, remote, STATES } from './basis.js';
+import { direct } from './direkt.js';
 import { check, checkError } from './shape.js';
 import { t, tn } from './sprache.js';
 
@@ -83,6 +84,8 @@ export async function frameReady() {
   const mine = haushalte.flatMap((x) => x.rahmen.map((r) => [x, r])).find(([, r]) => r.kennung === far.frame);
   if (mine) {
     const [home, r] = mine;
+    far.direkt = r.direkt === true;
+    direct.start();
     if (r.online && (far.wege !== (r.wege ?? 1) || far.role !== home.rolle)) { Object.assign(far, { wege: r.wege ?? 1, role: home.rolle }); connection.dispatchEvent(new Event('rechte')); }
   }
   return !pause && haushalte.some((x) => x.zustand === 'frei' && x.rahmen.some((r) => r.kennung === far.frame && r.online && r.kennt_dich));
@@ -214,8 +217,8 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
   const done = watch();
   let arrived = false;
   try {
-    const response = await fetch(at(path), {
-      method, signal: control.signal, credentials: 'same-origin', cache: 'no-cache',
+    const response = await direct.fetch(path, {
+      method, again: !!reads, signal: control.signal, credentials: 'same-origin', cache: 'no-cache',
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -257,7 +260,29 @@ async function request(method, path, { timeout = 15000, as = 'json', session = t
   }
 }
 
-function sendForm(path, form, { signal, onProgress, stall = 30000 }) {
+/** Antwort auf ein Formular, gleich auf welchem Weg sie kam. */
+function received(path, status, text, retryAfter) {
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* unten behandelt */ }
+  const good = status >= 200 && status <= 299;
+  if (remote && !good) data = checkError(data);
+  note(data);
+  setLost(!!stateOf(data), stateOf(data));
+  if (remote && status === 401) throw signedOut(data);
+  if (status === 401) throw sessionError();
+  if (!good) throw failure(status, data, retryAfter, true);
+  if (data === null) throw new ApiError('invalid', t('The frame’s answer made no sense. Reload the page.'), { uncertain: true });
+  return sound('POST', path, data, true);
+}
+
+async function sendForm(path, form, { signal, onProgress, stall = 30000 }) {
+  let answer;
+  try { answer = await direct.upload(path, form, { signal, onProgress, stall }); } catch (error) {
+    if (signal?.aborted) throw abortedError();
+    setLost(true);
+    throw error.stalled ? timeoutError(true) : offlineError(true);
+  }
+  if (answer) return received(path, answer.status, await answer.text(), answer.headers.get('Retry-After'));
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let timer;
@@ -269,17 +294,7 @@ function sendForm(path, form, { signal, onProgress, stall = 30000 }) {
     xhr.open('POST', at(path));
     xhr.upload.onprogress = (e) => { alive(); if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
     xhr.onload = () => {
-      let data = null;
-      try { data = JSON.parse(xhr.responseText); } catch { /* unten behandelt */ }
-      const good = xhr.status >= 200 && xhr.status <= 299;
-      if (remote && !good) data = checkError(data);
-      note(data);
-      setLost(!!stateOf(data), stateOf(data));
-      if (remote && xhr.status === 401) finish(reject, signedOut(data));
-      else if (xhr.status === 401) finish(reject, sessionError());
-      else if (!good) finish(reject, failure(xhr.status, data, xhr.getResponseHeader('Retry-After'), true));
-      else if (data === null) finish(reject, new ApiError('invalid', t('The frame’s answer made no sense. Reload the page.'), { uncertain: true }));
-      else { try { finish(resolve, sound('POST', path, data, true)); } catch (error) { finish(reject, error); } }
+      try { finish(resolve, received(path, xhr.status, xhr.responseText, xhr.getResponseHeader('Retry-After'))); } catch (error) { finish(reject, error); }
     };
     xhr.onerror = () => { setLost(true); finish(reject, offlineError(true)); };
     xhr.onabort = () => { if (stalled) setLost(true); finish(reject, stalled ? timeoutError(true) : abortedError()); };

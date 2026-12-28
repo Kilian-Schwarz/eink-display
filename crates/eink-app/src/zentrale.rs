@@ -43,7 +43,7 @@ struct Saved {
     /// Bisherige Adresse und bis wann sie noch gilt, Sekunden seit 1970.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     alt: Option<(String, u64)>,
-    /// Stand vor „Neu verbinden“, solange noch niemand Ja gesagt hat.
+    /// Stand vor „Neu verbinden“, solange noch niemand den Link benutzt hat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vorher: Option<Box<Saved>>,
 }
@@ -485,7 +485,7 @@ mod tests {
         assert!(z.will.borrow().is_none() && z.schluessel().is_none() && !d.join(FILE).exists());
         assert_eq!(z.set(Some(true), None).unwrap_err().code, "setup_first");
         assert!(z.schluessel().is_none() && !d.join(FILE).exists());
-        // Einrichten verbindet, überlebt aber keinen Neustart, solange niemand Ja sagt.
+        // Einrichten verbindet, überlebt aber keinen Neustart, solange niemand den Link benutzt.
         assert!(z.einrichten(900).unwrap().an);
         assert!(z.will.borrow().is_some());
         assert!(open(&d).will.borrow().is_none());
@@ -495,7 +495,7 @@ mod tests {
     }
 
     #[test]
-    fn starting_over_gets_a_new_key_only_with_a_yes() {
+    fn starting_over_gets_a_new_key_only_when_someone_connects() {
         let d = dir("neuer-schluessel");
         let z = eingerichtet(&d);
         let alt = z.schluessel().unwrap();
@@ -517,7 +517,7 @@ mod tests {
         assert_eq!(z.schluessel().unwrap(), alt);
         z.set(Some(true), None).unwrap();
         let zweiter = neu();
-        // Strom weg, bevor jemand Ja sagt.
+        // Strom weg, bevor jemand den Link benutzt.
         let w = open(&d);
         assert!(w.zurueck(&mut lock(&w.saved)));
         assert_eq!(w.schluessel().unwrap(), alt);

@@ -1,5 +1,5 @@
-//! „Von unterwegs nutzen“, die Seite zu Hause: einrichten, Ja oder Nein, wer
-//! Zugang hat, aus und an.
+//! „Von unterwegs nutzen“, die Seite zu Hause: einrichten, wer Zugang hat, aus
+//! und an.
 
 use eink_core::say;
 use axum::extract::{Path, State};
@@ -11,15 +11,14 @@ use serde_json::json;
 
 use super::Ctx;
 use crate::http::{blocking, ok, ApiError, ApiResult, Json};
-use crate::tuer::NACHHALL;
 
 fn beschreiben(ctx: &Ctx) -> ApiResult {
     let status = ctx.app.zentrale.status()?;
-    let (link, frage) = ctx.tuer.zeigen(&status.server, ctx.app.clock.mono());
+    let link = ctx.tuer.zeigen(&status.server, ctx.app.clock.mono());
     let mut out = serde_json::to_value(&status).map_err(ApiError::internal)?;
     out["password_set"] = json!(ctx.app.store.auth_hash().is_some());
     out["link"] = json!(link);
-    out["frage"] = json!(frage);
+    out["finden"] = json!(!ctx.app.store.prefs().nearby_hidden);
     out["sichern"] = json!(ctx.gaeste.sichern());
     out["diagnose"] = json!(ctx.gaeste.diagnose(ctx.app.clock.now(), ctx.app.clock.synced()));
     out["personen"] = json!(ctx.gaeste.personen());
@@ -43,6 +42,8 @@ pub struct Wanted {
     sichern: Option<bool>,
     /// „Diagnose erlauben“, endet nach sieben Tagen von selbst.
     diagnose: Option<bool>,
+    /// „Im Heimnetz auf der Cloud-Seite anzeigen“.
+    finden: Option<bool>,
 }
 
 pub async fn patch(State(ctx): State<Ctx>, Json(body): Json<Wanted>) -> ApiResult {
@@ -57,13 +58,19 @@ pub async fn patch(State(ctx): State<Ctx>, Json(body): Json<Wanted>) -> ApiResul
         if body.an == Some(true) {
             passwort(ctx)?;
         }
-        let nachher = ctx.app.zentrale.set(body.an, body.server)?;
         if body.an == Some(false) {
+            // Vor dem Ausschalten: Löst gerade jemand den Link ein, wählte der Rahmen danach wieder an.
             ctx.tuer.schliessen();
+            ctx.gaeste.proben_verwerfen();
         }
+        let nachher = ctx.app.zentrale.set(body.an, body.server)?;
         // Wer trennt, soll nach dem Einschalten nicht unbemerkt wieder melden.
         if let Some(an) = body.sichern.or(body.an.filter(|an| !an)) {
             ctx.gaeste.sichern_setzen(an).map_err(ApiError::internal)?;
+            ctx.tuer.wecken();
+        }
+        if let Some(an) = body.finden {
+            ctx.app.store.edit_prefs(|p| p.nearby_hidden = !an).map_err(ApiError::internal)?;
             ctx.tuer.wecken();
         }
         if let Some(an) = body.diagnose.or(body.an.filter(|an| !an)) {
@@ -97,7 +104,7 @@ fn passwort(ctx: &Ctx) -> ApiResult<()> {
 
 #[derive(Default, Deserialize)]
 pub struct Einrichten {
-    /// Alle bisherigen Personen verlieren den Zugang, aber erst mit dem Ja.
+    /// Alle bisherigen Personen verlieren den Zugang, sobald jemand den Link benutzt.
     #[serde(default)]
     neu: bool,
 }
@@ -105,6 +112,8 @@ pub struct Einrichten {
 pub async fn einrichten(State(ctx): State<Ctx>, Json(body): Json<Einrichten>) -> ApiResult {
     tun(ctx, move |ctx| {
         passwort(ctx)?;
+        // Der alte Link endet, bevor sich Schlüssel und Personen ansehen lassen.
+        ctx.tuer.schliessen();
         if body.neu {
             ctx.app.zentrale.neuer_schluessel()?;
         }
@@ -125,47 +134,6 @@ pub async fn abbrechen(State(ctx): State<Ctx>) -> ApiResult {
     .await
 }
 
-#[derive(Deserialize)]
-pub struct Antwort {
-    nr: u64,
-    ja: bool,
-    #[serde(default)]
-    sichern: bool,
-}
-
-pub async fn antwort(State(ctx): State<Ctx>, Json(body): Json<Antwort>) -> ApiResult {
-    tun(ctx, move |ctx| {
-        let clock = &ctx.app.clock;
-        let nehmen = |art, v: &_| ctx.gaeste.aufnehmen(art, v, body.sichern, clock.now(), clock.synced());
-        match ctx.tuer.entscheiden(body.nr, body.ja, clock.mono(), nehmen).map_err(ApiError::internal)? {
-            // Bis der Server den Rahmen eingetragen hat, darf er noch in den Vorraum.
-            Some(true) => {
-                ctx.app.zentrale.neuer_schluessel_gilt()?;
-                ctx.app.zentrale.einrichten(NACHHALL.as_secs() as u32)?;
-            }
-            Some(false) => nein(ctx),
-            None => return Err(ApiError::new(StatusCode::GONE, "vorbei", say!(de: "Diese Anfrage gibt es nicht mehr. Erzeuge einen neuen Link.", en: "This request no longer exists. Create a new link."))),
-        }
-        Ok(())
-    })
-    .await
-}
-
-/// Der Server soll das Nein noch erfahren, bevor sich ein freier Rahmen trennt.
-fn nein(ctx: &Ctx) {
-    let c = ctx.clone();
-    let spaeter = std::thread::Builder::new().name("nein".into()).spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        // Nicht, wenn inzwischen jemand einen neuen Link erzeugt hat.
-        if c.tuer.angebot(c.app.clock.mono()).is_none() {
-            c.app.zentrale.einrichten_ende();
-        }
-    });
-    if spaeter.is_err() {
-        ctx.app.zentrale.einrichten_ende();
-    }
-}
-
 /// Ohne Personen braucht es auch keine Verbindung.
 fn aufraeumen(ctx: &Ctx) -> ApiResult<()> {
     if ctx.gaeste.leer() {
@@ -178,6 +146,7 @@ fn aufraeumen(ctx: &Ctx) -> ApiResult<()> {
 pub async fn person_entfernen(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
     tun(ctx, move |ctx| {
         ctx.gaeste.person_entfernen(&id).map_err(ApiError::internal)?;
+        ctx.tuer.wecken();
         aufraeumen(ctx)
     })
     .await
@@ -205,6 +174,7 @@ pub async fn person_gesehen(State(ctx): State<Ctx>, Path(id): Path<String>) -> A
 pub async fn geraet_entfernen(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
     tun(ctx, move |ctx| {
         ctx.gaeste.geraet_entfernen(&id).map_err(ApiError::internal)?;
+        ctx.tuer.wecken();
         Ok(())
     })
     .await

@@ -64,7 +64,7 @@ fn coupled() -> Arc<Net> {
     let net = strangers();
     let b = ask(&net);
     let r = b.pair_code(&code(&net), &mut PortLink(net.link(1))).unwrap();
-    let Pairing::Choose { mine, theirs, name } = r else { panic!("{r:?}") };
+    let Pairing::Choose { id: _, mine, theirs, name } = r else { panic!("{r:?}") };
     let theirs = theirs.expect("Anzahl bekannt");
     assert_eq!((mine.pages, mine.photos, theirs.pages, theirs.photos), (2, 2, 2, 2));
     assert_eq!(name, "Rahmen 0");

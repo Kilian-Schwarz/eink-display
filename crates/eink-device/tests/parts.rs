@@ -195,6 +195,31 @@ fn factory_reset_happens_at_the_next_start() {
     }
 }
 
+/// Kopfüber eingebaut bleibt kopfüber, auch wenn sonst alles gelöscht wird und
+/// der Strom mittendrin ausfällt. Vom Besitzer bleibt nichts.
+#[test]
+fn a_frame_built_upside_down_stays_so() {
+    for keep in ["{\"keep_photos\":false}", "{\"keep_photos\":true}"] {
+        for (turned, stays) in [(true, true), (false, false)] {
+            let dir = data();
+            let prefs = dir.0.join("eink.json");
+            let owner = eink_core::Prefs { rotate180: turned, device_name: "kueche".into(), holiday_state: "NI".into(), ..Default::default() };
+            fs::write(&prefs, serde_json::to_vec(&owner).unwrap()).unwrap();
+            for _ in 0..2 {
+                fs::write(dir.0.join("zuruecksetzen.json"), keep).unwrap();
+                assert!(apply_pending_reset(&dir.0).unwrap());
+                assert_eq!(prefs.exists(), stays);
+            }
+            if stays {
+                let now: eink_core::Prefs = serde_json::from_slice(&fs::read(&prefs).unwrap()).unwrap();
+                assert_eq!(now, eink_core::Prefs { rotate180: true, ..Default::default() });
+                let store = eink_core::Store::open(&dir.0).unwrap();
+                assert!(store.prefs().rotate180 && store.auth_hash().is_none());
+            }
+        }
+    }
+}
+
 #[test]
 fn reset_does_not_follow_links() {
     let dir = data();

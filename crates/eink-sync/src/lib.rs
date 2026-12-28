@@ -5,6 +5,7 @@
 mod blob;
 pub mod crypto;
 pub mod mdns;
+mod mirror;
 mod model;
 mod node;
 mod pair;

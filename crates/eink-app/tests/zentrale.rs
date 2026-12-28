@@ -1,4 +1,4 @@
-//! Das fertige Programm an einem kleinen Testserver: einrichten, Nein, Ja,
+//! Das fertige Programm an einem kleinen Testserver: einrichten, abbrechen, Passkey,
 //! Server weg, wieder da, falscher Server, entfernen. Zu Hause geht dabei
 //! immer alles weiter.
 
@@ -14,6 +14,7 @@ use eink_tunnel::anmeldung::{antworten, begruessen, Antwort};
 use eink_tunnel::link::{Entscheidung, Ergebnis, Geheimnis, Seite, Vorstellen, Vorstellung, Zusage};
 use eink_tunnel::login::Identity;
 use eink_tunnel::pipe::Pipe;
+use eink_tunnel::probe::{pruefling::Pruefling, Angemeldet, Anmelden, Ausgang, Baum};
 use eink_tunnel::server::Ausweis;
 use eink_tunnel::stand::{Art, Stand};
 use eink_tunnel::SITZUNG;
@@ -121,11 +122,18 @@ impl Mini {
         Stand::lesen(r.1.as_bytes()).unwrap_or_else(|| panic!("{r:?}"))
     }
 
-    /// Der Server trennt, wie nach dem Ja (Entscheidung 58a).
+    /// Der Server trennt, wie nach dem Einrichten (Entscheidung 58a).
     async fn stop(self) {
         self.task.abort();
         let _ = self.task.await;
     }
+}
+
+/// Der Passkey von Anna, in jedem Aufruf derselbe.
+/// Wie im Browser: Die Herkunft nennt auch den Anschluss.
+fn schluessel(server: &str) -> &'static Pruefling {
+    static P: std::sync::OnceLock<Pruefling> = std::sync::OnceLock::new();
+    P.get_or_init(|| Pruefling::neu("anna", server))
 }
 
 /// Was ein Browser mit dem Link tut.
@@ -137,7 +145,7 @@ fn vorstellung(adresse: &str, rahmen: &str, server: &str, name: &str) -> Vorstel
         person: "0a".repeat(16),
         name: name.into(),
         geraet: "iPhone".into(),
-        passkeys: Vec::new(),
+        passkeys: vec![schluessel(server).passkey()],
     };
     let beleg = g.fuer_rahmen(rahmen).belegen(Seite::Browser, serde_json::to_string(&v).unwrap());
     Vorstellen { pruefsumme: g.karte().pruefsumme(), beleg }
@@ -209,29 +217,24 @@ async fn set_up_lost_back_and_removed_while_home_never_notices() {
     let present = async |z: &Mini, v: &Vorstellen| -> Entscheidung {
         serde_json::from_str(&z.ask("POST", "/leitung/vorstellen", "", json!(v)).await.1).unwrap()
     };
-    // Wer den Link nicht kennt oder ihn an einen anderen Server trägt, kommt nicht bis zur Frage.
+    // Wer den Link nicht kennt oder ihn an einen anderen Server trägt, kommt nicht herein.
     let mut forged = good.clone();
     forged.beleg.inhalt = forged.beleg.inhalt.replace("Anna", "Hugo");
     assert_eq!(present(&z, &forged).await.ergebnis, Ergebnis::Falsch);
     assert_eq!(present(&z, &vorstellung(&link, &id, "fremd.example", "Anna")).await.ergebnis, Ergebnis::Falsch);
-    assert!(status()["frage"].is_null());
+    assert_eq!((&status()["personen"], status()["link"].is_null()), (&json!([]), false), "der Link gilt noch");
 
-    // Nein: Der Link ist verbraucht, der Rahmen trennt sich wieder.
-    let answer = |ja: bool| {
-        let f = until("frage", &|v| !v["frage"].is_null());
-        assert_eq!((&f["frage"]["name"], &f["frage"]["geraet"], &f["link"]), (&json!("Anna"), &json!("iPhone"), &json!(null)));
-        call("POST", "/api/zentrale/antwort", json!({ "nr": f["frage"]["nr"], "ja": ja, "sichern": ja }))
-    };
-    let (e, _) = tokio::join!(present(&z, &good), async { tokio::time::sleep(Duration::from_millis(300)).await; tokio::task::block_in_place(|| answer(false)) });
-    assert_eq!((e.ergebnis, e.sitzung), (Ergebnis::Nein, None));
-    let again = vorstellung(&link, &id, &server, "Hugo");
-    assert_eq!(present(&z, &again).await.ergebnis, Ergebnis::Abgelaufen);
+    // Abgebrochen: Der Link ist weg, der Rahmen trennt sich wieder.
+    call("DELETE", "/api/zentrale/einrichten", json!({}));
     state("off");
 
-    // Ja: Sitzung und Beleg für den Browser, der Server trennt, der Rahmen wählt sofort neu.
+    // Der Link genügt: Sitzung und Beleg für den Browser, ohne dass zu Hause jemand Ja sagt.
     let link = setup();
+    state("vorraum");
     let good = vorstellung(&link, &id, &server, "Anna");
-    let (e, _) = tokio::join!(present(&z, &good), async { tokio::time::sleep(Duration::from_millis(300)).await; tokio::task::block_in_place(|| answer(true)) });
+    let begin = Instant::now();
+    let e = present(&z, &good).await;
+    assert!(e.ergebnis == Ergebnis::Ja && begin.elapsed() < Duration::from_secs(2), "{:?} {:?}", e.ergebnis, begin.elapsed());
     let token = e.sitzung.unwrap();
     let proof = e.beleg.unwrap();
     let trust = Geheimnis::lesen(link.split_once('#').unwrap().1).unwrap().fuer_rahmen(&id);
@@ -247,8 +250,9 @@ async fn set_up_lost_back_and_removed_while_home_never_notices() {
     assert_eq!((&v["personen"][0]["name"], &v["personen"][0]["rolle"]), (&json!("Anna"), &json!("besitzer")));
     until("gespeichert", &|_| serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap()["an"] == true);
 
-    // Der Haken vom Zustimmen gilt. Ohne Seriennummer (hier: kein Raspberry Pi) gibt es keine Meldung.
-    assert_eq!(v["sichern"]["an"], true);
+    assert_eq!((&v["personen"][0]["neu"], &v["personen"][0]["per_link"], &v["sichern"]["an"]), (&json!(true), &json!(true), &json!(false)));
+    // Ohne Seriennummer (hier: kein Raspberry Pi) gibt es keine Meldung.
+    call("PATCH", "/api/zentrale", json!({ "sichern": true }));
     if !std::path::Path::new("/proc/device-tree/serial-number").exists() {
         assert!(z.stand().await.leben.is_none());
     }
@@ -306,6 +310,19 @@ async fn set_up_lost_back_and_removed_while_home_never_notices() {
     assert_eq!(z.ask("GET", "/api/designs", &gast, json!({})).await.0, 200);
     assert_eq!(z.ask("POST", "/leitung/entfernen", "", json!({ "person": wer.person })).await.0, 200);
     assert_eq!(z.ask("GET", "/api/designs", &gast, json!({})).await.0, 401);
+
+    // Ein neuer Browser nur mit dem Passkey; „Gerät abmelden“ macht vorher Unterschriebenes wertlos.
+    let baum = Baum::neu([("fremd".to_string(), "77".repeat(32)), (id.clone(), z.stand().await.probe.unwrap())]);
+    let anmelden = |zufall| json!(Anmelden { person: "0a".repeat(16), geraet: "Computer".into(), unterschrift: schluessel(&server).unterschreiben(baum.wurzel(), zufall), weg: baum.weg(&id).unwrap() });
+    let r = z.ask("POST", "/leitung/anmelden", "", anmelden(1)).await;
+    let pc = serde_json::from_str::<Angemeldet>(&r.1).unwrap_or_else(|_| panic!("{r:?}")).sitzung.unwrap_or_else(|| panic!("{r:?}"));
+    assert_eq!(z.ask("GET", "/api/designs", &pc, json!({})).await.0, 200);
+    let v = status();
+    let geraet = v["personen"][0]["geraete"].as_array().unwrap().iter().find(|g| g["geraet"] == "Computer").unwrap()["id"].as_str().unwrap().to_string();
+    call("DELETE", &format!("/api/zentrale/geraete/{geraet}"), json!({}));
+    assert_eq!(z.ask("GET", "/api/designs", &pc, json!({})).await.0, 401);
+    let r: Angemeldet = serde_json::from_str(&z.ask("POST", "/leitung/anmelden", "", anmelden(2)).await.1).unwrap();
+    assert_eq!((r.ausgang, r.sitzung), (Ausgang::Veraltet, None));
 
     // Diagnose: erst nach dem Schalter zu Hause, und der Start von eben steht darin.
     assert_eq!(z.ask("GET", "/leitung/diagnose", "", json!({})).await.0, 403);

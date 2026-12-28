@@ -22,7 +22,9 @@ fn the_surface_knows_exactly_what_works_away() {
         // Die Oberfläche schneidet bei alten Rahmen so viele Wege hinten ab.
         let neue = ROUTEN.iter().filter(|r| r.recht == recht && r.seit > 1);
         assert!(hier[hier.len() - neue.clone().count()..].iter().eq(neue.clone().map(|r| format!("{} {}", r.methode, r.pfad)).collect::<Vec<_>>().iter()), "{recht:?}");
-        assert!(text.contains(&format!("{}: {}", format!("{recht:?}").to_lowercase(), neue.count())), "NEU: {recht:?}");
+        // Je Stand, den ein alter Rahmen haben kann: So viele fehlen ihm.
+        let fehlen: Vec<String> = (1..eink_tunnel::routen::WEGE).map(|stand| ROUTEN.iter().filter(|r| r.recht == recht && r.seit > stand).count().to_string()).collect();
+        assert!(text.contains(&format!("{}: [{}]", format!("{recht:?}").to_lowercase(), fehlen.join(", "))), "NEU: {recht:?} {fehlen:?}");
         let dort: Vec<String> = ROUTEN.iter().filter(|r| r.recht == recht).map(|r| format!("{} {}", r.methode, r.pfad)).collect();
         let mut dort: Vec<&str> = dort.iter().map(String::as_str).collect();
         hier.sort_unstable();

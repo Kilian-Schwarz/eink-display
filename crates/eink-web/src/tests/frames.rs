@@ -20,6 +20,7 @@ fn frames_need_a_session_and_hide_documents() {
         ("POST", "/api/frames/pair/code"),
         ("POST", "/api/frames/pair/keep"),
         ("DELETE", "/api/frames/00000000000000bb"),
+        ("POST", "/api/frames/00000000000000bb/mirror"),
         ("POST", "/api/frames/lost/1/restore"),
     ] {
         assert_eq!(s.send(Request::new(method, path)).status, 401, "{method} {path}");
@@ -143,4 +144,78 @@ fn strangers_are_slowed_down() {
     // Die Oberfläche bleibt davon unberührt.
     assert_eq!(s.send(Request::new("GET", "/health")).status, 200);
     let _ = s.engine.status();
+}
+
+#[test]
+fn what_is_shared_can_be_changed_and_nonsense_is_refused() {
+    let s = Server::signed_in();
+    let ask = |id: &str, body: Value| {
+        let r = s.call("POST", &format!("/api/frames/{id}/mirror"), body);
+        (r.status, r.json()["code"].as_str().unwrap_or_default().to_string())
+    };
+    for (name, value) in [("Origin", "http://boese.example"), ("Sec-Fetch-Site", "cross-site")] {
+        let r = s.send(s.authed("POST", &format!("/api/frames/{PEER}/mirror")).header(name, value).json(&json!({ "mode": "lead" })));
+        assert_eq!(r.status, 403, "{name}");
+    }
+    let ok = (200, String::new());
+    assert_eq!(ask(PEER, json!({ "mode": "lead" })), ok);
+    assert_eq!(ask(PEER, json!({ "mode": "follow" })), ok);
+    for (id, mode, status, code) in [
+        (PEER, "off", 409, "not_following"),
+        ("00000000000000cc", "lead", 409, "chain"),
+        ("00000000000000cc", "off", 502, "unreachable"),
+        ("00000000000000dd", "lead", 404, "not_found"),
+        ("%2e%2e%2fsync", "off", 404, "not_found"),
+    ] {
+        let (got, named) = ask(id, json!({ "mode": mode }));
+        assert!(got == status && (named == code || code == "not_found"), "{id} {mode}: {got} {named}");
+    }
+    for body in [json!({}), json!({ "mode": "all" }), json!({ "mode": "Lead" }), json!({ "mode": 1 }), json!([]), json!(null)] {
+        assert_eq!(ask(PEER, body.clone()).0, 400, "{body}");
+    }
+}
+
+/// Andere Rahmen im Heimnetz: ohne Anmeldung, aber nur von zu Hause.
+#[test]
+fn neighbours_are_told_only_at_home() {
+    let s = Server::start(Setup::default());
+    let ask = || Request::new("GET", "/api/neighbours");
+    let r = s.send(ask());
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json(), json!({ "frames": [{ "name": "Flur", "url": "http://192.168.1.21" }], "searching": true }));
+    assert_eq!(s.send(ask().header("Sec-Fetch-Site", "same-origin")).status, 200);
+
+    // Der Rahmen nennt sich selbst, damit man bei mehreren sieht, wo man ist.
+    s.store.edit_prefs(|p| p.device_name = "Küche".into()).unwrap();
+    assert_eq!(s.send(Request::new("GET", "/api/auth/status")).json()["name"], "Küche");
+
+    // Fremde Namen (DNS-Rebinding) und fremde Seiten.
+    assert_eq!(s.send(ask().header("Host", "boese.example")).status, 421);
+    assert_eq!(s.send(ask().header("Origin", "http://boese.example")).status, 404);
+    for site in ["cross-site", "same-site"] {
+        assert_eq!(s.send(ask().header("Sec-Fetch-Site", site)).status, 404, "{site}");
+    }
+    // Nur lesen.
+    assert_ne!(s.send(Request::new("POST", "/api/neighbours")).status, 200);
+
+    // Hotspot, der eigene wie der zur Einrichtung.
+    s.device.set_hotspot(true);
+    assert_eq!(s.send(ask()).status, 404);
+    s.device.set_own(true);
+    assert_eq!(s.send(ask()).status, 404);
+    s.device.set_own(false);
+    s.device.set_hotspot(false);
+    assert_eq!(s.send(ask()).status, 200);
+
+    // Über die Leitung nie, auch nicht mit gültiger Sitzung.
+    let (s, t) = super::away::with_guests(Setup::default(), &[(1, eink_tunnel::stand::Art::Neu)]);
+    for r in [ask(), ask().header("x-eink-sitzung", &t[0])] {
+        let r = super::away::away(&s, r);
+        assert!(r.status >= 400 && !r.text().contains("Flur"), "{} {}", r.status, r.text());
+    }
+
+    // Betrieb auf einem Server im Internet.
+    let mut setup = Setup::default();
+    setup.config.cloud = true;
+    assert_eq!(Server::start(setup).send(ask()).status, 404);
 }

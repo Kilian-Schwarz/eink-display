@@ -7,9 +7,10 @@ import { joined } from './times.js';
 /** Reihenfolge und Gruppen. Was es an diesem Rahmen nicht gibt, fehlt einfach. */
 export const GROUPS = [
   [t('Picture and times'), ['ruhezeit', 'display', 'name', 'sprache']],
-  [t('Connection and access'), ['wlan', 'zentrale', 'passwort', 'rahmen', 'unterwegs']],
+  [t('Connection and access'), ['wlan', 'zentrale', 'passwort', 'rahmen']],
   [t('Content|group'), ['geburtstage', 'kalender', 'muell', 'homeassistant', 'schriften']],
   [t('Maintenance'), ['update', 'sicherung', 'speicher', 'energie', 'zustand', 'neustart', 'zuruecksetzen', 'lizenzen']],
+  [t('Advanced'), ['unterwegs']],
 ];
 
 const BUSY = ['downloading', 'verifying', 'installing', 'restarting'];
@@ -29,6 +30,8 @@ export function wifiText({ offline, net }) {
 export function framesText(f) {
   if (f?.pairing) return t('Connecting is not finished yet');
   if (!f?.peers) return t('Not available right now');
+  const leader = f.peers.find((p) => p.mode === 'follow' && !p.paused);
+  if (leader) return t('Follows {name}', { name: leader.card.name });
   return f.peers.length ? t('Connected to {names}', { names: joined(f.peers.map((p) => t('“{name}”', { name: p.card.name }))) }) : t('None connected yet');
 }
 const LANGUAGES = { de: 'Deutsch', en: 'English' };

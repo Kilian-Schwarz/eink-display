@@ -115,6 +115,21 @@ pub struct Stand {
     /// Welche Wege der Rahmen kennt (`routen::WEGE`).
     #[serde(default = "crate::routen::erste")]
     pub wege: u32,
+    /// Frischer Zufall, 64 Hexziffern, siehe [`crate::probe`]. Fehlt er, kennt der
+    /// Rahmen das Anmelden mit dem Passkey noch nicht und fragt beim Verbinden nach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<String>,
+    /// Direkte Verbindung im eigenen Netz ([`crate::direkt::FASSUNG`]); 0: geht nicht.
+    #[serde(default, skip_serializing_if = "null")]
+    pub direkt: u32,
+    /// Darf auf der Anmeldeseite erscheinen, wenn ein Browser ihn zu Hause
+    /// erreicht ([`crate::direkt::Gruss`]); 0: geht nicht oder soll nicht.
+    #[serde(default, skip_serializing_if = "null")]
+    pub finden: u32,
+}
+
+fn null(n: &u32) -> bool {
+    *n == 0
 }
 
 const MAX_ZAEHLER: u64 = 1_000_000_000;
@@ -140,6 +155,7 @@ impl Stand {
         let s: Stand = (roh.len() <= MAX_STAND).then(|| serde_json::from_slice(roh).ok())??;
         let gut = ist_anzeigename(&s.name)
             && s.bild.as_deref().is_none_or(|b| unhex::<8>(b).is_some())
+            && s.probe.as_deref().is_none_or(|p| unhex::<32>(p).is_some())
             && s.angebot.as_ref().is_none_or(|a| unhex::<32>(&a.pruefsumme).is_some() && a.sekunden <= crate::link::GILT)
             && s.leben.as_ref().is_none_or(Leben::gueltig);
         gut.then_some(s)
@@ -218,6 +234,7 @@ mod tests {
     fn limits_hold() {
         assert!(anders(|v| v["name"] = "x".repeat(41).into()).is_none());
         assert!(anders(|v| v["bild"] = "../x".into()).is_none());
+        assert!(anders(|v| v["probe"] = "ab".into()).is_none());
         assert!(anders(|v| v["angebot"]["sekunden"] = 901.into()).is_none());
         assert!(anders(|v| v["leben"]["zaehler"]["voll"] = 2_000_000_000u64.into()).is_none());
         assert!(anders(|v| v["leben"]["zaehler"]["voll"] = (-1).into()).is_none());

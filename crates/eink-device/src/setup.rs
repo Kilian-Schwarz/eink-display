@@ -116,7 +116,7 @@ impl Facts {
     }
 
     pub fn connected(&self, ip: IpAddr) -> Screen {
-        Screen::Connected { url_ip: self.url(ip), url_name: format!("http://{}.local{}", self.name, self.port()) }
+        Screen::Connected { url_ip: self.url(ip), url_name: format!("http://{}.local{}", self.name, self.port()), start: None }
     }
 
     fn url(&self, ip: IpAddr) -> String {
@@ -156,6 +156,8 @@ pub enum Input {
     /// WLAN wechseln (`POST /api/device/wifi/change`).
     OpenHotspot,
     Connect(Credentials),
+    /// Geheimnis für die erste Anmeldung, steht nach dem Verbinden im QR-Code.
+    SignIn(String),
     Rescan,
     Scanned(Vec<Wifi>),
     HotspotResult(bool),
@@ -315,6 +317,8 @@ pub struct Machine {
     /// Bis dahin steht er auf dem Display.
     show_until: Duration,
     code: Option<(String, Duration)>,
+    /// Geheimnis für die erste Anmeldung; wird einmal gezeigt.
+    sign_in: Option<String>,
     /// Minute des Tages und wann sie galt.
     wall: Option<(u16, Duration)>,
 }
@@ -368,6 +372,7 @@ impl Machine {
             hold_until: Duration::ZERO,
             show_until: Duration::ZERO,
             code: None,
+            sign_in: None,
             wall: None,
         }
     }
@@ -526,13 +531,10 @@ impl Machine {
     fn hotspot_screen(&self) -> Screen {
         let mut screen = self.facts.hotspot(self.trouble());
         let c = self.hotspot();
-        if let Screen::Hotspot { ssid, password, own, code, url, .. } = &mut screen {
+        if let Screen::Hotspot { ssid, password, own, code, .. } = &mut screen {
             (*ssid, *password, *own) = (c.ssid, c.password, self.own_mode());
+            // Solange er gilt, führt jede Adresse des Hotspots zu seiner Eingabe.
             *code = self.code.as_ref().map(|c| c.0.clone());
-            // Die Zahl gibt man auf der Anmeldeseite ein, nicht in der Einrichtung.
-            if code.is_some() {
-                url.push_str("/login");
-            }
         }
         screen
     }
@@ -591,6 +593,7 @@ impl Machine {
                     self.show_until = Duration::ZERO;
                 }
             }
+            (Input::SignIn(start), _) => self.sign_in = Some(start),
             (Input::Saved(ok), _) => self.saved(ok, now, out),
             (Input::ShowHotspot, Phase::Hotspot(_)) if self.own && self.trial.is_none() => {
                 self.problem = None;
@@ -888,7 +891,11 @@ impl Machine {
     }
 
     fn show_address(&mut self, ip: IpAddr, now: Duration, out: &mut Vec<Action>) {
-        self.show(self.facts.connected(ip), Shown::Address(ip), now, out);
+        let mut screen = self.facts.connected(ip);
+        if let Screen::Connected { start, .. } = &mut screen {
+            *start = self.sign_in.take();
+        }
+        self.show(screen, Shown::Address(ip), now, out);
         self.address_shown = Some(now);
         self.announce = false;
         self.resume_at = Some(now + NOTICE);

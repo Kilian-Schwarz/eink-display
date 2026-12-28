@@ -40,6 +40,8 @@ const REVISION_LEN: usize = 16;
 const UC8179_LEN: usize = 7;
 const UC8179_CHIP: u8 = 0x0C;
 const JD79665: [u8; 3] = [3, 2, 1];
+/// Read from a 7.3 inch (E) on 2026-12-28; published nowhere.
+const E73: [u8; UC8179_LEN] = [0x01, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00];
 
 /// Raw answers of a panel. `Display` writes all of them as text.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -136,8 +138,7 @@ pub enum Unknown {
     NoAnswer,
     /// Two reads gave different answers: bad contact or nothing connected.
     Unstable,
-    /// An answer no rule exists for. The 7.3 inch 6 color panel ends here or
-    /// in `NoAnswer`, as its answer is not published.
+    /// An answer no rule exists for.
     Unrecognised,
     /// A UC8179 whose memory does not tell which panel it drives.
     Incomplete,
@@ -263,6 +264,10 @@ fn judge(p: &Probe, evidence: &mut Vec<String>) -> Verdict {
     note(format!("revision {}", hex(revision)));
     if [0x00, 0xFF].iter().any(|v| revision.iter().all(|b| b == v)) {
         return Verdict::Unknown(Unknown::NoAnswer);
+    }
+    if revision == E73 {
+        note("7.3 inch (E), 6 colors".into());
+        return Verdict::Found { model: Model::Epd7in3e, confidence: Confidence::Certain, gray4: None };
     }
     if revision.starts_with(&JD79665) {
         note("JD79665, 4 colors".into());

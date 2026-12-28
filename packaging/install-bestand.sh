@@ -276,7 +276,8 @@ if [ -n "$part" ]; then
         [ -d "$root/etc/avahi" ] || die "avahi-daemon ist nicht installiert"
         save -- etc/avahi/services/ etc/avahi/services/eink.service
         begin
-        # avahi beobachtet den Ordner selbst.
+        # avahi beobachtet den Ordner selbst. eink.local meldet das Programm an
+        # (homename.rs), dafür ist hier nichts einzurichten.
         folder "$root/etc/avahi/services"
         run install -m 644 "$here/avahi/eink.service" "$root/etc/avahi/services/eink.service"
         ;;

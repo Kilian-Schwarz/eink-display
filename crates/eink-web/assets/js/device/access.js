@@ -5,12 +5,13 @@ import { api, ApiError } from '../core/api.js';
 import { form, passwordField, textField } from '../core/fields.js';
 import { setupForm } from '../core/session.js';
 import { button, card, confirmDialog, notice, section } from '../core/ui.js';
+import { setUpNext } from './zentrale.js';
 
 /** first: Es gibt noch keins. Dann fragt der Abschnitt nicht nach dem alten und ruft first() nach dem Festlegen. */
 export function passwordSection(first) {
   if (first) {
     const box = h('div', { class: 'stapel' });
-    fill(box, setupForm(() => { first(); fill(box, notice({ kind: 'success', title: t('Password set'), text: t('From now on, everyone signs in with it.'), actions: button({ label: t('Continue to “Use away from home”'), small: true, href: '#geraet/zentrale' }) })); }));
+    fill(box, setupForm(() => { first(); fill(box, notice({ kind: 'success', title: t('Password set'), text: t('From now on, everyone signs in with it.'), actions: button({ label: t('Continue to “Use away from home”'), small: true, href: '#geraet/zentrale', onClick: setUpNext }) })); }));
     return section({ title: t('Password'), text: t('Not set yet. Everyone who is allowed to change the frame signs in with it.'), children: card(box) });
   }
   const old = passwordField({ label: t('Current password') });

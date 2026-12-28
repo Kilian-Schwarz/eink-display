@@ -37,8 +37,8 @@ export function setupForm(onDone) {
 }
 
 /** Neues Passwort mit dem Code vom Display. Geht nur über den Hotspot des Rahmens. */
-function resetForm(onDone) {
-  const code = textField({ label: t('Code on the display'), inputmode: 'numeric', hint: t('Six digits') });
+export function resetForm(onDone) {
+  const code = textField({ label: t('Number on the display'), inputmode: 'numeric', hint: t('Six digits') });
   code.input.setAttribute('autocomplete', 'one-time-code');
   const password = passwordField({ label: t('New password'), hint: t('At least 8 characters'), autocomplete: 'new-password' });
   return form({
@@ -59,8 +59,8 @@ export function forgotten({ hotspot, onDone }) {
     h('p', null, t('The display shows it, with a QR code to connect.')),
     h('h2', null, t('Password for signing in')),
     hotspot
-      ? [h('p', null, t('The display shows a code. Enter it here and choose a new password. All other devices then have to sign in again.')), resetForm(onDone)]
-      : h('p', null, t('Connect your phone to the Wi-Fi shown on the display and open http://10.42.0.1/login in the browser. Enter the code from the display there under “Forgot your password?”.'))) });
+      ? [h('p', null, t('The display shows a number. Enter it here and choose a new password. All other devices then have to sign in again.')), resetForm(onDone)]
+      : h('p', null, t('Scan the QR code on the display with your phone. A page opens where you enter the number from the display.'))) });
   if (location.hash === '#vergessen') el.open = true;
   return el;
 }

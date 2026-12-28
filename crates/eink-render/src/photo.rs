@@ -15,7 +15,7 @@ const CACHE_BYTES: usize = 2 << 20;
 
 /// Fassung der Aufbereitung. Neu zählen, wenn dasselbe Foto anders aussehen
 /// soll: Dann entstehen auch abgelegte Bilder neu.
-const LOOK: u8 = 2;
+const LOOK: u8 = 3;
 
 static CACHE: Mutex<VecDeque<(String, Arc<Ready>)>> = Mutex::new(VecDeque::new());
 

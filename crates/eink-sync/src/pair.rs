@@ -185,6 +185,8 @@ impl Node {
         choose: bool,
     ) -> Result<(), PeerError> {
         self.host.paired();
+        // Neu gekoppelt wird immer erst für alles; ein altes Folgen ist damit zu Ende.
+        self.host.mirror_mode(&card.id, PeerMode::All);
         st.file.peers.retain(|p| p.id != card.id);
         st.links.remove(&card.id);
         st.file.peers.push(Peer {
@@ -201,6 +203,9 @@ impl Node {
             mine: false,
             proto: 1,
             same_ms: None,
+            wish: None,
+            mode: PeerMode::All,
+            paused: false,
         });
         st.failed = None;
         st.dirty = true;
@@ -487,7 +492,7 @@ impl Node {
         }
         if let Some(p) = st.file.peers.iter().find(|p| p.choose) {
             let mine = self.host.items().map(|i| Self::amount(&i)).unwrap_or_default();
-            return Some(Pairing::Choose { mine, theirs: st.theirs, name: p.name.clone() });
+            return Some(Pairing::Choose { id: p.id.clone(), mine, theirs: st.theirs, name: p.name.clone() });
         }
         if st.given_at.is_some() {
             let total = st.file.entries.values().filter(|e| e.blob.is_some()).count() as u32;

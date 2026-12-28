@@ -35,6 +35,9 @@ const BASE: u64 = 200;
 /// So viele Elemente einer Seite werden gezeichnet.
 const MAX_ELEMENTS: usize = 2000;
 
+/// Zusatz im Foto, wenn der vorgebende Rahmen es schon gewählt hat.
+pub const SHOWN_LINE: &str = "shownLine";
+
 #[derive(Default)]
 pub struct Result {
     /// Geleistete Arbeit, siehe [`WORK_PAGE`].
@@ -49,6 +52,7 @@ pub struct Result {
     every: Option<i64>,
     /// Siehe [`eink_core::Rendered::still`].
     pub still: Option<u64>,
+    pub photos: Vec<eink_core::DrawnPhoto>,
 }
 
 /// So lange warten geänderte Daten höchstens auf die Uhr, in Minuten.
@@ -214,10 +218,13 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
             _ if !(paid && fonts.pay(BASE)) => entry.state = BoxState::Truncated,
             "shape" => shape(&mut canvas, pivot, size, &shape_spec(p, k)),
             "image" => {
+                let before = out.photos.len();
                 entry.state = image(
                     p, pivot, size, input, &pictures, fonts, &mut canvas, &mut albums, &mut out,
                     &mut still,
                 );
+                let at = d.elements.iter().position(|x| std::ptr::eq(x, e)).unwrap_or(usize::MAX);
+                out.photos[before..].iter_mut().for_each(|p| p.element = at);
             }
             "widget_qr" => {
                 let content = qr_content(p);
@@ -599,6 +606,9 @@ fn image(
 ) -> BoxState {
     let mut names = Vec::new();
     let mut line = String::new();
+    if p.get("source").is_none() {
+        line = p.str_or(SHOWN_LINE, "").into_owned();
+    }
     if let Some(src) = p.get("source").and_then(|s| s.as_object()) {
         let id = src.str_or("album", "").into_owned();
         // Mehrere Bilder aus einem Album auf einer Seite zeigen verschiedene.
@@ -656,6 +666,8 @@ fn image(
                 let field = pivot.bounds(Area { x: 0, y: 0, w: size.0, h: size.1 });
                 label(canvas, fonts, &line, field);
             }
+            let line = if i == 0 { line } else { String::new() };
+            out.photos.push(eink_core::DrawnPhoto { element: 0, name, line });
             return BoxState::Ok;
         }
     }

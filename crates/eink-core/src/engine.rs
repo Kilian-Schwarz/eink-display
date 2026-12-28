@@ -128,6 +128,10 @@ pub struct ShowAck {
 pub struct Status {
     pub shown: Option<ShownPage>,
     pub next: Option<NextPage>,
+    /// Dieser Rahmen zeigt gerade, was ein anderer vorgibt; `shown` nennt dann
+    /// keine eigene Seite.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub following: Option<Following>,
     #[serde(rename = "override")]
     pub override_: Option<Override>,
     pub panel: PanelStatus,
@@ -139,6 +143,22 @@ pub struct Status {
     pub version: String,
     pub uptime_s: u64,
     pub rss_kb: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Following {
+    /// Beendet: Das letzte Bild bleibt nur noch bis zum nächsten eigenen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
+    pub id: crate::DeviceId,
+    /// Name des vorgebenden Rahmens.
+    pub name: String,
+    /// Name der Seite dort; leer bei einem Foto.
+    pub title: String,
+    /// Seit wann es diesen Stand gibt.
+    pub since: jiff::Timestamp,
+    /// Er ist da, steht aber noch nicht am Panel (Mindestabstand, Ruhezeit).
+    pub waits: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

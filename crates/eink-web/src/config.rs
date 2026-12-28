@@ -22,6 +22,10 @@ pub struct Config {
     pub hotspot_ip: IpAddr,
     pub bcrypt_cost: u32,
     pub version: String,
+    /// Direkte Verbindung im eigenen Netz; `EINK_DIREKT=0` schaltet sie ab.
+    pub direkt: bool,
+    /// Anschluss dieser Oberfläche, nennt der Gruß im Heimnetz.
+    pub port: u16,
 }
 
 impl Default for Config {
@@ -39,6 +43,8 @@ impl Default for Config {
             hotspot_ip: IpAddr::from([10, 42, 0, 1]),
             bcrypt_cost: 10,
             version: env!("CARGO_PKG_VERSION").into(),
+            direkt: true,
+            port: 80,
         }
     }
 }
@@ -66,6 +72,7 @@ impl Config {
             admin_password: std::env::var("EINK_ADMIN_PASSWORD").unwrap_or_default(),
             hass_url: get("EINK_HASS_URL"),
             hass_token: get("EINK_HASS_TOKEN"),
+            direkt: get("EINK_DIREKT") != "0",
             ..Config::default()
         }
     }

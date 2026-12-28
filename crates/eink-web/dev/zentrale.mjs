@@ -1,6 +1,6 @@
 // „Von unterwegs nutzen“: Antworten wie api/zentrale.rs.
-// GET /dev/geraet?zentrale=neu|umstieg|verbindet|link|frage|verbunden|gesichert|diagnose|aus|wartet|gesperrt|falsch|unbekannt|ohne-passwort|fehlt&away=an|aus
-const empty = { an: false, server: 'eink.portal.example', vorgabe: 'eink.portal.example', umstieg: false, zustand: 'off', text: '', merkmal: null, password_set: true, link: null, frage: null, sichern: { an: false, gemeldet: null }, diagnose: { bis: null, geholt: null }, personen: [] };
+// GET /dev/geraet?zentrale=neu|umstieg|verbindet|link|verbunden|dazu|gesichert|diagnose|aus|wartet|gesperrt|falsch|unbekannt|ohne-passwort|fehlt&away=an|aus
+const empty = { an: false, server: 'eink.portal.example', vorgabe: 'eink.portal.example', umstieg: false, zustand: 'off', text: '', merkmal: null, password_set: true, link: null, sichern: { an: false, gemeldet: null }, diagnose: { bis: null, geholt: null }, personen: [] };
 const people = [
   { person: '01'.repeat(16), name: 'Anna', rolle: 'besitzer', geraete: [{ id: 'a1', geraet: 'iPhone' }, { id: 'a2', geraet: 'Computer' }] },
   { person: '02'.repeat(16), name: 'Hugo Maximilian von und zu Beispielhausen', rolle: 'mitglied', geraete: [] },
@@ -12,8 +12,9 @@ const CASES = {
   umstieg: { ...empty, umstieg: true },
   verbindet: on('connecting', { personen: [], link: link() }),
   link: on('vorraum', { personen: [], link: link() }),
-  frage: on('vorraum', { personen: [], frage: { nr: 1, name: 'Anna', geraet: 'iPhone', art: 'neu' } }),
   verbunden: on('connected'),
+  // Eine über den Link vom Rahmen, einer über eine Einladung.
+  dazu: on('connected', { personen: people.map((p, i) => ({ ...p, neu: true, per_link: !i })) }),
   gesichert: on('connected', { sichern: { an: true, gemeldet: Math.floor(Date.now() / 1000) - 7200 } }),
   diagnose: on('connected', { diagnose: { bis: Math.floor(Date.now() / 1000) + 5 * 86400, geholt: Math.floor(Date.now() / 1000) - 7200 } }),
   aus: { ...on('off'), an: false },
@@ -54,14 +55,14 @@ export function answer(method, path, data) {
   if (method !== 'GET') log.push({ method, what, data });
   if (what === '/einrichten' && method === 'POST') {
     const was = state;
-    state = { ...state, an: true, umstieg: false, zustand: was.zustand === 'connected' ? 'connected' : 'connecting', frage: null, link: { ...link(++links), art: data.neu || !was.personen.length ? 'neu' : 'dazu' } };
+    state = { ...state, an: true, umstieg: false, zustand: was.zustand === 'connected' ? 'connected' : 'connecting', link: { ...link(++links), art: data.neu || !was.personen.length ? 'neu' : 'dazu' } };
     if (was.zustand !== 'connected') soon(1500, { zustand: 'vorraum' });
   } else if (what === '/einrichten') {
     later = [];
-    state = state.personen.length ? { ...state, link: null, frage: null } : { ...state, an: false, zustand: 'off', link: null, frage: null };
-  } else if (what === '/antwort') {
-    if (state.frage?.nr !== data.nr) return [410, { code: 'vorbei', message: 'Diese Anfrage gibt es nicht mehr. Erzeuge einen neuen Link.' }];
-    if (data.ja) { state = { ...state, frage: null, zustand: 'connecting', merkmal: '8139770ea87d175f', sichern: { an: !!data.sichern, gemeldet: null }, personen: [people[0]] }; soon(1500, { zustand: 'connected' }); } else state = { ...empty };
+    state = state.personen.length ? { ...state, link: null } : { ...state, an: false, zustand: 'off', link: null };
+  } else if (what.endsWith('/gesehen')) {
+    const id = what.split('/')[2];
+    state = { ...state, personen: state.personen.map((p) => (p.person === id ? { ...p, neu: false, per_link: false } : p)) };
   } else if (method === 'DELETE') {
     const id = what.split('/')[2];
     const personen = state.personen.filter((p) => p.person !== id).map((p) => ({ ...p, geraete: p.geraete.filter((g) => g.id !== id) }));

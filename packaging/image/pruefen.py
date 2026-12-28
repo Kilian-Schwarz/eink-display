@@ -33,7 +33,7 @@ SETUID = {
     "/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/sbin/unix_chkpwd", "/usr/bin/fusermount3",
 }
 NEEDED = """/usr/bin/nmcli /usr/sbin/NetworkManager /usr/sbin/wpa_supplicant /usr/sbin/dnsmasq /usr/sbin/iw /usr/sbin/nft
-/usr/sbin/avahi-daemon /usr/lib/polkit-1/polkitd /usr/lib/systemd/systemd /usr/lib/systemd/systemd-timesyncd
+/usr/sbin/avahi-daemon /usr/share/dbus-1/system.d/avahi-dbus.conf /usr/bin/dbus-daemon /usr/lib/polkit-1/polkitd /usr/lib/systemd/systemd /usr/lib/systemd/systemd-timesyncd
 /usr/lib/systemd/systemd-growfs /usr/bin/partx /usr/bin/findmnt /usr/bin/od /usr/bin/dd /usr/bin/apt-get /usr/bin/ping /usr/lib/systemd/systemd-hostnamed /usr/lib/systemd/systemd-shutdown /usr/libexec/nm-dispatcher
 /usr/sbin/fsck.ext4 /usr/sbin/fsck.vfat /usr/sbin/sshd /usr/bin/ssh-keygen /usr/bin/sh /usr/sbin/init
 /usr/lib/firmware/regulatory.db /usr/share/zoneinfo/Europe/Berlin""".split()
@@ -244,6 +244,13 @@ def rootfs(fs, args, disk, check, work):
     check("dhcp-optsfile=/run/eink/hotspot-dhcp" in shared and "dhcp-vendorclass=set:android,android-dhcp" in shared, "eigener Hotspot: Handys behalten ihre mobilen Daten")
     check("RuntimeDirectoryMode=0711" in text("/etc/systemd/system/eink.service"), "dnsmasq kommt an hotspot-dhcp")
     check("Mechanism=zram" in text("/etc/rpi/swap.conf.d/50-eink.conf"), "keine Auslagerungsdatei")
+    # eink.local: Das Programm meldet den Namen über D-Bus bei avahi an, als Nutzer eink und ohne Zusatzpaket.
+    avahi = text("/etc/avahi/avahi-daemon.conf")
+    closed = re.findall(r"^\s*(?:enable-dbus\s*=\s*no|disable-(?:user-service-)?publishing\s*=\s*yes)\b.*", avahi, re.M)
+    check(not closed, "avahi nimmt den Namen eink.local an", closed)
+    default = re.search(r'<policy context="default">(.*?)</policy>', text("/usr/share/dbus-1/system.d/avahi-dbus.conf"), re.S)
+    check(default and '<allow send_destination="org.freedesktop.Avahi"/>' in default[1], "der Dienst eink darf avahi fragen")
+    check(re.search(r"^RestrictAddressFamilies=.*\bAF_UNIX\b", text("/etc/systemd/system/eink.service"), re.M), "der Dienst eink erreicht D-Bus")
     absent = [p for p in NEEDED if not tree.resolve(p)]
     check(not absent, "benötigte Programme und Dateien", absent)
     firmware = [n for n in FIRMWARE if not any(p.startswith(f"/usr/lib/firmware/brcm/{n}") and p.endswith(".bin") and tree.resolve(p) for p in all_)]

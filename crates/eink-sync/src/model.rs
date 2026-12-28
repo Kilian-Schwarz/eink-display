@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use eink_core::{BlobRef, DeviceId, Doc, Item, ItemKey, Local, Lost, PanelInfo, Past, Stamp};
+use eink_core::{BlobRef, DeviceId, Doc, Item, ItemKey, Local, Lost, PanelInfo, Past, PeerMode, Stamp};
 use jiff::Timestamp;
 use ring::digest as sha;
 use serde::{Deserialize, Serialize};
@@ -104,6 +104,16 @@ pub struct Peer {
     /// Größter Stempel beim letzten gleichen Stand. Eigenes danach fehlt ihm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_ms: Option<i64>,
+    /// Umstellen verlangt, aber keine Antwort: Der andere kann schon umgestellt
+    /// haben. Der nächste Kontakt klärt es.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wish: Option<PeerMode>,
+    /// Steht nur in `spiegel.json`; in `sync.json` sind alle [`PeerMode::All`].
+    #[serde(default, skip_serializing_if = "PeerMode::is_all")]
+    pub mode: PeerMode,
+    /// Folgt gerade nicht, nur mit [`PeerMode::Follow`]. Weiß nur dieser Rahmen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
 }
 
 fn first_proto() -> u32 {
