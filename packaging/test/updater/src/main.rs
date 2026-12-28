@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use eink_device::update::{Config, Fetch, SignedUpdater, STEPS};
+use eink_core::Say;
 use eink_device::Updater;
 
 /// `https://github.com/…` landet auf 127.0.0.1.
@@ -37,7 +38,7 @@ impl Read for Body {
 }
 
 impl Fetch for Local {
-    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, String> {
+    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, Say> {
         let path = url.strip_prefix("https://github.com/").ok_or("fremde Adresse")?;
         let go = || -> io::Result<(u16, Body)> {
             let mut s = TcpStream::connect(("127.0.0.1", self.0))?;
@@ -61,9 +62,9 @@ impl Fetch for Local {
             }
             Ok((status, Body { from, left }))
         };
-        match go().map_err(|e| e.to_string())? {
+        match go().map_err(|e| Say::from(e.to_string()))? {
             (200, body) => Ok(Box::new(body)),
-            (code, _) => Err(format!("http status: {code}")),
+            (code, _) => Err(format!("http status: {code}").into()),
         }
     }
 }
@@ -95,12 +96,12 @@ fn main() {
         Ok(Some(info)) => match u.install(&info) {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("{e}");
+                eprintln!("{}", e.de);
                 1
             }
         },
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("{}", e.de);
             1
         }
     };
