@@ -2,32 +2,34 @@
 // Im Element: variants [{ part, from, to, texts }], occasions [{ on, texts }], name; text bleibt der Satz für alles andere.
 // Reine Funktionen und Daten. Welcher Satz gerade gilt, entscheidet nur der Rahmen (eink-render, daytime.rs).
 import { setProps, setText, textOf } from './model.js';
+import { t, tDisplay, weekdayMark } from '../core/sprache.js';
 
-export const TONES = [{ value: 'schlicht', label: 'Schlicht' }, { value: 'liebevoll', label: 'Liebevoll' }, { value: 'lustig', label: 'Lustig' }];
+export const TONES = [{ value: 'schlicht', label: t('Simple') }, { value: 'liebevoll', label: t('Warm') }, { value: 'lustig', label: t('Funny') }];
 /** Reihenfolge wie am Tag. from ist die Vorgabe, einstellbar. */
 export const PARTS = {
-  morgens: { label: 'Morgens', from: '05:00', say: {
-    schlicht: ['Guten Morgen, {name}', 'Hab einen guten Tag', 'Schönen {wochentag}'], liebevoll: ['Guten Morgen, {name}', 'Schön, dass du da bist', 'Heute wird ein guter Tag'], lustig: ['Erst mal Kaffee', 'Schon wach, {name}?', 'Moin, moin'] } },
-  mittags: { label: 'Mittags', from: '11:00', say: {
-    schlicht: ['Guten Mittag, {name}', 'Mahlzeit', 'Zeit für eine Pause'], liebevoll: ['Lass es dir schmecken', 'Hast du schon gegessen?', 'Mach mal Pause, {name}'], lustig: ['Was gibt es Leckeres?', 'Halbzeit!', 'Der Magen hat das Wort'] } },
-  nachmittags: { label: 'Nachmittags', from: '14:00', say: {
-    schlicht: ['Schönen Nachmittag', 'Hallo, {name}', 'Schönen {wochentag} noch'], liebevoll: ['Ich denk an dich', 'Schön, dich zu sehen', 'Hallo, {name}'], lustig: ['Zeit für Kuchen', 'Fast geschafft', 'Kaffee, die zweite'] } },
-  abends: { label: 'Abends', from: '18:00', say: {
-    schlicht: ['Guten Abend, {name}', 'Schönen Feierabend', 'Schönen Abend'], liebevoll: ['Hast du schon gegessen?', 'Schön, dass du zu Hause bist', 'Mach es dir gemütlich, {name}'], lustig: ['Füße hoch!', 'Das Sofa wartet, {name}', 'Feierabend!'] } },
-  nachts: { label: 'Nachts', from: '22:00', say: {
-    schlicht: ['Gute Nacht, {name}', 'Schlaf gut', 'Bis morgen'], liebevoll: ['Gute Nacht, {name}', 'Träum was Schönes', 'Bis morgen, ich freu mich'], lustig: ['Licht aus, {name}', 'Ab in die Federn', 'Schäfchen zählen: eins, zwei …'] } },
+  morgens: { label: t('Morning'), from: '05:00', say: () => ({
+    schlicht: [tDisplay('Good morning, {name}'), tDisplay('Have a good day'), tDisplay('Happy {weekday}', { weekday: weekdayMark() })], liebevoll: [tDisplay('Good morning, {name}'), tDisplay('Glad you’re here'), tDisplay('Today will be a good day')], lustig: [tDisplay('Coffee first'), tDisplay('Up already, {name}?'), tDisplay('Rise and shine')] }) },
+  mittags: { label: t('Midday'), from: '11:00', say: () => ({
+    schlicht: [tDisplay('Lunchtime, {name}'), tDisplay('Enjoy your lunch'), tDisplay('Time for a break')], liebevoll: [tDisplay('Enjoy your meal'), tDisplay('Have you eaten yet?'), tDisplay('Take a break, {name}')], lustig: [tDisplay('What’s for lunch?'), tDisplay('Halfway there!'), tDisplay('Your stomach is calling')] }) },
+  nachmittags: { label: t('Afternoon'), from: '14:00', say: () => ({
+    schlicht: [tDisplay('Good afternoon'), tDisplay('Hello, {name}'), tDisplay('Enjoy your {weekday}', { weekday: weekdayMark() })], liebevoll: [tDisplay('Thinking of you'), tDisplay('Good to see you'), tDisplay('Hello, {name}')], lustig: [tDisplay('Time for cake'), tDisplay('Almost there'), tDisplay('Coffee, round two')] }) },
+  abends: { label: t('Evening'), from: '18:00', say: () => ({
+    schlicht: [tDisplay('Good evening, {name}'), tDisplay('Done for the day'), tDisplay('Have a nice evening')], liebevoll: [tDisplay('Have you eaten yet?'), tDisplay('Good to have you home'), tDisplay('Get cozy, {name}')], lustig: [tDisplay('Feet up!'), tDisplay('The couch is waiting, {name}'), tDisplay('Time to relax!')] }) },
+  nachts: { label: t('Night'), from: '22:00', say: () => ({
+    schlicht: [tDisplay('Good night, {name}'), tDisplay('Sleep well'), tDisplay('See you tomorrow')], liebevoll: [tDisplay('Good night, {name}'), tDisplay('Sweet dreams'), tDisplay('Can’t wait for tomorrow')], lustig: [tDisplay('Lights out, {name}'), tDisplay('Time to hit the hay'), tDisplay('Counting sheep: one, two…')] }) },
 };
 /** Für Vorlagen, deren Bild nur an diesen Tagen passt. */
 const ONLY = {
-  sonntag: { schlicht: ['Schönen Sonntag', 'Heute ist Sonntag', 'Einen ruhigen Tag'], liebevoll: ['Schönen Sonntag, {name}', 'Bleib ruhig noch liegen', 'Heute gibt es Brötchen'], lustig: ['Sonntag: nichts tun', 'Heute bleibt der Wecker still', 'Erst mal umdrehen'] },
-  wochenende: { schlicht: ['Schönes Wochenende', 'Endlich Wochenende', 'Zwei freie Tage'], liebevoll: ['Schönes Wochenende, {name}', 'Jetzt ist Zeit für uns', 'Endlich ausschlafen'], lustig: ['Wochenende!', 'Der Wecker hat frei', 'Plan für heute: keiner'] },
+  sonntag: () => ({ schlicht: [tDisplay('Happy Sunday'), tDisplay('It’s Sunday'), tDisplay('Have a quiet day')], liebevoll: [tDisplay('Happy Sunday, {name}'), tDisplay('Stay in bed a little longer'), tDisplay('Pancakes for breakfast')], lustig: [tDisplay('Sunday: do nothing'), tDisplay('No alarm today'), tDisplay('Just five more minutes')] }),
+  wochenende: () => ({ schlicht: [tDisplay('Have a nice weekend'), tDisplay('Finally the weekend'), tDisplay('Two days off')], liebevoll: [tDisplay('Have a nice weekend, {name}'), tDisplay('Time for us'), tDisplay('Sleep in at last')], lustig: [tDisplay('Weekend!'), tDisplay('The alarm has the day off'), tDisplay('Plan for today: none')] }),
 };
-export const sayFor = (key) => PARTS[key]?.say || ONLY[key];
-export const OCCASIONS = [['12-24', 'Frohe Weihnachten, {name}'], ['12-25', 'Frohe Weihnachten, {name}'], ['12-26', 'Frohe Weihnachten, {name}'], ['12-31', 'Guten Rutsch, {name}'], ['01-01', 'Frohes neues Jahr, {name}'], ['easter', 'Frohe Ostern, {name}']];
-const BIRTHDAY = 'Alles Gute zum Geburtstag, {name}!';
+/** Sprache des Rahmens, darum erst beim Aufruf übersetzt: Sie steht manchmal erst nach dem Laden fest. */
+export const sayFor = (key) => (PARTS[key]?.say || ONLY[key])?.();
+export const occasions = () => [['12-24', tDisplay('Merry Christmas, {name}')], ['12-25', tDisplay('Merry Christmas, {name}')], ['12-26', tDisplay('Merry Christmas, {name}')], ['12-31', tDisplay('Happy New Year’s Eve, {name}')], ['01-01', tDisplay('Happy New Year, {name}')], ['easter', tDisplay('Happy Easter, {name}')]];
+const birthdayText = () => tDisplay('Happy birthday, {name}!');
 export const DAY = '05:00'; // Hier beginnt der neue Tag für „Jeden Tag ein anderer“
 
-const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const minutes = (at) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3));
 const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const lines = (value) => String(value || '').split('\n').map((l) => l.trim()).filter(Boolean);
 
@@ -57,7 +59,7 @@ export function fillIn(g, tone = 'liebevoll') {
   if (g.mode === 'parts' && !Object.values(g.parts).some((x) => lines(x.texts).length)) return { ...g, parts: Object.fromEntries(Object.entries(g.parts).map(([key, x]) => [key, { ...x, texts: say(key) }])) };
   return g;
 }
-const plain = (text, name) => (name ? text.replace(/\{name\}/gi, name) : text.replace(/[ ,]*\{name\}/gi, '').replace(/^[ ,]+/, '')).replace(/ *\{wochentag\}/gi, '');
+const plain = (text, name) => (name ? text.replace(/\{name\}/gi, name) : text.replace(/[ ,]*\{name\}/gi, '').replace(/^[ ,]+/, '')).replace(/ *\{(?:wochentag|weekday)\}/gi, '');
 
 /** Abschnitte in Tagesfolge; jeder reicht bis zum nächsten, der Sätze hat. */
 export function sections(g) {
@@ -69,10 +71,10 @@ export function sections(g) {
 export function writeGreeting(el, g) {
   const own = sections(g); const variants = [...own, ...(g.mode === 'fixed' ? [] : g.other)];
   if (!variants.length) return setText(setProps(el, { variants: undefined, occasions: undefined, useBirthdays: undefined, name: g.name.trim() || undefined }), g.text);
-  const occasions = [...(g.birthday ? [{ on: g.birthday, birthday: true, texts: [BIRTHDAY] }] : []), ...(g.special ? OCCASIONS.map(([on, text]) => ({ on, texts: [text] })) : [])];
+  const days = [...(g.birthday ? [{ on: g.birthday, birthday: true, texts: [birthdayText()] }] : []), ...(g.special ? occasions().map(([on, text]) => ({ on, texts: [text] })) : [])];
   // Der feste Satz bleibt für ältere Fassungen und solange die Uhr nicht gestellt ist.
   const text = g.text.trim() ? g.text : plain(own[0]?.texts[0] || '', g.name.trim());
-  return setText(setProps(el, { variants, occasions: occasions.length ? occasions : undefined, useBirthdays: g.useBirthdays || undefined, name: g.name.trim() || undefined }), text);
+  return setText(setProps(el, { variants, occasions: days.length ? days : undefined, useBirthdays: g.useBirthdays || undefined, name: g.name.trim() || undefined }), text);
 }
 /** Bilder, die zu einer Tageszeit gehören (shown.part), wechseln mit den Zeiten des Grußes. */
 export function followParts(elements, g) {
@@ -83,7 +85,7 @@ export function followParts(elements, g) {
 export function clash(g) { const seen = new Map(); for (const [key, x] of Object.entries(g.parts)) { if (!lines(x.texts).length) continue; if (seen.has(x.from)) return [seen.get(x.from), key]; seen.set(x.from, key); } return null; }
 
 const monthDay = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const feasts = (g) => [...(g.special ? OCCASIONS.map(([on]) => on) : []), g.birthday, ...(g.useBirthdays ? g.listDays || [] : [])];
+const feasts = (g) => [...(g.special ? occasions().map(([on]) => on) : []), g.birthday, ...(g.useBirthdays ? g.listDays || [] : [])];
 export const isFeast = (g, now = new Date()) => feasts(g).includes(monthDay(now));
 /** Zeitpunkt für die Vorschau eines Abschnitts: heute, an Festtagen der nächste gewöhnliche Tag, sonst sähe man seine Sätze nicht. */
 export function momentOf(from, g, now = new Date()) { const d = new Date(now); d.setHours(0, minutes(from) + 5, 0, 0); while (isFeast(g, d)) d.setDate(d.getDate() + 1); return d.toISOString(); }

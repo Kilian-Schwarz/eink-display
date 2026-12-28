@@ -19,5 +19,15 @@
   {"id":"text-6","type":"text","x":16,"y":84,"width":768,"height":260,"properties":{"text":"SA+SO","fontSize":218,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":131,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"anlass","type":"widget_timer","x":30,"y":354,"width":290,"height":100,"properties":{"target":{"kind":"date"},"targetDate":"2027-05-22T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Jetzt!","slot":"anlass","ask":"Wann ist euer Wochenende?","fontSize":72,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":43,"fit":"shrink"}},
   {"id":"plan","type":"text","x":344,"y":354,"width":430,"height":100,"properties":{"text":"Zelt, Kanu, kein Empfang. Nur wir zwei.","fontSize":38,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"plan","ask":"Was habt ihr vor?","askMax":56}}
- ]
+ ],
+ "en": {"name": "Saturday plus Sunday", "about": "Countdown to your weekend for two", "elements": {
+   "plan": {"ask":"What are you planning?","text":"Tent, canoe, no signal. Just the two of us."},
+   "text": {"text":"MO"},
+   "text-2": {"text":"TU"},
+   "text-3": {"text":"WE"},
+   "text-4": {"text":"TH"},
+   "text-5": {"text":"FR"},
+   "text-6": {"text":"SA+SU"},
+   "anlass": {"ask":"When is your weekend?","finishedText":"Now!"}
+ }}
 }

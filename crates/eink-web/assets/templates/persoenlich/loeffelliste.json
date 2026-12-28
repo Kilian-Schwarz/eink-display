@@ -15,5 +15,9 @@
   {"id":"text","type":"text","x":107.9,"y":63.2,"width":114,"height":109,"properties":{"text":"♥","fontSize":88,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":88,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":357},
   {"id":"titel","type":"text","x":320.3,"y":66.1,"width":460,"height":84,"properties":{"text":"Machen wir zusammen","fontSize":50,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":32,"fit":"shrink","slot":"titel","ask":"Wie heißt eure Liste?","askMax":20},"rotation":357},
   {"id":"liste","type":"text","x":150,"y":222,"width":620,"height":236,"properties":{"text":"☐ Nachts im See schwimmen\n☑ Zelten, trotz Regen\n☐ Pasta ganz von vorn machen\n☐ Mit dem Nachtzug nach Süden","fontSize":40,"verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"liste","ask":"Was habt ihr vor?","askRows":5,"askList":true,"askMax":130}}
- ]
+ ],
+ "en": {"name": "A Spoonful of Plans", "about": "Your bucket list for two, ready to check off", "elements": {
+   "liste": {"ask":"What are you planning?","text":"☐ Swim in the lake at night\n☑ Go camping, rain or not\n☐ Make pasta from scratch\n☐ Take the night train south"},
+   "titel": {"text":"Let’s stir things up","ask":"What is your list called?"}
+ }}
 }

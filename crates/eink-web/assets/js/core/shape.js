@@ -2,6 +2,7 @@
 // Oberfläche rechnet: Felder mit falschem Typ fallen auf ihre Vorgabe, unbrauchbare Einträge fallen weg, unbekannte Felder auch.
 // Passt eine Antwort im Ganzen nicht, wirft check(), und der Bereich zeigt eine Fehlermeldung. Zu Hause läuft das nicht.
 // Neues Feld in der Schnittstelle, das die Oberfläche unterwegs liest? Dann hier eintragen (Test: eink-web/dev/shape-pruefung.mjs).
+import { t } from './sprache.js';
 
 class Unfit extends Error {}
 const bad = () => { throw new Unfit(); };
@@ -59,6 +60,7 @@ const forecast = or(object({
 }), () => ({ used_percent: null, age_percent: null, per_day_full: 0, per_day_partial: 0, years_left: null, limited_by: null, level: 'ok' }));
 const strikes = object({ voll: count, grau: count, schnell: count, teil: count });
 const status = object({
+  language: or(one('de', 'en'), 'de'),
   shown: or(object({ hash: id, page, reason: or(reason), since: when, label })),
   next: or(object({ at: when, page, reason: or(reason), label })),
   override: or(object({ show: object({ type: or(name, undefined), id: or(id, undefined), name: or(id, undefined), hold: or(flag, undefined) }), until: or(when) })),
@@ -66,7 +68,7 @@ const status = object({
   wear: or(object({ full: or(count, 0), partial: or(count, 0), at_least: or(flag, false), forecast }), undefined),
   clock: object({
     synced: or(flag, true), time: or(when, undefined), timezone: or(like(/^[A-Za-z][\w+/-]{0,60}$/), undefined), tick_s: or(num(1, 86400), 300), design: or(id), seconds: or(flag, false),
-    possible: or(flag, false), why: (v) => (v ? 'Warum, steht zu Hause unter „Gerät“. Sie warten, bis der Rahmen sie wieder zulässt.' : null), per_day: or(count), days_left: or(count), rated: or(count), left: or(count), fastest_s: or(num(1, 86400), 60), actual_s: or(num(1, 86400)), until: or(when), plain: or(flag, false),
+    possible: or(flag, false), why: (v) => (v ? t('You can see why at home under “Settings”. They wait until the frame allows them again.') : null), per_day: or(count), days_left: or(count), rated: or(count), left: or(count), fastest_s: or(num(1, 86400), 60), actual_s: or(num(1, 86400)), until: or(when), plain: or(flag, false),
     options: or(list(object({ step: num(1, 86400), per_day: count, days_left: or(count), extra_wh_day: or(count, 0) }), 20), () => []),
   }),
   sources: or(list(object({ key_label: name, fetched_at: or(when), failing_since: or(when) }), 30), () => []),
@@ -160,7 +162,7 @@ const SHAPES = {
   'GET /api/plan/timeline': object({ segments: list(object({ from: when, to: when, target: page, reason: or(reason), label }), 2000) }),
   'POST /api/photos': object({ filename: id, warnings: or(list(one('dark', 'small', 'duplicate'), 20), () => []), duplicate_of: or(id) }),
   'PATCH /api/photos/{f}': photo,
-  'POST /api/photos/bulk': object({ ok: list(id, 50000), failed: list(object({ name: or(name, ''), message: () => 'Der Rahmen hat das nicht ausgeführt. Lade die Seite neu und sieh nach.' }), 50000) }),
+  'POST /api/photos/bulk': object({ ok: list(id, 50000), failed: list(object({ name: or(name, ''), message: () => t('The frame did not do this. Reload the page and check.') }), 50000) }),
   'POST /api/albums': album,
   'PATCH /api/albums/{f}': album,
   'POST /api/show_now': object({ accepted: or(flag, true), starts_in_s: or(num(0, 3600), 0), takes_s: or(num(0, 300), 5) }),

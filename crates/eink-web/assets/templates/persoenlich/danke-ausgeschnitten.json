@@ -20,5 +20,14 @@
   {"id":"text-5","type":"text","x":622.1,"y":64.1,"width":132,"height":188,"properties":{"text":"E","fontSize":146,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#000000","minFontSize":90,"fit":"shrink","onColor":{"color":"#FFFFFF"}},"rotation":355},
   {"id":"grund","type":"text","x":60,"y":274,"width":680,"height":130,"properties":{"text":"fürs Kistenschleppen, fürs Zuhören und für die Suppe danach.","fontSize":48,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"grund","ask":"Wofür bedankst du dich?","askRows":3,"askMax":80}},
   {"id":"von","type":"text","x":100,"y":412,"width":600,"height":48,"properties":{"text":"Deine Nachbarn aus dem Dritten","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"von","ask":"Von wem?","askMax":34,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Thanks, Cut Out", "about": "Thanks in newspaper letters, with your reason below", "elements": {
+   "von": {"ask":"From whom?","text":"Your neighbors on the third floor"},
+   "text": {"text":"TH","fontSize":78},
+   "text-2": {"text":"A"},
+   "text-3": {"text":"N"},
+   "text-4": {"text":"K"},
+   "text-5": {"text":"S"},
+   "grund": {"text":"for carrying boxes, for listening, and for the soup afterward.","ask":"What are you thankful for?"}
+ }}
 }

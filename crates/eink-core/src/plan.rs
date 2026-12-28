@@ -161,8 +161,8 @@ pub enum Target {
 pub struct Resolved {
     pub target: Target,
     /// Zusatz unten links im Foto, etwa „Heute vor 3 Jahren“.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub line: String,
+    #[serde(default, skip_serializing_if = "crate::Say::is_empty")]
+    pub line: crate::Say,
     pub reason: Reason,
 }
 
@@ -187,7 +187,7 @@ pub struct Segment {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanProblem {
     pub path: String,
-    pub message: String,
+    pub message: crate::Say,
 }
 
 /// "Jetzt anzeigen" bzw. Pause.

@@ -26,5 +26,11 @@
   {"id":"shape-11","type":"shape","x":20,"y":341,"width":476,"height":119,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"band","type":"text","x":38,"y":344,"width":440,"height":64,"properties":{"text":"Die Gartenstühle","fontSize":50,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":32,"fit":"shrink","slot":"band","ask":"Wie heißt eure Band?","askMax":20,"onColor":{"color":"#FFFF00"}}},
   {"id":"album","type":"text","x":38,"y":410,"width":440,"height":42,"properties":{"text":"Barfuß bis September","fontSize":29,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"album","ask":"Und das Album?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Vinyl Record", "about": "Your photo on the sleeve, the record peeking out", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "text": {"text":"Side A"},
+   "band": {"text":"The Lawn Chairs","ask":"What is your band called?"},
+   "album": {"text":"Barefoot till September","ask":"And the album?"}
+ }}
 }

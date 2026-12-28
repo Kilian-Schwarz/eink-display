@@ -1,4 +1,5 @@
 // node --test assets/js/diashow/.test/erinnerungen.test.mjs
+import '../../../../dev/sprache/deutsch.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

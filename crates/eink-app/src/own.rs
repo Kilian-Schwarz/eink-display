@@ -4,7 +4,7 @@
 use std::sync::{Arc, OnceLock};
 
 use eink_core::ports::{DevicePort, PortError};
-use eink_core::{RemotePort, RemoteRequest, RemoteStatus};
+use eink_core::{say, RemotePort, RemoteRequest, RemoteStatus};
 
 #[derive(Clone)]
 pub struct Own(Arc<OnceLock<Arc<dyn DevicePort>>>);
@@ -42,7 +42,7 @@ impl Own {
 }
 
 pub fn refused() -> PortError {
-    PortError::new(409, "offline", "Der Rahmen läuft mit eigenem Hotspot und hat kein Internet.")
+    PortError::new(409, "offline", say!(de: "Der Rahmen läuft mit eigenem Hotspot und hat kein Internet.", en: "The frame runs on its own hotspot and has no internet."))
 }
 
 /// Fernzugriff, der ohne Internet nichts Neues beginnt.

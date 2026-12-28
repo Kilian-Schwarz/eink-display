@@ -44,5 +44,10 @@
   {"id":"shape-32","type":"shape","x":221,"y":427,"width":34,"height":34,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":17,"ry":17,"onColor":{"fill":"#FFFF00","stroke":"#000000"}}},
   {"id":"gruss","type":"text","x":420,"y":50,"width":356,"height":190,"properties":{"text":"Advent, Advent","fontSize":84,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":48,"fit":"shrink","slot":"gruss","ask":"Überschrift","askMax":20,"onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":424,"y":268,"width":350,"height":170,"properties":{"text":"Heute Abend: Plätzchen, Kakao und noch ein Kapitel vorlesen.","fontSize":40,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was habt ihr vor?","askRows":4,"askMax":80}}
- ]
+ ],
+ "en": {"name": "Advent Candle", "about": "Days until Christmas Eve on a big fat candle", "elements": {
+   "anlass": {"ask":"What are you waiting for?","label":"Christmas Eve","finishedText":"Merry Christmas!"},
+   "gruss": {"ask":"Heading","text":"Christmas is coming"},
+   "satz": {"ask":"What are you planning?","text":"Tonight: cookies, hot cocoa and one more chapter of our book."}
+ }}
 }

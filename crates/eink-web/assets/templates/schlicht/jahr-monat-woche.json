@@ -18,5 +18,10 @@
   {"id":"text-3","type":"text","x":28,"y":372,"width":300,"height":48,"properties":{"text":"Woche","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
   {"id":"progress-5","type":"widget_progress","x":478,"y":372,"width":302,"height":48,"properties":{"period":"week","layout":"percent","fontSize":36,"textAlign":"right","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
   {"id":"progress-6","type":"widget_progress","x":20,"y":408,"width":760,"height":60,"properties":{"period":"week","layout":"bar","fontSize":50,"minFontSize":30,"fit":"shrink","onColor":{"color":"#00FF00"}}}
- ]
+ ],
+ "en": {"name": "Year, Month, Week", "about": "How far along you are, as three bold bars", "elements": {
+   "text": {"text":"Year"},
+   "text-2": {"text":"Month"},
+   "text-3": {"text":"Week"}
+ }}
 }

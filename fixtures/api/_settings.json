@@ -23,5 +23,6 @@
   "calibration": "default",
   "panel_image_mode": "dithered",
   "sleep_start": "23:00",
-  "sleep_end": "06:00"
+  "sleep_end": "06:00",
+  "language": "de"
 }

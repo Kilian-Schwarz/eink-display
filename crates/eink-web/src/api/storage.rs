@@ -1,5 +1,6 @@
 //! Gerät > Speicher.
 
+use eink_core::say;
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -38,7 +39,7 @@ pub async fn clear(State(ctx): State<Ctx>, Json(body): Json<Clear>) -> ApiResult
     })
     .await?
     .map_err(ApiError::internal)?;
-    message("Der Platz ist wieder frei.")
+    message(say!(de: "Der Platz ist wieder frei.", en: "The space is free again."))
 }
 
 #[derive(Deserialize)]
@@ -52,23 +53,23 @@ pub struct Optimize {
 
 fn upkeep(ctx: &Ctx) -> ApiResult<Arc<dyn UpkeepPort>> {
     ctx.app.engine.upkeep().ok_or_else(|| {
-        ApiError::new(StatusCode::CONFLICT, "not_managed", "Das geht auf diesem Rahmen nicht.")
+        ApiError::new(StatusCode::CONFLICT, "not_managed", say!(de: "Das geht auf diesem Rahmen nicht.", en: "That doesn’t work on this frame."))
     })
 }
 
 pub async fn optimize(State(ctx): State<Ctx>, Json(body): Json<Optimize>) -> ApiResult {
     if body.apply && !body.backed_up {
-        return Err(ApiError::invalid("Lade vorher eine Sicherung herunter."));
+        return Err(ApiError::invalid(say!(de: "Lade vorher eine Sicherung herunter.", en: "Download a backup first.")));
     }
     if !upkeep(&ctx)?.optimize(body.apply) {
-        return Err(ApiError::new(StatusCode::CONFLICT, "busy", "Die Fotos werden gerade schon geprüft."));
+        return Err(ApiError::new(StatusCode::CONFLICT, "busy", say!(de: "Die Fotos werden gerade schon geprüft.", en: "The photos are already being checked.")));
     }
-    accepted("Die Fotos werden geprüft.")
+    accepted(say!(de: "Die Fotos werden geprüft.", en: "The photos are being checked."))
 }
 
 pub async fn optimize_stop(State(ctx): State<Ctx>) -> ApiResult {
     upkeep(&ctx)?.optimize_stop();
-    message("Angehalten.")
+    message(eink_core::say!(de: "Angehalten.", en: "Stopped."))
 }
 
 pub async fn diary(State(ctx): State<Ctx>) -> ApiResult {

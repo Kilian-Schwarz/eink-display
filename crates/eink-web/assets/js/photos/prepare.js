@@ -1,13 +1,14 @@
 // Macht aus einer Datei vom Handy das, was der Rahmen speichert: höchstens 1600 Punkte lange Kante,
 // richtig herum, JPEG oder PNG. Das Aufnahmedatum wird vorher aus den EXIF-Bytes gelesen.
+import { t } from '../core/sprache.js';
 const EDGE = 1600;
 const MAX_BYTES = 10 * 1024 * 1024;
 
-const HEIC = 'Dieses Foto ist im Format HEIC, das dein Browser nicht öffnen kann. ';
-const heicText = () => HEIC + (/Android/.test(navigator.userAgent) ? 'Speichere in deiner Foto-App eine Kopie als JPEG und nimm diese.'
-  : /Mac/.test(navigator.platform) ? 'Nimm dafür Safari, oder öffne es in „Vorschau“ und wähle „Ablage“ › „Exportieren“ › JPEG.'
-    : 'Lade es direkt vom iPhone hoch oder speichere es als JPEG.');
-const UNREADABLE = 'Diese Datei konnte nicht als Foto geöffnet werden. Nimm ein Foto im Format JPEG oder PNG.';
+const HEIC = t('This photo is in HEIC format, which your browser can’t open. ');
+const heicText = () => HEIC + (/Android/.test(navigator.userAgent) ? t('Save a copy as JPEG in your photo app and use that one.')
+  : /Mac/.test(navigator.platform) ? t('Use Safari for this, or open it in Preview and choose File › Export › JPEG.')
+    : t('Upload it directly from your iPhone or save it as JPEG.'));
+const UNREADABLE = t('This file couldn’t be opened as a photo. Use a JPEG or PNG photo.');
 
 export const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 

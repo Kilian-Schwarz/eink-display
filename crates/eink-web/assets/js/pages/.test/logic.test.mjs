@@ -1,4 +1,5 @@
 // node --test assets/js/pages/.test/logic.test.mjs   (Ordner mit Punkt: build.rs packt ihn nicht ein)
+import '../../../../dev/sprache/deutsch.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

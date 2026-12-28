@@ -35,7 +35,7 @@ fn with(mut p: Value) -> Value {
 fn says(at: &str, p: Value) -> String {
     let s = scene(at);
     let e = el("widget_birthdays", FIELDS[0], with(p));
-    let input = RenderInput {
+    let input = RenderInput { lang: eink_core::Lang::De,
         page: &Page::Builtin, at: &s.at, clock_ok: s.clock_ok, quiet: false, seconds: None,
         panel: &s.panel, sources: &s.sources, media: &s.media,
     };

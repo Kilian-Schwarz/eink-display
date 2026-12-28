@@ -39,5 +39,9 @@
   {"id":"titel","type":"text","x":143.9,"y":75.5,"width":480,"height":84,"properties":{"text":"Beim nächsten Mal","fontSize":60,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"titel","ask":"Was steht oben?","askMax":24,"onColor":{"color":"#FF0000"}},"rotation":356},
   {"id":"liste","type":"text","x":154.6,"y":171,"width":470,"height":250,"properties":{"text":"– zwei Portionen Pommes\n– weiter rausschwimmen\n– den späteren Zug\n– den noch späteren","fontSize":44,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"liste","ask":"Was macht ihr beim nächsten Mal?","askRows":4,"askMax":110},"rotation":356},
   {"id":"text","type":"text","x":693.5,"y":279.6,"width":143,"height":136,"properties":{"text":"✏","fontSize":110,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":110,"fit":"shrink"},"rotation":356}
- ]
+ ],
+ "en": {"name": "On a Napkin", "about": "Everything you absolutely have to do next time", "elements": {
+   "titel": {"ask":"What goes at the top?","text":"Next time"},
+   "liste": {"text":"– two orders of fries\n– swim out farther\n– take the later train\n– or the one after that","ask":"What will you do next time?"}
+ }}
 }

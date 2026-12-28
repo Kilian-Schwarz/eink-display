@@ -37,5 +37,10 @@
   {"id":"wem","type":"text","x":420,"y":24,"width":360,"height":180,"properties":{"text":"Danke, Jonte!","fontSize":88,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":44,"fit":"shrink","slot":"wem","ask":"Wem dankst du?","askMax":18,"onColor":{"color":"#FF0000"}}},
   {"id":"text-2","type":"text","x":426,"y":213,"width":367,"height":41,"properties":{"text":"– – – – – – – – – – –","fontSize":34,"fontWeight":"bold","minFontSize":34,"fit":"shrink"}},
   {"id":"wofuer","type":"text","x":426,"y":262,"width":350,"height":196,"properties":{"text":"Fürs Ausräumen der Spülmaschine, dreimal in Folge und ohne hörbares Seufzen.","fontSize":42,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"wofuer","ask":"Wofür gibt es den Orden?","askRows":4,"askMax":90}}
- ]
+ ],
+ "en": {"name": "Medal of Housework", "about": "A thank-you ribbon for heroic deeds around the house", "elements": {
+   "text": {"text":"Home\nHero"},
+   "wem": {"text":"Thank you, Ben!","ask":"Who are you thanking?"},
+   "wofuer": {"text":"For emptying the dishwasher three times in a row without one audible sigh.","ask":"What is the medal for?"}
+ }}
 }

@@ -1,4 +1,5 @@
 // Dieselben Bausteine, geladen wie unter /r/<Rahmen>/.
+import '../../../../dev/sprache/deutsch.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

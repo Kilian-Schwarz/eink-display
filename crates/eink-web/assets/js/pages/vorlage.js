@@ -8,9 +8,10 @@ import { withoutQr } from './baukasten/wlan.js';
 import { kindOf } from './catalog.js';
 import { isOrnament } from './hilfe.js';
 import { nameOf, setProps, textOf } from './model.js';
+import { t } from '../core/sprache.js';
 
 export const ownTemplates = (signal) => api.get('/api/templates', { signal });
-const ALWAYS = { calendar: 'Kalender', event: 'Termin', place: 'Ort', state: 'Bundesland', wifi: 'WLAN', hass: 'Gerät', news: 'Nachrichtenquelle', period: 'Zeitraum' };
+const ALWAYS = { calendar: t('Calendar'), event: t('Event'), place: t('Place'), state: t('State'), wifi: t('Wi-Fi'), hass: t('Device'), news: t('News source'), period: t('Time period') };
 const asked = (el) => (el.visible === false || el.properties?.fill ? null : kindOf(el) === 'text' ? 'text' : kindOf(el) === 'image' ? 'photo' : null);
 const keyOf = (el, kind) => [kind, el.properties?.slot || el.id, kind === 'text' && el.properties.part].filter(Boolean).join(':');
 const brief = (t) => { const s = t.replace(/\s+/g, ' ').trim(); return s.length > 32 ? `${s.slice(0, 31).trimEnd()}…` : s; };
@@ -25,7 +26,7 @@ export function parts(elements, names) {
     const text = kind === 'text' && textOf(el).trim();
     // Stammt die Seite aus einer Vorlage, war Nichtgefragtes dort Absicht.
     const on = kind === 'photo' ? !p.fixed : !!p.ask || (!guided && !!text && !isOrnament(el));
-    found.set(key, { key, kind, ids: [el.id], name: nameOf(el, names), on, had: !!p.ask, ask: p.ask || (kind === 'photo' ? 'Welches Foto?' : text ? `Was soll statt „${brief(text)}“ stehen?` : 'Welcher Text?') });
+    found.set(key, { key, kind, ids: [el.id], name: nameOf(el, names), on, had: !!p.ask, ask: p.ask || (kind === 'photo' ? t('Which photo?') : text ? t('What should replace “{text}”?', { text: brief(text) }) : t('Which text?')) });
   }
   return [...found.values()].map(({ had, ...x }) => x);
 }
@@ -50,23 +51,23 @@ export async function saveAsTemplate({ name: pageName, canvas, elements }, { nam
   const own = await ownTemplates(signal);
   if (!own.some((t) => t.id === replace)) replace = '';
   const list = parts(elements, names); const always = alwaysAsked(elements);
-  return openDialog({ title: 'Als Vorlage speichern', body: (d) => {
+  return openDialog({ title: t('Save as template'), body: (d) => {
     const first = own.find((t) => t.id === replace);
-    const name = textField({ label: 'Name der Vorlage', value: first?.name || pageName, maxlength: 80 });
-    const about = textField({ label: 'Beschreibung', optional: true, value: first?.about || '', maxlength: 120, hint: 'Steht in der Galerie unter dem Namen.' });
-    const target = own.length > 0 && selectField({ label: 'Speichern als', value: replace, options: [{ value: '', label: 'Neue Vorlage' }, ...own.map((t) => ({ value: t.id, label: `Ersetzt „${brief(t.name)}“` }))], onChange: (id) => { const t = own.find((x) => x.id === id); name.value = t?.name || pageName; about.value = t?.about || ''; } });
+    const name = textField({ label: t('Template name'), value: first?.name || pageName, maxlength: 80 });
+    const about = textField({ label: t('Description'), optional: true, value: first?.about || '', maxlength: 120, hint: t('Shown below the name in the gallery.') });
+    const target = own.length > 0 && selectField({ label: t('Save as'), value: replace, options: [{ value: '', label: t('New template') }, ...own.map((x) => ({ value: x.id, label: t('Replaces “{name}”', { name: brief(x.name) }) }))], onChange: (id) => { const old = own.find((x) => x.id === id); name.value = old?.name || pageName; about.value = old?.about || ''; } });
     const rows = list.map((part) => {
-      const ask = textField({ label: 'Frage dazu', value: part.ask, maxlength: 80, onChange: (v) => { part.ask = v; } });
-      ask.hidden = !part.on; ask.querySelector('input').setAttribute('aria-label', `Frage zu ${part.name}`);
+      const ask = textField({ label: t('Question to ask'), value: part.ask, maxlength: 80, onChange: (v) => { part.ask = v; } });
+      ask.hidden = !part.on; ask.querySelector('input').setAttribute('aria-label', t('Question for {name}', { name: part.name }));
       const on = switchField({ label: part.name, value: part.on, onChange: (v) => { part.on = v; ask.hidden = !v; } });
       return { part, ask, el: h('div', { class: 'pages-frage' }, on, ask) };
     });
-    const choice = h('fieldset', { class: 'feld' }, h('legend', { class: 'feld__name' }, 'Was soll beim Ausfüllen gefragt werden?'),
-      rows.length ? [h('p', { class: 'feld__hinweis' }, 'Alles andere bleibt so, wie es jetzt auf der Seite steht.'), rows.map((r) => r.el)] : h('p', { class: 'feld__hinweis' }, 'Auf der Seite sind keine Texte oder Fotos.'),
-      always.length > 0 && h('p', { class: 'feld__hinweis' }, `Immer gefragt: ${always.join(', ')}. Kalenderadresse, WLAN-Zugang, Ort und Geräte werden nicht mitgespeichert.`));
+    const choice = h('fieldset', { class: 'feld' }, h('legend', { class: 'feld__name' }, t('What should people be asked when they fill it in?')),
+      rows.length ? [h('p', { class: 'feld__hinweis' }, t('Everything else stays just as it is on the page now.')), rows.map((r) => r.el)] : h('p', { class: 'feld__hinweis' }, t('There are no texts or photos on this page.')),
+      always.length > 0 && h('p', { class: 'feld__hinweis' }, t('Always asked: {x1}. Calendar address, Wi-Fi details, place and devices are not saved with it.', { x1: always.join(', ') })));
     return form({
-      fields: [target, name, about, choice].filter(Boolean), submit: 'Vorlage speichern', busy: 'Wird gespeichert',
-      check: () => [!name.value.trim() && [name, 'Gib der Vorlage einen Namen.'], ...rows.map((r) => r.part.on && !r.part.ask.trim() && [r.ask, 'Schreib eine Frage oder schalte das Feld aus.'])],
+      fields: [target, name, about, choice].filter(Boolean), submit: t('Save template'), busy: t('Saving'),
+      check: () => [!name.value.trim() && [name, t('Give the template a name.')], ...rows.map((r) => r.part.on && !r.part.ask.trim() && [r.ask, t('Write a question or turn this one off.')])],
       onSubmit: async () => {
         const body = { name: name.value.trim(), about: about.value.trim(), canvas, elements: asTemplate(elements, list) };
         if (!target?.value) { const made = await api.post('/api/templates', body); d.close({ ...made, undo: () => api.delete(url`/api/templates/${made.id}`) }); return; }
@@ -82,8 +83,8 @@ export async function saveAsTemplate({ name: pageName, canvas, elements }, { nam
 export async function templateNotice(page, options) {
   const made = await saveAsTemplate(page, options); if (!made) return null;
   const box = h('div'); const say = (...n) => box.replaceChildren(...n);
-  say(notice({ kind: 'success', title: made.replaced ? 'Vorlage ersetzt' : 'Vorlage gespeichert', text: `„${made.name}“ steht unter „Neue Seite“ bei „Meine Vorlagen“.`, actions: [
-    button({ label: 'Ansehen', small: true, href: `#seiten/neu?meine=${encodeURIComponent(made.id)}` }),
-    button({ label: 'Rückgängig', icon: 'undo-2', small: true, onClick: async () => { await made.undo(); say(notice({ kind: 'info', text: made.replaced ? 'Die Vorlage ist wieder wie vorher.' : 'Die Vorlage liegt im Papierkorb.' })); } })] }));
+  say(notice({ kind: 'success', title: made.replaced ? t('Template replaced') : t('Template saved'), text: t('You will find “{name}” under “New page”, “My templates”.', { name: made.name }), actions: [
+    button({ label: t('View|verb'), small: true, href: `#seiten/neu?meine=${encodeURIComponent(made.id)}` }),
+    button({ label: t('Undo'), icon: 'undo-2', small: true, onClick: async () => { await made.undo(); say(notice({ kind: 'info', text: made.replaced ? t('The template is back to how it was.') : t('The template is in the trash.') })); } })] }));
   return box;
 }

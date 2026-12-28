@@ -14,5 +14,10 @@
   {"id":"spruch","type":"text","x":84,"y":172,"width":632,"height":176,"properties":{"text":"Man muss das Leben tanzen, solange die Musik spielt.","fontSize":50,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"spruch","ask":"Welcher Satz?","askRows":3,"askMax":110}},
   {"id":"shape-3","type":"shape","x":360,"y":366,"width":80,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"von","type":"text","x":200,"y":380,"width":400,"height":48,"properties":{"text":"Oma Hedwig","fontSize":30,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"von","ask":"Von wem ist er?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Quote", "about": "A line worth keeping", "elements": {
+   "text": {"text":"“"},
+   "spruch": {"text":"Dance while the music plays. The dishes can wait.","ask":"Which line?"},
+   "von": {"text":"Grandma Rose","ask":"Who said it?"}
+ }}
 }

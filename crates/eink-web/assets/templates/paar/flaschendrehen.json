@@ -19,5 +19,10 @@
   {"id":"text-2","type":"text","x":32,"y":24,"width":740,"height":84,"properties":{"text":"Heute bist du dran:","fontSize":64,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":40,"fit":"shrink"}},
   {"id":"wer","type":"text","x":500,"y":116,"width":284,"height":190,"properties":{"text":"Jonte","fontSize":100,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Jonte","Mira"]}],"askDay":true,"slot":"wer","ask":"Wer wechselt sich ab?","askHint":"Je Zeile ein Name, jeden Tag ist der nächste dran","askMax":10,"onColor":{"color":"#FF0000"}}},
   {"id":"was","type":"text","x":32,"y":380,"width":740,"height":84,"properties":{"text":"Müll, Blumen und das Fach, das keiner aufräumt.","fontSize":44,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"was","ask":"Was ist zu tun?","askMax":60}}
- ]
+ ],
+ "en": {"name": "Spin the Bottle", "about": "Every day the bottle picks whose turn it is", "elements": {
+   "wer": {"askHint":"One name per line, a new one every day","text":"Ben","ask":"Who takes turns?","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Ben","Mia"]}]},
+   "text-2": {"text":"Today it’s your turn:"},
+   "was": {"text":"Trash, plants and the drawer nobody ever cleans out.","ask":"What needs doing?"}
+ }}
 }

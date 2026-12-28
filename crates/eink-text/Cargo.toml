@@ -1,0 +1,9 @@
+[package]
+name = "eink-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The two languages and sentences that exist in both"
+
+[dependencies]
+serde.workspace = true

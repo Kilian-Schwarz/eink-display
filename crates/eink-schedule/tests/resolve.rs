@@ -643,7 +643,7 @@ fn past(photos: &[(&str, &str)], source: &str) -> (Plan, eink_core::testing::Map
 fn memories_change_at_midnight_and_fall_back_to_the_spare_album() {
     let seen = |p: &Plan, c: &_, t: &str| {
         let r = resolve(p, None, &at(t, BERLIN), None, c);
-        (shown(&r).to_owned(), r.line)
+        (shown(&r).to_owned(), r.line.de)
     };
     let own = |n: &str, l: &str| (n.to_owned(), l.to_owned());
     let photos = [("juni", "2024-06-10T23:30"), ("elf", "2020-06-11T00:30")];

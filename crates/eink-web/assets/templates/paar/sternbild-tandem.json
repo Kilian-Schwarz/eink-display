@@ -50,5 +50,10 @@
   {"id":"name","type":"text","x":34,"y":346,"width":470,"height":66,"properties":{"text":"Das Große Tandem","fontSize":54,"fontFamily":"Times New Roman","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"name","ask":"Wie heißt euer Sternbild?","askMax":24}},
   {"id":"satz","type":"text","x":36,"y":416,"width":470,"height":46,"properties":{"text":"am besten zu sehen im Juni, meist bergauf","fontSize":28,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"satz","ask":"Wann und wie sieht man es?","askMax":46}},
   {"id":"anlass","type":"widget_timer","x":530,"y":352,"width":240,"height":110,"properties":{"label":"Jahrestag","target":{"kind":"yearly","date":"06-14"},"layout":"days_only","slot":"anlass","ask":"Wann ist euer Jahrestag?","fontSize":56,"fontFamily":"Times New Roman","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","onColor":{"color":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "The Great Tandem", "about": "Your very own constellation for your anniversary", "elements": {
+   "anlass": {"ask":"When is your anniversary?","label":"Anniversary"},
+   "name": {"text":"The Great Tandem","ask":"What is your constellation called?"},
+   "satz": {"text":"best seen in June, mostly uphill","ask":"When and how can you see it?"}
+ }}
 }

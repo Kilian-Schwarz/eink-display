@@ -1,5 +1,6 @@
 //! Ordner für Seiten (`pages.json`).
 
+use eink_core::say;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use eink_core::{Change, PageFolder, Store, StoreError};
@@ -10,7 +11,7 @@ use super::Ctx;
 use crate::http::{message, ok, ApiError, ApiResult, Json};
 
 fn no_folder() -> ApiError {
-    ApiError::new(StatusCode::NOT_FOUND, "not_found", "Diesen Ordner gibt es nicht mehr.")
+    ApiError::new(StatusCode::NOT_FOUND, "not_found", say!(de: "Diesen Ordner gibt es nicht mehr.", en: "This folder no longer exists."))
 }
 
 fn explain(e: StoreError) -> ApiError {
@@ -19,9 +20,9 @@ fn explain(e: StoreError) -> ApiError {
         StoreError::Conflict => ApiError::new(
             StatusCode::CONFLICT,
             "name_taken",
-            "Einen Ordner mit diesem Namen gibt es schon.",
+            say!(de: "Einen Ordner mit diesem Namen gibt es schon.", en: "There is already a folder with this name."),
         ),
-        StoreError::TooLarge => ApiError::invalid("Mehr Ordner gehen nicht."),
+        StoreError::TooLarge => ApiError::invalid(say!(de: "Mehr Ordner gehen nicht.", en: "No more folders are possible.")),
         other => other.into(),
     }
 }
@@ -29,7 +30,7 @@ fn explain(e: StoreError) -> ApiError {
 fn folder_name(name: &str) -> ApiResult<String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 60 {
-        return Err(ApiError::invalid("Bitte gib dem Ordner einen Namen (höchstens 60 Zeichen)."));
+        return Err(ApiError::invalid(say!(de: "Bitte gib dem Ordner einen Namen (höchstens 60 Zeichen).", en: "Please give the folder a name (up to 60 characters).")));
     }
     Ok(name.to_string())
 }
@@ -88,7 +89,7 @@ pub async fn rename(
 
 pub async fn delete(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
     write(&ctx, move |s| s.delete_folder(&id)).await?;
-    message("Ordner gelöscht, die Seiten bleiben.")
+    message(say!(de: "Ordner gelöscht, die Seiten bleiben.", en: "Folder deleted, the pages stay."))
 }
 
 #[derive(Deserialize)]

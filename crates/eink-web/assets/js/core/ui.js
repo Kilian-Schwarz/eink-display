@@ -2,7 +2,8 @@
 import { h, fill, append, icon, uid, announce } from './dom.js';
 import { errorText, isAborted, connection } from './api.js';
 import { remote } from './basis.js';
-import { time } from './format.js';
+import { clock } from './format.js';
+import { t } from './sprache.js';
 
 /**
  * button({ label, icon, kind, onClick, busy, href, small })
@@ -52,13 +53,13 @@ export function notice({ kind = 'info', title, text, actions, onClose }) {
   const el = h('div', { class: `meldung meldung--${kind}`, role: kind === 'error' ? 'alert' : 'status' },
     icon(NOTICE_ICONS[kind], { size: 22 }),
     h('div', { class: 'meldung__inhalt' }, title && h('strong', null, title), text && h('p', null, text), actions && h('div', { class: 'meldung__aktionen' }, actions)),
-    onClose && iconButton({ label: 'Meldung schließen', icon: 'x', onClick: () => { el.remove(); onClose(); } }));
+    onClose && iconButton({ label: t('Close message'), icon: 'x', onClick: () => { el.remove(); onClose(); } }));
   return el;
 }
 
 /** Fehler mit nächstem Schritt. retry darf async sein. */
 export function problem(error, { retry, title } = {}) {
-  return notice({ kind: 'error', title, text: errorText(error), actions: retry && button({ label: 'Erneut versuchen', icon: 'refresh-cw', busy: 'Einen Moment', onClick: retry }) });
+  return notice({ kind: 'error', title, text: errorText(error), actions: retry && button({ label: t('Try again'), icon: 'refresh-cw', busy: t('One moment'), onClick: retry }) });
 }
 
 /**
@@ -67,7 +68,7 @@ export function problem(error, { retry, title } = {}) {
  */
 export function standby(error, retry) {
   if (!remote || !connection.lost || error?.uncertain) return null;
-  const el = h('p', { class: 'wartet-auf-rahmen' }, 'Der Inhalt erscheint, sobald der Rahmen wieder antwortet.');
+  const el = h('p', { class: 'wartet-auf-rahmen' }, t('The content appears as soon as the frame answers again.'));
   const check = () => {
     if (el.isConnected && connection.lost) return;
     connection.removeEventListener('change', check);
@@ -94,7 +95,7 @@ export function autoLoad({ more, signal }) {
     seen.unobserve(el);
     try {
       const part = more();
-      if (part?.then) fill(el, h('p', { class: 'feld__hinweis' }, 'Wird geladen'));
+      if (part?.then) fill(el, h('p', { class: 'feld__hinweis' }, t('Loading')));
       const goOn = await part;
       fill(el);
       if (goOn) watch();
@@ -117,7 +118,7 @@ let closeUndo;
  * Fehler gehören nicht hierher, sondern in problem().
  */
 export function undoBar({ text, undo, seconds = 10 }) {
-  shelf ||= document.body.appendChild(h('div', { class: 'ablage', role: 'region', aria: { label: 'Rückgängig' } }));
+  shelf ||= document.body.appendChild(h('div', { class: 'ablage', role: 'region', aria: { label: t('Undo') } }));
   let left = Math.max(10, seconds) * 1000;
   let since = 0;
   let timer;
@@ -139,17 +140,17 @@ export function undoBar({ text, undo, seconds = 10 }) {
   const hold = () => { clearTimeout(timer); left = Math.max(4000, left - (Date.now() - since)); };
   const message = h('p', null, text);
   const action = button({
-    label: 'Rückgängig', icon: 'undo-2', kind: 'quiet', busy: 'Wird zurückgeholt',
+    label: t('Undo'), icon: 'undo-2', kind: 'quiet', busy: t('Restoring'),
     onClick: async () => {
       hold();
-      try { await undo(); close(); announce('Rückgängig gemacht'); } catch (error) { message.textContent = `Rückgängig hat nicht geklappt. ${errorText(error)}`; announce(message.textContent); }
+      try { await undo(); close(); announce(t('Undone')); } catch (error) { message.textContent = t('Undo did not work. {error}', { error: errorText(error) }); announce(message.textContent); }
     },
   });
   const el = h('div', { class: 'rueckgaengig', on: { pointerenter: hold, pointerleave: go, focusin: hold, focusout: go, keydown: (e) => { if (e.key === 'Escape') close(); } } },
-    message, undo && action, iconButton({ label: 'Schließen', icon: 'x', onClick: close }));
+    message, undo && action, iconButton({ label: t('Close'), icon: 'x', onClick: close }));
   shelf.replaceChildren(el);
   size.observe(el);
-  announce(undo ? `${text}. „Rückgängig“ steht unten auf der Seite.`.replace('..', '.') : text);
+  announce(undo ? `${text.replace(/\.$/, '')}. ${t('“Undo” is at the bottom of the page.')}` : text);
   go();
   return { close };
 }
@@ -181,7 +182,7 @@ export function openDialog({ title, text, body, actions, wide = false, mayClose 
   const content = h('div', { class: 'dialog__inhalt' }, text && h('p', null, text), typeof body === 'function' ? body(handle) : body);
   const buttons = actions?.(handle);
   append(el, [
-    h('div', { class: 'dialog__kopf' }, h('h2', { id }, title), iconButton({ label: 'Schließen', icon: 'x', onClick: leave })),
+    h('div', { class: 'dialog__kopf' }, h('h2', { id }, title), iconButton({ label: t('Close'), icon: 'x', onClick: leave })),
     content,
     buttons?.length && h('div', { class: 'dialog__fuss' }, buttons),
   ]);
@@ -202,7 +203,7 @@ export function openDialog({ title, text, body, actions, wide = false, mayClose 
  * Rückfrage nur für Endgültiges. confirm nennt die Handlung ("3 Fotos endgültig löschen"), text die Folge.
  * Mit onConfirm (async) bleibt der Dialog bei einem Fehler offen und zeigt ihn. Liefert true oder false.
  */
-export async function confirmDialog({ title, text, confirm, cancel = 'Abbrechen', danger = false, onConfirm, busy }) {
+export async function confirmDialog({ title, text, confirm, cancel = t('Cancel'), danger = false, onConfirm, busy }) {
   const dialog = openDialog({
     title, text,
     actions: (d) => [
@@ -214,7 +215,7 @@ export async function confirmDialog({ title, text, confirm, cancel = 'Abbrechen'
 }
 
 /** "Weitere Aktionen": menu({ label, items: [{ label, icon, onSelect, danger }] }). Erst ab 2 Einträgen sinnvoll. */
-export function menu({ label = 'Weitere Aktionen', items, small }) {
+export function menu({ label = t('More actions'), items, small }) {
   const id = uid('menue');
   const list = h('div', { class: 'menue', id, role: 'menu', popover: 'auto', aria: { label } }, items.map((item) => h('button', {
     class: `menue__punkt${item.danger ? ' menue__punkt--gefahr' : ''}`, type: 'button', role: 'menuitem', tabindex: '-1',
@@ -251,7 +252,7 @@ export function emptyState({ icon: symbol, title, text, action }) {
   return h('div', { class: 'leer' }, symbol && h('span', { class: 'leer__rahmen' }, icon(symbol, { size: 32 })), h('h2', null, title), text && h('p', null, text), action);
 }
 
-export const spinner = (text = 'Wird geladen') => h('div', { class: 'laden', role: 'status' }, h('span', { class: 'laden__kreis', aria: { hidden: 'true' } }), h('span', null, text));
+export const spinner = (text = t('Loading')) => h('div', { class: 'laden', role: 'status' }, h('span', { class: 'laden__kreis', aria: { hidden: 'true' } }), h('span', null, text));
 
 /** Graue Platzhalter in der Form des Inhalts: skeleton('kacheln' | 'zeilen' | 'bild', anzahl) */
 export function skeleton(shape = 'zeilen', count = 6) {
@@ -290,7 +291,7 @@ export async function load(area, fetcher, { render, empty, placeholder = () => s
     shownAt = Date.now();
     area.setAttribute('aria-busy', 'true');
     if (!hasContent) fill(area, placeholder());
-    announce('Wird geladen');
+    announce(t('Loading'));
   }, hasContent ? 1000 : 250);
   const settle = async () => {
     clearTimeout(timer);
@@ -303,7 +304,7 @@ export async function load(area, fetcher, { render, empty, placeholder = () => s
     if (!(await settle())) return undefined;
     if (keep) kept.set(keep, data);
     if (before === null || before !== JSON.stringify(data)) draw(data);
-    if (shownAt) announce('Fertig geladen');
+    if (shownAt) announce(t('Loaded'));
     return data;
   } catch (error) {
     if (!(await settle()) || isAborted(error)) return undefined;
@@ -322,11 +323,11 @@ export function progress({ label, onCancel }) {
   const bar = h('progress', { max: 1, value: 0, aria: { label } });
   const count = h('span', { class: 'fortschritt__zahl' });
   const note = h('p', { class: 'fortschritt__text', role: 'status', hidden: true });
-  const el = h('div', { class: 'fortschritt' }, h('div', { class: 'fortschritt__kopf' }, h('span', null, label), count), bar, note, onCancel && button({ label: 'Abbrechen', small: true, onClick: () => { onCancel(); } }));
+  const el = h('div', { class: 'fortschritt' }, h('div', { class: 'fortschritt__kopf' }, h('span', null, label), count), bar, note, onCancel && button({ label: t('Cancel'), small: true, onClick: () => { onCancel(); } }));
   el.set = (value, max = 1, text) => {
     bar.max = max;
     bar.value = value;
-    count.textContent = max === 1 ? `${Math.round(value * 100)} %` : `${value} von ${max}`;
+    count.textContent = max === 1 ? t('{n}%', { n: Math.round(value * 100) }) : t('{value} of {max}', { value, max });
     note.hidden = !text;
     note.textContent = text || '';
   };
@@ -343,25 +344,25 @@ export function progress({ label, onCancel }) {
 export function saveBar(draft, { extra } = {}) {
   const state = h('p', { class: 'speicherleiste__stand', role: 'status' });
   const slot = h('div', { class: 'speicherleiste__fehler' });
-  const save = button({ label: 'Speichern', kind: 'main', busy: 'Wird gespeichert', onClick: () => draft.save() });
-  const more = extra && button({ label: extra.label, busy: 'Einen Moment', onClick: async () => { if (await draft.save()) await extra.run(); } });
-  const discard = button({ label: 'Verwerfen', kind: 'quiet', onClick: () => { const old = draft.discard(); undoBar({ text: 'Änderungen verworfen', undo: () => draft.restore(old) }); } });
-  const el = h('div', { class: 'speicherleiste', role: 'region', aria: { label: 'Speichern' } }, slot, h('div', { class: 'speicherleiste__zeile' }, state, h('div', { class: 'speicherleiste__knoepfe' }, discard, more, save)));
+  const save = button({ label: t('Save'), kind: 'main', busy: t('Saving'), onClick: () => draft.save() });
+  const more = extra && button({ label: extra.label, busy: t('One moment'), onClick: async () => { if (await draft.save()) await extra.run(); } });
+  const discard = button({ label: t('Discard'), kind: 'quiet', onClick: () => { const old = draft.discard(); undoBar({ text: t('Changes discarded'), undo: () => draft.restore(old) }); } });
+  const el = h('div', { class: 'speicherleiste', role: 'region', aria: { label: t('Save') } }, slot, h('div', { class: 'speicherleiste__zeile' }, state, h('div', { class: 'speicherleiste__knoepfe' }, discard, more, save)));
   let shownError = null;
   const update = () => {
     const pending = draft.dirty || draft.saving;
     el.hidden = !(pending || draft.savedAt);
     el.classList.toggle('speicherleiste--ruhig', !pending);
     for (const b of [discard, more, save]) if (b) b.hidden = !pending;
-    const text = draft.saving ? 'Wird gespeichert' : draft.dirty ? 'Noch nicht gespeichert' : draft.savedAt ? `Gespeichert um ${time(draft.savedAt)} Uhr` : '';
+    const text = draft.saving ? t('Saving') : draft.dirty ? t('Not saved yet') : draft.savedAt ? t('Saved at {time}', { time: clock(draft.savedAt) }) : '';
     if (state.textContent !== text) state.textContent = text;
     if (draft.error !== shownError || !pending) {
       shownError = draft.error;
-      fill(slot, shownError && notice({ kind: 'error', title: 'Nicht gespeichert', text: errorText(shownError) }));
+      fill(slot, shownError && notice({ kind: 'error', title: t('Not saved'), text: errorText(shownError) }));
     }
   };
   draft.onChange(update);
-  if (draft.restored) fill(slot, notice({ kind: 'info', text: 'Deine Änderungen von vorhin sind noch da. Speichere sie oder verwirf sie.' }));
+  if (draft.restored) fill(slot, notice({ kind: 'info', text: t('Your earlier changes are still here. Save or discard them.') }));
   update();
   return el;
 }
@@ -369,12 +370,12 @@ export function saveBar(draft, { extra } = {}) {
 /** Rückfrage vor dem Verlassen. true = weitergehen. */
 export async function askUnsaved(drafts) {
   const dialog = openDialog({
-    title: 'Änderungen speichern?',
-    text: `Noch nicht gespeichert: ${drafts.map((d) => d.label).join(', ')}`,
+    title: t('Save changes?'),
+    text: t('Not saved yet: {x1}', { x1: drafts.map((d) => d.label).join(', ') }),
     actions: (d) => [
-      button({ label: 'Hier bleiben', kind: 'quiet', onClick: () => d.close(false) }),
-      button({ label: 'Verwerfen', onClick: () => { for (const x of drafts) { x.discard(); x.forget(); } d.close(true); } }),
-      button({ label: 'Speichern und weiter', kind: 'main', busy: 'Wird gespeichert', onClick: async () => { for (const x of drafts) if (!(await x.save())) throw x.error; d.close(true); } }),
+      button({ label: t('Stay here'), kind: 'quiet', onClick: () => d.close(false) }),
+      button({ label: t('Discard'), onClick: () => { for (const x of drafts) { x.discard(); x.forget(); } d.close(true); } }),
+      button({ label: t('Save and continue'), kind: 'main', busy: t('Saving'), onClick: async () => { for (const x of drafts) if (!(await x.save())) throw x.error; d.close(true); } }),
     ],
   });
   return (await dialog.result) === true;
@@ -388,15 +389,15 @@ export function section({ title, text, actions, children }) {
 /** Helle Fläche für zusammengehörige Felder oder Zeilen. */
 export const card = (...children) => h('div', { class: 'karte' }, children);
 /** Eine Gruppe "Erweitert" am Seitenende, summary zählt den Inhalt auf. Nie ineinander schachteln. */
-export const disclosure = ({ title = 'Erweitert', summary, children }) => h('details', { class: 'aufklapper' }, h('summary', null, icon('chevron-right', { size: 20 }), h('span', null, h('strong', null, title), summary && h('small', null, summary))), h('div', { class: 'aufklapper__inhalt' }, children));
+export const disclosure = ({ title = t('Advanced'), summary, children }) => h('details', { class: 'aufklapper' }, h('summary', null, icon('chevron-right', { size: 20 }), h('span', null, h('strong', null, title), summary && h('small', null, summary))), h('div', { class: 'aufklapper__inhalt' }, children));
 /** Kopiert auch über http, wo es keine Zwischenablage gibt. */
 export function copyRow(label, text) {
   const id = uid('kopie');
   const input = h('input', { id, class: 'eingabe', readonly: true, value: text, on: { focus: () => input.select() } });
   const told = h('p', { class: 'feld__hinweis', role: 'status' });
-  const go = button({ label: 'Kopieren', icon: 'copy', onClick: () => {
+  const go = button({ label: t('Copy'), icon: 'copy', onClick: () => {
     input.focus(); input.select();
-    told.textContent = document.execCommand('copy') ? 'Kopiert.' : 'Das ging nicht. Der Text ist markiert, kopiere ihn von Hand.';
+    told.textContent = document.execCommand('copy') ? t('Copied.') : t('That did not work. The text is selected, copy it by hand.');
   } });
   return h('div', { class: 'feld' }, h('label', { class: 'feld__name', for: id }, label), h('div', { class: 'eingabe-reihe' }, input, go), told);
 }

@@ -35,5 +35,10 @@
   {"id":"titel","type":"text","x":28,"y":18,"width":500,"height":60,"properties":{"text":"Unser Lied","fontSize":42,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"titel","ask":"Wie heißt das Lied?","askMax":24,"onColor":{"color":"#FFFF00"}}},
   {"id":"zeile","type":"text","x":40,"y":300,"width":720,"height":112,"properties":{"text":"Und in der Küche brennt noch Licht","fontSize":66,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","minFontSize":34,"fit":"shrink","slot":"zeile","ask":"Welche Zeile singst du immer mit?","askMax":60,"onColor":{"color":"#FFFFFF"}}},
   {"id":"widmung","type":"text","x":80,"y":424,"width":640,"height":40,"properties":{"text":"für Mathilda, seit dem ersten Tanz","fontSize":28,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"widmung","ask":"Für wen?","askMax":44,"onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Our Song", "about": "A line of your own below the melody", "elements": {
+   "titel": {"text":"Our Song","ask":"What is the song called?"},
+   "zeile": {"text":"And the kitchen light is still on","ask":"Which line do you always sing along to?"},
+   "widmung": {"text":"for Matilda, since our first dance","ask":"Who is it for?"}
+ }}
 }

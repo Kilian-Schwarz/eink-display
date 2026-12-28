@@ -4,14 +4,17 @@ import { h, fill, icon } from '../core/dom.js';
 import { api, errorText, isAborted, reach, url } from '../core/api.js';
 import { choiceField, form, textField } from '../core/fields.js';
 import { button, buttonRow, card, confirmDialog, notice, problem, progress, row, section, spinner } from '../core/ui.js';
-import { dayTime, plural, time } from '../core/format.js';
+import { clock as atClock, dayTime } from '../core/format.js';
+import { t, tDisplay, tn, tx } from '../core/sprache.js';
 import { PANELS } from './text.js';
 
 const MOST = 4; // mehr Partner nimmt ein Rahmen nicht an
-const q = (name) => `„${name}“`;
-const kindOf = (panel) => PANELS[panel.model]?.name || (panel.mode === 'color6' ? 'Farbe' : 'Schwarz-Weiß');
-const amount = (a) => `${a.pages ? plural(a.pages, 'Seite', 'Seiten') : 'Keine Seiten'}, ${a.photos ? plural(a.photos, 'Foto', 'Fotos') : 'keine Fotos'}`;
-const both = (peers) => (peers.length > 1 ? 'alle Rahmen' : 'beide Rahmen');
+const q = (name) => t('“{name}”', { name });
+const kindOf = (panel) => PANELS[panel.model]?.name || (panel.mode === 'color6' ? t('Color') : t('Black and white'));
+const amount = (a) => `${a.pages ? tn(a.pages, '{n} page', '{n} pages') : t('No pages')}, ${a.photos ? tn(a.photos, '{n} photo', '{n} photos') : t('no photos')}`;
+const both = (peers) => (peers.length > 1 ? t('all frames') : t('both frames'));
+// Feste Wörter, die der andere Rahmen auf Deutsch schickt.
+const shownThere = (name) => (name === 'Ein Foto' ? t('A photo') : name === 'Datum' ? t('Date') : name);
 
 /** Stand der Verbindungen; null, wenn dieser Rahmen das noch nicht kann. */
 export const loadFrames = (signal) => api.get('/api/frames', { signal }).catch((error) => {
@@ -45,7 +48,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
   let left;
   const told = h('div', { class: 'stapel' });
   const area = h('div', { class: 'stapel' });
-  const root = section({ title: 'Zweiter Rahmen', children: h('div', { class: 'stapel device-rahmen' }, told, area) });
+  const root = section({ title: t('Second frame'), children: h('div', { class: 'stapel device-rahmen' }, told, area) });
 
   const say = (message) => { fill(told, message && notice(message)); if (message) told.scrollIntoView({ block: 'nearest' }); };
   const sayError = (error) => { if (!isAborted(error)) say({ kind: 'error', text: errorText(error) }); };
@@ -84,10 +87,10 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     setAllowed(next.allowed_s);
     if (before && !next.pairing && view.step === 'home') {
       if (fresh) {
-        say({ kind: 'success', title: `${q(fresh.card.name)} ist verbunden`, text: `Ab jetzt zeigen ${both(next.peers)} dasselbe. Einstellen kannst du sie an jedem davon.` });
+        say({ kind: 'success', title: t('{name} is connected', { name: q(fresh.card.name) }), text: t('From now on {frames} show the same. You can change the settings on any of them.', { frames: both(next.peers) }) });
         onJoined?.();
-      } else if (before.step === 'waiting') say({ kind: 'info', text: 'Der Code gilt nicht mehr. Bitte beginne noch einmal von vorn.' });
-      else if (before.step !== 'failed') say({ kind: 'info', text: 'Das Verbinden wurde beendet. An den Inhalten hat sich nichts geändert.' });
+      } else if (before.step === 'waiting') say({ kind: 'info', text: t('The code is no longer valid. Please start again.') });
+      else if (before.step !== 'failed') say({ kind: 'info', text: t('Connecting has ended. Nothing has changed in your content.') });
     }
     draw();
   }
@@ -113,13 +116,13 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
   function allowCard() {
     const open = remaining() > 0;
     const b = open
-      ? button({ label: 'Nicht mehr erlauben', busy: 'Einen Moment', onClick: () => allow(false) })
-      : button({ label: 'Verbinden erlauben', busy: 'Einen Moment', onClick: () => allow(true) });
+      ? button({ label: t('Stop allowing'), busy: t('One moment'), onClick: () => allow(false) })
+      : button({ label: t('Allow connecting'), busy: t('One moment'), onClick: () => allow(true) });
     b.dataset.fokus = 'erlauben';
     left = open ? h('strong', { class: 'device-restzeit' }) : null;
     const text = open
-      ? h('p', null, 'Noch ', left, ' Minuten kann sich ein anderer Rahmen mit diesem verbinden. Starte es jetzt dort.')
-      : h('p', null, 'Startest du das Verbinden am anderen Rahmen, erlaube es zuerst hier.');
+      ? h('p', null, tx('For {time} more minutes another frame can connect to this one. Start it there now.', { time: left }))
+      : h('p', null, t('If you start connecting on the other frame, allow it here first.'));
     const c = card(text, buttonRow(b));
     if (open) tick();
     return c;
@@ -173,52 +176,52 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     // Vielleicht war gerade alles fertig: dann steht der Rahmen jetzt in der Liste.
     await refresh();
     if (then) return then();
-    if (step !== 'failed') say({ kind: 'info', text: 'Das Verbinden ist abgebrochen. An den Inhalten hat sich nichts geändert.' }); else say();
+    if (step !== 'failed') say({ kind: 'info', text: t('Connecting was cancelled. Nothing has changed in your content.') }); else say();
     focusTitle();
   };
-  const stop = () => button({ label: 'Abbrechen', busy: 'Wird abgebrochen', onClick: () => cancel() });
+  const stop = () => button({ label: t('Cancel'), busy: t('Cancelling'), onClick: () => cancel() });
 
   function searchingStep() {
-    return card(title('Rahmen suchen'), spinner('Sucht in deinem WLAN. Das dauert ein paar Sekunden.'),
-      buttonRow(button({ label: 'Abbrechen', onClick: () => { searching.abort(); go('home'); } })));
+    return card(title(t('Looking for frames')), spinner(t('Searching your Wi-Fi. This takes a few seconds.')),
+      buttonRow(button({ label: t('Cancel'), onClick: () => { searching.abort(); go('home'); } })));
   }
 
   function foundStep({ found }) {
     const ways = buttonRow(
-      button({ label: 'Nochmal suchen', icon: 'refresh-cw', onClick: () => { search(); } }),
-      button({ label: 'Rahmen ist woanders', icon: 'map-pin', onClick: () => go('address') }),
-      button({ label: 'Abbrechen', kind: 'quiet', onClick: () => go('home') }));
-    if (!found.length) return card(title('Kein anderer Rahmen gefunden'), h('p', null, 'Sind beide Rahmen eingeschaltet, eingerichtet und im selben WLAN? Oft klappt es beim zweiten Versuch.'), ways);
+      button({ label: t('Search again'), icon: 'refresh-cw', onClick: () => { search(); } }),
+      button({ label: t('The frame is somewhere else'), icon: 'map-pin', onClick: () => go('address') }),
+      button({ label: t('Cancel'), kind: 'quiet', onClick: () => go('home') }));
+    if (!found.length) return card(title(t('No other frame found')), h('p', null, t('Are both frames switched on, set up and on the same Wi-Fi? It often works on the second try.')), ways);
     const twice = (c) => found.filter((o) => o.name === c.name).length > 1 || c.name === state.me.name;
-    return card(title('Welcher Rahmen soll dasselbe zeigen?'),
+    return card(title(t('Which frame should show the same?')),
       h('div', { class: 'zeilenliste' }, found.map((c) => row({
         icon: 'frame', title: c.name,
-        text: [kindOf(c.panel), twice(c) && c.addr.replace(/:80$/, ''), c.paired && 'schon verbunden'].filter(Boolean).join(', '),
+        text: [kindOf(c.panel), twice(c) && c.addr.replace(/:80$/, ''), c.paired && t('already connected')].filter(Boolean).join(', '),
         onClick: c.paired ? undefined : () => { connect(c.addr, c.name, view); },
       }))), ways);
   }
 
   function addressStep({ value = '', error }) {
-    const field = textField({ label: 'Adresse des anderen Rahmens', value, inputmode: 'url', spellcheck: 'false', hint: 'Sie steht oben im Browser, wenn du den anderen Rahmen öffnest. Zum Beispiel kueche.local' });
+    const field = textField({ label: t('Address of the other frame'), value, inputmode: 'url', spellcheck: 'false', hint: t('It is shown at the top of the browser when you open the other frame. For example kitchen.local') });
     field.input.setAttribute('autocapitalize', 'none');
     if (error) field.setError(error);
-    return card(title('Rahmen an einem anderen Ort'),
-      h('p', null, 'Hängt der andere Rahmen in einem anderen WLAN, richte zuerst an beiden den Zugang von unterwegs ein. Nimm dann die Adresse, die dort steht. ', h('a', { href: '#geraet/unterwegs' }, 'Über ein VPN verbinden')),
+    return card(title(t('A frame in another place')),
+      h('p', null, t('If the other frame is on a different Wi-Fi, first set up access away from home on both. Then use the address shown there.'), ' ', h('a', { href: '#geraet/unterwegs' }, t('Connect through a VPN'))),
       form({
-        fields: [field], submit: 'Rahmen verbinden',
-        check: () => [!field.value.trim() && [field, 'Bitte gib die Adresse ein.']],
+        fields: [field], submit: t('Connect frame'),
+        check: () => [!field.value.trim() && [field, t('Please enter the address.')]],
         onSubmit: () => { const addr = field.value.trim().replace(/^https?:\/\//i, '').replace(/[/#?].*$/, ''); connect(addr, addr, { step: 'address', value: field.value }); },
-        footer: button({ label: 'Abbrechen', kind: 'quiet', onClick: () => go('home') }),
+        footer: button({ label: t('Cancel'), kind: 'quiet', onClick: () => go('home') }),
       }));
   }
 
   function openingStep({ name }) {
-    return card(title(`${q(name)} wird gefragt`), spinner('Einen Moment.'));
+    return card(title(t('Asking {name}', { name: q(name) })), spinner(t('One moment.')));
   }
 
   function waitingStep(p) {
-    const takes = p.takes_s < 90 ? `etwa ${plural(Math.max(5, p.takes_s), 'Sekunde', 'Sekunden')}` : `etwa ${plural(Math.round(p.takes_s / 60), 'Minute', 'Minuten')}`;
-    const field = textField({ label: 'Code', inputmode: 'numeric', width: 'mittel', hint: `8 Ziffern, gültig bis ${time(p.until)} Uhr`, onChange: () => {
+    const takes = p.takes_s < 90 ? tn(Math.max(5, p.takes_s), 'about {n} second', 'about {n} seconds') : tn(Math.round(p.takes_s / 60), 'about {n} minute', 'about {n} minutes');
+    const field = textField({ label: t('Code'), inputmode: 'numeric', width: 'mittel', hint: t('8 digits, valid until {time}', { time: atClock(p.until) }), onChange: () => {
       // Wie auf dem Display in zwei Vierergruppen, solange am Ende getippt wird.
       const el = field.input;
       const digits = el.value.replace(/\D/g, '').slice(0, 8);
@@ -226,11 +229,11 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     } });
     field.classList.add('device-codefeld');
     const wanted = () => field.value.replace(/\D/g, '');
-    return card(title(`Schau auf das Display von ${q(p.name)}`),
-      h('div', { class: 'device-codezeile' }, codePicture(), h('p', null, `Dort erscheint ein Code mit 8 Ziffern. Das dauert ${takes}. Gib ihn hier ein.`)),
+    return card(title(t('Look at the display of {name}', { name: q(p.name) })),
+      h('div', { class: 'device-codezeile' }, codePicture(), h('p', null, t('An 8-digit code appears there. This takes {time}. Enter it here.', { time: takes }))),
       form({
-        fields: [field], submit: 'Rahmen verbinden', busy: 'Code wird geprüft',
-        check: () => [wanted().length !== 8 && [field, wanted() ? `Der Code hat 8 Ziffern, hier stehen ${wanted().length}.` : 'Bitte gib den Code vom Display ein.']],
+        fields: [field], submit: t('Connect frame'), busy: t('Checking code'),
+        check: () => [wanted().length !== 8 && [field, wanted() ? t('The code has 8 digits, this has {count}.', { count: wanted().length }) : t('Please enter the code from the display.')]],
         onSubmit: async () => {
           try {
             // Der Rahmen rechnet dafür bis zu einer halben Minute.
@@ -238,7 +241,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
           } catch (error) {
             if (!state.pairing) return; // inzwischen abgebrochen
             const left = error.data?.left;
-            if (error.code === 'wrong_code' && left > 0) { field.setError(`${errorText(error)} ${left === 1 ? 'Du hast noch einen Versuch.' : `Du hast noch ${left} Versuche.`}`); field.input.focus(); field.input.select(); return; }
+            if (error.code === 'wrong_code' && left > 0) { field.setError(`${errorText(error)} ${tn(left, 'You have one more try.', 'You have {n} more tries.')}`); field.input.focus(); field.input.select(); return; }
             if (!['wrong_code', 'expired', 'not_trusted'].includes(error.code)) throw error;
             state = { ...state, pairing: null };
             show('home');
@@ -248,7 +251,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
         },
         footer: stop(),
       }),
-      h('p', { class: 'feld__hinweis' }, 'Erscheint kein Code, brich ab und versuche es noch einmal.'));
+      h('p', { class: 'feld__hinweis' }, t('If no code appears, cancel and try again.')));
   }
 
   function chooseStep({ mine, theirs, name }) {
@@ -257,77 +260,77 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     const effect = h('p', { role: 'status' });
     const explain = (keep) => {
       const loser = keep === 'mine' ? name : me;
-      const where = keep === 'mine' ? `Auf ${q(name)}` : `Auf diesem Rahmen (${q(me)})`;
-      effect.textContent = `${where} werden Seiten, Alben, Plan und Ruhezeit ersetzt. Die Fotos bleiben: Sie liegen danach auf beiden Rahmen im Album ${q(`Von ${loser}`)}.`;
+      const where = keep === 'mine' ? t('On {name}, pages, albums, schedule and quiet hours are replaced.', { name: q(name) }) : t('On this frame ({name}), pages, albums, schedule and quiet hours are replaced.', { name: q(me) });
+      effect.textContent = `${where} ${t('The photos stay: afterwards they are on both frames in the album {album}.', { album: q(tDisplay('From {name}', { name: loser })) })}`;
     };
     const keep = choiceField({
-      label: 'Welche Inhalte sollen auf beiden gelten?', layout: 'liste', value: !theirs ? null : size(theirs) > size(mine) ? 'theirs' : 'mine', onChange: explain,
+      label: t('Which content should apply on both?'), layout: 'liste', value: !theirs ? null : size(theirs) > size(mine) ? 'theirs' : 'mine', onChange: explain,
       options: [
-        { value: 'mine', label: `Die von diesem Rahmen (${q(me)})`, text: amount(mine) },
-        { value: 'theirs', label: `Die vom anderen Rahmen (${q(name)})`, text: theirs ? amount(theirs) : 'Wie viele Seiten und Fotos dort sind, ist gerade nicht bekannt.' },
+        { value: 'mine', label: t('The content of this frame ({name})', { name: q(me) }), text: amount(mine) },
+        { value: 'theirs', label: t('The content of the other frame ({name})', { name: q(name) }), text: theirs ? amount(theirs) : t('How many pages and photos are there is not known right now.') },
       ],
     });
     if (keep.value) explain(keep.value);
-    return card(title('Der Code stimmt'), keep, effect,
-      buttonRow(button({ label: 'Auf beide übernehmen', kind: 'main', busy: 'Einen Moment', onClick: async () => { if (!keep.value) { keep.setError('Bitte wähle, welche Inhalte gelten sollen.'); keep.input.focus(); return; } setPairing(await act(() => api.post('/api/frames/pair/keep', { keep: keep.value }, { signal, timeout: 60000 }))); } }), stop()));
+    return card(title(t('The code is correct')), keep, effect,
+      buttonRow(button({ label: t('Apply to both'), kind: 'main', busy: t('One moment'), onClick: async () => { if (!keep.value) { keep.setError(t('Please choose which content should apply.')); keep.input.focus(); return; } setPairing(await act(() => api.post('/api/frames/pair/keep', { keep: keep.value }, { signal, timeout: 60000 }))); } }), stop()));
   }
 
   function joiningStep({ total }) {
-    bar = total ? progress({ label: 'Übertragen' }) : null;
-    return card(title('Die Inhalte werden übertragen'), bar || spinner('Wird vorbereitet'),
-      h('p', null, 'Lass beide Rahmen am Strom. Du kannst diese Seite verlassen. Bis alles da ist, bleibt das bisherige Bild stehen.'), buttonRow(stop()));
+    bar = total ? progress({ label: t('Transfer progress') }) : null;
+    return card(title(t('Transferring the content')), bar || spinner(t('Preparing')),
+      h('p', null, t('Keep both frames plugged in. You can leave this page. The current picture stays until everything has arrived.')), buttonRow(stop()));
   }
 
   function failedStep({ message }) {
-    return card(title('Das Verbinden hat nicht geklappt'), notice({ kind: 'error', text: message }),
-      buttonRow(button({ label: 'Nochmal verbinden', icon: 'refresh-cw', busy: 'Einen Moment', onClick: () => cancel(() => { search(); }) }), button({ label: 'Schließen', kind: 'quiet', busy: 'Einen Moment', onClick: () => cancel() })));
+    return card(title(t('Connecting didn’t work')), notice({ kind: 'error', text: message }),
+      buttonRow(button({ label: t('Connect again'), icon: 'refresh-cw', busy: t('One moment'), onClick: () => cancel(() => { search(); }) }), button({ label: t('Close'), kind: 'quiet', busy: t('One moment'), onClick: () => cancel() })));
   }
 
   // --- Verbundene Rahmen ---
 
   async function unpair({ card: c, state: link }, gone) {
     const yes = await confirmDialog({
-      title: gone ? `${q(c.name)} entfernen?` : `${q(c.name)} trennen?`,
-      text: `Beide Rahmen behalten alle Seiten, Fotos und Einstellungen. Kennst du den Rahmen nicht, lösche danach auch das Token in Home Assistant. Was du danach änderst, gilt nur noch an dem Rahmen, an dem du es änderst.${link === 'unreachable' ? ` ${q(c.name)} ist gerade nicht erreichbar und merkt es erst später.` : ''}`,
-      confirm: gone ? 'Rahmen entfernen' : 'Rahmen trennen', busy: 'Einen Moment',
+      title: gone ? t('Remove {name}?', { name: q(c.name) }) : t('Disconnect {name}?', { name: q(c.name) }),
+      text: `${t('Both frames keep all pages, photos and settings. If you don’t know the frame, also delete the token in Home Assistant afterwards. What you change after that only applies on the frame where you change it.')}${link === 'unreachable' ? ` ${t('{name} can’t be reached right now and will only notice later.', { name: q(c.name) })}` : ''}`,
+      confirm: gone ? t('Remove frame') : t('Disconnect frame'), busy: t('One moment'),
       onConfirm: () => act(() => api.delete(url`/api/frames/${c.id}`, { signal, timeout: 60000 })),
     });
     if (yes) {
       await refresh();
-      say({ kind: 'success', text: `${q(c.name)} ist getrennt. Beide Rahmen behalten alle Inhalte.` });
+      say({ kind: 'success', text: t('{name} is disconnected. Both frames keep all their content.', { name: q(c.name) }) });
       focusTitle();
     } else draw();
   }
 
   function standOf(p) {
     const name = q(p.card.name);
-    const last = p.last_ok ? `Zuletzt verbunden ${dayTime(p.last_ok)}.` : '';
-    const waits = p.waiting ? ` ${p.waiting === 1 ? 'Eine Änderung wartet und kommt' : `${plural(p.waiting, 'Änderung', 'Änderungen')} warten und kommen`} an, sobald die Verbindung steht.` : '';
+    const last = p.last_ok ? t('Last connected {when}.', { when: dayTime(p.last_ok) }) : '';
+    const waits = p.waiting ? ` ${tn(p.waiting, 'One change is waiting and will arrive once the connection is up.', '{n} changes are waiting and will arrive once the connection is up.')}` : '';
     if (p.state?.needs_update) {
       const mine = p.state.needs_update.who === state.me.id;
-      return { kind: 'warning', symbol: 'triangle-alert', title: mine ? 'Dieser Rahmen braucht ein Update' : `${name} braucht ein Update`, text: `Bis dahin läuft jeder Rahmen für sich weiter.${p.waiting ? ` ${p.waiting === 1 ? 'Eine Änderung wartet' : `${plural(p.waiting, 'Änderung', 'Änderungen')} warten`} so lange.` : ''}`,
-        action: mine ? button({ label: 'Zum Update', icon: 'download', href: '#geraet/update' }) : null };
+      return { kind: 'warning', symbol: 'triangle-alert', title: mine ? t('This frame needs an update') : t('{name} needs an update', { name }), text: `${t('Until then each frame carries on by itself.')}${p.waiting ? ` ${tn(p.waiting, 'One change is waiting until then.', '{n} changes are waiting until then.')}` : ''}`,
+        action: mine ? button({ label: t('Go to update'), icon: 'download', href: '#geraet/update' }) : null };
     }
     return {
-      same: () => ({ kind: 'success', symbol: 'circle-check', title: 'Zeigt dasselbe', text: `${p.showing ? `Dort zu sehen: ${p.showing}. ` : ''}${last}` }),
-      transferring: () => ({ kind: 'info', symbol: 'refresh-cw', title: p.total ? `Überträgt ${p.done} von ${plural(p.total, 'Foto', 'Fotos')}` : 'Wird gerade abgeglichen', text: p.total ? '' : last, bar: p.total > 0 }),
-      unreachable: () => ({ kind: 'warning', symbol: 'wifi-off', title: 'Gerade nicht erreichbar', text: `${last || 'Es gab noch keine Verbindung.'} Beide Rahmen laufen weiter.${waits} Prüfe, ob ${name} Strom und WLAN hat.`,
-        action: button({ label: 'Nochmal prüfen', icon: 'refresh-cw', busy: 'Wird geprüft', onClick: () => refresh(true) }) }),
-      unknown: () => ({ kind: 'warning', symbol: 'triangle-alert', title: `${name} kennt diesen Rahmen nicht mehr`, text: 'Vielleicht wurde die Verbindung dort getrennt. Beide Rahmen haben noch alle Inhalte, gleichen sich aber nicht mehr ab.',
-        action: button({ label: 'Neu verbinden', icon: 'refresh-cw', onClick: () => { connect(p.card.addr, p.card.name, { step: 'home' }); } }), gone: true }),
-      low_space: () => ({ kind: 'warning', symbol: 'triangle-alert', title: 'Zu wenig Platz für weitere Fotos', text: 'Auf einem der Rahmen ist die Speicherkarte fast voll. Lösche Fotos oder leere den Papierkorb, dann geht es von selbst weiter.',
-        action: button({ label: 'Zum Speicher', icon: 'layers', href: '#geraet/speicher' }) }),
-    }[p.state]?.() || { kind: 'info', symbol: 'info', title: 'Stand unbekannt', text: last };
+      same: () => ({ kind: 'success', symbol: 'circle-check', title: t('Shows the same'), text: `${p.showing ? `${t('On show there: {page}.', { page: shownThere(p.showing) })} ` : ''}${last}` }),
+      transferring: () => ({ kind: 'info', symbol: 'refresh-cw', title: p.total ? tn(p.total, 'Transferring {done} of {n} photo', 'Transferring {done} of {n} photos', { done: p.done }) : t('Syncing right now'), text: p.total ? '' : last, bar: p.total > 0 }),
+      unreachable: () => ({ kind: 'warning', symbol: 'wifi-off', title: t('Can’t be reached right now'), text: `${last || t('There has been no connection yet.')} ${t('Both frames keep running.')}${waits} ${t('Check that {name} has power and Wi-Fi.', { name })}`,
+        action: button({ label: t('Check again|frames'), icon: 'refresh-cw', busy: t('Checking'), onClick: () => refresh(true) }) }),
+      unknown: () => ({ kind: 'warning', symbol: 'triangle-alert', title: t('{name} no longer knows this frame', { name }), text: t('The connection may have been removed there. Both frames still have all their content but no longer sync.'),
+        action: button({ label: t('Reconnect|frames'), icon: 'refresh-cw', onClick: () => { connect(p.card.addr, p.card.name, { step: 'home' }); } }), gone: true }),
+      low_space: () => ({ kind: 'warning', symbol: 'triangle-alert', title: t('Not enough space for more photos'), text: t('The memory card on one of the frames is almost full. Delete photos or empty the trash, then it carries on by itself.'),
+        action: button({ label: t('Go to storage'), icon: 'layers', href: '#geraet/speicher' }) }),
+    }[p.state]?.() || { kind: 'info', symbol: 'info', title: t('Status unknown'), text: last };
   }
 
   function peerCard(p) {
     const s = standOf(p);
     // Die Adresse gilt nur im Heimnetz; verbinden und trennen geht auch nur dort.
     const href = !reach.away && homepage(p.card.addr);
-    const open = href && button({ label: 'Öffnen', icon: 'monitor', href });
-    if (open) { open.target = '_blank'; open.rel = 'noopener noreferrer'; open.setAttribute('aria-label', `${p.card.name} öffnen, in neuem Fenster`); }
-    const off = button({ label: s.gone ? 'Entfernen' : 'Trennen', kind: 'quiet', onClick: () => { unpair(p, s.gone); } });
-    off.setAttribute('aria-label', `${p.card.name} ${s.gone ? 'entfernen' : 'trennen'}`);
+    const open = href && button({ label: t('Open'), icon: 'monitor', href });
+    if (open) { open.target = '_blank'; open.rel = 'noopener noreferrer'; open.setAttribute('aria-label', t('Open {name} in a new window', { name: p.card.name })); }
+    const off = button({ label: s.gone ? t('Remove') : t('Disconnect'), kind: 'quiet', onClick: () => { unpair(p, s.gone); } });
+    off.setAttribute('aria-label', s.gone ? t('Remove {name}', { name: p.card.name }) : t('Disconnect {name}', { name: p.card.name }));
     const actions = buttonRow(reach.away && s.gone ? null : s.action, open, !reach.away && off);
     [...actions.children].forEach((b, i) => { b.dataset.fokus = `${p.card.id}-${i}`; });
     return card(
@@ -342,16 +345,16 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
       let failed;
       try { await act(() => (mine ? api.post(url`/api/frames/lost/${l.id}/restore`, undefined, { signal, timeout: 30000 }) : api.delete(url`/api/frames/lost/${l.id}`, { signal }))); } catch (error) { failed = error; }
       await refresh();
-      if (failed) sayError(failed); else say(mine ? { kind: 'success', text: `Die Fassung von diesem Rahmen gilt jetzt überall: ${l.label}.` } : null);
+      if (failed) sayError(failed); else say(mine ? { kind: 'success', text: t('The version from this frame now applies everywhere: {what}.', { what: l.label }) } : null);
       focusTitle();
     };
-    return card(title('Zugleich an zwei Rahmen geändert'), h('div', { class: 'zeilenliste' }, list.map((l) => {
-      const many = /^Die (Einstellungen|Ordner)\b/.test(l.label);
-      const by = l.won_by === 'einem anderen Rahmen' ? l.won_by : q(l.won_by);
-      const buttons = [button({ label: 'Meine Fassung nehmen', small: true, busy: 'Einen Moment', onClick: settle(l, true) }), button({ label: 'Erledigt', kind: 'quiet', small: true, busy: 'Einen Moment', onClick: settle(l, false) })];
+    return card(title(t('Changed on two frames at once')), h('div', { class: 'zeilenliste' }, list.map((l) => {
+      const many = /^(Die (Einstellungen|Ordner)|The (settings|page folders))\b/.test(l.label);
+      const by = l.won_by === 'einem anderen Rahmen' ? t('another frame') : q(l.won_by);
+      const buttons = [button({ label: t('Use my version'), small: true, busy: t('One moment'), onClick: settle(l, true) }), button({ label: t('Dismiss'), kind: 'quiet', small: true, busy: t('One moment'), onClick: settle(l, false) })];
       buttons.forEach((b, i) => { b.dataset.fokus = `lost-${l.id}-${i}`; b.setAttribute('aria-describedby', `device-lost-${l.id}`); });
       return h('div', { class: 'device-lost' },
-        h('p', { id: `device-lost-${l.id}` }, h('strong', null, `${l.label} ${many ? 'wurden' : 'wurde'} auch an ${by} geändert.`), ` Es gilt die Fassung von dort, seit ${dayTime(l.at)}. Deine Fassung von diesem Rahmen ist noch da.`),
+        h('p', { id: `device-lost-${l.id}` }, h('strong', null, many ? t('{what} were also changed on {frame}.', { what: l.label, frame: by }) : t('{what} was also changed on {frame}.', { what: l.label, frame: by })), ` ${t('The version from there has applied since {when}. Your version from this frame is still there.', { when: dayTime(l.at) })}`),
         buttonRow(buttons));
     })));
   }
@@ -360,20 +363,20 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     const { peers, lost } = state;
     const add = (label) => { if (reach.away) return null; const b = button({ label, icon: 'plus', onClick: () => { search(); } }); b.dataset.fokus = 'neu'; return buttonRow(b); };
     if (!peers.length) return [lost.length > 0 && lostCard(lost), card(
-      h('p', null, 'Zwei Rahmen können immer dasselbe zeigen. Du stellst sie dann an einem von beiden ein, der andere macht mit. Einer in Schwarz-Weiß und einer in Farbe geht auch.'),
-      add('Weiteren Rahmen verbinden')), !reach.away && allowCard()];
+      h('p', null, t('Two frames can always show the same. You then change things on one of them and the other follows. One in black and white and one in color works too.')),
+      add(t('Connect another frame'))), !reach.away && allowCard()];
     return [
       lost.length > 0 && lostCard(lost),
       peers.map(peerCard),
-      h('p', { class: 'feld__hinweis' }, `Seiten, Fotos, Plan, Ruhezeit und Ort gelten für ${both(peers)}. Name, WLAN, Passwort und Display stellst du an jedem einzeln ein.`),
-      peers.length < MOST && add('Weiteren Rahmen verbinden'),
+      h('p', { class: 'feld__hinweis' }, t('Pages, photos, schedule, quiet hours and place apply to {frames}. Name, Wi-Fi, password and display you set on each one separately.', { frames: both(peers) })),
+      peers.length < MOST && add(t('Connect another frame')),
       peers.length < MOST && !reach.away && allowCard()];
   }
 
   const STEPS = { searching: searchingStep, found: foundStep, address: addressStep, opening: openingStep, waiting: waitingStep, choose: chooseStep, joining: joiningStep, failed: failedStep };
 
   function draw() {
-    if (state.error) { fill(area, problem(state.error, { title: 'Der Stand lässt sich gerade nicht laden', retry: () => refresh() })); return; }
+    if (state.error) { fill(area, problem(state.error, { title: t('The status can’t be loaded right now'), retry: () => refresh() })); return; }
     onPeers?.(state.peers.length ? both(state.peers) : null, state);
     // Eigene Schritte gehen vor; danach zählt, was der Rahmen vom Verbinden weiß.
     // Unterwegs gibt es die Schritte zum Verbinden nicht.

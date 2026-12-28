@@ -40,5 +40,12 @@
   {"id":"shape-26","type":"shape","x":492,"y":404,"width":12,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":6,"ry":6}},
   {"id":"shape-27","type":"shape","x":388,"y":396,"width":28,"height":28,"properties":{"fill":"#000000","stroke":"#FFFFFF","strokeWidth":3,"rx":14,"ry":14,"onColor":{"fill":"#FF0000","stroke":"#FFFFFF"}}},
   {"id":"jahr-4","type":"text","x":516,"y":372,"width":268,"height":76,"properties":{"text":"2024\nEigener Garten","fontSize":30,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":20,"fit":"shrink","slot":"jahr-4","ask":"Was war zuletzt?","askRows":2,"askMax":21}}
- ]
+ ],
+ "en": {"name": "Tree Rings", "about": "A slice of tree with the years that matter to you", "elements": {
+   "titel": {"ask":"Heading","text":"Our Years"},
+   "jahr-3": {"ask":"And then?","text":"2018\nHello, Ida!"},
+   "jahr-1": {"text":"2009\nOur first dance","ask":"How did it start? First the year, then what happened"},
+   "jahr-2": {"text":"2013\nFirst apartment","ask":"What came next?"},
+   "jahr-4": {"text":"2024\nOur own garden","ask":"What came last?"}
+ }}
 }

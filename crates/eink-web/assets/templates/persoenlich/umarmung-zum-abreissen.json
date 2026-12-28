@@ -26,5 +26,15 @@
   {"id":"shape-7","type":"shape","x":642,"y":292,"width":94,"height":174,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"zettel-6","type":"text","x":726,"y":295,"width":168,"height":76,"properties":{"text":"1 Umarmung","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"zettel","ask":"Was steht auf den Zetteln?","askMax":11},"rotation":90},
   {"id":"text-2","type":"text","x":70,"y":277,"width":677,"height":29,"properties":{"text":"– – – – – – – – – – – – – – – – – – – – – – – – – – – – – – –","fontSize":24,"fontWeight":"bold","minFontSize":24,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Tear-Off Hugs", "about": "Like a flyer in the hallway, only much nicer", "elements": {
+   "satz": {"ask":"What goes below?","text":"Tear one off whenever you need it."},
+   "zettel": {"text":"1 hug","ask":"What do the notes say?"},
+   "zettel-2": {"text":"1 hug","ask":"What do the notes say?"},
+   "zettel-3": {"text":"1 hug","ask":"What do the notes say?"},
+   "zettel-4": {"text":"1 hug","ask":"What do the notes say?"},
+   "zettel-5": {"text":"1 hug","ask":"What do the notes say?"},
+   "zettel-6": {"text":"1 hug","ask":"What do the notes say?"},
+   "was": {"text":"Free hugs","ask":"What are you giving away?"}
+ }}
 }

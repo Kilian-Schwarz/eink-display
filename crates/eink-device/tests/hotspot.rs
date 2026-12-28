@@ -148,7 +148,7 @@ fn first_setup_straight_to_own() {
     let Seen::Show(Screen::Hotspot { ssid, own: false, problem: Some(text), .. }) = r.last() else {
         panic!("{:?}", r.last())
     };
-    assert!(ssid == before.0 && text.chars().count() <= 100, "{text}");
+    assert!(ssid == before.0 && [&text.de, &text.en].iter().all(|t| t.chars().count() <= 100), "{text:?}");
     r.device.set_hotspot(spot(HotspotTimes::Always)).unwrap();
     r.work();
     r.device.hotspot_used();
@@ -494,7 +494,7 @@ fn plug_trick_in_both_modes() {
         assert!(secret.len() == 6 && secret.bytes().all(|b| b.is_ascii_digit()));
         let wrong = if secret == "000000" { "000001" } else { "000000" };
         let e = r.device.take_reset_code(wrong).unwrap_err();
-        assert!(e.code == "wrong_code" && !e.message.contains(&secret) && e.message.contains('4'));
+        assert!(e.code == "wrong_code" && !e.message.de.contains(&secret) && e.message.de.contains('4'));
         r.device.take_reset_code(&format!(" {secret} ")).unwrap();
         assert_eq!(r.device.take_reset_code(&secret).unwrap_err().code, "no_code", "nur einmal");
         r.work();
@@ -512,7 +512,7 @@ fn secs(s: u64) -> Duration {
 
 fn is_hint(s: &Seen) -> bool {
     matches!(s, Seen::Show(Screen::Notice { title, lines, .. })
-        if title == "Passwort vergessen?" && lines[0].contains("noch einmal"))
+        if title.de == "Passwort vergessen?" && lines[0].de.contains("noch einmal"))
 }
 
 /// Ganzer Weg ohne Vorwissen: Der zweite kurze Start weist auf den dritten hin.

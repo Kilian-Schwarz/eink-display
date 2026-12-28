@@ -15,5 +15,10 @@
   {"id":"titel","type":"text","x":268,"y":36,"width":500,"height":60,"properties":{"text":"Wer feiert als Nächstes?","fontSize":38,"minFontSize":26,"fit":"shrink","fontWeight":"bold","fontFamily":"Eink Rund","verticalAlign":"middle","slot":"titel","ask":"Überschrift","askMax":26}},
   {"id":"strich","type":"shape","x":268,"y":104,"width":500,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"liste","type":"widget_birthdays","x":260,"y":124,"width":516,"height":324,"properties":{"slot":"liste","count":5,"daysAhead":60,"fontSize":28,"minFontSize":22,"fit":"shrink","whenEmpty":"text","emptyText":"In den nächsten Wochen steht nichts an."}}
- ]
+ ],
+ "en": {"name": "Birthday List", "about": "Whose birthday or anniversary is next", "elements": {
+   "tag": {"customTemplate":"%dd% %MONTH_NAME%"},
+   "titel": {"ask":"Heading","text":"Who’s celebrating next?"},
+   "liste": {"emptyText":"Nothing coming up in the next few weeks."}
+ }}
 }

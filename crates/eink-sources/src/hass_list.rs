@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::{BufReader, Read};
 
 use eink_core::ports::{HassEntity, PortError};
-use eink_core::{FetchError, HassConfig, Store};
+use eink_core::{say, FetchError, HassConfig, Store};
 use serde::de::{Deserializer as _, SeqAccess, Visitor};
 use serde::Deserialize;
 
@@ -63,7 +63,7 @@ impl<'de> Visitor<'de> for Pick<'_> {
     type Value = Vec<HassEntity>;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("eine Liste von Zuständen")
+        f.write_str("a list of states")
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
@@ -108,11 +108,11 @@ fn add_areas(list: &mut [HassEntity], text: &str) {
 fn problem(error: &FetchError, reason: &str) -> PortError {
     // Nie 401: Die Oberfläche hielte das für eine abgelaufene Anmeldung.
     match error {
-        FetchError::Unauthorized => PortError::new(502, "hass_token", "Home Assistant lehnt den Zugangsschlüssel ab. Lege dort einen neuen an und trage ihn unter Gerät ein."),
-        _ if reason.contains("Zertifikat") => PortError::new(502, "hass_certificate", "Dem Zertifikat von Home Assistant kann der Rahmen nicht vertrauen. Selbst ausgestellte Zertifikate gehen nicht. Trage unter Gerät die Adresse mit http:// ein."),
-        FetchError::Http(404) => PortError::new(502, "hass_address", "Unter dieser Adresse antwortet kein Home Assistant. Prüfe die Adresse unter Gerät."),
-        FetchError::Http(_) => PortError::new(502, "hass_error", "Home Assistant meldet einen Fehler. Versuche es gleich noch einmal."),
-        _ => PortError::new(502, "hass_offline", "Home Assistant ist nicht erreichbar. Läuft es, und stimmt die Adresse unter Gerät?"),
+        FetchError::Unauthorized => PortError::new(502, "hass_token", say!(de: "Home Assistant lehnt den Zugangsschlüssel ab. Lege dort einen neuen an und trage ihn unter Gerät ein.", en: "Home Assistant rejects the access token. Create a new one there and enter it under Settings.")),
+        _ if reason.contains("Zertifikat") => PortError::new(502, "hass_certificate", say!(de: "Dem Zertifikat von Home Assistant kann der Rahmen nicht vertrauen. Selbst ausgestellte Zertifikate gehen nicht. Trage unter Gerät die Adresse mit http:// ein.", en: "The frame can’t trust Home Assistant’s certificate. Self-signed certificates don’t work. Enter the address with http:// under Settings.")),
+        FetchError::Http(404) => PortError::new(502, "hass_address", say!(de: "Unter dieser Adresse antwortet kein Home Assistant. Prüfe die Adresse unter Gerät.", en: "No Home Assistant answers at this address. Check the address under Settings.")),
+        FetchError::Http(_) => PortError::new(502, "hass_error", say!(de: "Home Assistant meldet einen Fehler. Versuche es gleich noch einmal.", en: "Home Assistant reports an error. Try again in a moment.")),
+        _ => PortError::new(502, "hass_offline", say!(de: "Home Assistant ist nicht erreichbar. Läuft es, und stimmt die Adresse unter Gerät?", en: "Home Assistant can’t be reached. Is it running, and is the address under Settings correct?")),
     }
 }
 
@@ -135,7 +135,7 @@ impl HassDirectory {
     }
 
     pub fn list(&self, kind: &str) -> Result<Vec<HassEntity>, PortError> {
-        let not_configured = || PortError::new(409, "hass_missing", "Home Assistant ist noch nicht verbunden.");
+        let not_configured = || PortError::new(409, "hass_missing", say!(de: "Home Assistant ist noch nicht verbunden.", en: "Home Assistant isn’t connected yet."));
         let config = self.store.hass().filter(HassConfig::configured).ok_or_else(not_configured)?;
         let base = user_url(&config.base_url).map_err(|_| not_configured())?;
         let base = base.trim_end_matches('/');
@@ -154,13 +154,13 @@ impl HassDirectory {
             away: false,
         };
         let failed = |e: FetchError, reason: String| {
-            log::warn!("Geräteliste von {}: {reason}", origin(base));
+            log::warn!("entity list from {}: {reason}", origin(base));
             problem(&e, &reason)
         };
         let url = format!("{base}/api/states");
         let body = http.stream(&request(&url, STATES_LIMIT), None).map_err(|(e, r)| failed(e, r))?;
         let mut list = parse(body, kind).map_err(|e| {
-            let why = if e.is_io() { "Übertragung abgebrochen oder zu groß" } else { "Antwort ist unlesbar" };
+            let why = if e.is_io() { "transfer aborted or too large" } else { "unreadable answer" };
             failed(FetchError::Invalid, why.into())
         })?;
         let url = format!("{base}/api/template");

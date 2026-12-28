@@ -2,16 +2,17 @@
 import { api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { textField } from '../core/fields.js';
-import { number, plural } from '../core/format.js';
+import { number } from '../core/format.js';
 import { autoLoad, button, disclosure, load, notice, openDialog, skeleton } from '../core/ui.js';
+import { t, tn } from '../core/sprache.js';
 
 const WORDS = {
-  temperature: { one: 'Messwert', many: 'Messwerte', none: 'Home Assistant nennt gerade keine Zahlenwerte.' },
-  alarm: { one: 'Alarmanlage', many: 'Alarmanlagen', none: 'In Home Assistant ist keine Alarmanlage eingerichtet.' },
-  energy: { one: 'Zähler der Steckdose', many: 'Zähler', none: 'Home Assistant nennt keinen Energiezähler in kWh.' },
-  presence: { one: 'Person oder Gerät', many: 'Personen und Geräte', none: 'In Home Assistant sind keine Personen oder Ortungsgeräte eingerichtet.' },
+  temperature: { title: t('Choose readings'), count: (n) => tn(n, '{n} reading', '{n} readings'), many: t('Readings'), none: t('Home Assistant has no number values right now.') },
+  alarm: { title: t('Choose alarm system'), count: (n) => tn(n, '{n} alarm system', '{n} alarm systems'), one: t('Alarm system'), many: t('Alarm systems'), none: t('No alarm system is set up in Home Assistant.') },
+  energy: { title: t('Choose smart plug meter'), count: (n) => tn(n, '{n} smart plug meter', '{n} meters'), one: t('Smart plug meter'), many: t('Counter'), none: t('Home Assistant has no energy meter in kWh.') },
+  presence: { title: t('Choose people and devices'), count: (n) => tn(n, '{n} person or device', '{n} people and devices'), many: t('People and devices'), none: t('No people or tracking devices are set up in Home Assistant.') },
 };
-const STATE = { home: 'zu Hause', not_home: 'unterwegs', disarmed: 'aus', armed_home: 'scharf (zu Hause)', armed_away: 'scharf (abwesend)', armed_night: 'scharf (Nacht)', armed_vacation: 'scharf (Urlaub)', armed_custom_bypass: 'scharf', arming: 'wird scharf', pending: 'wartet', triggered: 'ausgelöst', unavailable: 'nicht erreichbar', unknown: 'unbekannt' };
+const STATE = { home: t('at home'), not_home: t('away'), disarmed: t('off'), armed_home: t('armed (home)'), armed_away: t('armed (away)'), armed_night: t('armed (night)'), armed_vacation: t('armed (vacation)'), armed_custom_bypass: t('armed'), arming: t('arming'), pending: t('waiting'), triggered: t('triggered'), unavailable: t('unavailable'), unknown: t('unknown') };
 const reading = (e) => {
   const value = Number(e.state);
   if (e.state.trim() !== '' && Number.isFinite(value)) return `${number(value, 1)}${e.unit ? ` ${e.unit}` : ''}`;
@@ -30,8 +31,8 @@ async function choose({ mode, chosen, signal }) {
   const picked = new Set(chosen);
   const area = h('div', { class: 'stapel' });
   const dialog = openDialog({
-    title: many ? `${words.many} wählen` : `${words.one} wählen`, body: area, wide: true,
-    actions: many ? (d) => [button({ label: 'Abbrechen', onClick: () => d.close() }), button({ label: 'Auswahl übernehmen', kind: 'main', onClick: () => d.close([...picked]) })] : undefined,
+    title: words.title, body: area, wide: true,
+    actions: many ? (d) => [button({ label: t('Cancel'), onClick: () => d.close() }), button({ label: t('Use selection'), kind: 'main', onClick: () => d.close([...picked]) })] : undefined,
   });
   load(area, (s) => api.get(`/api/hass/entities?kind=${encodeURIComponent(mode)}`, { signal: s, timeout: 70000 }), {
     signal, placeholder: () => skeleton('zeilen', 5),
@@ -57,9 +58,9 @@ async function choose({ mode, chosen, signal }) {
         n = SHOWN;
         fill(list, hits.slice(0, n).map(line));
         rest.reset();
-        count.textContent = !hits.length ? 'Nichts gefunden. Suche nach Name, Raum oder Kennung.' : plural(hits.length, words.one, words.many);
+        count.textContent = !hits.length ? t('Nothing found. Search by name, room or ID.') : words.count(hits.length);
       };
-      const search = textField({ label: 'Suchen', type: 'search', hint: 'Name oder Raum, zum Beispiel „Bad“', onChange: draw });
+      const search = textField({ label: t('Search'), type: 'search', hint: t('Name or room, for example “Bathroom”'), onChange: draw });
       draw();
       return [search, count, list, rest];
     },
@@ -72,12 +73,12 @@ export function entityField({ value, mode = 'temperature', onChange, signal }) {
   let ids = split(value);
   const words = WORDS[mode] || WORDS.temperature;
   const shown = h('ul', { class: 'entitaeten__gewaehlt' });
-  const paint = () => fill(shown, ids.length ? ids.map((id) => h('li', null, names.has(id) ? h('strong', null, names.get(id)) : null, h('span', { class: 'entitaeten__kennung' }, id))) : h('li', { class: 'feld__hinweis' }, 'Noch nichts gewählt.'));
+  const paint = () => fill(shown, ids.length ? ids.map((id) => h('li', null, names.has(id) ? h('strong', null, names.get(id)) : null, h('span', { class: 'entitaeten__kennung' }, id))) : h('li', { class: 'feld__hinweis' }, t('Nothing chosen yet.')));
   const set = (next) => { ids = next; typed.value = next.join(', '); paint(); onChange(next.join(', ')); };
-  const typed = textField({ label: 'Kennungen', value: ids.join(', '), hint: 'So, wie sie in Home Assistant heißen, mit Komma getrennt.', onChange: (v) => { ids = split(v); paint(); onChange(v); } });
+  const typed = textField({ label: t('IDs'), value: ids.join(', '), hint: t('As they are named in Home Assistant, separated by commas.'), onChange: (v) => { ids = split(v); paint(); onChange(v); } });
   paint();
   return h('div', { class: 'stapel entitaeten-feld' },
     h('p', { class: 'feld__name' }, ['alarm', 'energy'].includes(mode) ? words.one : words.many), shown,
-    button({ label: 'Aus der Liste wählen', icon: 'search', onClick: async () => { const next = await choose({ mode, chosen: ids, signal }); if (next) set(next); } }),
-    disclosure({ title: 'Selbst eintippen', children: typed }));
+    button({ label: t('Choose from the list'), icon: 'search', onClick: async () => { const next = await choose({ mode, chosen: ids, signal }); if (next) set(next); } }),
+    disclosure({ title: t('Type it in yourself'), children: typed }));
 }

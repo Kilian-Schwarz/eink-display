@@ -3,7 +3,7 @@
 //! Der Faden `sync` lebt nur, solange ein Rahmen gekoppelt ist oder ein Code
 //! auf dem Display steht.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, UdpSocket};
 use std::os::unix::fs::OpenOptionsExt;
@@ -284,6 +284,17 @@ impl AppHost {
     }
 }
 
+/// Dieselbe Quelle, aber ohne Zugriff auf das Heimnetz.
+fn outside(key: &SourceKey) -> SourceKey {
+    let far = |url: &str| if url.trim().ends_with(VON_UNTERWEGS) { url.into() } else { format!("{}{VON_UNTERWEGS}", url.trim()) };
+    match key {
+        SourceKey::Calendar { url } => SourceKey::Calendar { url: far(url) },
+        SourceKey::News { url } => SourceKey::News { url: far(url) },
+        SourceKey::Json { url } => SourceKey::Json { url: far(url) },
+        k => k.clone(),
+    }
+}
+
 fn no_hass() -> Doc {
     json!(HassConfig::default())
 }
@@ -328,6 +339,11 @@ impl Host for AppHost {
         }
     }
 
+    fn lang(&self) -> Lang {
+        self.store.settings().lang()
+    }
+
+    // "Ein Foto" und "Datum" gehen so an den Partner; dessen Oberfläche übersetzt sie beim Lesen.
     fn showing(&self) -> Option<String> {
         let page = lock(&self.shared.view).status.shown.as_ref()?.page.clone();
         Some(match page {
@@ -390,6 +406,7 @@ impl Host for AppHost {
             let c = match key.split_once('/') {
                 Some(("design", id)) => Change::Design(id.into()),
                 Some(("font", _)) => Change::All,
+                Some(("template", _)) => continue,
                 Some(_) => Change::Photos,
                 None => match key.as_str() {
                     "override" => continue,
@@ -478,9 +495,9 @@ impl Host for AppHost {
         let screen = code.map(|(code, name)| Screen::Notice {
             title: code.into(),
             lines: vec![
-                format!("„{name}“ möchte sich mit diesem Rahmen verbinden."),
-                format!("Gib den Code an „{name}“ ein. Er gilt 10 Minuten."),
-                "Wolltest du das nicht? Dann musst du nichts tun.".into(),
+                eink_core::say!(de: "„{name}“ möchte sich mit diesem Rahmen verbinden.", en: "“{name}” wants to connect to this frame."),
+                eink_core::say!(de: "Gib den Code an „{name}“ ein. Er gilt 10 Minuten.", en: "Enter the code on “{name}”. It is valid for 10 minutes."),
+                eink_core::say!(de: "Wolltest du das nicht? Dann musst du nichts tun.", en: "Didn’t want this? Then there is nothing to do."),
             ],
             qr: None,
         });
@@ -491,11 +508,22 @@ impl Host for AppHost {
         // Der andere wartet 25 s; was bis dahin fehlt, holt er selbst.
         let end = Instant::now() + Duration::from_secs(20);
         let mut out = Vec::new();
-        for key in keys.iter().filter(|k| **k != SourceKey::System) {
+        // Nur, was eigene Seiten zeigen: Der Partner nennt keine Adressen.
+        let own: HashSet<SourceKey> = self
+            .store
+            .designs()
+            .into_iter()
+            .filter_map(|d| self.store.design(&d.id).ok())
+            .flat_map(|d| eink_render::sources_of(&Page::Design(d), &self.store))
+            .collect();
+        for key in keys.iter().filter(|k| **k != SourceKey::System && own.contains(k)) {
             if Instant::now() > end {
                 break;
             }
-            if let Ok(f) = self.hub.get(key, fresh_since, &*self.clock) {
+            // Seiten kommen auch vom Partner. Darum gilt für seine Fragen dieselbe
+            // Regel wie für unterwegs Eingetragenes: nichts aus dem Heimnetz. Das
+            // holt er sich selbst.
+            if let Ok(f) = self.hub.get(&outside(key), fresh_since, &*self.clock) {
                 out.push((key.clone(), f));
             }
         }
@@ -780,6 +808,41 @@ mod own_hotspot {
         assert!(hub.get(&SourceKey::System, clock.now(), &clock).is_ok(), "das Gerät selbst geht");
         net.0.store(false, Ordering::SeqCst);
         assert_eq!((ask(), n.load(Ordering::SeqCst)), (5, 6));
+    }
+
+    /// Der Partner nennt Quellen, aber keine Adressen: nur, was eigene Seiten
+    /// zeigen, und auch das nie aus dem Heimnetz.
+    #[test]
+    fn a_partner_cannot_make_this_frame_ask_around_at_home() {
+        struct Note(Arc<Mutex<Vec<SourceKey>>>);
+        impl Fetcher for Note {
+            fn fetch(&mut self, k: &SourceKey, _: Timestamp) -> Result<SourceData, FetchError> {
+                self.0.lock().unwrap().push(k.clone());
+                Ok(SourceData::None)
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("eink-p1-quellen-{}", std::process::id()));
+        let store = Store::open(&dir).unwrap();
+        let json = |url: &str| SourceKey::Json { url: url.into() };
+        let page = json!({ "name": "x", "elements": [{ "id": "w", "type": "widget_custom", "x": 0, "y": 0,
+            "width": 100, "height": 50, "zIndex": 1, "properties": { "url": "http://192.168.1.1/eigen", "jsonPath": "a" } }] });
+        let puts = [Put { key: "design/seite".into(), doc: Some(page), blob: None, was: None, keep: false }];
+        assert!(store.sync_apply(&puts)[0].is_ok());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let own = Own::pending();
+        own.set(Arc::new(Net(AtomicBool::new(false))));
+        let shared = crate::engine::Core::new(store.clone(), clock.clone(), 0).shared();
+        let sync = Sync::new(store, clock.clone(), tx, shared, Box::new(Note(seen.clone())), 1, 1, own);
+        let now = clock.now();
+        assert!(sync.host.sources(&[json("http://192.168.1.1/admin")], now).is_empty());
+        assert!(seen.lock().unwrap().is_empty(), "fremde Adresse wurde abgerufen");
+        let own_key = json("http://192.168.1.1/eigen");
+        let found = sync.host.sources(std::slice::from_ref(&own_key), now);
+        assert_eq!(found[0].0, own_key, "die Antwort trägt den Namen aus der Frage");
+        assert_eq!(*seen.lock().unwrap(), [json(&format!("http://192.168.1.1/eigen{VON_UNTERWEGS}"))]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Eine Schrift vom Partner durchläuft dieselbe Prüfung wie eine hochgeladene.

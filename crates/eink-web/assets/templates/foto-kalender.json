@@ -15,5 +15,9 @@
   {"id":"wochentag","type":"widget_clock","x":572,"y":14,"width":222,"height":50,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":36,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink"}},
   {"id":"datum","type":"widget_clock","x":572,"y":64,"width":222,"height":44,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":30,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink"}},
   {"id":"kalender","type":"widget_calendar","x":436,"y":140,"width":352,"height":330,"properties":{"layout":"agenda","icalUrl":"","title":"","maxEvents":4,"daysAhead":14,"showTime":true,"whenEmpty":"text","emptyText":"Hier stehen bald deine Termine.","slot":"kalender","fontSize":32,"minFontSize":24,"fit":"shrink","onColor":{"headerColor":"#FF0000","accentColor":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Photo and Calendar", "about": "A photo on the left, your next events on the right", "elements": {
+   "ohne-foto": {"text":"Your photos go here.\nOpen the app and tap “Add photos”."},
+   "kalender": {"emptyText":"Your events will show here soon."}
+ }}
 }

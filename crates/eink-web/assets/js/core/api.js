@@ -3,6 +3,7 @@
 
 import { at, far, remote, STATES } from './basis.js';
 import { check, checkError } from './shape.js';
+import { t, tn } from './sprache.js';
 
 export class ApiError extends Error {
   /**
@@ -21,7 +22,7 @@ export const isAborted = (error) => error?.kind === 'aborted' || error?.name ===
 export function errorText(error) {
   if (error instanceof ApiError) return error.message;
   console.error(error);
-  return 'Hier ist etwas schiefgegangen. Lade die Seite neu und versuche es noch einmal.';
+  return t('Something went wrong here. Reload the page and try again.');
 }
 
 /** Meldet 'change', wenn der Rahmen nicht mehr oder wieder erreichbar ist. */
@@ -91,48 +92,48 @@ function note(data) { if (data?.code === 'offline' || data?.code === 'nur_zuhaus
 
 /** 401 unterwegs: Nur das Portal meldet ab. Alles andere heißt, dass der Rahmen dieses Gerät nicht kennt. */
 function signedOut(data) {
-  if (data?.code === 'anmelden') { location.assign('/'); return new ApiError('aborted', 'Abgebrochen.'); }
+  if (data?.code === 'anmelden') { location.assign('/'); return new ApiError('aborted', t('Canceled.')); }
   setLost(true, 'kennt_dich_nicht');
   return farFailure(403, { code: 'kennt_dich_nicht' });
 }
-const sessionError = () => new ApiError('session', 'Du bist nicht mehr angemeldet. Melde dich an und versuche es noch einmal.', { status: 401 });
+const sessionError = () => new ApiError('session', t('You are no longer signed in. Sign in and try again.'), { status: 401 });
 
 /** Zustände des Portals, die die ganze Seite betreffen. Sie stehen oben, bis eine Anfrage wieder klappt. */
 const stateOf = (data) => (remote ? (typeof data?.code === 'string' && Object.hasOwn(STATES, data.code) ? data.code : '') : (data?.code === 'offline' ? 'offline' : ''));
 
 /** Fehlercodes des Rahmens, zu denen es mehr zu sagen gibt als der Status hergibt. */
 const FRAME_SAYS = {
-  bad_file: 'Diese Datei kann der Rahmen nicht lesen.',
-  too_large: 'Die Datei ist zu groß.',
-  no_space: 'Die Speicherkarte des Rahmens ist voll. Es hat sich nichts geändert. Platz schaffst du zu Hause unter „Gerät“.',
-  busy: 'Der Rahmen ist gerade beschäftigt. Versuche es gleich noch einmal.',
-  timeout: 'Die Übertragung ist stehen geblieben. Versuche es noch einmal.',
-  no_seconds: 'Dieser Rahmen kann gerade keine Sekunden zeigen. Es bleibt, wie es war.',
-  too_many: 'Das war sehr oft hintereinander. Warte einen Moment.',
-  zu_oft: 'Das war sehr oft hintereinander. Warte einen Moment.',
-  zu_viele: 'Es sind schon zu viele Einladungen offen.',
-  nicht_erlaubt: 'Der Rahmen erlaubt das nicht.',
-  no_time: 'Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal.',
-  nur_zuhause: 'Das geht nur zu Hause, im WLAN des Rahmens.',
-  nur_ansehen: 'Du darfst dir diesen Rahmen ansehen, aber nichts ändern.',
-  nur_besitzer: 'Das kann nur, wer den Haushalt verwaltet.',
-  marke_unbekannt: 'Diese Seite wurde inzwischen geändert. Lade sie neu, deine Änderungen bleiben dabei erhalten.',
-  nur_oeffentlich: 'Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein, dann klappt es.',
-  seite_zu_voll: 'Auf dieser Seite ist zu viel für unterwegs. Gespeichert wurde nichts, deine Änderungen bleiben hier stehen. Kürze lange Texte, nimm etwas weg oder speichere zu Hause.',
-  element_doppelt: 'Etwas auf dieser Seite ist versehentlich doppelt. Gespeichert wurde nichts, deine Änderungen bleiben hier stehen. Lösche das Doppelte und füge es neu hinzu, oder speichere zu Hause.',
-  zu_gross: 'Das ist zu groß, um es von unterwegs zu senden.',
-  zu_schnell: 'Das war sehr oft hintereinander. Warte einen Moment.',
+  bad_file: t('The frame cannot read this file.'),
+  too_large: t('The file is too large.'),
+  no_space: t('The frame’s memory card is full. Nothing has changed. You can free up space at home under “Settings”.'),
+  busy: t('The frame is busy right now. Try again in a moment.'),
+  timeout: t('The transfer got stuck. Try again.'),
+  no_seconds: t('This frame cannot show seconds right now. Everything stays as it was.'),
+  too_many: t('That was a lot in a short time. Wait a moment.'),
+  zu_oft: t('That was a lot in a short time. Wait a moment.'),
+  zu_viele: t('There are already too many open invitations.'),
+  nicht_erlaubt: t('The frame does not allow this.'),
+  no_time: t('The frame does not know the time yet. Try again in a moment.'),
+  nur_zuhause: t('This only works at home, on the same Wi-Fi as the frame.'),
+  nur_ansehen: t('You can view this frame, but you cannot change anything.'),
+  nur_besitzer: t('Only the household manager can do this.'),
+  marke_unbekannt: t('This page has been changed in the meantime. Reload it, your changes will be kept.'),
+  nur_oeffentlich: t('This address does not work away from home. Enter it at home, then it will work.'),
+  seite_zu_voll: t('There is too much on this page to save it away from home. Nothing was saved, your changes stay here. Shorten long texts, remove something or save at home.'),
+  element_doppelt: t('Something on this page is there twice by mistake. Nothing was saved, your changes stay here. Delete the duplicate and add it again, or save at home.'),
+  zu_gross: t('This is too large to send away from home.'),
+  zu_schnell: t('That was a lot in a short time. Wait a moment.'),
 };
 /** Unterwegs erscheint nie ein Satz, den der Rahmen geschrieben hat, nur unser eigener zu seinem Code. Unbekanntes: allgemeiner Satz zum Status. */
 export function frameText(status, code) {
   if (typeof code === 'string' && Object.hasOwn(FRAME_SAYS, code)) return FRAME_SAYS[code];
-  if (status === 409) return 'Das wurde inzwischen an anderer Stelle geändert. Lade die Seite neu, um den neuen Stand zu sehen.';
-  if (status === 404) return 'Das gibt es nicht mehr. Vielleicht wurde es an einem anderen Gerät gelöscht.';
+  if (status === 409) return t('This has been changed somewhere else in the meantime. Reload the page to see the latest version.');
+  if (status === 404) return t('This no longer exists. Maybe it was deleted on another device.');
   if (status === 413) return FRAME_SAYS.too_large;
   if (status === 429) return FRAME_SAYS.zu_oft;
   if (status === 503) return FRAME_SAYS.busy;
-  if (status >= 500) return 'Der Rahmen konnte das nicht ausführen. Versuche es noch einmal.';
-  return 'Der Rahmen hat das nicht angenommen. Lade die Seite neu und versuche es noch einmal.';
+  if (status >= 500) return t('The frame could not do that. Try again.');
+  return t('The frame did not accept that. Reload the page and try again.');
 }
 
 /** Unterwegs: feste Sätze zum Code. Das Portal kennzeichnet Fehler vom Rahmen mit `rahmen` und legt dessen Code daneben. */
@@ -140,26 +141,27 @@ function farFailure(status, data, retryAfter, writing) {
   const code = typeof data?.code === 'string' ? data.code : '';
   const make = (kind, text, uncertain = false) => new ApiError(kind, text, { status, code, data, uncertain });
   switch (code) {
-    case 'offline': return make('offline', writing ? 'Nicht gespeichert, der Rahmen ist gerade nicht erreichbar. Deine Änderungen bleiben hier stehen. Versuche es gleich noch einmal.' : 'Der Rahmen ist gerade nicht erreichbar.');
-    case 'zu_langsam': return writing ? make('timeout', 'Der Rahmen antwortet gerade nicht. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.', true) : make('timeout', 'Der Rahmen antwortet gerade nicht. Versuche es gleich noch einmal.');
-    case 'zu_alt': return make('rejected', 'Aktualisiere den Rahmen, dann geht das auch von unterwegs.');
-    case 'pause': return make('server', 'Der Zugang von unterwegs macht gerade Pause. Zu Hause läuft alles weiter.');
-    case 'gesperrt': return make('rejected', 'Dieser Zugang ist gesperrt. Zu Hause funktioniert dein Rahmen weiter.');
-    case 'wartet': return make('rejected', 'Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz.');
-    case 'kennt_dich_nicht': return make('rejected', 'Dieses Gerät kennt der Rahmen noch nicht.');
-    case 'nur_zuhause': return make('rejected', 'Das geht nur zu Hause, im WLAN des Rahmens.');
-    case 'nur_ansehen': return make('rejected', 'Du darfst dir diesen Rahmen ansehen, aber nichts ändern.');
-    case 'falsche_antwort': return make('invalid', 'Mit der Antwort des Rahmens stimmt etwas nicht. Versuche es gleich noch einmal.', writing);
+    case 'offline': return make('offline', writing ? t('Not saved, the frame cannot be reached right now. Your changes stay here. Try again in a moment.') : t('The frame cannot be reached right now.'));
+    case 'zu_langsam': return writing ? make('timeout', t('The frame is not answering right now. It is unclear whether the change got through. Reload the page and check.'), true) : make('timeout', t('The frame is not answering right now. Try again in a moment.'));
+    case 'zu_alt': return make('rejected', t('Update the frame, then this also works away from home.'));
+    case 'pause': return make('server', t('Access away from home is paused right now. At home everything keeps running.'));
+    case 'gesperrt': return make('rejected', t('This access is blocked. Your frame still works at home.'));
+    case 'wartet': return make('rejected', t('Your access is still waiting for approval. At home your frame already works fully.'));
+    case 'kennt_dich_nicht': return make('rejected', t('The frame does not know this device yet.'));
+    case 'nur_zuhause': return make('rejected', t('This only works at home, on the same Wi-Fi as the frame.'));
+    case 'nur_ansehen': return make('rejected', t('You can view this frame, but you cannot change anything.'));
+    case 'falsche_antwort': return make('invalid', t('Something is wrong with the frame’s answer. Try again in a moment.'), writing);
     default: break;
   }
   const own = code === 'rahmen' ? data.rahmen : code;
   // Das Portal ließ es durch, der Rahmen nicht: Mehr Rechte gelten erst nach dem Ja zu Hause.
-  if (code === 'rahmen' && ['nur_ansehen', 'nur_besitzer'].includes(own)) return make('rejected', 'Das darfst du, sobald zu Hause jemand zustimmt. Die Frage steht am Rahmen unter „Gerät“ bei „Von unterwegs nutzen“.');
+  if (code === 'rahmen' && ['nur_ansehen', 'nur_besitzer'].includes(own)) return make('rejected', t('You can do this once someone at home agrees. The request is on the frame under “Settings”, “Use away from home”.'));
   if (own === 'zu_oft') {
     // Die Grenze für Bildwechsel nennt der Rahmen in seinem Satz; davon kommen nur die beiden Zahlen hier an.
-    if (data.grenze) return make('rejected', `Von unterwegs lässt sich das Bild höchstens ${data.grenze.mal}-mal in der Stunde wechseln. In ${data.grenze.minuten === 1 ? 'einer Minute' : `${data.grenze.minuten} Minuten`} geht es wieder. Zu Hause gibt es keine Grenze.`);
+    if (data.grenze) return make('rejected', tn(data.grenze.minuten, 'Away from home, the picture can change at most {times} times an hour. You can change it again in a minute. At home there is no limit.', 'Away from home, the picture can change at most {times} times an hour. You can change it again in {minutes} minutes. At home there is no limit.', { times: data.grenze.mal, minutes: data.grenze.minuten }));
     const wait = Number(retryAfter);
-    if (wait > 0 && wait <= 86400) return make('rejected', `Das war sehr oft hintereinander. In ${wait < 90 ? 'einer Minute' : `${Math.ceil(wait / 60)} Minuten`} geht es weiter.`);
+    const minutes = wait < 90 ? 1 : Math.ceil(wait / 60);
+    if (wait > 0 && wait <= 86400) return make('rejected', tn(minutes, 'That was a lot in a short time. You can go on in a minute.', 'That was a lot in a short time. You can go on in {minutes} minutes.', { minutes }));
   }
   return make(status === 409 ? 'conflict' : status >= 500 ? 'server' : 'rejected', frameText(status, own));
 }
@@ -170,36 +172,36 @@ function failure(status, data, retryAfter, writing = false) {
   const own = data?.code && data.message;
   const make = (kind, text) => new ApiError(kind, own || text, { status, code: data?.code || '', data });
   // Von der Zentrale: Der Rahmen ist dort gerade nicht angemeldet.
-  if (data?.code === 'offline') return new ApiError('offline', data.message || 'Der Rahmen ist gerade nicht verbunden. Lade die Seite später neu.', { status, code: 'offline', data });
-  if (status === 409) return make('conflict', 'Das wurde inzwischen an anderer Stelle geändert. Lade die Seite neu, um den neuen Stand zu sehen.');
-  if (status === 404) return make('rejected', 'Das gibt es nicht mehr. Vielleicht wurde es an einem anderen Gerät gelöscht.');
-  if (status === 413) return make('rejected', 'Die Datei ist zu groß.');
-  if (status === 421) return make('rejected', 'Unter dieser Adresse ist der Rahmen nicht erreichbar. Nimm die Adresse, die auf dem Rahmen steht.');
-  if (status === 429) return make('rejected', retryAfter ? `Das waren zu viele Versuche. Bitte warte ${retryAfter} Sekunden.` : 'Das waren zu viele Versuche. Bitte warte eine Minute.');
-  if (status === 503) return make('server', 'Der Rahmen ist gerade beschäftigt. Versuche es gleich noch einmal.');
-  if (status >= 500) return make('server', 'Der Rahmen konnte das nicht ausführen. Versuche es noch einmal.');
-  if (status === 403) return make('rejected', 'Der Rahmen hat das abgelehnt. Lade die Seite neu und versuche es noch einmal.');
-  return make('rejected', 'Der Rahmen hat diese Angaben nicht angenommen. Bitte prüfe sie.');
+  if (data?.code === 'offline') return new ApiError('offline', data.message || t('The frame is not connected right now. Reload the page later.'), { status, code: 'offline', data });
+  if (status === 409) return make('conflict', t('This has been changed somewhere else in the meantime. Reload the page to see the latest version.'));
+  if (status === 404) return make('rejected', t('This no longer exists. Maybe it was deleted on another device.'));
+  if (status === 413) return make('rejected', t('The file is too large.'));
+  if (status === 421) return make('rejected', t('The frame cannot be reached at this address. Use the address shown on the frame.'));
+  if (status === 429) return make('rejected', retryAfter ? tn(Number(retryAfter), 'Too many attempts. Please wait {n} second.', 'Too many attempts. Please wait {n} seconds.') : t('Too many attempts. Please wait a minute.'));
+  if (status === 503) return make('server', t('The frame is busy right now. Try again in a moment.'));
+  if (status >= 500) return make('server', t('The frame could not do that. Try again.'));
+  if (status === 403) return make('rejected', t('The frame refused that. Reload the page and try again.'));
+  return make('rejected', t('The frame did not accept these details. Please check them.'));
 }
 
 // Unterwegs sieht auch ein abgelaufener Zugangsschutz wie ein Netzfehler aus, dann hilft nur neu laden.
 const offlineError = (writing) => {
-  let text = writing ? 'Der Rahmen antwortet nicht. Es ist unklar, ob die Änderung angekommen ist.' : 'Der Rahmen antwortet nicht. Prüfe, ob er Strom hat und dein Gerät im selben WLAN ist.';
-  if (reach.away) text = writing ? 'Es kam keine Antwort. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.' : 'Es kam keine Antwort. Lade die Seite neu. Bleibt es so, prüfe dein Internet.';
+  let text = writing ? t('The frame is not answering. It is unclear whether the change got through.') : t('The frame is not answering. Check that it has power and that your device is on the same Wi-Fi.');
+  if (reach.away) text = writing ? t('No answer came. It is unclear whether the change got through. Reload the page and check.') : t('No answer came. Reload the page. If that does not help, check your internet.');
   return new ApiError('offline', text, { uncertain: writing });
 };
 const timeoutError = (writing) => new ApiError('timeout', writing
-  ? 'Der Rahmen hat zu lange nicht geantwortet. Es ist unklar, ob die Änderung angekommen ist.'
-  : 'Der Rahmen hat zu lange nicht geantwortet.', { uncertain: writing });
+  ? t('The frame took too long to answer. It is unclear whether the change got through.')
+  : t('The frame took too long to answer.'), { uncertain: writing });
 const unfitError = (writing) => new ApiError('invalid', writing
-  ? 'Mit der Antwort des Rahmens stimmt etwas nicht. Es ist unklar, ob die Änderung angekommen ist. Lade die Seite neu und sieh nach.'
-  : 'Mit der Antwort des Rahmens stimmt etwas nicht. Versuche es gleich noch einmal.', { uncertain: writing });
+  ? t('Something is wrong with the frame’s answer. It is unclear whether the change got through. Reload the page and check.')
+  : t('Something is wrong with the frame’s answer. Try again in a moment.'), { uncertain: writing });
 /** Unterwegs geht keine Antwort eines Rahmens ungeprüft weiter. */
 function sound(method, path, data, writing) {
   if (!remote || at(path) === path) return data;
   try { return check(method, path, data); } catch { throw unfitError(writing); }
 }
-const abortedError = () => new ApiError('aborted', 'Abgebrochen.');
+const abortedError = () => new ApiError('aborted', t('Canceled.'));
 
 async function once(method, path, { body, signal, timeout, as, reads }) {
   const control = new AbortController();
@@ -229,7 +231,7 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
     const text = await response.text();
     if (!text) return sound(method, path, null, writing);
     let data;
-    try { data = JSON.parse(text); } catch { throw new ApiError('invalid', 'Der Rahmen hat unverständlich geantwortet. Lade die Seite neu.', { status: response.status, uncertain: writing }); }
+    try { data = JSON.parse(text); } catch { throw new ApiError('invalid', t('The frame’s answer made no sense. Reload the page.'), { status: response.status, uncertain: writing }); }
     return sound(method, path, data, writing);
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -276,7 +278,7 @@ function sendForm(path, form, { signal, onProgress, stall = 30000 }) {
       if (remote && xhr.status === 401) finish(reject, signedOut(data));
       else if (xhr.status === 401) finish(reject, sessionError());
       else if (!good) finish(reject, failure(xhr.status, data, xhr.getResponseHeader('Retry-After'), true));
-      else if (data === null) finish(reject, new ApiError('invalid', 'Der Rahmen hat unverständlich geantwortet. Lade die Seite neu.', { uncertain: true }));
+      else if (data === null) finish(reject, new ApiError('invalid', t('The frame’s answer made no sense. Reload the page.'), { uncertain: true }));
       else { try { finish(resolve, sound('POST', path, data, true)); } catch (error) { finish(reject, error); } }
     };
     xhr.onerror = () => { setLost(true); finish(reject, offlineError(true)); };
@@ -308,7 +310,7 @@ export const api = {
 export const url = (parts, ...values) => parts.reduce((out, part, i) => {
   const value = String(values[i - 1] ?? '');
   // Der Browser kürzt Punkte im Pfad, die Anfrage träfe dann eine andere Route.
-  if (!value || value === '.' || value === '..') throw new ApiError('invalid', 'Diese Adresse gibt es nicht.');
+  if (!value || value === '.' || value === '..') throw new ApiError('invalid', t('This address does not exist.'));
   return out + encodeURIComponent(value) + part;
 });
 /** query({ album: 'x', page: 2, leer: undefined }) -> "?album=x&page=2" */

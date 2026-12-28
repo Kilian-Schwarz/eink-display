@@ -1,4 +1,5 @@
 // Eigener Hotspot: Rahmen ohne Internet betreiben, Zugang zeigen, Zeiten wählen, zurück ins WLAN.
+import { t, tn } from '../core/sprache.js';
 import { h, fill } from '../core/dom.js';
 import { api } from '../core/api.js';
 import { choiceField, form, textField, timeRangeField } from '../core/fields.js';
@@ -19,36 +20,36 @@ export function suggestPassword() {
   return [0, 4, 8].map((i) => out.slice(i, i + 4).join('')).join('-');
 }
 const bytes = (text) => new TextEncoder().encode(text).length;
-export const nameProblem = (text) => (!text.trim() ? 'Bitte gib dem Hotspot einen Namen.' : bytes(text) > 32 ? 'Der Name ist zu lang. Nimm höchstens 32 Zeichen, Umlaute zählen doppelt.' : null);
-export const passwordProblem = (text) => (/[^ -~]/.test(text) ? 'Bitte ohne Umlaute und Emojis, damit sich jedes Gerät verbinden kann.' : text.length < 8 || text.length > 63 ? 'Das Passwort braucht 8 bis 63 Zeichen.' : null);
+export const nameProblem = (text) => (!text.trim() ? t('Please give the hotspot a name.') : bytes(text) > 32 ? t('The name is too long. Use 32 characters at most; accented letters count twice.') : null);
+export const passwordProblem = (text) => (/[^ -~]/.test(text) ? t('Please leave out accented letters and emojis so that every device can connect.') : text.length < 8 || text.length > 63 ? t('The password needs 8 to 63 characters.') : null);
 const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const minutes = (t) => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
+const minutes = (text) => { const [a, b] = text.split(':').map(Number); return a * 60 + b; };
 
 const PROBLEMS = {
-  unused: 'Zehn Minuten lang hat sich niemand über den neuen Hotspot angemeldet. Darum gilt wieder die Einstellung von vorher.',
-  start_failed: 'Der neue Hotspot ließ sich nicht starten. Darum gilt wieder die Einstellung von vorher.',
-  storage: 'Die Umstellung ließ sich nicht speichern, vielleicht ist die Speicherkarte voll. Darum gilt wieder die Einstellung von vorher.',
+  unused: t('Nobody signed in through the new hotspot for ten minutes. That is why the previous setting is back.'),
+  start_failed: t('The new hotspot could not be started. That is why the previous setting is back.'),
+  storage: t('The change could not be saved, perhaps because the memory card is full. That is why the previous setting is back.'),
 };
 
 /** Name, Passwort und Zeiten. value liefert die Angaben für den Rahmen. */
 function fields(config) {
-  const name = textField({ label: 'Name des Hotspots', value: config.ssid, hint: 'So heißt das WLAN in der Liste deines Handys.' });
-  const password = textField({ label: 'WLAN-Passwort', value: config.password, hint: 'Nicht dasselbe wie das Passwort, mit dem du dich hier anmeldest. Vergessen ist nicht schlimm: Nach dreimal Stecker ziehen zeigt es das Display.' });
+  const name = textField({ label: t('Hotspot name'), value: config.ssid, hint: t('This is what the Wi-Fi is called in your phone’s list.') });
+  const password = textField({ label: t('Wi-Fi password|hotspot'), value: config.password, hint: t('Not the same as the password you sign in with here. Forgetting it is no problem: Unplug the frame three times and the display shows it.') });
   for (const f of [name, password]) for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) f.input.setAttribute(k, v);
-  password.append(h('div', { class: 'knopfreihe' }, button({ label: 'Neues vorschlagen', icon: 'refresh-cw', small: true, onClick: () => { password.value = suggestPassword(); password.setError(null); } })));
-  const t = config.times;
-  const range = timeRangeField({ label: 'Täglich senden', allDay: false, value: t.kind === 'daily' ? { from: clock(t.from), to: clock(t.to) } : { from: '17:00', to: '21:00' } });
+  password.append(h('div', { class: 'knopfreihe' }, button({ label: t('Suggest a new one'), icon: 'refresh-cw', small: true, onClick: () => { password.value = suggestPassword(); password.setError(null); } })));
+  const at = config.times;
+  const range = timeRangeField({ label: t('Daily hours'), allDay: false, value: at.kind === 'daily' ? { from: clock(at.from), to: clock(at.to) } : { from: '17:00', to: '21:00' } });
   const show = () => { range.hidden = times.value !== 'daily'; };
   const times = choiceField({
-    label: 'Wann ist der Hotspot an?', layout: 'liste', value: t.kind, onChange: () => show(),
+    label: t('When is the hotspot on?'), layout: 'liste', value: at.kind, onChange: () => show(),
     options: [
-      { value: 'daily', label: 'Jeden Tag zu einer festen Zeit', text: 'Guter Mittelweg, zum Beispiel abends' },
-      { value: 'after_power', label: 'Nur nach dem Einstecken', text: '30 Minuten lang, danach Stecker kurz ziehen. Braucht am wenigsten Strom' },
-      { value: 'always', label: 'Immer', text: 'Jederzeit erreichbar. Braucht am meisten Strom' },
+      { value: 'daily', label: t('Every day at a set time'), text: t('A good compromise, for example in the evening') },
+      { value: 'after_power', label: t('Only after plugging in'), text: t('For 30 minutes, after that briefly unplug the frame. Uses the least power') },
+      { value: 'always', label: t('Always'), text: t('Reachable at any time. Uses the most power') },
     ],
   });
   show();
-  const note = h('p', { class: 'feld__hinweis' }, 'Nach jedem Einstecken ist er in jedem Fall 30 Minuten an, und solange du etwas einstellst, bleibt er an. Wie viel Strom das Senden kostet, ist an diesem Rahmen nicht gemessen. Sicher ist nur: Je kürzer, desto weniger.');
+  const note = h('p', { class: 'feld__hinweis' }, t('Whatever you choose, it is on for 30 minutes each time you plug in the frame, and it stays on while you change settings. How much power it uses has not been measured on this frame. One thing is certain: the shorter, the less.'));
   return {
     list: [name, password, times, range, note],
     check: () => [nameProblem(name.value) && [name, nameProblem(name.value)], passwordProblem(password.value) && [password, passwordProblem(password.value)], times.value === 'daily' && range.problem() && [range, range.problem()]],
@@ -59,31 +60,31 @@ function fields(config) {
 /** Umstellen mit klarer Ansage vorher und Anleitung danach. */
 function change(value, away) {
   confirmDialog({
-    title: 'Auf den Hotspot umstellen?',
-    text: `Dein Handy verliert gleich die Verbindung. Verbinde es dann mit dem WLAN „${value.ssid}“ und melde dich innerhalb von 10 Minuten an. Meldet sich niemand an, gilt wieder die Einstellung von jetzt.`,
-    confirm: 'Jetzt umstellen', busy: 'Einen Moment',
+    title: t('Switch to the hotspot?'),
+    text: t('Your phone is about to lose the connection. Then connect it to the Wi-Fi “{ssid}” and sign in within 10 minutes. If nobody signs in, the current setting returns.', { ssid: value.ssid }),
+    confirm: t('Switch now'), busy: t('One moment'),
     onConfirm: async () => {
       await api.post(PATH, value);
-      away({ title: 'Weiter mit dem neuen Hotspot', text: `Das Display zeigt gleich einen QR-Code. Scanne ihn oder verbinde dein Handy mit „${value.ssid}“. Öffne dann ${ADDRESS} im Browser und melde dich innerhalb von 10 Minuten mit dem Passwort des Rahmens an. Erst dann bleibt es dabei.` });
+      away({ title: t('Continue with the new hotspot'), text: t('The display will show a QR code in a moment. Scan it or connect your phone to “{ssid}”. Then open {ADDRESS} in your browser and sign in with the frame’s password within 10 minutes. Only then does the change stay.', { ssid: value.ssid, ADDRESS }) });
     },
   });
 }
 
 function access(config) {
-  const qr = qrImage(wifiText(config), `QR-Code für das WLAN ${config.ssid}`);
+  const qr = qrImage(wifiText(config), t('QR code for the Wi-Fi {ssid}', { ssid: config.ssid }));
   return h('div', { class: 'device-zugang' }, qr, h('dl', { class: 'device-zahlen' },
-    h('div', null, h('dt', null, 'WLAN'), h('dd', null, config.ssid)),
-    h('div', null, h('dt', null, 'Passwort'), h('dd', null, config.password)),
-    h('div', null, h('dt', null, 'Adresse'), h('dd', null, ADDRESS))));
+    h('div', null, h('dt', null, t('Wi-Fi')), h('dd', null, config.ssid)),
+    h('div', null, h('dt', null, t('Password')), h('dd', null, config.password)),
+    h('div', null, h('dt', null, t('Address')), h('dd', null, ADDRESS))));
 }
 
 /** state: Antwort von GET /api/device/hotspot. away: ersetzt die Seite durch eine Anleitung. */
 export function hotspotSection({ state, away, signal }) {
   const top = h('div', { class: 'stapel' });
   const trial = () => fill(top,
-    state.trial_s != null && notice({ kind: 'warning', title: 'Die Umstellung läuft auf Probe', text: `Verbinde dich mit „${state.config.ssid}“ und melde dich dort an. Noch etwa ${Math.max(1, Math.ceil(state.trial_s / 60))} Minuten, sonst gilt wieder die Einstellung von vorher.` }),
-    state.trial_s == null && state.problem && notice({ kind: 'warning', title: 'Die letzte Umstellung wurde zurückgenommen', text: PROBLEMS[state.problem] }),
-    state.own && state.home_failed && notice({ kind: 'warning', title: 'Dein WLAN war nicht erreichbar', text: 'Der Rahmen hat es nicht gefunden oder das Passwort hat sich geändert. Darum läuft wieder der eigene Hotspot. Unter „Zurück ins WLAN“ kannst du es neu versuchen oder ein anderes auswählen.' }));
+    state.trial_s != null && notice({ kind: 'warning', title: t('The change is on trial'), text: tn(Math.max(1, Math.ceil(state.trial_s / 60)), 'Connect to “{wifi}” and sign in there. You have about {n} minute left, then the previous setting returns.', 'Connect to “{wifi}” and sign in there. You have about {n} minutes left, then the previous setting returns.', { wifi: state.config.ssid }) }),
+    state.trial_s == null && state.problem && notice({ kind: 'warning', title: t('The last change was undone'), text: PROBLEMS[state.problem] }),
+    state.own && state.home_failed && notice({ kind: 'warning', title: t('Your Wi-Fi could not be reached'), text: t('The frame did not find it, or the password has changed. That is why its own hotspot is running again. Under “Back to Wi-Fi” you can try again or choose a different one.') }));
   trial();
   if (state.trial_s != null) {
     const timer = setInterval(() => { if (!document.hidden) api.get(PATH, { signal }).then((s) => { state = s; trial(); if (s.trial_s == null) clearInterval(timer); }, () => {}); }, 15000);
@@ -96,44 +97,44 @@ export function hotspotSection({ state, away, signal }) {
     // Ohne eigenen Betrieb steht hier das Passwort des Einrichtungs-Hotspots: lieber ein frischer Vorschlag.
     const f = fields({ ssid: state.config.ssid || 'E-Ink Display', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } });
     return h('div', { class: 'stapel' }, top, disclosure({
-      title: 'Ohne Internet nutzen', summary: 'Nur über den eigenen Hotspot des Rahmens',
+      title: t('Use without internet'), summary: t('Only through the frame’s own hotspot'),
       children: [
-        h('p', null, 'Der Rahmen verlässt dein WLAN und macht ein eigenes auf. Fotos, Seiten, Plan und Kalenderblatt gehen weiter. Wetter, verbundene Kalender, Home Assistant, Updates und der Zugriff von unterwegs brauchen Internet und pausieren.'),
-        form({ fields: f.list, submit: 'Auf Hotspot umstellen', check: f.check, onSubmit: () => change(f.value, away) }),
+        h('p', null, t('The frame leaves your Wi-Fi and opens its own. Photos, pages, schedule and date page keep working. Weather, connected calendars, Home Assistant, updates and access away from home need internet and pause.')),
+        form({ fields: f.list, submit: t('Switch to hotspot'), check: f.check, onSubmit: () => change(f.value, away) }),
       ],
     }));
   }
 
   const f = fields(state.config);
   const edit = form({
-    fields: f.list, submit: 'Hotspot ändern', busy: 'Wird gespeichert', check: f.check,
+    fields: f.list, submit: t('Change hotspot'), busy: t('Saving'), check: f.check,
     onSubmit: async () => {
       fill(done);
       const next = f.value;
       if (next.ssid !== state.config.ssid || next.password !== state.config.password) { change(next, away); return; }
       await api.post(PATH, next);
       state = { ...state, config: next };
-      say('Zeiten gespeichert', next.times.kind === 'daily' ? `Der Hotspot ist täglich von ${clock(next.times.from)} bis ${clock(next.times.to)} Uhr an.` : next.times.kind === 'always' ? 'Der Hotspot ist jetzt immer an.' : 'Der Hotspot ist nach jedem Einstecken 30 Minuten an.');
+      say(t('Times saved'), next.times.kind === 'daily' ? t('The hotspot is on every day from {from} to {to}.', { from: clock(next.times.from), to: clock(next.times.to) }) : next.times.kind === 'always' ? t('The hotspot is now always on.') : t('The hotspot is on for 30 minutes each time you plug in the frame.'));
     },
   });
-  const show = button({ label: 'Auf dem Display zeigen', icon: 'monitor', busy: 'Einen Moment', onClick: async () => { await api.post(`${PATH}/show`); say('Kommt gleich aufs Display', 'Dort stehen Name, Passwort und QR-Code. Wer davor steht, kann sie lesen.'); } });
+  const show = button({ label: t('Show on the display'), icon: 'monitor', busy: t('One moment'), onClick: async () => { await api.post(`${PATH}/show`); say(t('Coming up on the display'), t('It shows the name, password and QR code. Anyone standing in front of it can read them.')); } });
   const home = () => confirmDialog({
-    title: 'Wieder mit dem WLAN zu Hause verbinden?',
-    text: 'Dein Handy verliert die Verbindung zum Hotspot. Verbinde es danach wieder mit deinem WLAN. Findet der Rahmen es nicht, macht er seinen Hotspot wieder auf.',
-    confirm: 'Mit WLAN verbinden', busy: 'Einen Moment',
-    onConfirm: async () => { await api.post(`${PATH}/leave`); away({ title: 'Weiter am Rahmen', text: 'Der Rahmen verbindet sich mit deinem WLAN. Nach ein bis zwei Minuten zeigt das Display, unter welcher Adresse du ihn erreichst.' }); },
+    title: t('Connect to your home Wi-Fi again?'),
+    text: t('Your phone loses the connection to the hotspot. Connect it to your own Wi-Fi again afterwards. If the frame does not find that Wi-Fi, it opens its hotspot again.'),
+    confirm: t('Connect to Wi-Fi'), busy: t('One moment'),
+    onConfirm: async () => { await api.post(`${PATH}/leave`); away({ title: t('Continue at the frame'), text: t('The frame is connecting to your Wi-Fi. After one or two minutes the display shows the address where you can reach it.') }); },
   });
   const other = () => confirmDialog({
-    title: 'Ein WLAN auswählen?',
-    text: 'Der Rahmen startet dafür die Einrichtung und dein Handy verliert die Verbindung. Das Display zeigt dir, wie es weitergeht.',
-    confirm: 'WLAN auswählen', busy: 'Einen Moment',
-    onConfirm: async () => { await api.post('/api/device/wifi/change'); away({ title: 'Weiter am Rahmen', text: 'Schau auf das Display. Nach etwa einer Minute zeigt es ein WLAN mit QR-Code. Scanne ihn und wähle auf der Seite, die sich öffnet, dein WLAN.' }); },
+    title: t('Choose a Wi-Fi network?'),
+    text: t('The frame starts its setup for this, and your phone loses the connection. The display shows you what to do next.'),
+    confirm: t('Choose Wi-Fi'), busy: t('One moment'),
+    onConfirm: async () => { await api.post('/api/device/wifi/change'); away({ title: t('Continue at the frame'), text: t('Look at the display. After about a minute it shows a Wi-Fi with a QR code. Scan it and choose your own Wi-Fi on the page that opens.') }); },
   });
-  return section({ title: 'WLAN und Hotspot', text: 'Der Rahmen läuft ohne Internet, nur über seinen eigenen Hotspot.', children: h('div', { class: 'stapel' }, top,
-    card(access(state.config), h('div', { class: 'knopfreihe' }, show, button({ label: 'Zugangskarte drucken', icon: 'qr-code', onClick: () => openAccessCard(state.config) })), done,
-      h('p', { class: 'feld__hinweis' }, `Passwort vergessen und kein Handy kommt mehr ins WLAN? ${plugTrick} Dann steht das Passwort auf dem Display. Druck dir das am besten gleich als Karte aus.`)),
-    disclosure({ title: 'Name, Passwort und Zeiten ändern', children: edit }),
-    disclosure({ title: 'Zurück ins WLAN', summary: 'Damit Wetter, Kalender und Updates wieder gehen', children: h('div', { class: 'knopfreihe' },
-      state.home_known && button({ label: 'Mit dem WLAN zu Hause verbinden', icon: 'wifi', onClick: home }),
-      button({ label: state.home_known ? 'Anderes WLAN auswählen' : 'WLAN auswählen', kind: state.home_known ? 'quiet' : 'plain', icon: 'wifi', onClick: other })) })) });
+  return section({ title: t('Wi-Fi and hotspot'), text: t('The frame runs without internet, only through its own hotspot.'), children: h('div', { class: 'stapel' }, top,
+    card(access(state.config), h('div', { class: 'knopfreihe' }, show, button({ label: t('Print access card'), icon: 'qr-code', onClick: () => openAccessCard(state.config) })), done,
+      h('p', { class: 'feld__hinweis' }, t('Forgot the password and no phone can join the Wi-Fi anymore? {plugTrick} The display then shows the password. It is best to print this as a card right away.', { plugTrick }))),
+    disclosure({ title: t('Change name, password and times'), children: edit }),
+    disclosure({ title: t('Back to Wi-Fi'), summary: t('So that weather, calendars and updates work again'), children: h('div', { class: 'knopfreihe' },
+      state.home_known && button({ label: t('Connect to your home Wi-Fi'), icon: 'wifi', onClick: home }),
+      button({ label: state.home_known ? t('Choose a different Wi-Fi') : t('Choose Wi-Fi'), kind: state.home_known ? 'quiet' : 'plain', icon: 'wifi', onClick: other })) })) });
 }

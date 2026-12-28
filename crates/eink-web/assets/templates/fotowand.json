@@ -14,5 +14,8 @@
   {"id":"foto-gross","type":"image","x":0,"y":0,"width":528,"height":480,"rotation":0,"zIndex":1,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
   {"id":"foto-oben","type":"image","x":536,"y":0,"width":264,"height":236,"rotation":0,"zIndex":2,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
   {"id":"foto-unten","type":"image","x":536,"y":244,"width":264,"height":236,"rotation":0,"zIndex":3,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}}
- ]
+ ],
+ "en": {"name": "Photo Wall", "about": "Three photos side by side that take turns", "elements": {
+   "ohne-foto": {"text":"Your photos go here.\nOpen the app and tap “Add photos”."}
+ }}
 }

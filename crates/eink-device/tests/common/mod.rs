@@ -175,7 +175,7 @@ impl Rig {
     /// Text über der Hotspot-Anleitung.
     pub fn problem(&self) -> Option<String> {
         match self.last() {
-            Seen::Show(Screen::Hotspot { problem, .. }) => problem,
+            Seen::Show(Screen::Hotspot { problem, .. }) => problem.map(|p| p.de),
             other => panic!("kein Hotspot-Bild: {other:?}"),
         }
     }

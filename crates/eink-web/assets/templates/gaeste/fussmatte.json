@@ -39,5 +39,9 @@
   {"id":"gruss","type":"text","x":104.5,"y":93.3,"width":580,"height":220,"properties":{"text":"Schön, dass ihr da seid!","fontSize":92,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":50,"fit":"shrink","slot":"gruss","askDay":true,"ask":"Was steht auf der Matte?","askMax":28},"rotation":357},
   {"id":"text","type":"text","x":24,"y":372,"width":104,"height":99,"properties":{"text":"👣","fontSize":80,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":80,"fit":"shrink","onColor":{"color":"#0000FF"}}},
   {"id":"satz","type":"text","x":150,"y":366,"width":622,"height":100,"properties":{"text":"Schuhe an oder aus, ganz egal. Der Kuchen steht schon auf dem Tisch.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was sollen sie wissen?","askRows":2,"askMax":75}}
- ]
+ ],
+ "en": {"name": "Doormat", "about": "A greeting on the mat for favorite guests", "elements": {
+   "satz": {"ask":"What should they know?","text":"Shoes on or off, we don’t mind. The cake is already on the table."},
+   "gruss": {"text":"Come on in!","ask":"What does the mat say?"}
+ }}
 }

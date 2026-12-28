@@ -26,5 +26,12 @@
   {"id":"titel","type":"text","x":482,"y":184,"width":296,"height":48,"properties":{"text":"Vogel des Gartens","fontSize":30,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"titel","ask":"Überschrift","askMax":20}},
   {"id":"name","type":"text","x":482,"y":234,"width":296,"height":88,"properties":{"text":"Herr Meise","fontSize":62,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"name","ask":"Wie heißt er oder sie?","askMax":12,"onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":482,"y":330,"width":296,"height":136,"properties":{"text":"Wohnt seit April bei uns und singt vor dem Wecker.","fontSize":36,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was weißt du über ihn oder sie?","askRows":3,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Birdhouse", "about": "Your photo peeks out of the entrance hole", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "titel": {"ask":"Heading","text":"Garden bird"},
+   "foto": {"ask":"Who did you spot?"},
+   "name": {"text":"Mr. Robin","ask":"What is their name?"},
+   "satz": {"text":"Moved in back in April and sings before the alarm.","ask":"What do you know about them?"}
+ }}
 }

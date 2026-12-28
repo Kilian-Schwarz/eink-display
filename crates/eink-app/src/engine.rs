@@ -245,7 +245,7 @@ pub struct Core {
     busy: Option<Busy>,
     clockwork: Clockwork,
     failures: u32,
-    error: Option<String>,
+    error: Option<Say>,
     previews: VecDeque<Preview>,
     texts: Vec<TextWish>,
     client_night: Option<FrameDownload>,
@@ -473,6 +473,11 @@ impl Core {
         self.rested = false;
     }
 
+    /// Language of the display.
+    fn lang(&self) -> eink_core::Lang {
+        self.store.settings().lang()
+    }
+
     fn tz(&self) -> TimeZone {
         crate::timezone(&self.store.prefs().timezone)
     }
@@ -492,7 +497,7 @@ impl Core {
                 return;
             }
         } else {
-            log::info!("Uhr gestellt, {} s Unterschied", by.as_secs());
+            log::info!("clock set, {} s difference", by.as_secs());
             let from = self.born;
             self.born = from.saturating_add(by).unwrap_or(from);
             shift(&mut self.since, from, by);
@@ -562,7 +567,7 @@ impl Core {
             let old = self.store.panel_record();
             if real {
                 if swapped(old.as_ref(), record) {
-                    log::warn!("anderes Display erkannt, Zähler beginnen neu");
+                    log::warn!("different display detected, counters start over");
                     warn(self.neue_akte());
                     self.new_panel();
                 }
@@ -585,10 +590,10 @@ impl Core {
             self.dirty = true;
         }
         self.error = match &found {
-            PanelFound::NoHardware => Some("Kein Display gefunden, Kabel prüfen".into()),
-            PanelFound::Unsupported { name } => Some(format!("Display {name} wird nicht unterstützt")),
+            PanelFound::NoHardware => Some(say!(de: "Kein Display gefunden, Kabel prüfen", en: "No display found, check the cable")),
+            PanelFound::Unsupported { name } => Some(say!(de: "Display {name} wird nicht unterstützt", en: "Display {name} isn’t supported")),
             PanelFound::Confirm { .. } | PanelFound::Choose { .. } => {
-                Some("Bitte das angeschlossene Display auswählen".into())
+                Some(say!(de: "Bitte das angeschlossene Display auswählen", en: "Please choose the connected display"))
             }
             PanelFound::Ready(_) | PanelFound::Checking => None,
         };
@@ -631,11 +636,11 @@ impl Core {
 
     fn getauscht(&mut self, zurueck: bool) -> std::result::Result<(), PortError> {
         let nicht = |e: StoreError| {
-            log::error!("leben.json nicht gespeichert: {e:?}");
-            PortError::new(500, "internal", "Das ließ sich nicht speichern.")
+            log::error!("leben.json not saved: {e:?}");
+            PortError::new(500, "internal", say!(de: "Das ließ sich nicht speichern.", en: "That couldn’t be saved."))
         };
         if !self.clock.synced() {
-            return Err(PortError::new(409, "no_time", "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es in einer Minute noch einmal."));
+            return Err(PortError::new(409, "no_time", say!(de: "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es in einer Minute noch einmal.", en: "The frame doesn’t know the time yet. Try again in a minute.")));
         }
         if !zurueck {
             self.neue_akte().map_err(nicht)?;
@@ -646,7 +651,7 @@ impl Core {
         let now = self.clock.now().as_second();
         let wear = self.store.edit_leben(|l| Ok(l.zurueck(&self.wear, now))).map_err(nicht)?;
         let Some(wear) = wear else {
-            return Err(PortError::new(410, "vorbei", "Das lässt sich nicht mehr rückgängig machen."));
+            return Err(PortError::new(410, "vorbei", say!(de: "Das lässt sich nicht mehr rückgängig machen.", en: "That can’t be undone anymore.")));
         };
         self.lossy |= wear.before > 0;
         self.wear = Wear { clean: false, ..wear };
@@ -666,10 +671,10 @@ impl Core {
             }
             Err(e) => {
                 let wait = RETRY[(self.failures as usize).min(RETRY.len() - 1)];
-                log::error!("{e}, neuer Versuch in {} min", wait.as_secs() / 60);
+                log::error!("{e}, trying again in {} min", wait.as_secs() / 60);
                 self.store.count("panel_failed", 1);
                 self.failures += 1;
-                self.error = Some(e.to_string());
+                self.error = Some(e.say());
                 self.shown = None;
                 self.known = false;
                 self.clockwork.show(None);
@@ -882,7 +887,7 @@ impl Core {
         // A new frame gets its pictures when it first has time to show them.
         if self.screen.is_none() {
             if let Err(err) = self.store.place_bundled_if_waiting(now) {
-                log::debug!("Mitgelieferte Bilder nicht abgelegt: {err:?}");
+                log::debug!("included pictures not stored: {err:?}");
             }
         }
 
@@ -928,7 +933,14 @@ impl Core {
         self.target = Some(target);
 
         let page = match (&self.screen, &resolved) {
-            (Some(s), _) => Page::Screen(s.clone()),
+            (Some(s), _) => {
+                let mut s = s.clone();
+                if let Screen::Hotspot { both, .. } = &mut s {
+                    // Frames in use keep their German screen.
+                    *both = self.store.raw_settings().undecided() && self.store.auth_hash().is_none();
+                }
+                Page::Screen(s)
+            }
             (None, Some(r)) => self.page_of(&r.target),
             (None, None) => Page::Builtin,
         };
@@ -1098,12 +1110,13 @@ impl Core {
                     return MAX_SLEEP;
                 }
                 Err(why) => {
-                    log::info!("Sekundentakt: {why}");
+                    log::info!("seconds: {}", why.en);
                     self.clockwork.refuse(resolved.as_ref(), why);
                 }
             }
         }
         let new = eink_render::render(&RenderInput {
+            lang: self.lang(),
             page: &page,
             at: &z,
             clock_ok: synced,
@@ -1111,7 +1124,7 @@ impl Core {
             seconds: None,
             panel: &profile,
             sources: &self.feeds,
-            media: &Media { line: resolved.as_ref().map_or("", |r| &r.line), keep: true, ..Media::new(&self.store, &self.prepared) },
+            media: &Media { line: resolved.as_ref().map_or("", |r| r.line.get(self.lang())), keep: true, ..Media::new(&self.store, &self.prepared) },
         });
         self.valid = new.valid_until.filter(|v| v.at > now);
         let color_clock = profile.mode == PanelMode::Color6 && ticks_on_color(&page);
@@ -1162,7 +1175,7 @@ impl Core {
                         (How::Partial(rects), !self.has_live)
                     }
                     Decision::Full(why) => {
-                        log::info!("neues Bild: {why:?}");
+                        log::info!("new picture: {why:?}");
                         let clock = why == FullReason::PartialLimit && self.has_live;
                         (How::Full, !clock && !color_clock)
                     }
@@ -1184,6 +1197,7 @@ impl Core {
     /// auf Seiten mit Fotos.
     fn draw_seconds(&self, page: &Page, at: &Zoned, digit: u8) -> Rendered {
         eink_render::render(&RenderInput {
+            lang: self.lang(),
             page,
             at,
             clock_ok: true,
@@ -1307,6 +1321,7 @@ impl Core {
                 _ => None,
             };
             let out = eink_render::render(&RenderInput {
+                lang: self.lang(),
                 page: &page,
                 at: &z,
                 clock_ok: known,
@@ -1315,7 +1330,7 @@ impl Core {
                 panel: &profile,
                 sources: &self.feeds,
                 media: &Media {
-                    line: resolved.as_ref().map_or("", |r| &r.line),
+                    line: resolved.as_ref().map_or("", |r| r.line.get(self.lang())),
                     photo: edited,
                     // Jede Zwischengröße beim Ziehen zu behalten kostete die Karte.
                     keep: matches!(p.req.page, PageRef::Design(_)) || plan,
@@ -1376,6 +1391,7 @@ impl Core {
             }
             let profile = self.profile(None);
             let input = RenderInput {
+                lang: self.lang(),
                 page: &page,
                 at: &z,
                 clock_ok: self.clock.synced(),
@@ -1450,7 +1466,11 @@ impl Core {
     }
 
     fn photo_key(&self, photos: &str, profile: &PanelProfile, body: &[u8], missing: bool) -> u64 {
-        let how = format!("{} {profile:?} {missing}", thumbs::build());
+        let mut how = format!("{} {profile:?} {missing}", thumbs::build());
+        // Only for English: German keys stay what they were.
+        if self.lang() == eink_core::Lang::En {
+            how += " en";
+        }
         thumbs::fnv(&[how.as_bytes(), photos.as_bytes(), body])
     }
 
@@ -1544,6 +1564,7 @@ impl Core {
                 ..Media::new(&self.store, &self.prepared)
             };
             let out = eink_render::render(&RenderInput {
+                lang: self.lang(),
                 page: &page,
                 at: &z,
                 clock_ok: synced,
@@ -1585,6 +1606,7 @@ impl Core {
         let keys = eink_render::sources_of(&page, &self.store);
         self.feeds.touch(&keys);
         let out = eink_render::render(&RenderInput {
+            lang: self.lang(),
             page: &page,
             at: &z,
             clock_ok: known,
@@ -1592,7 +1614,7 @@ impl Core {
             seconds: None,
             panel: &profile,
             sources: &self.feeds,
-            media: &Media { line: &resolved.line, keep: true, ..Media::new(&self.store, &self.prepared) },
+            media: &Media { line: resolved.line.get(self.lang()), keep: true, ..Media::new(&self.store, &self.prepared) },
         });
         let next = [
             out.valid_until.map(|v| v.at),
@@ -1851,7 +1873,7 @@ fn next_time(hhmm: &str, z: &Zoned) -> Option<Timestamp> {
 
 fn warn<T, E: std::fmt::Debug>(r: Result<T, E>) {
     if let Err(e) = r {
-        log::error!("Speichern fehlgeschlagen: {e:?}");
+        log::error!("saving failed: {e:?}");
     }
 }
 

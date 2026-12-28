@@ -1,5 +1,6 @@
 // Prüft core/shape.js gegen echte Antworten: erst node server.mjs 4252, dann node shape-pruefung.mjs [http://127.0.0.1:4252]
 // Ehrliche Antworten müssen unverändert durchkommen. Was wegfällt, wird genannt und muss in OHNE stehen.
+import './sprache/deutsch.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { check, checkError, clean } from '../assets/js/core/shape.js';
 

@@ -21,5 +21,11 @@
   {"id":"worum","type":"text","x":28,"y":14,"width":744,"height":58,"properties":{"text":"Schere, Stein, Abwasch","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"worum","ask":"Worum geht es?","askMax":32}},
   {"id":"wer","type":"text","x":28,"y":404,"width":744,"height":60,"properties":{"text":"Mira gegen Jonte","fontSize":44,"verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"wer","ask":"Wer spielt gegen wen?","askMax":30}},
   {"id":"shape-8","type":"shape","x":419,"y":123,"width":34,"height":34,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":17,"ry":17,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Who’s Ahead?", "about": "Your never-ending score on the ping-pong table", "elements": {
+   "links": {"ask":"Points on the left"},
+   "rechts": {"ask":"Points on the right"},
+   "worum": {"text":"Rock, paper, dishes","ask":"What are you playing for?"},
+   "wer": {"text":"Mia vs. Ben","ask":"Who is playing whom?"}
+ }}
 }

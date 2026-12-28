@@ -1,57 +1,59 @@
 // Klartext für Werte vom Rahmen. Reine Funktionen.
-import { number, plural, dayTime } from '../core/format.js';
+import { t, tn } from '../core/sprache.js';
+import { number, dayTime } from '../core/format.js';
 
 export const PANELS = {
-  waveshare_7in5_v2: { name: 'Schwarz-Weiß, 7,5 Zoll', takes: 'etwa 5 Sekunden', kind: 'mono' },
-  waveshare_7in3_e: { name: 'Farbe, 7,3 Zoll', takes: 'etwa 30 Sekunden', kind: 'color' },
+  waveshare_7in5_v2: { name: t('Black and white, 7.5 inch'), takes: t('about 5 seconds'), kind: 'mono' },
+  waveshare_7in3_e: { name: t('Color, 7.3 inch'), takes: t('about 30 seconds'), kind: 'color' },
 };
-export const panelName = (type) => PANELS[type]?.name || type || 'unbekannt';
+export const panelName = (type) => PANELS[type]?.name || type || t('unknown');
 
-export const signal = (value) => (value === null || value === undefined ? null : value >= 65 ? 'guter Empfang' : value >= 40 ? 'mittlerer Empfang' : 'schwacher Empfang');
+export const signal = (value) => (value === null || value === undefined ? null : value >= 65 ? t('good signal') : value >= 40 ? t('fair signal') : t('weak signal'));
 
 /** Name, wie ihn das Netz erlaubt: "Küche oben" -> "Kueche-oben" */
 export const netName = (text) => text.trim().replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }[c]))
   .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
 
 export function sourceProblem(source) {
-  const since = source.failing_since ? ` seit ${dayTime(source.failing_since)}` : '';
-  const e = source.error;
-  if (e?.http === 401 || e?.http === 403) return `${source.key_label}: Der Zugang wurde abgelehnt${since}. Prüfe den Link oder den Schlüssel.`;
-  if (e?.http === 404) return `${source.key_label}: Unter der Adresse gibt es${since} nichts mehr. Prüfe den Link.`;
-  return `${source.key_label}: nicht erreichbar${since}. Prüfe das Internet. Der Rahmen zeigt solange den letzten Stand.`;
+  const said = { source: source.key_label, time: source.failing_since && dayTime(source.failing_since) };
+  const since = !!source.failing_since;
+  const code = source.error?.http;
+  if (code === 401 || code === 403) return since ? t('{source}: Access has been denied since {time}. Check the link or the key.', said) : t('{source}: Access was denied. Check the link or the key.', said);
+  if (code === 404) return since ? t('{source}: Nothing has been found at this address since {time}. Check the link.', said) : t('{source}: There is nothing at this address anymore. Check the link.', said);
+  return since ? t('{source}: not reachable since {time}. Check the internet connection. Until then the frame shows the last data.', said) : t('{source}: not reachable. Check the internet connection. Until then the frame shows the last data.', said);
 }
 
-const share = (percent) => (percent < 1 ? 'weniger als 1 %' : `${number(percent)} %`);
-const years = (n) => (n < 1 ? 'weniger als einem Jahr' : n < 1.5 ? 'etwa einem Jahr' : `etwa ${number(n)} Jahren`);
+const share = (percent) => (percent < 1 ? t('less than 1%') : t('{n}%', { n: number(percent) }));
+const years = (n) => (n < 1 ? t('less than a year') : n < 1.5 ? t('about a year') : t('about {n} years', { n: number(n) }));
 
 /** Sätze zur Beanspruchung. Nur aus gemeldeten Werten, nie geschätzte Zahlen dazu. */
 export function wearText(wear) {
   const f = wear.forecast;
   const perDay = f.per_day_full + f.per_day_partial;
   const rows = [
-    ['Ganze Bilder bisher', `${wear.at_least ? 'mindestens ' : ''}${number(wear.full)}`],
-    ['Kleine Ausschnitte bisher, z. B. eine Uhr', number(wear.partial)],
-    ['Im Schnitt pro Tag', perDay === 0 ? 'noch kein ganzer Tag gezählt' : perDay < 1 ? 'weniger als eins' : number(perDay)],
+    [t('Full pictures so far'), wear.at_least ? t('at least {n}', { n: number(wear.full) }) : number(wear.full)],
+    [t('Small areas so far, such as a clock'), number(wear.partial)],
+    [t('Average per day'), perDay === 0 ? t('no full day counted yet') : perDay < 1 ? t('less than one') : number(perDay)],
   ];
-  if (f.used_percent !== null) rows.push(['Vom Nennwert der Aktualisierungen verbraucht', share(f.used_percent)]);
-  if (f.age_percent !== null) rows.push(['Von den Nennjahren vergangen', share(f.age_percent)]);
+  if (f.used_percent !== null) rows.push([t('Rated refreshes used'), share(f.used_percent)]);
+  if (f.age_percent !== null) rows.push([t('Rated years passed'), share(f.age_percent)]);
   let outlook;
   if (f.level === 'reached') outlook = '';
-  else if (perDay === 0) outlook = 'Sobald ein ganzer Tag gezählt ist, steht hier eine Schätzung.';
-  else if (f.years_left === null) outlook = 'Für dieses Display gibt es keine Herstellerangabe, aus der sich eine Dauer schätzen lässt. Darum zeigen wir nur die Zähler.';
-  else if (f.limited_by === 'age') outlook = `Die vom Hersteller genannten Jahre enden in ${years(f.years_left)}. Die Zahl der Aktualisierungen reicht beim jetzigen Tempo länger. Danach läuft das Display meist weiter.`;
-  else outlook = `Beim jetzigen Tempo ist der Nennwert der Aktualisierungen in ${years(f.years_left)} erreicht. Danach läuft das Display meist weiter.`;
+  else if (perDay === 0) outlook = t('Once a full day has been counted, you will see an estimate here.');
+  else if (f.years_left === null) outlook = t('The manufacturer gives no figure for this display that would allow an estimate. That is why we only show the counters.');
+  else if (f.limited_by === 'age') outlook = t('The years rated by the manufacturer end in {years_left}. At the current pace, the number of refreshes lasts longer than that. Displays usually keep working afterwards.', { years_left: years(f.years_left) });
+  else outlook = t('At the current pace, the rated number of refreshes is reached in {years_left}. Displays usually keep working afterwards.', { years_left: years(f.years_left) });
   const level = {
-    pace: { kind: 'warning', title: 'Das Tempo ist hoch', text: 'Der Rahmen aktualisiert so oft, dass die Aktualisierungen vor den Jahren aufgebraucht sind. Stelle eine Uhr auf 5 Minuten oder seltener, oder wechsle Fotos seltener.' },
-    near: { kind: 'warning', title: '80 % sind erreicht', text: 'Du musst nichts tun. Stelle seltener um, wenn das Display länger halten soll.' },
-    reached: { kind: 'warning', title: 'Der Nennwert ist erreicht', text: 'Das Display darf weiterlaufen. Lässt das Bild nach, tausche das Display.' },
+    pace: { kind: 'warning', title: t('The pace is high'), text: t('The frame refreshes so often that the rated refreshes run out before the rated years. Set a clock to every 5 minutes or less often, or change photos less often.') },
+    near: { kind: 'warning', title: t('80% reached'), text: t('You do not need to do anything. Change the picture less often if you want the display to last longer.') },
+    reached: { kind: 'warning', title: t('The rated number has been reached'), text: t('The display can keep running. If the picture gets worse, replace the display.') },
   }[f.level];
   return { rows, outlook, level };
 }
 
 export const freeSpace = (mb) => (mb >= 1024 ? `${number(mb / 1024, 1)} GB` : `${number(mb)} MB`);
 export function uptime(s) {
-  if (s < 3600) return plural(Math.max(1, Math.round(s / 60)), 'Minute', 'Minuten');
-  if (s < 172800) return plural(Math.round(s / 3600), 'Stunde', 'Stunden');
-  return plural(Math.round(s / 86400), 'Tag', 'Tage');
+  if (s < 3600) return tn(Math.max(1, Math.round(s / 60)), '{n} minute', '{n} minutes');
+  if (s < 172800) return tn(Math.round(s / 3600), '{n} hour', '{n} hours');
+  return tn(Math.round(s / 86400), '{n} day', '{n} days');
 }

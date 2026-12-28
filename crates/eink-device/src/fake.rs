@@ -513,7 +513,7 @@ impl System for FakeSystem {
     fn power_off(&mut self) -> Result<(), String> {
         self.note("power_off".into())
     }
-    fn check_update(&mut self) -> Result<Option<UpdateInfo>, String> {
+    fn check_update(&mut self) -> Result<Option<UpdateInfo>, eink_core::Say> {
         Ok(Some(UpdateInfo {
             version: "2.1.0".into(),
             notes: "Schnellere Vorschau.".into(),
@@ -523,8 +523,8 @@ impl System for FakeSystem {
             sha256: String::new(),
         }))
     }
-    fn install_update(&mut self, v: &UpdateInfo) -> Result<(), String> {
-        self.note(format!("install {}", v.version))
+    fn install_update(&mut self, v: &UpdateInfo) -> Result<(), eink_core::Say> {
+        self.note(format!("install {}", v.version)).map_err(eink_core::Say::name)
     }
     fn factory_reset(&mut self, keep_photos: bool) -> Result<(), String> {
         self.note(format!("factory_reset {keep_photos}"))

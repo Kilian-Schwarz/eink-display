@@ -23,5 +23,12 @@
   {"id":"foto","type":"image","x":491,"y":60.2,"width":262,"height":270,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":5},
   {"id":"bildtext","type":"text","x":467.1,"y":333.1,"width":262,"height":44,"properties":{"text":"mit Schultüte!","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","slot":"bildtext","ask":"Was steht unter dem Foto?","askMax":17},"rotation":5},
   {"id":"shape-8","type":"shape","x":565.6,"y":29.5,"width":110,"height":30,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":8}
- ]
+ ],
+ "en": {"name": "First Day of School", "about": "A chalkboard with a photo for the big day", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "bildtext": {"ask":"What goes below the photo?","text":"with my new backpack!"},
+   "text": {"text":"My first day of school"},
+   "name": {"text":"Matt, first grade","ask":"Who is starting which grade?"},
+   "satz": {"text":"I want to learn how to tell time and build a rocket.","ask":"What do you want to learn?"}
+ }}
 }

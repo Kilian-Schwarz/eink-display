@@ -50,5 +50,13 @@
   {"id":"text","type":"text","x":548,"y":22,"width":114,"height":109,"rotation":-8,"properties":{"text":"🐝","fontSize":88,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":88,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"text-2","type":"text","x":706,"y":366,"width":81,"height":77,"rotation":10,"properties":{"text":"🐝","fontSize":62,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":62,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"titel","type":"text","x":552,"y":150,"width":240,"height":150,"properties":{"text":"Fleißige Bienen","fontSize":54,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"titel","ask":"Überschrift","askMax":22}}
- ]
+ ],
+ "en": {"name": "Beehive", "about": "Five cells, five chores, everyone’s busy", "elements": {
+   "titel": {"ask":"Heading","text":"Busy bees"},
+   "wabe-1": {"text":"Trash out\nJames","ask":"First cell: what needs doing, and who does it?"},
+   "wabe-2": {"text":"Set table\nLily","ask":"Cell 2"},
+   "wabe-3": {"text":"Water plants\nMom","ask":"Cell 3"},
+   "wabe-4": {"text":"Feed the cat\nMax","ask":"Cell 4"},
+   "wabe-5": {"text":"Recycling\nDad","ask":"Cell 5"}
+ }}
 }

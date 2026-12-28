@@ -13,5 +13,9 @@
   {"id":"clock","type":"widget_clock","x":36,"y":132,"width":740,"height":240,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":200,"fontFamily":"Times New Roman","verticalAlign":"middle","color":"#FFFFFF","minFontSize":100,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"shape","type":"shape","x":44,"y":422,"width":380,"height":3,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"clock-2","type":"widget_clock","x":440,"y":394,"width":326,"height":58,"properties":{"layout":"custom","customTemplate":"%dd%. %MONTH_NAME% %yyyy%","fontSize":40,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "What Day Is It?", "about": "A big weekday, a small date, nothing else", "elements": {
+   "text": {"text":"Today is"},
+   "clock-2": {"customTemplate":"%dd% %MONTH_NAME% %yyyy%"}
+ }}
 }

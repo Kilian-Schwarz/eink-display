@@ -1,9 +1,10 @@
 //! Zähler „seit einem Datum“: Kalendertage, Wochen, Monate, Jahre und ihre Wörter.
 
+use eink_core::Lang;
 use jiff::civil::Date;
 use jiff::ToSpan;
 
-use crate::german::days_between;
+use crate::words::days_between;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
@@ -30,26 +31,30 @@ impl Unit {
     }
 
     /// So breit wird es in den nächsten Jahrzehnten höchstens.
-    pub fn longest(self) -> &'static str {
+    pub fn longest(self, l: Lang) -> &'static str {
         match self {
-            Unit::Days => "00000\u{a0}Tage",
-            Unit::Weeks => "0000\u{a0}Wochen",
-            Unit::Months => "000\u{a0}Monate",
-            Unit::Years => "00\u{a0}Jahre",
-            Unit::YearsMonths => "00\u{a0}Jahre, 00\u{a0}Monate",
-            Unit::Full => "00\u{a0}Jahre, 00\u{a0}Monate, 00\u{a0}Tage",
+            Unit::Days => l.pick("00000\u{a0}Tage", "00000\u{a0}days"),
+            Unit::Weeks => l.pick("0000\u{a0}Wochen", "0000\u{a0}weeks"),
+            Unit::Months => l.pick("000\u{a0}Monate", "000\u{a0}months"),
+            Unit::Years => l.pick("00\u{a0}Jahre", "00\u{a0}years"),
+            Unit::YearsMonths => l.pick("00\u{a0}Jahre, 00\u{a0}Monate", "00\u{a0}years, 00\u{a0}months"),
+            Unit::Full => l.pick(
+                "00\u{a0}Jahre, 00\u{a0}Monate, 00\u{a0}Tage",
+                "00\u{a0}years, 00\u{a0}months, 00\u{a0}days",
+            ),
         }
     }
 }
 
-/// Einzahl, Mehrzahl und Mehrzahl nach „seit“.
-type Noun = [&'static str; 3];
-const DAY: Noun = ["Tag", "Tage", "Tagen"];
-const WEEK: Noun = ["Woche", "Wochen", "Wochen"];
-const MONTH: Noun = ["Monat", "Monate", "Monaten"];
-const YEAR: Noun = ["Jahr", "Jahre", "Jahren"];
+/// Einzahl, Mehrzahl und Mehrzahl nach „seit“, je Sprache.
+type Noun = [[&'static str; 3]; 2];
+const DAY: Noun = [["Tag", "Tage", "Tagen"], ["day", "days", "days"]];
+const WEEK: Noun = [["Woche", "Wochen", "Wochen"], ["week", "weeks", "weeks"]];
+const MONTH: Noun = [["Monat", "Monate", "Monaten"], ["month", "months", "months"]];
+const YEAR: Noun = [["Jahr", "Jahre", "Jahren"], ["year", "years", "years"]];
 
-fn counted(n: i64, noun: Noun, dative: bool) -> String {
+fn counted(l: Lang, n: i64, noun: Noun, dative: bool) -> String {
+    let noun = noun[l as usize];
     let word = match (n, dative) {
         (1, _) => noun[0],
         (_, false) => noun[1],
@@ -105,11 +110,11 @@ impl Elapsed {
 
     /// „1204 Tage“, mit `dative` „1204 Tagen“. Unter einer ganzen Einheit
     /// zählt die nächstkleinere. Am ersten Tag und davor: `None`.
-    pub fn words(&self, unit: Unit, dative: bool) -> Option<String> {
+    pub fn words(&self, l: Lang, unit: Unit, dative: bool) -> Option<String> {
         if self.days == 0 {
             return None;
         }
-        let one = |n, noun| counted(n, noun, dative);
+        let one = |n, noun| counted(l, n, noun, dative);
         Some(match unit {
             Unit::Weeks if self.days >= 7 => one(self.days / 7, WEEK),
             Unit::Years if self.months >= 12 => one(self.years(), YEAR),
@@ -132,11 +137,11 @@ impl Elapsed {
     }
 
     /// Runde Zahl von heute: jeder Jahrestag, 100 Tage und alle 500 Tage.
-    pub fn milestone(&self) -> Option<String> {
+    pub fn milestone(&self, l: Lang) -> Option<String> {
         if self.days == 100 || (self.days > 0 && self.days % 500 == 0) {
-            Some(counted(self.days, DAY, false))
+            Some(counted(l, self.days, DAY, false))
         } else if self.rest == 0 && self.months > 0 && self.months % 12 == 0 {
-            Some(counted(self.years(), YEAR, false))
+            Some(counted(l, self.years(), YEAR, false))
         } else {
             None
         }
@@ -150,7 +155,7 @@ mod tests {
     use super::*;
 
     fn at(start: Date, today: Date, unit: Unit) -> String {
-        Elapsed::new(start, today).words(unit, false).unwrap_or_default().replace('\u{a0}', " ")
+        Elapsed::new(start, today).words(Lang::De, unit, false).unwrap_or_default().replace('\u{a0}', " ")
     }
 
     #[test]
@@ -177,10 +182,10 @@ mod tests {
         }
         let e = Elapsed::new(s, date(2027, 5, 15));
         assert_eq!(
-            e.words(Unit::Full, true).unwrap().replace('\u{a0}', " "),
+            e.words(Lang::De, Unit::Full, true).unwrap().replace('\u{a0}', " "),
             "3 Jahren, 2 Monaten, 5 Tagen"
         );
-        assert_eq!(Elapsed::new(s, date(2024, 3, 11)).words(Unit::Days, true).unwrap(), "1\u{a0}Tag");
+        assert_eq!(Elapsed::new(s, date(2024, 3, 11)).words(Lang::De, Unit::Days, true).unwrap(), "1\u{a0}Tag");
         assert_eq!(Elapsed::new(s, date(2024, 3, 1)).ahead, 9);
     }
 
@@ -192,8 +197,8 @@ mod tests {
         assert_eq!(at(leap, date(2025, 3, 1), Unit::Full), "1 Jahr, 1 Tag");
         assert_eq!(at(leap, date(2028, 2, 28), Unit::Years), "3 Jahre");
         assert_eq!(at(leap, date(2028, 2, 29), Unit::Full), "4 Jahre");
-        assert_eq!(Elapsed::new(leap, date(2025, 2, 28)).milestone().unwrap(), "1\u{a0}Jahr");
-        assert_eq!(Elapsed::new(leap, date(2028, 2, 28)).milestone(), None);
+        assert_eq!(Elapsed::new(leap, date(2025, 2, 28)).milestone(Lang::De).unwrap(), "1\u{a0}Jahr");
+        assert_eq!(Elapsed::new(leap, date(2028, 2, 28)).milestone(Lang::De), None);
         assert_eq!(at(date(2026, 1, 31), date(2026, 2, 28), Unit::Months), "1 Monat");
         assert_eq!(at(date(2026, 1, 31), date(2026, 3, 30), Unit::Full), "1 Monat, 30 Tage");
     }
@@ -209,11 +214,19 @@ mod tests {
                 assert_eq!(e.days, n);
                 assert!(e.months == last.months && e.rest == last.rest + 1
                     || e.months == last.months + 1 && e.rest == 0, "{start} {day} {e:?}");
-                round.extend(e.milestone().map(|m| m.replace('\u{a0}', " ")));
+                round.extend(e.milestone(Lang::De).map(|m| m.replace('\u{a0}', " ")));
                 last = e;
             }
             assert_eq!(round[..5], ["100 Tage", "1 Jahr", "500 Tage", "2 Jahre", "1000 Tage"]);
             assert_eq!(round.len(), 1 + 8 + 10);
         }
+    }
+
+    #[test]
+    fn english() {
+        let e = Elapsed::new(date(2024, 3, 10), date(2027, 5, 11));
+        assert_eq!(e.words(Lang::En, Unit::Full, true).unwrap(), "3\u{a0}years, 2\u{a0}months, 1\u{a0}day");
+        let e = Elapsed::new(date(2024, 3, 10), date(2025, 3, 10));
+        assert_eq!(e.milestone(Lang::En).unwrap(), "1\u{a0}year");
     }
 }

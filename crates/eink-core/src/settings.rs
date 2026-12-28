@@ -6,6 +6,7 @@ use crate::design::Props;
 use crate::energy::EnergyPrefs;
 use crate::frame::PanelMode;
 use crate::record::PanelType;
+use crate::text::Lang;
 
 pub const DISPLAY_7IN5_V2: &str = "waveshare_7in5_v2";
 pub const DISPLAY_7IN3_E: &str = "waveshare_7in3_e";
@@ -40,6 +41,9 @@ pub struct Settings {
     pub last_refresh_trigger: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub last_client_refresh: String,
+    /// `de` or `en` for the display. Empty: nobody chose, see [`Settings::lang`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
     #[serde(flatten)]
     pub extra: Props,
 }
@@ -59,6 +63,7 @@ impl Default for Settings {
             setup_completed: false,
             last_refresh_trigger: String::new(),
             last_client_refresh: String::new(),
+            language: String::new(),
             extra: Props::new(),
         }
     }
@@ -95,6 +100,9 @@ impl Settings {
         if self.refresh_interval == 0 {
             self.refresh_interval = d.refresh_interval;
         }
+        if Lang::parse(&self.language).is_none() {
+            self.language.clear();
+        }
         if !valid_quiet(&self.sleep_start, &self.sleep_end) {
             self.sleep_start.clear();
             self.sleep_end.clear();
@@ -129,6 +137,16 @@ impl Settings {
             &mut self.calibration,
             &mut self.panel_image_mode,
         ]
+    }
+
+    /// Language of the display. Frames from before the setting stay German.
+    pub fn lang(&self) -> Lang {
+        Lang::parse(&self.language).unwrap_or_default()
+    }
+
+    /// Before the setup nobody has chosen: the screens show both languages.
+    pub fn undecided(&self) -> bool {
+        self.language.is_empty() && !self.setup_completed
     }
 
     pub fn display(&self) -> &'static DisplayProfile {

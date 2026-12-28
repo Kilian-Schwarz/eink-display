@@ -20,5 +20,14 @@
   {"id":"weit","type":"text","x":336,"y":122,"width":128,"height":76,"properties":{"text":"830 km","fontSize":40,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"weit","ask":"Wie weit ist es dazwischen?","askMax":7}},
   {"id":"satz-1","type":"text","x":20,"y":402,"width":364,"height":56,"properties":{"text":"Wer es wärmer hat,","fontSize":36,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"right","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"satz-1","ask":"Euer Satz, erste Hälfte","askMax":22}},
   {"id":"satz-2","type":"text","x":416,"y":402,"width":364,"height":56,"properties":{"text":"schickt ein Foto.","fontSize":36,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","slot":"satz-2","ask":"Euer Satz, zweite Hälfte","askMax":22}}
- ]
+ ],
+ "en": {"name": "Your Weather, My Weather", "about": "Two places side by side and how far apart they are", "elements": {
+   "stadt-1": {"ask":"Where are you?","text":"London"},
+   "ort-2": {"ask":"Where is the other place?"},
+   "ort-2-2": {"ask":"Where is the other place?"},
+   "stadt-2": {"text":"Edinburgh","ask":"And where is the other one?"},
+   "weit": {"text":"530 km","ask":"How far apart are you?"},
+   "satz-1": {"text":"Whoever’s warmer","ask":"Your line, first half"},
+   "satz-2": {"text":"sends a photo.","ask":"Your line, second half"}
+ }}
 }

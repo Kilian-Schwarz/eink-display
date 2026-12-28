@@ -39,9 +39,9 @@ pub enum ImageError {
 impl fmt::Display for ImageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            ImageError::Unknown => "weder PNG noch JPEG",
-            ImageError::Broken => "Bilddatei beschädigt",
-            ImageError::TooLarge => "Bild hat zu viele Pixel",
+            ImageError::Unknown => "neither PNG nor JPEG",
+            ImageError::Broken => "image file is damaged",
+            ImageError::TooLarge => "image has too many pixels",
         })
     }
 }

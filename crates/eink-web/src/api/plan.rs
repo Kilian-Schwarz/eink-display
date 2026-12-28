@@ -1,3 +1,4 @@
+use eink_core::say;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use eink_core::{Change, Plan, Segment, Store, StoreError, Target};
@@ -27,13 +28,13 @@ pub struct Put {
 
 pub async fn put(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(body): Json<Put>) -> ApiResult {
     if body.plan.entries.len() > 500 || body.plan.playlists.len() > 100 {
-        return Err(ApiError::invalid("Der Plan ist zu groß."));
+        return Err(ApiError::invalid(say!(de: "Der Plan ist zu groß.", en: "The schedule is too large.")));
     }
     if let Err(problems) = eink_schedule::validate(&body.plan) {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "invalid_plan",
-            "Der Plan hat noch Fehler.",
+            say!(de: "Der Plan hat noch Fehler.", en: "The schedule still has errors."),
         )
         .with("problems", problems));
     }
@@ -49,7 +50,7 @@ pub async fn put(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(body)
             StoreError::Conflict => ApiError::new(
                 StatusCode::CONFLICT,
                 "conflict",
-                "Der Plan wurde inzwischen an einem anderen Gerät geändert.",
+                say!(de: "Der Plan wurde inzwischen an einem anderen Gerät geändert.", en: "The schedule has been changed on another device in the meantime."),
             ),
             other => other.into(),
         }
@@ -68,7 +69,7 @@ pub async fn history(State(ctx): State<Ctx>, Query(q): Query<Part>) -> ApiResult
 /// Ein früherer Plan. Zurückholen: mit der aktuellen `rev` an `PUT /api/plan`.
 pub async fn version(State(ctx): State<Ctx>, Path(ts): Path<String>) -> ApiResult {
     let missing =
-        || ApiError::new(StatusCode::NOT_FOUND, "not_found", "Diesen Plan gibt es nicht mehr.");
+        || ApiError::new(StatusCode::NOT_FOUND, "not_found", say!(de: "Diesen Plan gibt es nicht mehr.", en: "This schedule no longer exists."));
     let ts = stamp(ts).map_err(|_| missing())?;
     let store = ctx.app.store.clone();
     let wanted = ts.clone();
@@ -87,7 +88,7 @@ pub struct Range {
 }
 
 pub async fn timeline(State(ctx): State<Ctx>, Query(q): Query<Range>) -> ApiResult {
-    let bad = || ApiError::invalid("Dieser Zeitraum passt nicht.");
+    let bad = || ApiError::invalid(say!(de: "Dieser Zeitraum passt nicht.", en: "This time span doesn’t work."));
     let days = q.days.unwrap_or(7);
     if !(1..=92).contains(&days) {
         return Err(bad());

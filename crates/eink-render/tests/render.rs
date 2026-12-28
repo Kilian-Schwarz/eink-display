@@ -470,7 +470,7 @@ fn mixed(feeds: &[(&str, &[Short])]) -> Scene {
 
 fn words(s: &Scene, kind: &str, p: Value) -> String {
     let page = page(vec![]);
-    let input = RenderInput {
+    let input = RenderInput { lang: eink_core::Lang::De,
         page: &page, at: &s.at, clock_ok: true, quiet: false, seconds: None, panel: &s.panel, sources: &s.sources, media: &s.media,
     };
     eink_render::widget_text(kind, p.as_object().unwrap(), &input).unwrap()
@@ -789,7 +789,7 @@ fn assert_qr_from(f: &Frame, x: std::ops::Range<u32>, content: &str, least: u32)
 fn setup_screens_carry_readable_codes() {
     for mode in MODES {
         let s = Scene::new(mode);
-        for problem in [None, Some("Das Passwort stimmt nicht.".to_string())] {
+        for problem in [None, Some(Say::name("Das Passwort stimmt nicht."))] {
             let f = s.render(&Page::Screen(Screen::Hotspot {
                 ssid: "Rahmen;7F".into(),
                 password: "a:b\\c".into(),
@@ -797,6 +797,7 @@ fn setup_screens_carry_readable_codes() {
                 problem,
                 own: false,
                 code: None,
+                both: false,
             })).frame;
             assert_qr(&f, 0..400, "WIFI:T:WPA;S:Rahmen\\;7F;P:a\\:b\\\\c;;");
             assert_qr(&f, 400..800, "http://10.42.0.1");
@@ -822,8 +823,9 @@ fn the_own_hotspot_shows_readable_codes_even_with_the_longest_names() {
                 ssid: ssid.into(),
                 password: password.into(),
                 url: "http://10.42.0.1".into(),
-                problem: problem.map(Into::into),
+                problem: problem.map(Say::name),
                 own,
+                both: false,
                 code: code.map(Into::into),
             })).frame
         };
@@ -864,7 +866,7 @@ fn values_of_unknown_age_are_not_shown() {
 fn a_pairing_code_fills_the_screen() {
     for mode in MODES {
         let r = Scene::new(mode).render(&Page::Screen(Screen::Notice {
-            title: "4827 1935".into(),
+            title: Say::name("4827 1935"),
             lines: Vec::new(),
             qr: None,
         }));
@@ -1046,7 +1048,7 @@ fn widget_text_says_what_is_drawn() {
         eink_render::widget_text(
             kind,
             &p,
-            &RenderInput {
+            &RenderInput { lang: eink_core::Lang::De,
                 page: &empty,
                 at: &s.at,
                 clock_ok: true,

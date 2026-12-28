@@ -45,5 +45,10 @@
   {"id":"shape-31","type":"shape","x":447.8,"y":442.1,"width":100,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}},"rotation":8},
   {"id":"shape-32","type":"shape","x":665.7,"y":464,"width":100,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}},"rotation":8},
   {"id":"shape-33","type":"shape","x":665.2,"y":456.1,"width":100,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}},"rotation":352}
- ]
+ ],
+ "en": {"name": "Cat’s Shopping List", "about": "A shopping list a cat has walked across", "elements": {
+   "titel": {"ask":"Heading","text":"Groceries"},
+   "liste": {"text":"☐ Milk\n☐ Bread\n☐ Apples\n☐ Pasta\n☐ Toothpaste","ask":"What do you need?"},
+   "katze": {"text":"and tuna!!!","ask":"What did the cat add?"}
+ }}
 }

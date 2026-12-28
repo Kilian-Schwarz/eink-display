@@ -26,5 +26,10 @@
   {"id":"shape-12","type":"shape","x":520,"y":146,"width":262,"height":318,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":48,"rx":0,"ry":0,"onColor":{"stroke":"#FF0000"}}},
   {"id":"titel","type":"text","x":510,"y":22,"width":276,"height":122,"properties":{"text":"Unser Sommer","fontSize":56,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"titel","ask":"Wie heißt die Seite?","askMax":18,"onColor":{"color":"#FFFFFF"}}},
   {"id":"text","type":"text","x":40,"y":376,"width":440,"height":90,"properties":{"text":"Drei Tage Regen, und trotzdem will keiner nach Hause.","fontSize":36,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"text","ask":"Was war da los?","askRows":2,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Album Page", "about": "Two photos with photo corners and a few words", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "titel": {"text":"Our Summer","ask":"What is the page called?"},
+   "text": {"text":"Three days of rain, and still nobody wants to go home.","ask":"What was going on?"}
+ }}
 }

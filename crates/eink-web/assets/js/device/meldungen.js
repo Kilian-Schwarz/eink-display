@@ -1,5 +1,6 @@
 // Startseite zu Hause: was gerade eine Antwort braucht oder nicht läuft, dazu die Zeile „Von unterwegs“.
 // Fragt beim Öffnen und beim Zurückkommen einmal. Im Takt nur, solange ein Einrichtungslink offen ist oder verbunden wird.
+import { t, tx } from '../core/sprache.js';
 import { h, fill, icon } from '../core/dom.js';
 import { api, isAway } from '../core/api.js';
 import { switchField } from '../core/fields.js';
@@ -11,7 +12,7 @@ import { answerTo, KEEP, questionParts } from './zentrale.js';
 
 const LONG = 3600000; // kürzere Aussetzer behebt der Rahmen selbst
 const BUSY = ['downloading', 'verifying', 'installing', 'restarting'];
-const name = (text) => `„${shorten(text, 40)}“`;
+const name = (text) => t('“{name}”', { name: shorten(text, 40) });
 
 /** Lage der Verbindung: neu, aus, verbindet, verbunden oder getrennt; null, wenn es sie hier nicht gibt. */
 export function awayState(s) {
@@ -21,7 +22,7 @@ export function awayState(s) {
   if (s.zustand === 'connected') return 'verbunden';
   return s.zustand === 'connecting' || s.zustand === 'vorraum' ? 'verbindet' : 'getrennt';
 }
-const WORD = { neu: 'aus', aus: 'aus', verbindet: 'wird verbunden', verbunden: 'verbunden', getrennt: 'getrennt' };
+const WORD = { neu: t('off'), aus: t('off'), verbindet: t('connecting'), verbunden: t('connected'), getrennt: t('disconnected') };
 
 /** Was zu melden ist, Wichtiges zuerst: [{ id, kind, title, text, label, href, once }]. once: wegklickbar, bis sich der Wert ändert. */
 export function reports({ zentrale: z, update: u, frames: f }, now = Date.now()) {
@@ -29,21 +30,21 @@ export function reports({ zentrale: z, update: u, frames: f }, now = Date.now())
   const add = (id, kind, title, text, label, href, once) => list.push({ id, kind, title, text, label, href, once });
   if (awayState(z) === 'getrennt') {
     const wait = z.zustand === 'waiting';
-    add('unterwegs', wait ? 'info' : 'warning', 'Von unterwegs gerade nicht erreichbar', `${z.text}${wait ? ' Der Rahmen versucht es von selbst wieder.' : ''}`.trim(), 'Ansehen', '#geraet/zentrale');
+    add('unterwegs', wait ? 'info' : 'warning', t('Not reachable away from home right now'), [z.text, wait && t('The frame will try again by itself.')].filter(Boolean).join(' '), t('View|verb'), '#geraet/zentrale');
   }
-  for (const x of z?.personen || []) if (x.neu) add(`neu-${x.person}`, 'info', `${name(x.name)} hat jetzt Zugang von unterwegs`, 'Kam über eine Einladung dazu. Sieh nach, ob du die Person kennst.', 'Ansehen', '#geraet/zentrale');
+  for (const x of z?.personen || []) if (x.neu) add(`neu-${x.person}`, 'info', t('{name} now has access away from home', { name: name(x.name) }), t('Joined through an invitation. Check whether you know this person.'), t('View|verb'), '#geraet/zentrale');
   const p = f?.pairing;
-  if (p && p.step !== 'joining') add('verbinden', 'info', 'Das Verbinden der Rahmen ist noch nicht fertig', '', 'Weitermachen', '#geraet/rahmen');
+  if (p && p.step !== 'joining') add('verbinden', 'info', t('Connecting the frames is not finished yet'), '', t('Continue'), '#geraet/rahmen');
   for (const { card: c, state, last_ok: last } of f?.peers || []) {
-    if (state === 'unreachable' && !(now - Date.parse(last) < LONG)) add(c.id, 'warning', `${name(c.name)} ist nicht erreichbar`, `${last ? `Zuletzt verbunden ${dayTime(last)}.` : 'Es gab noch keine Verbindung.'} Prüfe dort Strom und WLAN.`, 'Ansehen', '#geraet/rahmen');
-    if (state === 'unknown') add(c.id, 'warning', `${name(c.name)} kennt diesen Rahmen nicht mehr`, 'Die beiden gleichen sich nicht mehr ab.', 'Ansehen', '#geraet/rahmen');
+    if (state === 'unreachable' && !(now - Date.parse(last) < LONG)) add(c.id, 'warning', t('{name} is not reachable', { name: name(c.name) }), last ? t('Last connected {time}. Check its power and Wi-Fi.', { time: dayTime(last) }) : t('It has never connected so far. Check its power and Wi-Fi.'), t('View|verb'), '#geraet/rahmen');
+    if (state === 'unknown') add(c.id, 'warning', t('{name} no longer knows this frame', { name: name(c.name) }), t('The two no longer stay in sync.'), t('View|verb'), '#geraet/rahmen');
   }
-  if (f?.lost?.length) add('streit', 'info', 'Zugleich an zwei Rahmen geändert', 'Sieh nach, welche Fassung gelten soll.', 'Ansehen', '#geraet/rahmen');
+  if (f?.lost?.length) add('streit', 'info', t('Changed on two frames at the same time'), t('Choose which version should apply.'), t('View|verb'), '#geraet/rahmen');
   if (u?.enabled) {
-    if (BUSY.includes(u.state)) add('update', 'info', 'Ein Update läuft gerade', 'Lass den Stecker drin.', 'Ansehen', '#geraet/update');
-    else if (u.state === 'failed') add('update', 'warning', 'Das Update hat nicht geklappt', `Der Rahmen läuft mit Version ${u.current} weiter.`, 'Ansehen', '#geraet/update');
+    if (BUSY.includes(u.state)) add('update', 'info', t('An update is running'), t('Keep the frame plugged in.'), t('View|verb'), '#geraet/update');
+    else if (u.state === 'failed') add('update', 'warning', t('The update did not work'), t('The frame keeps running with version {current}.', { current: u.current }), t('View|verb'), '#geraet/update');
     // Vor Mitternacht zählt die Nacht zum nächsten Tag, wie unter „Updates“.
-    else if (u.available) add('update', 'info', `Version ${u.available} ist da`, u.next_try ? `Sie wird in der Nacht zum ${date(new Date(Date.parse(u.next_try) + LONG * 12))} von selbst eingespielt.` : 'Du kannst sie jetzt einspielen.', 'Zum Update', '#geraet/update', u.available);
+    else if (u.available) add('update', 'info', t('Version {available} is here', { available: u.available }), u.next_try ? t('It will install by itself during the night before {date}.', { date: date(new Date(Date.parse(u.next_try) + LONG * 12)) }) : t('You can install it now.'), t('Go to update'), '#geraet/update', u.available);
   }
   return list;
 }
@@ -70,11 +71,11 @@ export async function watch({ signal, top, line, tip, changed = () => {} }) {
     // Eine abgelaufene Anfrage verschwindet, die Antwort auf eine beantwortete bleibt stehen.
     asking = f?.nr ?? null;
     keep.value = false;
-    fill(asks, f && card(h('h2', null, 'Jemand wartet auf deine Antwort'), questionParts(z, keep, async (nr, ja) => {
+    fill(asks, f && card(h('h2', null, t('Someone is waiting for your answer')), questionParts(z, keep, async (nr, ja) => {
       turn++;
       const next = await answerTo(nr, ja, keep.value, signal).catch((error) => { if (error.code === 'vorbei') return null; look(); throw error; });
       asking = null;
-      fill(asks, notice(!next ? { kind: 'info', text: 'Diese Anfrage gibt es nicht mehr. Es wurde nichts erlaubt.' } : ja ? { kind: 'success', text: `${f.name} kann den Rahmen jetzt von unterwegs nutzen.` } : { kind: 'info', text: `Abgelehnt. ${f.name} hat keinen Zugang bekommen.` }));
+      fill(asks, notice(!next ? { kind: 'info', text: t('This request no longer exists. Nothing was allowed.') } : ja ? { kind: 'success', text: t('{name} can now use the frame away from home.', { name: f.name }) } : { kind: 'info', text: t('Declined. {name} was not given access.', { name: f.name }) }));
       asks.firstChild.tabIndex = -1;
       asks.firstChild.focus({ preventScroll: true }); // die Knöpfe sind weg
       await look();
@@ -92,11 +93,11 @@ export async function watch({ signal, top, line, tip, changed = () => {} }) {
     shown = mark;
     fill(rest, list.map((x) => notice({ kind: x.kind, title: x.title, text: x.text, actions: button({ label: x.label, small: true, href: x.href }), onClose: x.once && gone(x.id, x.once) })));
     top.hidden = !asks.firstChild && !rest.firstChild;
-    const row = state && h('a', { class: `fernzeile fernzeile--${state}`, href: '#geraet/zentrale' }, h('span', null, 'Von unterwegs: ', h('strong', null, WORD[state])), icon('chevron-right', { size: 18 }));
+    const row = state && h('a', { class: `fernzeile fernzeile--${state}`, href: '#geraet/zentrale' }, h('span', null, tx('Away from home: {state}', { state: h('strong', null, WORD[state]) })), icon('chevron-right', { size: 18 }));
     fill(line, !fresh && row);
     fill(tip, fresh && notice({
-      title: 'Den Rahmen auch unterwegs nutzen', text: 'Fotos schicken und nachsehen, was er zeigt, ohne zu Hause zu sein.',
-      actions: button({ label: 'Einrichten', small: true, href: '#geraet/zentrale' }), onClose: () => { gone('unterwegs', '1')(); fill(line, row); fill(tip); changed(); },
+      title: t('Use the frame away from home too'), text: t('Send photos and see what it shows without being at home.'),
+      actions: button({ label: t('Set up'), small: true, href: '#geraet/zentrale' }), onClose: () => { gone('unterwegs', '1')(); fill(line, row); fill(tip); changed(); },
     }));
     changed();
   }

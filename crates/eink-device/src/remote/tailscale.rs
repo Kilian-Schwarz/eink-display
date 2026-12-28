@@ -1,7 +1,7 @@
 //! Tailscale, mit eigenem Server Headscale.
 
 use eink_core::ports::PortError;
-use eink_core::{RemoteProvider, RemoteRequest, RemoteState, RemoteStatus};
+use eink_core::{say, RemoteProvider, RemoteRequest, RemoteState, RemoteStatus};
 use serde_json::Value;
 
 use super::{clean_name, invalid, request_text, Fields, Helper, Interface, Provider};
@@ -17,7 +17,7 @@ impl Provider for Tailscale {
         let key = r.key.trim();
         // Damit ließe sich das ganze Konto verwalten; das gehört auf keinen Rahmen.
         if key.starts_with("tskey-api-") || key.starts_with("tskey-client-") || key.starts_with("tskey-scim-") {
-            return Err(invalid("Das ist ein Schlüssel für die Verwaltung deines Kontos. Nimm einen „Auth key“, er beginnt mit tskey-auth-."));
+            return Err(invalid(say!(de: "Das ist ein Schlüssel für die Verwaltung deines Kontos. Nimm einen „Auth key“, er beginnt mit tskey-auth-.", en: "That key is for managing your account. Use an “auth key”; it starts with tskey-auth-.")));
         }
         request_text(r)
     }

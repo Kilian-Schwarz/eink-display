@@ -83,7 +83,7 @@ struct Open {
 }
 
 impl Book {
-    pub fn load(dir: &Path, problems: &mut Vec<String>) -> Self {
+    pub fn load(dir: &Path, problems: &mut Vec<crate::Say>) -> Self {
         let file = Doc::load(dir.join("diary.json"), fs::PUBLIC, Some(1), Diary::default(), problems);
         Book { file, open: Mutex::default() }
     }

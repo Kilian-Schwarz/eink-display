@@ -300,6 +300,7 @@ impl Case {
             .iter()
             .map(|&mode| {
                 eink_render::render(&RenderInput {
+                    lang: eink_core::Lang::De,
                     page: &page,
                     at,
                     clock_ok: self.clock_ok.unwrap_or(true),

@@ -118,7 +118,7 @@ fn failures_are_explained() {
         remote.connect(RemoteRequest { key: KEY.into(), ..ask(Netbird) }).unwrap();
         let p = idle(&remote).problem.expect(code);
         assert_eq!(p.code, code);
-        assert!(!p.message.starts_with("Das hat nicht geklappt"), "{code} ohne eigenen Text");
+        assert!(!p.message.de.starts_with("Das hat nicht geklappt"), "{code} ohne eigenen Text");
         assert_eq!(names(&helper).len(), if job == "netbird-install" { 1 } else { 2 }, "bricht ab");
         assert!(helper.edit(|s| s.request.is_none()));
         // Der nächste Versuch räumt die Meldung weg.
@@ -193,7 +193,7 @@ fn nothing_dangerous_reaches_the_helper() {
         }
     }
     let admin = RemoteRequest { key: "tskey-api-abcdefgh-ijklmnop".into(), ..ask(Tailscale) };
-    assert!(remote.connect(admin).unwrap_err().message.contains("Auth key"));
+    assert!(remote.connect(admin).unwrap_err().message.de.contains("Auth key"));
     assert!(names(&helper).is_empty());
 
     // Der Gerätename kommt aus den Einstellungen und wird immer umgeschrieben.

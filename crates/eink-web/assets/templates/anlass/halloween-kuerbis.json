@@ -34,5 +34,9 @@
   {"id":"shape-22","type":"shape","x":596,"y":350,"width":34,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF8000"}}},
   {"id":"gruss","type":"text","x":28,"y":40,"width":300,"height":240,"properties":{"text":"Süßes oder Saures!","fontSize":72,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink","slot":"gruss","ask":"Was ruft der Kürbis?","askMax":22,"onColor":{"color":"#FFFF00"}}},
   {"id":"satz","type":"text","x":30,"y":300,"width":296,"height":150,"properties":{"text":"Klingeln auf eigene Gefahr. Der Kessel ist voll.","fontSize":36,"fontFamily":"Eink Handschrift","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und darunter?","askRows":3,"askMax":55}}
- ]
+ ],
+ "en": {"name": "Halloween", "about": "A glowing pumpkin in the night", "elements": {
+   "satz": {"ask":"And below that?","text":"Ring at your own risk. The cauldron is full."},
+   "gruss": {"text":"Trick or treat!","ask":"What does the pumpkin say?"}
+ }}
 }

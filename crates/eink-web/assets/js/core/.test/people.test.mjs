@@ -1,4 +1,5 @@
 // node --test eink-web/assets/js/core/.test/people.test.mjs
+import '../../../../dev/sprache/deutsch.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aboutText, byDate, nextDate, personOf, same, swap, wrong } from '../people.js';

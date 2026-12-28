@@ -13,6 +13,7 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
+use eink_core::{say, Say};
 use eink_core::ports::{HotspotConfig, HotspotTimes};
 use eink_core::{ConnectError, Credentials, NetEvent, Screen, Why, Wifi};
 
@@ -101,7 +102,7 @@ impl Facts {
         }
     }
 
-    pub fn hotspot(&self, problem: Option<String>) -> Screen {
+    pub fn hotspot(&self, problem: Option<Say>) -> Screen {
         Screen::Hotspot {
             ssid: self.ssid.clone(),
             password: self.password.clone(),
@@ -109,6 +110,8 @@ impl Facts {
             problem,
             own: false,
             code: None,
+            // The engine knows whether a language was chosen.
+            both: false,
         }
     }
 
@@ -1133,14 +1136,14 @@ impl Machine {
     }
 
     /// Zeile über der Anleitung; das Display fasst etwa 100 Zeichen.
-    fn trouble(&self) -> Option<String> {
+    fn trouble(&self) -> Option<Say> {
         match (&self.problem, self.why) {
             (Some(e), _) => Some(explain(e, &self.ssid)),
             (None, Why::FirstRun) if self.rejected.is_some() && !self.own && self.trial.is_none() => {
-                Some("Die Umstellung hat nicht geklappt. Es gelten wieder dieser Name und dieses Passwort.".into())
+                Some(say!(de: "Die Umstellung hat nicht geklappt. Es gelten wieder dieser Name und dieses Passwort.", en: "The change didn’t work. This name and this password apply again."))
             }
             (None, Why::WifiLost) => {
-                Some("WLAN nicht erreichbar. Kommt es zurück, verbindet sich der Rahmen von selbst.".into())
+                Some(say!(de: "WLAN nicht erreichbar. Kommt es zurück, verbindet sich der Rahmen von selbst.", en: "Wi-Fi is out of reach. When it returns, the frame reconnects by itself."))
             }
             _ => None,
         }
@@ -1149,10 +1152,10 @@ impl Machine {
     fn change_failed(&self, ip: IpAddr) -> Screen {
         let reason = self.problem.as_ref().map(|e| explain(e, &self.ssid)).unwrap_or_default();
         Screen::Notice {
-            title: "WLAN-Wechsel hat nicht geklappt".into(),
+            title: say!(de: "WLAN-Wechsel hat nicht geklappt", en: "Changing the Wi-Fi didn’t work"),
             lines: vec![
                 reason,
-                "Der Rahmen ist wieder im bisherigen WLAN. Zum Wiederholen Code scannen, dann Gerät, WLAN.".into(),
+                say!(de: "Der Rahmen ist wieder im bisherigen WLAN. Zum Wiederholen Code scannen, dann Gerät, WLAN.", en: "The frame is back on its previous Wi-Fi. To try again, scan the code, then go to Settings, Wi-Fi."),
             ],
             qr: Some(self.facts.url(ip)),
         }
@@ -1182,34 +1185,34 @@ fn ahead(at: u16, to: u16) -> Duration {
 }
 
 /// Was passiert ist und was hilft.
-pub fn explain(e: &ConnectError, ssid: &str) -> String {
+pub fn explain(e: &ConnectError, ssid: &str) -> Say {
     match e {
         ConnectError::WrongPassword => {
-            format!("„{ssid}“ hat das Passwort abgelehnt. Bitte noch einmal eingeben.")
+            say!(de: "„{ssid}“ hat das Passwort abgelehnt. Bitte noch einmal eingeben.", en: "“{ssid}” rejected the password. Please enter it again.")
         }
         ConnectError::NotFound => {
-            format!("„{ssid}“ ist hier nicht zu finden. Rahmen näher an den Router stellen.")
+            say!(de: "„{ssid}“ ist hier nicht zu finden. Rahmen näher an den Router stellen.", en: "“{ssid}” can’t be found here. Move the frame closer to the router.")
         }
         ConnectError::NoAddress => {
-            format!("„{ssid}“ vergibt keine Adresse. Router neu starten, dann noch einmal.")
+            say!(de: "„{ssid}“ vergibt keine Adresse. Router neu starten, dann noch einmal.", en: "“{ssid}” gives out no address. Restart the router, then try again.")
         }
         ConnectError::Timeout => {
-            format!("„{ssid}“ antwortet nicht. Passwort prüfen, Rahmen näher an den Router.")
+            say!(de: "„{ssid}“ antwortet nicht. Passwort prüfen, Rahmen näher an den Router.", en: "“{ssid}” isn’t answering. Check the password, move the frame closer to the router.")
         }
         ConnectError::Other(k) if k == WPA3_ONLY => {
-            format!("„{ssid}“ nutzt nur WPA3. Bitte im Router WPA2 + WPA3 einschalten.")
+            say!(de: "„{ssid}“ nutzt nur WPA3. Bitte im Router WPA2 + WPA3 einschalten.", en: "“{ssid}” only uses WPA3. Please turn on WPA2 + WPA3 in the router.")
         }
         ConnectError::Other(k) if k == NEEDS_USER => {
-            format!("„{ssid}“ verlangt einen Benutzernamen. Bitte ein anderes WLAN wählen.")
+            say!(de: "„{ssid}“ verlangt einen Benutzernamen. Bitte ein anderes WLAN wählen.", en: "“{ssid}” asks for a user name. Please choose another Wi-Fi network.")
         }
         ConnectError::Other(k) if k == WEP_ONLY => {
-            format!("„{ssid}“ nutzt das veraltete WEP. Bitte im Router WPA2 einschalten.")
+            say!(de: "„{ssid}“ nutzt das veraltete WEP. Bitte im Router WPA2 einschalten.", en: "“{ssid}” uses outdated WEP. Please turn on WPA2 in the router.")
         }
         ConnectError::Other(k) if k == HOME_GONE => {
-            "Das frühere WLAN ist nicht erreichbar. Rahmen näher an den Router stellen.".into()
+            say!(de: "Das frühere WLAN ist nicht erreichbar. Rahmen näher an den Router stellen.", en: "The previous Wi-Fi is out of reach. Move the frame closer to the router.")
         }
         ConnectError::Other(_) => {
-            format!("Verbindung mit „{ssid}“ hat nicht geklappt. Bitte noch einmal versuchen.")
+            say!(de: "Verbindung mit „{ssid}“ hat nicht geklappt. Bitte noch einmal versuchen.", en: "Connecting to “{ssid}” didn’t work. Please try again.")
         }
     }
 }
@@ -1218,11 +1221,11 @@ pub fn explain(e: &ConnectError, ssid: &str) -> String {
 /// den dritten finden; nach einem Stromausfall ist nichts zu tun.
 fn once_more() -> Screen {
     Screen::Notice {
-        title: "Passwort vergessen?".into(),
+        title: say!(de: "Passwort vergessen?", en: "Forgot your password?"),
         lines: vec![
-            "Zieh den Stecker jetzt noch einmal und steck ihn wieder ein.".into(),
-            "Etwa 2 Minuten später stehen hier Name und Passwort für das WLAN.".into(),
-            "Sonst nichts tun: In 2 Minuten kommt dein Bild zurück.".into(),
+            say!(de: "Zieh den Stecker jetzt noch einmal und steck ihn wieder ein.", en: "Unplug the frame once more now and plug it back in."),
+            say!(de: "Etwa 2 Minuten später stehen hier Name und Passwort für das WLAN.", en: "About 2 minutes later, the name and password of the Wi-Fi appear here."),
+            say!(de: "Sonst nichts tun: In 2 Minuten kommt dein Bild zurück.", en: "Otherwise do nothing: your picture returns in 2 minutes."),
         ],
         qr: None,
     }
@@ -1230,10 +1233,10 @@ fn once_more() -> Screen {
 
 fn defect() -> Screen {
     Screen::Notice {
-        title: "Das WLAN des Rahmens startet nicht".into(),
+        title: say!(de: "Das WLAN des Rahmens startet nicht", en: "The frame’s Wi-Fi won’t start"),
         lines: vec![
-            "Bitte den Stecker ziehen, 10 Sekunden warten und wieder einstecken.".into(),
-            "Der Rahmen versucht es auch von selbst weiter.".into(),
+            say!(de: "Bitte den Stecker ziehen, 10 Sekunden warten und wieder einstecken.", en: "Please unplug the frame, wait 10 seconds and plug it back in."),
+            say!(de: "Der Rahmen versucht es auch von selbst weiter.", en: "The frame also keeps trying by itself."),
         ],
         qr: None,
     }

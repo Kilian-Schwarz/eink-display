@@ -1,3 +1,4 @@
+use eink_core::say;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, Request, State};
@@ -332,7 +333,7 @@ pub async fn read_pickups(State(ctx): State<Ctx>, request: Request) -> ApiResult
     let _slot = ctx.uploads.acquire().await.map_err(ApiError::internal)?;
     let read = async |field: &mut Field<'_>| read_field(field, MAX_CALENDAR).await;
     let (_, bytes) = upload_file(request, |_| true, "", read).await.map_err(|e| match e.status {
-        StatusCode::PAYLOAD_TOO_LARGE => ApiError::new(e.status, "too_large", "Die Datei ist zu groß für einen Müllkalender."),
+        StatusCode::PAYLOAD_TOO_LARGE => ApiError::new(e.status, "too_large", say!(de: "Die Datei ist zu groß für einen Müllkalender.", en: "The file is too large for a trash calendar.")),
         _ => e,
     })?;
     let lookup = ctx.app.lookup.clone();

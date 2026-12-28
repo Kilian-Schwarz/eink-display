@@ -1,5 +1,6 @@
 // Von wo läuft die Oberfläche? Zu Hause kommt sie vom Rahmen selbst, unterwegs vom Portal unter /r/<Rahmen>/.
 // Unterwegs legt portal/rahmen.js Person, Rolle und Namen ab, bevor es die übrigen Teile lädt.
+import { t } from './sprache.js';
 const [, frame = ''] = /^\/r\/([0-9a-z]+)(?:\/|$)/.exec(globalThis.location?.pathname ?? '') || [];
 export const far = { frame, base: frame && `/r/${frame}`, person: '', role: '', name: '', wege: 1 };
 export const remote = !!frame;
@@ -79,13 +80,13 @@ export const can = (way) => !remote || kennt('ansehen', way) || (mayChange() && 
 export const at = (path) => (remote && /^\/((api|image)\/|(settings|update_settings|location_search)(\?|$))/.test(path) ? far.base + path : path);
 /** Zustände unterwegs, vor dem Start und im Betrieb gleich: [Titel, was los ist und was man tun kann, noch einmal versuchen?, Weg zu allen Rahmen?, Impressum?] */
 export const STATES = {
-  offline: ['Der Rahmen ist gerade nicht erreichbar', 'Prüfe zu Hause Strom und WLAN. Was du siehst, kann veraltet sein. Deine Eingaben bleiben stehen.', true, true],
-  zu_langsam: ['Der Rahmen antwortet gerade nicht', 'Vielleicht ist er beschäftigt oder die Leitung langsam. Versuche es gleich noch einmal, deine Eingaben bleiben stehen.', true],
-  zu_alt: ['Dieser Rahmen braucht ein Update', 'Öffne ihn zu Hause in seinem WLAN und starte das Update unter „Gerät“. Danach geht hier wieder alles.', true, true],
-  pause: ['Der Zugang von unterwegs macht gerade Pause', 'Zu Hause läuft alles weiter. Versuche es später noch einmal.', true],
-  gesperrt: ['Dieser Zugang ist gesperrt', 'Zu Hause funktioniert dein Rahmen weiter. Wende dich an den Betreiber, die Adresse steht im Impressum.', true, true, true],
-  wartet: ['Dein Zugang wird noch freigeschaltet', 'Zu Hause funktioniert dein Rahmen schon ganz. Sieh später noch einmal nach.', true, true],
+  offline: [t('The frame cannot be reached right now'), t('Check power and Wi-Fi at home. What you see may be out of date. Your entries stay here.'), true, true],
+  zu_langsam: [t('The frame is not answering right now'), t('It may be busy or the connection slow. Try again in a moment, your entries stay here.'), true],
+  zu_alt: [t('This frame needs an update'), t('Open it at home on its Wi-Fi and start the update under “Settings”. After that everything works here again.'), true, true],
+  pause: [t('Access away from home is paused right now'), t('At home everything keeps running. Try again later.'), true],
+  gesperrt: [t('This access is blocked'), t('Your frame still works at home. Contact the service operator, the address is in the legal notice.'), true, true, true],
+  wartet: [t('Your access is still waiting for approval'), t('At home your frame already works fully. Check back later.'), true, true],
   // Entfernt, getrennt oder gesperrt gemeldet, während die Seite offen war.
-  unbekannt: ['Du hast hier keinen Zugang mehr', 'Der Rahmen oder dein Zugang wurde entfernt. Frag die Person, die den Zugang verwaltet.', true, true],
-  kennt_dich_nicht: ['Dieses Gerät kennt der Rahmen noch nicht', 'Öffne auf deinem bisherigen Handy unter Konto „Weiteres Handy verbinden“, oder tippe zu Hause am Rahmen auf „Von unterwegs nutzen“.', true, true],
+  unbekannt: [t('You no longer have access here'), t('The frame or your access was removed. Ask the person who manages access.'), true, true],
+  kennt_dich_nicht: [t('The frame does not know this device yet'), t('On your previous phone, open “Connect another phone” under Account, or tap “Use away from home” on the frame at home.'), true, true],
 };

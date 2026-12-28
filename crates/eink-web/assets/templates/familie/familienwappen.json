@@ -27,5 +27,14 @@
   {"id":"shape-11","type":"shape","x":400,"y":262,"width":370,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-12","type":"shape","x":400,"y":269,"width":370,"height":1,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"spruch","type":"text","x":400,"y":290,"width":374,"height":124,"properties":{"text":"Erst essen,\ndann streiten.","fontSize":46,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"spruch","ask":"Wie lautet euer Wahlspruch?","askRows":2,"askMax":44}}
- ]
+ ],
+ "en": {"name": "Family Crest", "about": "A shield, your name and your motto", "elements": {
+   "zeichen-1": {"ask":"Symbol at the top left"},
+   "zeichen-2": {"ask":"Symbol at the top right"},
+   "zeichen-3": {"ask":"Symbol at the bottom left"},
+   "zeichen-4": {"ask":"Symbol at the bottom right"},
+   "text": {"text":"The"},
+   "name": {"text":"Millers","ask":"What is your family name?"},
+   "spruch": {"text":"Eat first,\nargue later.","ask":"What is your motto?"}
+ }}
 }

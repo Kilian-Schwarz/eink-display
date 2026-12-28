@@ -7,6 +7,7 @@ import { remote } from './basis.js';
 import { h } from './dom.js';
 import { api } from './api.js';
 import { openDialog, button } from './ui.js';
+import { t } from './sprache.js';
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 const toSrgb = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
@@ -58,7 +59,7 @@ export function panelView({ alt = '', mode = 'gross', zoom = mode === 'gross', w
   const overlay = h('div', { class: 'panel__lage' });
   const glass = h('div', { class: 'panel__glas' }, canvas, overlay);
   const moulding = h('div', { class: 'panel__rahmen' }, h('div', { class: 'panel__passepartout' }, glass));
-  const lens = zoom && button({ label: 'Größer ansehen', icon: 'zoom-in', kind: 'quiet', small: true, onClick: () => { magnify(); } });
+  const lens = zoom && button({ label: t('View larger'), icon: 'zoom-in', kind: 'quiet', small: true, onClick: () => { magnify(); } });
   const el = h('div', { class: `panel panel--${mode}`, data: { leer: 'ja' } }, moulding, lens);
   let bitmap = null;
   let fixed = null;
@@ -110,7 +111,7 @@ export function panelView({ alt = '', mode = 'gross', zoom = mode === 'gross', w
   const magnify = () => {
     if (!bitmap) return;
     const view = panelView({ alt: canvas.getAttribute('aria-label'), mode: 'bare' });
-    openDialog({ title: 'So sieht es auf dem Display aus', wide: true, body: h('div', { class: 'lupe', tabindex: '0', role: 'region', aria: { label: 'Bild in voller Größe, mit Pfeiltasten verschieben' } }, view) });
+    openDialog({ title: t('This is how it looks on the display'), wide: true, body: h('div', { class: 'lupe', tabindex: '0', role: 'region', aria: { label: t('Picture in full size, move with the arrow keys') } }, view) });
     view.setZoom(Math.max(1, Math.round(devicePixelRatio)));
     view.show(bitmap);
   };

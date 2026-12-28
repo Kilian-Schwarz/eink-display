@@ -2,6 +2,7 @@
 //! ist zu, was nicht in `eink_tunnel::routen::ROUTEN` steht. Der Rahmen prüft
 //! jede Anfrage selbst, auch wenn der Server sie schon geprüft hat.
 
+use eink_core::say;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -51,11 +52,14 @@ impl Bremse {
             return Ok(());
         }
         let rest = STUNDE.saturating_sub(now.saturating_sub(q[0])).as_secs().div_ceil(60).max(1);
-        let wann = if rest == 1 { "In einer Minute".into() } else { format!("In {rest} Minuten") };
+        let wann = if rest == 1 { say!(de: "In einer Minute", en: "In a minute") } else { say!(de: "In {rest} Minuten", en: "In {rest} minutes") };
         Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "zu_oft",
-            format!("Von unterwegs lässt sich das Bild höchstens {JETZT_JE_STUNDE}-mal in der Stunde wechseln, auch über den Plan. Das schont das Display. {wann} geht es wieder. Zu Hause gibt es keine Grenze."),
+            eink_core::Say::new(
+                format!("Von unterwegs lässt sich das Bild höchstens {JETZT_JE_STUNDE}-mal in der Stunde wechseln, auch über den Plan. Das schont das Display. {} geht es wieder. Zu Hause gibt es keine Grenze.", wann.de),
+                format!("Away from home you can change the picture at most {JETZT_JE_STUNDE} times an hour, the schedule included. That is easier on the display. {} it works again. At home there is no limit.", wann.en),
+            ),
         ))
     }
 }
@@ -194,12 +198,12 @@ pub const HOME: &[(&str, &str)] = &[
     ("/api/zentrale/geraete/{id}", "DELETE"),
 ];
 
-fn refuse(status: StatusCode, code: &str, message: &str) -> Response {
+fn refuse(status: StatusCode, code: &str, message: impl Into<eink_core::Say>) -> Response {
     ApiError::new(status, code, message).into_response()
 }
 
 fn at_home() -> Response {
-    refuse(StatusCode::FORBIDDEN, "nur_zuhause", "Das geht nur zu Hause, im WLAN des Rahmens.")
+    refuse(StatusCode::FORBIDDEN, "nur_zuhause", say!(de: "Das geht nur zu Hause, im WLAN des Rahmens.", en: "This only works at home, on the frame’s Wi-Fi."))
 }
 
 /// Der Wächter für unterwegs. Freigaben fürs Heimnetz (fremde Namen, Hotspot,
@@ -216,7 +220,7 @@ pub fn check(ctx: &Ctx, via: &Via, request: &mut Request) -> Result<Option<Zutri
         return Err(refuse(
             StatusCode::FORBIDDEN,
             "password_first",
-            "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat. Lege es zu Hause unter Gerät fest.",
+            say!(de: "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat. Lege es zu Hause unter Gerät fest.", en: "Away from home only works once the frame has a password. Set one at home under Settings."),
         ));
     }
     // Die Route, die auch bedient wird, und die aus der Liste müssen dieselbe sein.
@@ -231,13 +235,13 @@ pub fn check(ctx: &Ctx, via: &Via, request: &mut Request) -> Result<Option<Zutri
     let clock = &ctx.app.clock;
     let guest = only(headers, eink_tunnel::SITZUNG).and_then(|t| ctx.gaeste.person(t, clock.now(), clock.synced()));
     let Some((person, guest)) = guest else {
-        return Err(refuse(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen."));
+        return Err(refuse(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", say!(de: "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen.", en: "The frame doesn’t know this device. Connect it at home on the frame.")));
     };
     if route.recht != Recht::Ansehen && guest == Rolle::Gast {
-        return Err(refuse(StatusCode::FORBIDDEN, "nur_ansehen", "Du kannst diesen Rahmen ansehen, aber nichts ändern."));
+        return Err(refuse(StatusCode::FORBIDDEN, "nur_ansehen", say!(de: "Du kannst diesen Rahmen ansehen, aber nichts ändern.", en: "You can view this frame but not change anything.")));
     }
     if route.recht == Recht::Besitzer && guest != Rolle::Besitzer {
-        return Err(refuse(StatusCode::FORBIDDEN, "nur_besitzer", "Das darf nur, wem der Rahmen gehört."));
+        return Err(refuse(StatusCode::FORBIDDEN, "nur_besitzer", say!(de: "Das darf nur, wem der Rahmen gehört.", en: "Only the owner of the frame can do this.")));
     }
     ctx.takt.nehmen(route, &person, clock.mono()).map_err(IntoResponse::into_response)?;
     Ok(Some(Zutritt { person, rolle: guest, route }))
@@ -271,7 +275,7 @@ pub async fn filter(ctx: &Ctx, Zutritt { person, rolle, route }: Zutritt, respon
     };
     let Some(mut v) = json.then(|| serde_json::from_slice::<Value>(&bytes).ok()).flatten() else {
         // 304 und Ähnliches ohne Inhalt; alles andere ginge ungeprüft hinaus.
-        return if bytes.is_empty() { Response::from_parts(head, Body::empty()) } else { ApiError::internal("Antwort nicht prüfbar").into_response() };
+        return if bytes.is_empty() { Response::from_parts(head, Body::empty()) } else { ApiError::internal("response cannot be checked").into_response() };
     };
     if route.pfad == "/api/prefs" && head.status.is_success() {
         koerper::prefs(&mut v, rolle == Rolle::Gast);

@@ -6,6 +6,7 @@
 //! Datei als fremd: Namen aus ihr werden nie zu Pfaden, alles bekommt neue
 //! Namen, Vorhandenes wird nie überschrieben.
 
+use eink_core::{say, Say};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{self, Read};
@@ -140,7 +141,7 @@ fn wifi_words(design: &Design) -> Words {
 }
 
 /// Was an Privatem auf einer Seite steht, in Worten für Menschen.
-fn private_parts(design: &Design) -> Vec<String> {
+fn private_parts(design: &Design) -> Vec<Say> {
     #[derive(Default)]
     struct Found {
         calendars: BTreeSet<String>,
@@ -186,19 +187,19 @@ fn private_parts(design: &Design) -> Vec<String> {
         f.pickups |= el.properties.get("pickups").and_then(Value::as_array).is_some_and(|l| !l.is_empty());
     }
     let mut out = Vec::new();
-    let mut count = |n: usize, one: &str, many: &str| match n {
+    let mut count = |n: usize, one: Say, many: Say| match n {
         0 => {}
-        1 => out.push(one.to_string()),
-        n => out.push(format!("{n} {many}")),
+        1 => out.push(one),
+        n => out.push(eink_core::Say::new(format!("{n} {}", many.de), format!("{n} {}", many.en))),
     };
-    count(f.calendars.len(), "die Adresse deines Kalenders", "Kalenderadressen");
-    count(f.devices.len(), "ein Gerät aus Home Assistant", "Geräte aus Home Assistant");
-    count(usize::from(f.place), "der Ort", "Orte");
-    count(f.addresses.len(), "eine Internetadresse", "Internetadressen");
-    count(usize::from(f.wifi), "WLAN-Name und WLAN-Passwort", "WLAN-Angaben");
-    count(usize::from(f.name), "der Name im Gruß", "Namen");
-    count(usize::from(f.days), "Geburtstage und Jahrestage", "Geburtstage");
-    count(usize::from(f.pickups), "die Termine deiner Müllabfuhr", "Abfuhrkalender");
+    count(f.calendars.len(), say!(de: "die Adresse deines Kalenders", en: "your calendar address"), say!(de: "Kalenderadressen", en: "calendar addresses"));
+    count(f.devices.len(), say!(de: "ein Gerät aus Home Assistant", en: "a device from Home Assistant"), say!(de: "Geräte aus Home Assistant", en: "devices from Home Assistant"));
+    count(usize::from(f.place), say!(de: "der Ort", en: "the place"), say!(de: "Orte", en: "places"));
+    count(f.addresses.len(), say!(de: "eine Internetadresse", en: "a web address"), say!(de: "Internetadressen", en: "web addresses"));
+    count(usize::from(f.wifi), say!(de: "WLAN-Name und WLAN-Passwort", en: "Wi-Fi name and Wi-Fi password"), say!(de: "WLAN-Angaben", en: "Wi-Fi details"));
+    count(usize::from(f.name), say!(de: "der Name im Gruß", en: "the name in the greeting"), say!(de: "Namen", en: "names"));
+    count(usize::from(f.days), say!(de: "Geburtstage und Jahrestage", en: "birthdays and anniversaries"), say!(de: "Geburtstage", en: "birthdays"));
+    count(usize::from(f.pickups), say!(de: "die Termine deiner Müllabfuhr", en: "your trash collection dates"), say!(de: "Abfuhrkalender", en: "trash calendars"));
     out
 }
 
@@ -215,8 +216,8 @@ pub(super) fn strip_private(design: &mut Design) {
             // zeigen. Dort steht dann wieder, was in der Vorlage stand.
             let fill = props.get("fill").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
             let sample = match fill.as_str() {
-                "ssid" => Some("Name deines WLANs"),
-                "password" => Some("Passwort"),
+                "ssid" => Some(say!(de: "Name deines WLANs", en: "Your Wi-Fi name")),
+                "password" => Some(say!(de: "Passwort", en: "Password")),
                 _ => None,
             };
             if let Some(sample) = sample {
@@ -238,7 +239,7 @@ pub(super) fn strip_private(design: &mut Design) {
             let since = el.properties.get("target").is_some_and(|t| t["kind"] == "since");
             let labelled = el.properties.contains_key("label");
             // Das bloße Wort „Jahrestag“ nennt niemanden.
-            let plain = |v: &Value| matches!(v.as_str(), Some("Geburtstag" | "Jahrestag" | "Hochzeitstag"));
+            let plain = |v: &Value| matches!(v.as_str(), Some("Geburtstag" | "Jahrestag" | "Hochzeitstag" | "Birthday" | "Anniversary" | "Wedding anniversary"));
             for key in ["label", "targetDate", "finishedText"] {
                 if !el.properties.get(key).is_some_and(plain) {
                     el.properties.remove(key);
@@ -448,7 +449,7 @@ struct Parts {
     photos: Vec<String>,
     fonts: Vec<(String, String)>,
     albums: Vec<Album>,
-    notes: Vec<String>,
+    notes: Vec<Say>,
 }
 
 /// Eine Seite oder eine eigene Vorlage.
@@ -496,8 +497,8 @@ fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> 
             }
         }
         match album_of(el) {
-            Some("alle") => notes.push("Die Diashow zeigt alle Fotos. Deine Fotosammlung wird nicht mitgegeben; der andere Rahmen zeigt seine eigenen.".to_string()),
-            Some(a) if eink_core::Memories::of(a).is_some() => notes.push("Die Diashow zeigt Erinnerungen. Deine Fotos werden nicht mitgegeben; der andere Rahmen zeigt seine eigenen.".to_string()),
+            Some("alle") => notes.push(say!(de: "Die Diashow zeigt alle Fotos. Deine Fotosammlung wird nicht mitgegeben; der andere Rahmen zeigt seine eigenen.", en: "The slideshow shows all photos. Your photo collection is not included; the other frame shows its own.")),
+            Some(a) if eink_core::Memories::of(a).is_some() => notes.push(say!(de: "Die Diashow zeigt Erinnerungen. Deine Fotos werden nicht mitgegeben; der andere Rahmen zeigt seine eigenen.", en: "The slideshow shows memories. Your photos are not included; the other frame shows its own.")),
             Some(a) => {
                 if let Some(album) = book.albums.iter().find(|x| x.id == a) {
                     if !albums.iter().any(|x| x.id == album.id) {
@@ -520,7 +521,12 @@ fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> 
     }
     notes.dedup();
     if wanted.len() > MAX_PHOTOS {
-        notes.push(format!("Es passen {MAX_PHOTOS} Fotos in eine Datei, {} bleiben weg.", wanted.len() - MAX_PHOTOS));
+        let more = wanted.len() - MAX_PHOTOS;
+        notes.push(if more == 1 {
+            say!(de: "Es passen {MAX_PHOTOS} Fotos in eine Datei, 1 bleibt weg.", en: "A file holds {MAX_PHOTOS} photos, 1 is left out.")
+        } else {
+            say!(de: "Es passen {MAX_PHOTOS} Fotos in eine Datei, {more} bleiben weg.", en: "A file holds {MAX_PHOTOS} photos, {more} are left out.")
+        });
         wanted.truncate(MAX_PHOTOS);
     }
     used_fonts.truncate(MAX_FONTS);
@@ -531,7 +537,7 @@ fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> 
 }
 
 fn too_big() -> ApiError {
-    ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "Die Fotos dieser Seite sind zusammen zu groß für eine Datei. Nimm ein kleineres Album.")
+    ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", say!(de: "Die Fotos dieser Seite sind zusammen zu groß für eine Datei. Nimm ein kleineres Album.", en: "The photos on this page are too large for one file. Use a smaller album."))
 }
 
 fn build(store: &Store, id: &str, private: bool) -> ApiResult<(String, Vec<u8>)> {
@@ -577,7 +583,7 @@ fn build(store: &Store, id: &str, private: bool) -> ApiResult<(String, Vec<u8>)>
     for name in &parts.photos {
         let bytes = std::fs::read(store.image_path(name)?).map_err(io_error)?;
         let clean = clean_image(&bytes).ok_or_else(|| {
-            ApiError::new(StatusCode::CONFLICT, "bad_file", format!("Das Foto „{name}“ lässt sich nicht weitergeben. Lade es noch einmal hoch."))
+            ApiError::new(StatusCode::CONFLICT, "bad_file", say!(de: "Das Foto „{name}“ lässt sich nicht weitergeben. Lade es noch einmal hoch.", en: "The photo “{name}” can’t be shared. Upload it again."))
         })?;
         if out.len() + clean.len() > MAX_ARCHIVE {
             return Err(too_big());
@@ -592,7 +598,7 @@ fn build(store: &Store, id: &str, private: bool) -> ApiResult<(String, Vec<u8>)>
         tar::append(&mut out, &format!("schriften/{name}"), &bytes).map_err(io_error)?;
     }
     io::Write::write_all(&mut out, &tar::END).map_err(io_error)?;
-    Ok((manifest.design["name"].as_str().unwrap_or("Seite").to_string(), out))
+    Ok((manifest.design["name"].as_str().map_or_else(|| say!(de: "Seite", en: "Page").get(eink_core::text::spoken()).to_string(), str::to_string), out))
 }
 
 #[derive(Deserialize)]
@@ -606,7 +612,7 @@ pub struct Options {
 
 fn gone(e: StoreError) -> ApiError {
     match e {
-        StoreError::NotFound => ApiError::missing("Diese Seite gibt es nicht mehr."),
+        StoreError::NotFound => ApiError::missing(say!(de: "Diese Seite gibt es nicht mehr.", en: "This page no longer exists.")),
         other => other.into(),
     }
 }
@@ -648,7 +654,8 @@ fn file_name(name: &str) -> String {
         .collect();
     let clean = clean.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
     let clean: String = clean.chars().take(60).collect();
-    format!("{}.rahmenseite", if clean.is_empty() { "Seite" } else { &clean })
+    let fallback = say!(de: "Seite", en: "Page");
+    format!("{}.rahmenseite", if clean.is_empty() { fallback.get(eink_core::text::spoken()) } else { &clean })
 }
 
 pub async fn download(State(ctx): State<Ctx>, Url(id): Url<String>, Query(q): Query<Options>) -> ApiResult {
@@ -665,7 +672,7 @@ pub async fn download(State(ctx): State<Ctx>, Url(id): Url<String>, Query(q): Qu
 // --- Einlesen ---
 
 fn unreadable() -> ApiError {
-    ApiError::new(StatusCode::BAD_REQUEST, "bad_file", "Diese Datei ist keine Seite eines Rahmens, oder sie ist beschädigt. Es wurde nichts geändert.")
+    ApiError::new(StatusCode::BAD_REQUEST, "bad_file", say!(de: "Diese Datei ist keine Seite eines Rahmens, oder sie ist beschädigt. Es wurde nichts geändert.", en: "This file is not a frame page, or it is damaged. Nothing was changed."))
 }
 
 /// Zählt mit, damit die Oberfläche die Fotos selbst aus der Datei zeigen kann.
@@ -739,7 +746,7 @@ fn read(path: &Path) -> ApiResult<Upload> {
         return Err(unreadable());
     }
     if manifest.version > 1 {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "newer", "Diese Seite stammt von einem neueren Rahmen. Aktualisiere diesen Rahmen und lies sie dann ein."));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "newer", say!(de: "Diese Seite stammt von einem neueren Rahmen. Aktualisiere diesen Rahmen und lies sie dann ein.", en: "This page comes from a newer frame. Update this frame and then open it.")));
     }
     let raw = serde_json::to_vec(&manifest.design).map_err(|_| unreadable())?;
     let design = Design::from_json(&raw, "neu").map_err(|_| unreadable())?;
@@ -963,7 +970,7 @@ fn apply(store: &Store, path: &Path, private: bool, home: bool, now: jiff::Times
         }
         for album in &upload.manifest.albums {
             let members: Vec<String> = album.photos.iter().filter_map(|p| photos.get(p).cloned()).collect();
-            let name = if album.name.trim().is_empty() { "Fotos".to_string() } else { album.name.chars().take(60).collect() };
+            let name = if album.name.trim().is_empty() { say!(de: "Fotos", en: "Photos").get(eink_core::text::spoken()).to_string() } else { album.name.chars().take(60).collect() };
             let id = match book.albums.iter().find(|a| a.name == name && a.photos == members) {
                 Some(a) => a.id.clone(),
                 None => {
@@ -1005,7 +1012,7 @@ fn apply(store: &Store, path: &Path, private: bool, home: bool, now: jiff::Times
 
 /// Nimmt die Datei aus dem Formular auf die Karte.
 async fn receive(ctx: &Ctx, request: Request) -> ApiResult<eink_core::TempUpload> {
-    let too_large = || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "Diese Datei ist zu groß für eine einzelne Seite.");
+    let too_large = || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", say!(de: "Diese Datei ist zu groß für eine einzelne Seite.", en: "This file is too large for a single page."));
     let mut form = multipart(request).await?;
     let mut others = 0;
     while let Some(mut field) = next_field(&mut form).await? {

@@ -163,6 +163,7 @@ fn slim(source: &str) -> Slim {
 /// wird nur, was unsere Dateien benutzen: Einfuhren in einer Zeile, `export`
 /// vor `const`, `function`, `async function` und `class`. Alles andere bricht
 /// den Bau ab.
+#[allow(dead_code)]
 pub fn module(name: &str, source: &str) -> (String, Vec<String>) {
     let dir = name.rsplit_once('/').map_or("", |(d, _)| d);
     let slim = slim(source);
@@ -232,6 +233,59 @@ pub fn module(name: &str, source: &str) -> (String, Vec<String>) {
     (out, needs)
 }
 
+/// First string of every `t(`, `tx(`, `tDisplay(` and the pair of every `tn(`.
+pub fn texts(source: &str) -> Vec<String> {
+    let slim = slim(source);
+    let (text, bytes) = (slim.text.as_str(), slim.text.as_bytes());
+    let string = |at: usize| -> Option<(String, usize)> {
+        let start = at + text[at..].len() - text[at..].trim_start().len();
+        if slim.code.get(start) != Some(&false) || !matches!(bytes[start], b'\'' | b'"') {
+            return None;
+        }
+        let len = quoted(&text[start..]);
+        let mut out = String::new();
+        let mut chars = text[start + 1..start + len - 1].chars();
+        while let Some(c) = chars.next() {
+            out.push(match c {
+                '\\' => match chars.next() {
+                    Some('n') => '\n',
+                    Some('u' | 'x') => panic!("write the character itself: {}", &text[start..start + len]),
+                    Some(c) => c,
+                    None => break,
+                },
+                c => c,
+            });
+        }
+        Some((out, start + len))
+    };
+    let mut out = Vec::new();
+    for (i, _) in text.match_indices('(').filter(|&(i, _)| slim.code[i]) {
+        let name = text[..i].rsplit(|c: char| !(c.is_alphanumeric() || "_$.".contains(c))).next().unwrap_or("");
+        match name {
+            "t" | "tx" | "tDisplay" => out.extend(string(i + 1).map(|(s, _)| s)),
+            "tn" => {
+                // Skip the count up to the comma on the same level.
+                let mut depth = 0;
+                let comma = (i + 1..text.len()).filter(|&k| slim.code[k]).find(|&k| {
+                    match bytes[k] {
+                        b'(' | b'[' | b'{' => depth += 1,
+                        b')' | b']' | b'}' => depth -= 1,
+                        _ => {}
+                    }
+                    depth < 0 || depth == 0 && bytes[k] == b','
+                });
+                let one = comma.and_then(|k| string(k + 1));
+                let many = one.as_ref().and_then(|&(_, end)| string(end + text[end..].find(',')? + 1));
+                if let (Some((one, _)), Some((many, _))) = (one, many) {
+                    out.push(format!("{one} || {many}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn resolve(dir: &str, file: &str) -> String {
     let mut parts: Vec<&str> = dir.split('/').collect();
     for p in file.split('/') {
@@ -251,6 +305,13 @@ mod tests {
     fn body(source: &str) -> String {
         let (out, _) = module("js/pages/x.js", source);
         out.strip_suffix("Object.assign(out, {  });").expect("keine Ausfuhr").trim_end().to_string()
+    }
+
+    #[test]
+    fn texts_are_found_only_in_real_calls() {
+        let source = "const a = [t('It\\'s {x}', { x: t(\"in\") }), tx('b'), tDisplay('c'), at('no'), x.t('no')]; // t('no')\n\
+                      const b = `${t('ü')} t('no')`; tn(list.filter((x) => f(x, 'a')).length, '{n} day', '{n} days'); t(name);";
+        assert_eq!(texts(source), ["It's {x}", "in", "b", "c", "ü", "{n} day || {n} days"]);
     }
 
     #[test]

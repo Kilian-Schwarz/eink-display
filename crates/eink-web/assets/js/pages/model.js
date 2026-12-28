@@ -3,6 +3,7 @@
 import { isMark } from '../core/marken.js';
 import { memoriesOf } from '../diashow/erinnerungen.js';
 import { ELEMENTS, countsUp, kindOf } from './catalog.js';
+import { t, tDisplay } from '../core/sprache.js';
 
 export const isVisible = (el) => el.visible !== false;
 /** Was der Editor verändert und was Rückgängig betrifft. Alles andere am Design bleibt unberührt. */
@@ -79,20 +80,20 @@ export function reorder(elements, ids, to) {
 }
 export const canReorder = (elements, ids, to) => reorder(elements, ids, to) !== elements;
 
-const short = (text, max = 28) => { const t = text.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
+const short = (text, max = 28) => { const s = text.replace(/\s+/g, ' ').trim(); return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s; };
 /** Name eines Elements nach seinem Inhalt, damit drei Texte nicht dreimal "Text" heißen. */
 export function nameOf(el, { photos = {}, albums = [] } = {}) {
   const p = el.properties || {};
   const type = kindOf(el);
-  const base = type === 'widget_timer' && countsUp(p) ? 'Zähler' : ELEMENTS[type]?.name || 'Unbekanntes Element';
-  if (type === 'text') return textOf(el).trim() ? `${base} „${short(textOf(el))}“` : base;
+  const base = type === 'widget_timer' && countsUp(p) ? t('Counter') : ELEMENTS[type]?.name || t('Unknown element');
+  if (type === 'text') return textOf(el).trim() ? t('{kind} “{name}”', { kind: base, name: short(textOf(el)) }) : base;
   if (type === 'image') {
-    if (p.source?.kind === 'album') return p.source.album === 'alle' ? 'Diashow, alle Fotos' : memoriesOf(p.source.album) ? 'Erinnerungen' : `Diashow „${short(albums.find((a) => a.id === p.source.album)?.name || 'unbekannt')}“`;
+    if (p.source?.kind === 'album') return p.source.album === 'alle' ? t('Slideshow, all photos') : memoriesOf(p.source.album) ? t('Memories') : t('Slideshow “{name}”', { name: short(albums.find((a) => a.id === p.source.album)?.name || t('unknown')) });
     const file = p.image || p.src;
-    return file ? `Foto „${short(photos[file] || file)}“` : base;
+    return file ? t('Photo “{short}”', { short: short(photos[file] || file) }) : base;
   }
   const detail = { widget_timer: p.label, widget_hass: p.label, widget_weather: p.locationName, widget_forecast: p.locationName, widget_umbrella: p.locationName }[type];
-  return detail ? `${base} „${short(String(detail))}“` : base;
+  return detail ? t('{kind} “{name}”', { kind: base, name: short(String(detail)) }) : base;
 }
 
 /* --- Ort: einmal für den ganzen Rahmen, Ausnahmen je Element --- */
@@ -129,7 +130,7 @@ export function calendarsIn(designs) {
 /** 'MM-TT' -> nächstes passendes Datum */
 export function nextDay(md, now = new Date()) { if (!md) return ''; const iso = (y) => `${y}-${md}`; const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; return iso(now.getFullYear()) >= today ? iso(now.getFullYear()) : iso(now.getFullYear() + 1); }
 /** Neuer Zähler „seit einem Datum“. finishedText bleibt leer, damit eine ältere Fassung dort nichts Falsches zeigt. */
-export const sinceProps = (label = 'zusammen', date = `${new Date().getFullYear() - 1}-06-01`) => ({ layout: 'days_only', label, target: { kind: 'since', date, unit: 'days' }, finishedText: '' });
+export const sinceProps = (label = tDisplay('together'), date = `${new Date().getFullYear() - 1}-06-01`) => ({ layout: 'days_only', label, target: { kind: 'since', date, unit: 'days' }, finishedText: '' });
 /** Zieltag eines Countdowns als { day: 'JJJJ-MM-TT', time: 'hh:mm' }; ältere Seiten enthalten auch TT.MM.JJJJ. */
 export function readTarget(text) {
   const m = /^\s*(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\.(\d{1,2})\.(\d{4}))(?:[T ]+(\d{1,2}:\d\d))?/.exec(text || '');
@@ -140,11 +141,11 @@ export function readTarget(text) {
 /** Prüft eine Kalender- oder Feed-Adresse. Liefert einen Hinweis oder null. */
 export function urlProblem(text, { calendar = false } = {}) {
   const value = String(text || '').trim();
-  if (!value) return calendar ? 'Füge die Adresse deines Kalenders ein.' : 'Füge eine Adresse ein.';
+  if (!value) return calendar ? t('Paste the address of your calendar.') : t('Paste an address.');
   let parsed;
-  try { parsed = new URL(value); } catch { return 'Das ist keine vollständige Adresse. Sie beginnt mit https://'; }
-  if (!(calendar ? ['http:', 'https:', 'webcal:'] : ['http:', 'https:']).includes(parsed.protocol)) return 'Die Adresse muss mit https:// beginnen.';
-  if (calendar && /(^|\.)calendar\.google\.com$/.test(parsed.hostname) && !parsed.pathname.includes('/ical/')) return 'Das ist die Webseite des Kalenders. Du brauchst die „Privatadresse im iCal-Format“ aus den Kalendereinstellungen.';
+  try { parsed = new URL(value); } catch { return t('This address is not complete. It starts with https://'); }
+  if (!(calendar ? ['http:', 'https:', 'webcal:'] : ['http:', 'https:']).includes(parsed.protocol)) return t('The address must start with https://.');
+  if (calendar && /(^|\.)calendar\.google\.com$/.test(parsed.hostname) && !parsed.pathname.includes('/ical/')) return t('This is the calendar’s web page. You need the “Secret address in iCal format” from the calendar settings.');
   return null;
 }
 

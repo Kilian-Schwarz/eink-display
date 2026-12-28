@@ -98,6 +98,16 @@ pub struct Peer {
     /// Dieser Rahmen hat ihn angestoßen und benutzt ihn als Erster.
     #[serde(default)]
     pub mine: bool,
+    /// Die Protokollfassung, die beide beherrschen.
+    #[serde(default = "first_proto")]
+    pub proto: u32,
+    /// Größter Stempel beim letzten gleichen Stand. Eigenes danach fehlt ihm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_ms: Option<i64>,
+}
+
+fn first_proto() -> u32 {
+    1
 }
 
 impl Peer {
@@ -149,12 +159,21 @@ pub fn single(key: &str) -> bool {
 /// `None` = diese Version kennt den Schlüssel nicht.
 pub fn rank(key: &str) -> Option<usize> {
     match key.split_once('/') {
+        // Mitgelieferte Bilder hat jeder selbst. Eine Fassung davor hielte sie für
+        // eigene Fotos und schickte sie; löschen dürfen wir sie dort nicht.
+        Some(("photo", name)) if eink_core::is_bundled(name) => None,
+        Some(("album", eink_core::BUNDLED_ALBUM)) => None,
         Some((kind, name)) if !name.is_empty() => {
-            ["font", "photo", "album", "design"].iter().position(|k| *k == kind)
+            ["font", "photo", "album", "design", "template"].iter().position(|k| *k == kind)
         }
         Some(_) => None,
-        None => SINGLE.iter().position(|k| *k == key).map(|i| i + 4),
+        None => SINGLE.iter().position(|k| *k == key).map(|i| i + 5),
     }
+}
+
+/// Ob es diesen Schlüssel in der Protokollfassung gibt.
+pub fn spoken(key: &str, proto: u32) -> bool {
+    rank(key).is_some() && (proto >= 2 || !key.starts_with("template/"))
 }
 
 /// `now` nur bei gestellter Uhr. 0 und 1 bleiben Werten vorbehalten, die kein
@@ -230,6 +249,10 @@ pub fn scan(
     }
 
     for (key, local) in items {
+        // Da, aber nicht lesbar: weder geändert noch gelöscht.
+        if local.doc.is_null() {
+            continue;
+        }
         let blob = blobs.get(key);
         let hash = content_hash(&local.doc, blob);
         let old = file.entries.get(key).cloned();
@@ -322,17 +345,18 @@ const REAL_MS: i64 = 1_767_225_600_000;
 
 /// Alte Grabsteine zählen nicht mehr. Die Grenze hängt nur vom Bestand ab,
 /// damit zwei Rahmen mit gleichem Stand auch dieselbe Summe haben.
-pub fn current(entries: &BTreeMap<ItemKey, Entry>) -> impl Iterator<Item = (&ItemKey, &Entry)> {
-    let newest = entries.values().map(|e| e.stamp.ms).max().unwrap_or(0);
+pub fn current(entries: &BTreeMap<ItemKey, Entry>, proto: u32) -> impl Iterator<Item = (&ItemKey, &Entry)> {
+    // Eine ältere Fassung hat die neueren Arten nicht, auch nicht für die Grenze.
+    let newest = entries.iter().filter(|(k, _)| spoken(k, proto)).map(|(_, e)| e.stamp.ms).max().unwrap_or(0);
     entries
         .iter()
-        .filter(move |(k, e)| rank(k).is_some() && (!e.deleted || e.stamp.ms < REAL_MS || e.stamp.ms > newest - TOMBSTONE_MS))
+        .filter(move |(k, e)| spoken(k, proto) && (!e.deleted || e.stamp.ms < REAL_MS || e.stamp.ms > newest - TOMBSTONE_MS))
 }
 
-/// Fingerabdruck des ganzen Stands. Version 1 kennt alle Schlüsselarten.
-pub fn digest(entries: &BTreeMap<ItemKey, Entry>, _proto: u32) -> String {
+/// Fingerabdruck des ganzen Stands, soweit ihn die Protokollfassung kennt.
+pub fn digest(entries: &BTreeMap<ItemKey, Entry>, proto: u32) -> String {
     let mut h = sha::Context::new(&sha::SHA256);
-    for (key, e) in current(entries) {
+    for (key, e) in current(entries, proto) {
         for part in [key.as_str(), &e.stamp.ms.to_string(), &e.stamp.by] {
             h.update(&(part.len() as u32).to_be_bytes());
             h.update(part.as_bytes());

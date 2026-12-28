@@ -1,4 +1,5 @@
 // "Zustand": das Wichtigste zuerst, jedes Problem mit nächstem Schritt.
+import { t } from '../core/sprache.js';
 import { h, fill } from '../core/dom.js';
 import { button, card, notice, row } from '../core/ui.js';
 import { can } from '../core/basis.js';
@@ -9,15 +10,15 @@ export function problems(s, found) {
   const list = [];
   const jump = (label, part) => button({ label, small: true, href: `#geraet/${part}` });
   if (found && found.state !== 'ready' && found.state !== 'checking') {
-    list.push(notice({ kind: 'warning', title: found.state === 'unsupported' ? 'Dieses Display wird nicht unterstützt' : found.state === 'no_hardware' ? 'Kein Display gefunden' : 'Das Display ist noch nicht eingerichtet', text: `Solange bleibt das alte Bild stehen.${can('POST /api/panel/choose') ? '' : ' Einrichten kannst du es nur zu Hause.'}`, actions: can('POST /api/panel/choose') && jump('Zum Display', 'display') }));
+    list.push(notice({ kind: 'warning', title: found.state === 'unsupported' ? t('This display is not supported') : found.state === 'no_hardware' ? t('No display found') : t('The display is not set up yet'), text: can('POST /api/panel/choose') ? t('Until then the old picture stays.') : t('Until then the old picture stays. You can only set it up at home.'), actions: can('POST /api/panel/choose') && jump(t('Go to display'), 'display') }));
   } else if (s.panel.state === 'error') {
-    list.push(notice({ kind: 'error', title: 'Das Display antwortet nicht', text: 'Schalte den Rahmen aus und prüfe, ob das flache Kabel zum Display fest sitzt. Er versucht es auch von selbst noch einmal.' }));
+    list.push(notice({ kind: 'error', title: t('The display is not responding'), text: t('Turn the frame off and check that the flat cable to the display is firmly seated. The frame also tries again by itself.') }));
   }
-  if (!s.clock.synced && s.offline) list.push(notice({ kind: 'warning', title: 'Der Rahmen kennt die Uhrzeit noch nicht', text: 'Dein Gerät schickt sie ihm gerade. Bleibt dieser Hinweis stehen, prüfe die Uhrzeit deines Geräts und lade die Seite neu.' }));
-  else if (!s.clock.synced) list.push(notice({ kind: 'warning', title: 'Der Rahmen kennt die Uhrzeit noch nicht', text: 'Er holt sie aus dem Internet. Prüfe, ob dein Router Internet hat. Bis dahin bleibt das Bild stehen.' }));
+  if (!s.clock.synced && s.offline) list.push(notice({ kind: 'warning', title: t('The frame does not know the time yet'), text: t('Your device is sending it right now. If this message stays, check the time on your device and reload the page.') }));
+  else if (!s.clock.synced) list.push(notice({ kind: 'warning', title: t('The frame does not know the time yet'), text: t('It gets the time from the internet. Check whether your router is online. Until then the picture stays as it is.') }));
   for (const src of s.sources.filter((x) => !s.offline && ( x.failing_since || x.error))) list.push(notice({ kind: 'warning', text: sourceProblem(src) }));
-  if (s.storage.free_mb < 200) list.push(notice({ kind: 'warning', title: 'Der Speicher ist fast voll', text: `Noch ${freeSpace(s.storage.free_mb)} frei. Lösche Fotos und leere den Papierkorb.`, actions: button({ label: 'Zu den Fotos', small: true, href: '#fotos' }) }));
-  if (['pace', 'near', 'reached'].includes(s.wear.forecast.level)) list.push(notice({ kind: 'warning', text: 'Das Display wird stark beansprucht.', actions: jump('Ansehen', 'display') }));
+  if (s.storage.free_mb < 200) list.push(notice({ kind: 'warning', title: t('Storage is almost full'), text: t('Only {free_mb} left. Delete photos and empty the trash.', { free_mb: freeSpace(s.storage.free_mb) }), actions: button({ label: t('Go to photos'), small: true, href: '#fotos' }) }));
+  if (['pace', 'near', 'reached'].includes(s.wear.forecast.level)) list.push(notice({ kind: 'warning', text: t('The display is under heavy use.'), actions: jump(t('View|verb'), 'display') }));
   for (const text of s.problems || []) list.push(notice({ kind: 'warning', text }));
   return list;
 }
@@ -33,12 +34,12 @@ export function statusBlock(found) {
     const online = s.net.mode === 'online';
     const name = found?.state === 'ready' ? panelName(found.display_type) : null;
     fill(el,
-      list.length ? list : notice({ kind: 'success', title: 'Alles in Ordnung', text: s.shown?.since ? `Zuletzt umgeschaltet: ${dayTime(s.shown.since)}.` : undefined }),
+      list.length ? list : notice({ kind: 'success', title: t('All is well'), text: s.shown?.since ? t('Last picture change: {since}.', { since: dayTime(s.shown.since) }) : undefined }),
       card(h('div', { class: 'zeilenliste' },
-        row({ icon: online || s.net.mode === 'unmanaged' ? 'wifi' : 'wifi-off', title: s.offline ? 'Eigener Hotspot, ohne Internet' : s.net.mode === 'unmanaged' ? `Name: ${s.net.name}` : online ? (s.net.ssid ? `WLAN „${s.net.ssid}“` : 'Im WLAN') : 'Nicht im WLAN', text: [signal(s.net.signal), s.net.ip && `Adresse ${s.net.ip}${port(s.net)}`].filter(Boolean).join(', ') || undefined }),
-        name && row({ icon: 'monitor', title: 'Display', text: name }),
-        row({ icon: 'folder', title: `${freeSpace(s.storage.free_mb)} Speicher frei` }),
-        row({ icon: 'info', title: `Version ${s.version}`, text: `Läuft seit ${uptime(s.uptime_s)}` }))));
+        row({ icon: online || s.net.mode === 'unmanaged' ? 'wifi' : 'wifi-off', title: s.offline ? t('Own hotspot, without internet') : s.net.mode === 'unmanaged' ? t('Name: {name}', { name: s.net.name }) : online ? (s.net.ssid ? t('Wi-Fi “{ssid}”', { ssid: s.net.ssid }) : t('On Wi-Fi')) : t('Not on Wi-Fi'), text: [signal(s.net.signal), s.net.ip && (signal(s.net.signal) ? t('address {ip}{net}', { ip: s.net.ip, net: port(s.net) }) : t('Address {ip}{net}', { ip: s.net.ip, net: port(s.net) }))].filter(Boolean).join(', ') || undefined }),
+        name && row({ icon: 'monitor', title: t('Display|panel'), text: name }),
+        row({ icon: 'folder', title: t('{free_mb} of storage free', { free_mb: freeSpace(s.storage.free_mb) }) }),
+        row({ icon: 'info', title: t('Version {version}', { version: s.version }), text: t('Running for {uptime_s}', { uptime_s: uptime(s.uptime_s) }) }))));
   };
   return el;
 }

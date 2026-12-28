@@ -18,5 +18,13 @@
   {"id":"shape-3","type":"shape","x":326,"y":58,"width":148,"height":292,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":74,"ry":146,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"zeit","type":"text","x":336,"y":108,"width":128,"height":192,"properties":{"text":"13\nbis 23\nUhr","fontSize":48,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"zeit","ask":"Wann seid ihr beide wach?","askRows":3,"askMax":14,"onColor":{"color":"#000000"}}},
   {"id":"satz","type":"text","x":40,"y":412,"width":720,"height":58,"properties":{"text":"Da sind wir beide wach. Ruf einfach an.","fontSize":38,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Und ein Satz dazu","askMax":46}}
- ]
+ ],
+ "en": {"name": "Both Awake", "about": "Two time zones and the hours that are yours", "elements": {
+   "ich": {"ask":"Where are you?","text":"Me in London"},
+   "ich-wach": {"text":"awake from eight","ask":"When do you wake up?"},
+   "du": {"text":"You in Boston","ask":"Where is the other one?"},
+   "du-wach": {"text":"five hours behind","ask":"What time is it there?"},
+   "zeit": {"text":"13:00\nto\n23:00","ask":"When are you both awake?"},
+   "satz": {"text":"That’s when we’re both up. Just call.","ask":"And a line to go with it"}
+ }}
 }

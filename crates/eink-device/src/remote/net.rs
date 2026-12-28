@@ -19,7 +19,7 @@ pub fn interfaces() -> Vec<Interface> {
     let mut list = std::ptr::null_mut();
     // SAFETY: getifaddrs legt bei Erfolg eine Liste an, die unten freigegeben wird.
     if unsafe { libc::getifaddrs(&mut list) } != 0 {
-        log::error!("Netzwerkkarten nicht lesbar: {}", io::Error::last_os_error());
+        log::error!("cannot read network interfaces: {}", io::Error::last_os_error());
         return Vec::new();
     }
     let mut out = Vec::new();

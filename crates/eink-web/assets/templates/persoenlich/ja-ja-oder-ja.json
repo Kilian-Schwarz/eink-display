@@ -22,5 +22,11 @@
   {"id":"shape-8","type":"shape","x":156.8,"y":380.6,"width":42,"height":42,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0},"rotation":358},
   {"id":"antwort-3","type":"text","x":218.4,"y":368.4,"width":330,"height":62,"properties":{"text":"ja, aber Pizza","fontSize":46,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"antwort-3","ask":"Dritte Antwort","askMax":18},"rotation":358},
   {"id":"text","type":"text","x":566.7,"y":256.2,"width":169,"height":161,"properties":{"text":"✏","fontSize":130,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":130,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":358}
- ]
+ ],
+ "en": {"name": "Yes, Yes or Yes", "about": "A little note like the ones passed around in class", "elements": {
+   "frage": {"text":"Will you have dinner with me tonight?","ask":"What do you want to ask?"},
+   "antwort-1": {"text":"yes","ask":"First answer"},
+   "antwort-2": {"text":"yes, of course","ask":"Second answer"},
+   "antwort-3": {"text":"yes, but pizza","ask":"Third answer"}
+ }}
 }

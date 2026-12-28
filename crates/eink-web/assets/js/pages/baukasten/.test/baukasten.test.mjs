@@ -1,4 +1,5 @@
 // node --test assets/js/pages/baukasten/.test/baukasten.test.mjs
+import '../../../../../dev/sprache/deutsch.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as r from '../rezept.js'; import * as g from '../raster.js'; import * as f from '../felder.js';
@@ -128,4 +129,20 @@ test('Symbol zum Auswählen: Frage trägt die Auswahl, Antwort tauscht nur das Z
   const l = [{ id: 'a', type: 'text', x: 0, y: 0, width: 9, height: 9, properties: { text: 'x', fontFamily: 'Eink Symbole', slot: 'zeichen-1', ask: 'Zeichen', askPick: { x: 'Haus', y: 'Baum' } } }];
   const [q] = f.questions(l); assert.deepEqual(q.pick, { x: 'Haus', y: 'Baum' }); assert.equal(q.value, 'x');
   assert.deepEqual(f.answer(l, q, 'y')[0].properties, { ...l[0].properties, text: 'y' });
+});
+test('Englische Vorlagen: vollständig, mit Bildern und im Verzeichnis, Deutsch bleibt ohne Rest', async (t) => {
+  const workshop = await import('../../../../templates/.werkstatt/english.mjs').catch(() => null);
+  if (!workshop) return t.skip('the workshop is not part of the public project');
+  const { readFileSync, existsSync } = await import('node:fs'); const { written } = await import('../vorlagen.js'); const { missing } = workshop;
+  const dir = new URL('../../../../templates/', import.meta.url); const load = (f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')); const german = load('index.json'); const english = load('index.en.json');
+  assert.deepEqual(english.map((x) => x.id), german.map((x) => x.id));
+  for (const [i, x] of english.entries()) {
+    const base = `${x.dir ? `${x.dir}/` : ''}${x.id}`; const file = load(`${base}.json`); const de = written(file, 'de'); const en = written(file, 'en');
+    assert.ok(!('en' in de) && !('en' in en), x.id); assert.equal(de.name, german[i].name);
+    if (!file.en) { assert.deepEqual(x, german[i]); continue; }
+    assert.deepEqual([x.lang, x.name, x.about], ['en', en.name, en.about], x.id); assert.deepEqual(missing(file), [], x.id);
+    for (const end of ['.en.webp', '.en-farbe.webp']) assert.ok(existsSync(new URL(base + end, dir)), base + end);
+    const ids = new Set(file.elements.map((e) => e.id)); for (const id of Object.keys(file.en.elements)) assert.ok(ids.has(id), `${x.id}: ${id}`);
+    assert.deepEqual(en.elements.map((e) => [e.id, e.type, e.x, e.y, e.width, e.height]), de.elements.map((e) => [e.id, e.type, e.x, e.y, e.width, e.height]));
+  }
 });

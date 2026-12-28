@@ -20,5 +20,11 @@
   {"id":"shape-7","type":"shape","x":642,"y":182,"width":260,"height":420,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":13},
   {"id":"gruss","type":"text","x":34,"y":240,"width":500,"height":220,"properties":{"text":"Guten Morgen, ihr zwei","fontSize":88,"fontFamily":"Times New Roman","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink","askDay":true,"variants":[{"part":"morgens","from":"05:00","to":"11:00","texts":["Guten Morgen, ihr zwei","Wer steht zuerst auf?","Noch fünf Minuten"]},{"part":"mittags","from":"11:00","to":"18:00","texts":["Schönen Tag, ihr zwei","Bis nachher, ihr zwei"]},{"part":"abends","from":"18:00","to":"22:00","texts":["Schön, dass ihr da seid","Endlich Feierabend"]},{"part":"nachts","from":"22:00","to":"05:00","texts":["Gute Nacht, ihr zwei","Kalte Füße bleiben drüben","Träumt was Schönes"]}],"slot":"gruss","ask":"Euer Gruß für jede Tageszeit","askMax":28}},
   {"id":"satz","type":"text","x":644,"y":250,"width":146,"height":200,"properties":{"text":"Hier wird leise gefroren.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was steht auf der leeren Seite?","askRows":4,"askMax":30,"onColor":{"color":"#0000FF"}}}
- ]
+ ],
+ "en": {"name": "Fair Share", "about": "One bed, one blanket and a greeting for every time of day", "elements": {
+   "links": {"text":"Mia","ask":"Who sleeps on the left?"},
+   "rechts": {"text":"Ben","ask":"Who sleeps on the right?"},
+   "gruss": {"text":"Good morning, you two","ask":"Your greeting for each time of day","variants":[{"part":"morgens","from":"05:00","to":"11:00","texts":["Good morning, you two","Who’s getting up first?","Five more minutes"]},{"part":"mittags","from":"11:00","to":"18:00","texts":["Have a good day, you two","See you later, you two"]},{"part":"abends","from":"18:00","to":"22:00","texts":["Good to have you home","Done for the day"]},{"part":"nachts","from":"22:00","to":"05:00","texts":["Good night, you two","Keep your cold feet over there","Sweet dreams"]}]},
+   "satz": {"text":"Freezing quietly over here.","ask":"What does the empty side say?"}
+ }}
 }

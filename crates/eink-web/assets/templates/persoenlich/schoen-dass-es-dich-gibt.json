@@ -19,5 +19,11 @@
   {"id":"brief","type":"text","x":432,"y":244,"width":336,"height":172,"properties":{"text":"Danke für den Kaffee am Morgen und dafür, dass du immer an alles denkst.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"brief","ask":"Ein paar Zeilen von dir","askRows":4,"askMax":90}},
   {"id":"text-2","type":"text","x":700,"y":410,"width":57,"height":55,"rotation":8,"properties":{"text":"♥","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":44,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"text-3","type":"text","x":660,"y":430,"width":34,"height":32,"rotation":-14,"properties":{"text":"♥","fontSize":26,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Glad You’re in My Life", "about": "A taped-up photo and a few lines from you", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "bildtext": {"ask":"What goes below the photo?","text":"Window seat, always"},
+   "gruss": {"ask":"Your greeting","text":"I’m so glad you’re in my life!"},
+   "brief": {"text":"Thank you for the morning coffee and for always thinking of everything.","ask":"A few lines from you"}
+ }}
 }

@@ -21,5 +21,11 @@
   {"id":"text-3","type":"text","x":570.2,"y":192.3,"width":172,"height":164,"properties":{"text":"🍂","fontSize":132,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":132,"fit":"shrink","onColor":{"color":"#00FF00"}},"rotation":356},
   {"id":"fund-3","type":"text","x":575.7,"y":388.4,"width":188,"height":54,"properties":{"text":"bei Oma","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"fund-3","ask":"Und die kleinen Blätter?","askMax":16,"onColor":{"color":"#000000"}},"rotation":356},
   {"id":"shape-6","type":"shape","x":609.4,"y":153.4,"width":88,"height":26,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}},"rotation":356}
- ]
+ ],
+ "en": {"name": "Fall Finds", "about": "Leaves you collected, taped down and labeled", "elements": {
+   "titel": {"ask":"Heading","text":"Found in our jacket pockets"},
+   "fund-1": {"text":"at the playground","ask":"Where did you find the leaf?"},
+   "fund-2": {"text":"on the way to school","ask":"Where did you find the chestnut?"},
+   "fund-3": {"text":"at Grandma’s","ask":"And the little leaves?"}
+ }}
 }

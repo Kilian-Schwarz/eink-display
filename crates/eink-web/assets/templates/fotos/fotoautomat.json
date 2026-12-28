@@ -21,5 +21,10 @@
   {"id":"spruch","type":"text","x":528,"y":44,"width":252,"height":268,"properties":{"text":"Einmal ernst, zweimal albern","fontSize":60,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"spruch","ask":"Was schreibst du daneben?","askRows":3,"askMax":34,"onColor":{"color":"#FF0000"}}},
   {"id":"text","type":"text","x":546,"y":315,"width":237,"height":41,"properties":{"text":"– – – – – – –","fontSize":34,"fontFamily":"Eink Rund","fontWeight":"bold","color":"#FFFFFF","minFontSize":34,"fit":"shrink","onColor":{"color":"#000000"}}},
   {"id":"ort","type":"text","x":528,"y":356,"width":252,"height":96,"properties":{"text":"Automat am Bahnhof, 2 Euro","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"ort","ask":"Wo war das?","askMax":30,"onColor":{"color":"#000000"}}}
- ]
+ ],
+ "en": {"name": "Photo Booth", "about": "Two strips like from a booth, with a line to go along", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "spruch": {"text":"Once serious, twice silly","ask":"What do you write next to it?"},
+   "ort": {"text":"Station photo booth, $2","ask":"Where was that?"}
+ }}
 }

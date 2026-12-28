@@ -2,7 +2,6 @@
 import { api } from '../core/api.js';
 import { fill, h, icon, loadCss } from '../core/dom.js';
 import { choiceField, selectField, switchField, textField } from '../core/fields.js';
-import { plural } from '../core/format.js';
 import { frame } from '../core/status.js';
 import { autoLoad, button, confirmDialog, load, notice, openDialog, skeleton } from '../core/ui.js';
 import { allPhotos, thumb, titleOf } from '../photos/common.js';
@@ -11,6 +10,7 @@ import { add, uploading, uploadPanel } from '../photos/upload.js';
 import { canRemember, daysText, memoriesId, memoriesOf, memoryDays } from './erinnerungen.js';
 import { mosaic } from './mosaic.js';
 import { ALL, DEFAULTS, EVERY, ORDERS, costText, everyText, freeName, photosOf } from './rotation.js';
+import { t, tn } from '../core/sprache.js';
 
 const PAGE = 24;
 export const styles = () => Promise.all([loadCss(import.meta.url, './diashow.css'), loadCss(import.meta.url, '../photos/photos.css')]);
@@ -25,7 +25,7 @@ export function costNote(every) {
  *   value: { album, every, order } Vorbelegung;  timing: nach Wechsel und Reihenfolge fragen
  *   uses: [{ value, label, text }] letzte Frage "Wann soll sie laufen?";  empty: auch ohne Fotos erlaubt
  */
-export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diashow anlegen', value = {}, timing = true, uses, empty = false } = {}) {
+export async function slideshowDialog({ title = t('New slideshow'), submit = t('Create slideshow'), value = {}, timing = true, uses, empty = false } = {}) {
   await styles();
   const life = new AbortController();
   const state = { ...DEFAULTS, ...value, use: uses?.[0].value };
@@ -39,13 +39,13 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
   const complain = (text) => { fill(says, notice({ kind: 'error', text })); says.scrollIntoView({ block: 'nearest' }); };
 
   const body = h('div', { class: 'diashow' });
-  const tiles = h('ul', { class: 'kacheln', aria: { label: 'Welche Fotos?' } });
+  const tiles = h('ul', { class: 'kacheln', aria: { label: t('Which photos?') } });
   const ownBox = h('div', { class: 'diashow__teil' });
   const single = h('div');
   const past = h('div', { class: 'diashow__teil' });
   const orderBox = h('div');
   const zone = () => frame.status?.clock?.timezone || 'Europe/Berlin';
-  const name = textField({ label: 'Name', optional: true, maxlength: 100, hint: 'Damit findest du die Fotos später wieder.', value: '' });
+  const name = textField({ label: 'Name', optional: true, maxlength: 100, hint: t('So you can find the photos again later.'), value: '' });
 
   const pick = (id) => { own = id === null; if (id && !(id === 'erinnerungen' && memoriesOf(state.album))) state.album = id; fill(says); paint(); };
   const tile = (id, label, meta, picture, on) => h('li', { class: 'kachel', data: { id: id || 'eigene' } }, h('button', { class: 'kachel__knopf', type: 'button', aria: { pressed: on }, on: { click: () => { pick(id); tiles.querySelector(`[data-id="${CSS.escape(id || 'eigene')}"] button`)?.focus(); } } },
@@ -53,12 +53,12 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
   const paintOwn = () => {
     const visible = photosOf(ALL, data).sort((a, b) => (b.uploaded_at || '').localeCompare(a.uploaded_at || ''));
     const box = (p) => h('label', { class: 'photos-auswahl__bild' },
-      h('input', { type: 'checkbox', checked: chosen.has(p.filename), aria: { label: titleOf(p) }, on: { change: (e) => { if (e.target.checked) chosen.add(p.filename); else chosen.delete(p.filename); fill(says); ownBox.firstChild.textContent = chosen.size ? `${plural(chosen.size, 'Foto', 'Fotos')} ausgewählt` : 'Tippe die Fotos an, die du zeigen willst.'; } } }),
+      h('input', { type: 'checkbox', checked: chosen.has(p.filename), aria: { label: titleOf(p) }, on: { change: (e) => { if (e.target.checked) chosen.add(p.filename); else chosen.delete(p.filename); fill(says); ownBox.firstChild.textContent = chosen.size ? t('{photos} selected', { photos: tn(chosen.size, '{n} photo', '{n} photos') }) : t('Tap the photos you want to show.'); } } }),
       h('img', { src: thumb(p.filename, p.rotate), alt: '', loading: 'lazy' }));
-    const list = h('div', { class: 'photos-auswahl diashow__fotos', role: 'group', aria: { label: 'Fotos' } }, visible.slice(0, shown).map(box));
+    const list = h('div', { class: 'photos-auswahl diashow__fotos', role: 'group', aria: { label: t('Photos') } }, visible.slice(0, shown).map(box));
     const rest = visible.length > shown && autoLoad({ signal: life.signal, more: () => { list.append(...visible.slice(shown, shown + PAGE).map(box)); shown += PAGE; return shown < visible.length; } });
     fill(ownBox, own && visible.length > 0 && [
-      h('p', { role: 'status' }, chosen.size ? `${plural(chosen.size, 'Foto', 'Fotos')} ausgewählt` : 'Tippe die Fotos an, die du zeigen willst.'),
+      h('p', { role: 'status' }, chosen.size ? t('{photos} selected', { photos: tn(chosen.size, '{n} photo', '{n} photos') }) : t('Tap the photos you want to show.')),
       name, list, rest]);
   };
   const paintPast = () => {
@@ -66,8 +66,8 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
     const set = (change) => { state.album = memoriesId({ ...memoriesOf(state.album), ...change }); };
     fill(past, memory && [
       h('p', { role: 'status' }, daysText(memoryDays(data.photos, zone()))),
-      switchField({ label: 'Text ins Bild schreiben', hint: 'Zum Beispiel „Heute vor 3 Jahren“.', value: memory.line, onChange: (line) => set({ line }) }),
-      selectField({ label: 'Was kommt, wenn kein Foto passt?', value: memory.spare, options: [{ value: ALL, label: 'Alle Fotos' }, ...data.albums.filter((a) => a.id === memory.spare || photosOf(a.id, data).length).map((a) => ({ value: a.id, label: a.name }))], onChange: (spare) => set({ spare }) })]);
+      switchField({ label: t('Write text on the picture'), hint: t('For example “3 years ago today”.'), value: memory.line, onChange: (line) => set({ line }) }),
+      selectField({ label: t('What should show when no photo fits?'), value: memory.spare, options: [{ value: ALL, label: t('All photos') }, ...data.albums.filter((a) => a.id === memory.spare || photosOf(a.id, data).length).map((a) => ({ value: a.id, label: a.name }))], onChange: (spare) => set({ spare }) })]);
     orderBox.hidden = !!memory;
   };
   const paint = () => {
@@ -75,12 +75,12 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
     const all = photosOf(ALL, data);
     const albums = data.albums.map((a) => [a, photosOf(a.id, data, 'date')]).filter(([a, list]) => list.length || a.id === state.album);
     fill(tiles, all.length > 0 && [
-      tile(ALL, 'Alle Fotos', `${plural(all.length, 'Foto', 'Fotos')}, neue kommen dazu`, mosaic(all), !own && state.album === ALL),
-      albums.map(([a, list]) => tile(a.id, a.name, list.length ? plural(list.length, 'Foto', 'Fotos') : 'Noch leer', mosaic(list), !own && state.album === a.id)),
-      tile('erinnerungen', 'Erinnerungen', 'Vom selben Tag früherer Jahre', mosaic(all.filter(canRemember).length ? all.filter(canRemember) : all), !own && !!memory),
-      tile(null, 'Einzelne aussuchen', chosen.size ? `${chosen.size} ausgewählt` : 'Tippe an, was du magst', h('span', { class: 'kachel__fehlt' }, icon('images', { size: 32 })), own)]);
+      tile(ALL, t('All photos'), t('{photos}, new ones are added', { photos: tn(all.length, '{n} photo', '{n} photos') }), mosaic(all), !own && state.album === ALL),
+      albums.map(([a, list]) => tile(a.id, a.name, list.length ? tn(list.length, '{n} photo', '{n} photos') : t('Still empty'), mosaic(list), !own && state.album === a.id)),
+      tile('erinnerungen', t('Memories'), t('From the same day in earlier years'), mosaic(all.filter(canRemember).length ? all.filter(canRemember) : all), !own && !!memory),
+      tile(null, t('Pick individual ones'), chosen.size ? t('{n} selected', { n: chosen.size }) : t('Tap what you like'), h('span', { class: 'kachel__fehlt' }, icon('images', { size: 32 })), own)]);
     const count = own ? chosen.size : photosOf(state.album, data).length;
-    fill(single, !own && !memory && count === 1 && notice({ kind: 'info', text: 'Hier ist nur ein Foto dabei, darum wechselt nichts. Nimm weitere dazu.' }));
+    fill(single, !own && !memory && count === 1 && notice({ kind: 'info', text: t('There’s only one photo here, so nothing changes. Add more.') }));
     paintPast();
     paintOwn();
   };
@@ -93,10 +93,10 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
     if (!data) return;
     fill(says);
     if (own) {
-      if (uploading()) { complain('Deine Fotos werden noch übertragen. Warte einen Moment und tippe dann noch einmal.'); return; }
+      if (uploading()) { complain(t('Your photos are still uploading. Wait a moment, then tap again.')); return; }
       const names = data.photos.filter((p) => chosen.has(p.filename)).map((p) => p.filename);
-      if (!names.length) { complain('Such mindestens ein Foto aus.'); return; }
-      const album = await api.post('/api/albums', { name: freeName(name.value.trim() || 'Diashow', data.albums.map((a) => a.name)), photos: names });
+      if (!names.length) { complain(t('Choose at least one photo.')); return; }
+      const album = await api.post('/api/albums', { name: freeName(name.value.trim() || t('Slideshow'), data.albums.map((a) => a.name)), photos: names });
       data.albums.push(album);
       state.album = album.id;
       own = false;
@@ -104,14 +104,14 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
     }
     const memory = memoriesOf(state.album);
     const list = photosOf(memory ? ALL : state.album, data, 'date');
-    if (!list.length && !empty) { complain('Es ist noch kein Foto dabei. Lade Fotos hoch oder such welche aus.'); return; }
-    d.close({ ...state, first: list[0]?.filename, name: memory ? 'Erinnerungen' : state.album === ALL ? 'Alle Fotos' : data.albums.find((a) => a.id === state.album)?.name || 'Diashow', albums: data.albums, photos: data.photos });
+    if (!list.length && !empty) { complain(t('No photos yet. Upload some or pick a few.')); return; }
+    d.close({ ...state, first: list[0]?.filename, name: memory ? t('Memories') : state.album === ALL ? t('All photos') : data.albums.find((a) => a.id === state.album)?.name || t('Slideshow'), albums: data.albums, photos: data.photos });
   };
 
   const dialog = openDialog({
     title, wide: true, body,
-    mayClose: async () => !(own && chosen.size) || confirmDialog({ title: 'Auswahl verwerfen?', text: 'Hochgeladene Fotos bleiben auf dem Rahmen.', confirm: 'Auswahl verwerfen', cancel: 'Weiter aussuchen' }),
-    actions: (d) => [go = button({ label: label(), icon: 'check', kind: 'main', busy: 'Einen Moment', onClick: () => finish(d) })],
+    mayClose: async () => !(own && chosen.size) || confirmDialog({ title: t('Discard selection?'), text: t('Uploaded photos stay on the frame.'), confirm: t('Discard selection'), cancel: t('Keep choosing') }),
+    actions: (d) => [go = button({ label: label(), icon: 'check', kind: 'main', busy: t('One moment'), onClick: () => finish(d) })],
   });
   dialog.result.finally(() => life.abort());
   load(body, async (signal) => { const [photos, albums] = await Promise.all([allPhotos(signal), api.get('/api/albums', { signal })]); return { photos, albums }; }, {
@@ -122,16 +122,16 @@ export async function slideshowDialog({ title = 'Neue Diashow', submit = 'Diasho
       const memory = memoriesOf(state.album);
       if (memory && !known(memory.spare)) state.album = memoriesId({ ...memory, spare: ALL });
       else if (!memory && !known(state.album)) state.album = ALL;
-      const order = choiceField({ label: 'In welcher Reihenfolge?', hint: 'Bei „Gemischt“ kommt jedes neue Foto einmal zuerst.', options: ORDERS.map(([v, label]) => ({ value: v, label })), value: state.order, onChange: (v) => { state.order = v; } });
+      const order = choiceField({ label: t('In what order?'), hint: t('With “Shuffled”, each new photo comes up first once.'), options: ORDERS.map(([v, label]) => ({ value: v, label })), value: state.order, onChange: (v) => { state.order = v; } });
       fill(orderBox, order);
-      const picker = photoSource({ label: photosOf(ALL, data).length ? 'Neue Fotos hinzufügen' : 'Fotos hinzufügen', kind: 'plain', signal: life.signal, onFiles: (files) => { own = true; paint(); add(files, undefined, (file) => { chosen.add(file); }); } });
+      const picker = photoSource({ label: photosOf(ALL, data).length ? t('Add new photos') : t('Add photos'), kind: 'plain', signal: life.signal, onFiles: (files) => { own = true; paint(); add(files, undefined, (file) => { chosen.add(file); }); } });
       paint();
       showCost();
       return [
-        h('section', { class: 'diashow__teil' }, h('h3', null, 'Welche Fotos?'), tiles, single, past, uploadPanel({ signal: life.signal, onStored: () => reload().catch(() => {}) }), ownBox, picker),
-        timing && h('section', { class: 'diashow__teil' }, choiceField({ label: 'Wann kommt ein neues Foto?', options: periods.map(([n, label]) => ({ value: String(n), label })), value: String(state.every), onChange: (v) => { state.every = Number(v); showCost(); } }), cost),
+        h('section', { class: 'diashow__teil' }, h('h3', null, t('Which photos?')), tiles, single, past, uploadPanel({ signal: life.signal, onStored: () => reload().catch(() => {}) }), ownBox, picker),
+        timing && h('section', { class: 'diashow__teil' }, choiceField({ label: t('When should a new photo appear?'), options: periods.map(([n, label]) => ({ value: String(n), label })), value: String(state.every), onChange: (v) => { state.every = Number(v); showCost(); } }), cost),
         timing && orderBox,
-        uses && choiceField({ label: 'Wann soll sie laufen?', layout: 'liste', options: uses, value: state.use, onChange: (v) => { state.use = v; go.setLabel(label()); } }),
+        uses && choiceField({ label: t('When should it run?'), layout: 'liste', options: uses, value: state.use, onChange: (v) => { state.use = v; go.setLabel(label()); } }),
         says];
     },
   });

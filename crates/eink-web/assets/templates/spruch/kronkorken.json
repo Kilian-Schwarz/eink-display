@@ -53,5 +53,9 @@
   {"id":"shape-39","type":"shape","x":638,"y":354,"width":132,"height":132,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":66,"ry":66,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"shape-40","type":"shape","x":654,"y":370,"width":100,"height":100,"properties":{"fill":"transparent","stroke":"#FFFFFF","strokeWidth":3,"rx":50,"ry":50}},
   {"id":"satz","type":"text","x":516,"y":54,"width":262,"height":270,"properties":{"text":"Die Limo ist kalt und der Balkon gehört uns.","fontSize":50,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Was macht ihr heute noch?","askRows":4,"askMax":50}}
- ]
+ ],
+ "en": {"name": "Bottle Cap", "about": "Pop the top, the evening is yours", "elements": {
+   "gruss": {"ask":"Your greeting","text":"Day’s done!"},
+   "satz": {"text":"The lemonade is cold and the balcony is ours.","ask":"What are you doing tonight?"}
+ }}
 }

@@ -31,5 +31,11 @@
   {"id":"shape-15","type":"shape","x":705.1,"y":292.1,"width":4,"height":92,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":357},
   {"id":"shape-16","type":"shape","x":717.1,"y":291.5,"width":12,"height":92,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":357},
   {"id":"shape-17","type":"shape","x":737.1,"y":290.4,"width":6,"height":92,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":357}
- ]
+ ],
+ "en": {"name": "From ME to YOU", "about": "A luggage tag for your next visit", "elements": {
+   "reist": {"text":"Mia, with a light bag and a heavy cake","ask":"Who is traveling, and with what?"},
+   "text": {"text":"ME","fontSize":110},
+   "text-3": {"text":"YOU"},
+   "anlass": {"ask":"When does the trip start?","finishedText":"I’m here!"}
+ }}
 }

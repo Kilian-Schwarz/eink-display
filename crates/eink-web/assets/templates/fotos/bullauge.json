@@ -27,5 +27,9 @@
   {"id":"clock-3","type":"widget_clock","x":28,"y":282,"width":292,"height":56,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":42,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink"}},
   {"id":"shape-9","type":"shape","x":30,"y":354,"width":200,"height":4,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"ort","type":"widget_weather","x":28,"y":372,"width":292,"height":76,"properties":{"layout":"custom","customTemplate":"%temperature%°, %description%","whenEmpty":"text","emptyText":"Volle Kraft voraus","slot":"ort","fontSize":30,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Porthole", "about": "Your photo in a ship’s window, with day and weather", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "ort": {"emptyText":"Full speed ahead"}
+ }}
 }

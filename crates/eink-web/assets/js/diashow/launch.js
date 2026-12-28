@@ -7,14 +7,15 @@ import { button, notice, undoBar } from '../core/ui.js';
 import { albumShow, defaultShow, loadData, setDefault } from '../plan/store.js';
 import { slideshowDialog } from './dialog.js';
 import { everyText, freeName } from './rotation.js';
+import { t } from '../core/sprache.js';
 
 const USES = [
-  { value: 'always', label: 'Ab jetzt', text: 'Immer, wenn dein Plan nichts anderes vorsieht' },
-  { value: 'days', label: 'Nur an bestimmten Tagen', text: 'Die Tage suchst du gleich aus' },
+  { value: 'always', label: t('From now on'), text: t('Whenever your schedule has nothing else planned') },
+  { value: 'days', label: t('Only on certain days'), text: t('You pick the days next') },
 ];
 /** Aus Start und Fotos. say(meldung) zeigt das Ergebnis an Ort und Stelle. */
 export async function launchSlideshow({ album, say }) {
-  const made = await slideshowDialog({ submit: (use) => (use === 'days' ? 'Weiter zu den Tagen' : 'Diashow starten'), uses: USES, value: album ? { album } : {}, title: 'Neue Diashow' });
+  const made = await slideshowDialog({ submit: (use) => (use === 'days' ? t('Next: days') : t('Start slideshow')), uses: USES, value: album ? { album } : {}, title: t('New slideshow') });
   if (!made) return;
   const data = await loadData();
   const { show, playlist } = albumShow(data, made);
@@ -25,16 +26,16 @@ export async function launchSlideshow({ album, say }) {
   }
   const before = defaultShow(data);
   await setDefault(data, show, playlist);
-  say(notice({ kind: 'success', title: `Diashow „${made.name}“ läuft`, text: `${everyText(made.every)} ein neues Foto, immer wenn dein Plan nichts anderes vorsieht. Ändern kannst du sie im Plan unter „Sonst immer“.`, actions: button({ label: 'Zum Plan', small: true, href: '#plan' }) }));
-  if (before) undoBar({ text: 'Diashow läuft', undo: async () => { await setDefault(data, before); say(null); } });
+  say(notice({ kind: 'success', title: t('Slideshow “{name}” is running', { name: made.name }), text: t('{every} a new photo, whenever your schedule has nothing else planned. You can change it in the schedule under “The rest of the time”.', { every: everyText(made.every) }), actions: button({ label: t('Go to schedule'), small: true, href: '#plan' }) }));
+  if (before) undoBar({ text: t('Slideshow is running'), undo: async () => { await setDefault(data, before); say(null); } });
 }
 /** Aus den Seiten: eine eigene Seite, auf der das Foto wechselt. Datum, Wetter und Text lassen sich dazulegen. */
 export async function slideshowPage({ folder } = {}) {
-  const made = await slideshowDialog({ submit: 'Seite anlegen', title: 'Neue Diashow' });
+  const made = await slideshowDialog({ submit: t('Create page'), title: t('New slideshow') });
   if (!made) return;
   const element = { id: `el-${randomId()}`, type: 'image', x: 0, y: 0, width: 800, height: 480, rotation: 0, zIndex: 1, locked: false, visible: true, properties: { image: made.first || '', resizeMode: 'cover', source: { kind: 'album', album: made.album, everyMinutes: made.every, order: made.order } } };
   const { designs } = await api.get('/api/designs');
-  const name = made.name === 'Diashow' ? 'Diashow' : `Diashow ${made.name}`;
+  const name = made.name === 'Diashow' ? t('Slideshow') : t('Slideshow {name}', { name: made.name });
   const page = await api.post('/api/designs', { name: freeName(name, designs.map((d) => d.name)), canvas: { width: 800, height: 480, background: '#FFFFFF' }, elements: [element], folder });
   navigate(link('seiten', page.id));
 }

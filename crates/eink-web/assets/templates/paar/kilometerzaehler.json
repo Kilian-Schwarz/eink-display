@@ -39,5 +39,12 @@
   {"id":"text-3","type":"text","x":660,"y":300,"width":116,"height":48,"properties":{"text":"TAGE","fontSize":36,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink"}},
   {"id":"seit-6","type":"widget_timer","x":24,"y":392,"width":752,"height":40,"properties":{"label":"zusammen","target":{"kind":"since","date":"2024-01-26","unit":"full"},"layout":"days_only","milestones":true,"milestoneText":"","finishedText":"","slot":"seit","fontSize":34,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"stand","type":"text","x":24,"y":434,"width":752,"height":38,"properties":{"text":"Ölstand gut, Ziel offen","fontSize":28,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"stand","ask":"Was sagt der Bordcomputer?","askMax":44}}
- ]
+ ],
+ "en": {"name": "Our Odometer", "about": "Counts every day you’ve been on the road together", "elements": {
+   "text-2": {"text":"forever"},
+   "seit": {"ask":"Since when have you been on the road together?"},
+   "text-3": {"text":"DAYS"},
+   "seit-6": {"label":"together"},
+   "stand": {"text":"Oil’s good, destination open","ask":"What does the dashboard say?"}
+ }}
 }

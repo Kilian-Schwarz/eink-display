@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use eink_core::ports::{DevicePort, HotspotConfig, HotspotStatus, InstalledVersion, PortError, RestoreReport, SetupProgress, UpdateStatus};
-use eink_core::{Clock, Credentials, NetStatus, Store, UpdateChannel, UpdateInfo};
+use eink_core::{say, Clock, Credentials, NetStatus, Say, Store, UpdateChannel, UpdateInfo};
 use eink_device::update::{newer, valid_version, write_file, Config, Fetch, SignedUpdater, Step};
 #[cfg(not(feature = "updatetest"))]
 use eink_device::update::PUBLIC_KEY;
@@ -82,15 +82,15 @@ impl Https {
 }
 
 impl Fetch for Https {
-    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, String> {
+    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, Say> {
         #[cfg(feature = "updatetest")]
         let url = &testweg::url(url);
         let response = self.0.get(url).call().map_err(|e| {
-            log::warn!("Updateserver: {e}");
+            log::warn!("update server: {e}");
             if matches!(e, ureq::Error::StatusCode(404)) {
-                return "Für diesen Rahmen ist noch keine neue Version veröffentlicht.".to_string();
+                return say!(de: "Für diesen Rahmen ist noch keine neue Version veröffentlicht.", en: "No new version has been released for this frame yet.");
             }
-            "Der Updateserver ist gerade nicht erreichbar.".to_string()
+            say!(de: "Der Updateserver ist gerade nicht erreichbar.", en: "The update server can’t be reached right now.")
         })?;
         Ok(Box::new(response.into_body().into_reader()))
     }
@@ -102,7 +102,7 @@ impl Fetch for Https {
 #[cfg(feature = "updatetest")]
 mod testweg {
     #[cfg(any(feature = "betrieb", not(debug_assertions)))]
-    compile_error!("updatetest darf nie in eine Ausgabe für Rahmen.");
+    compile_error!("updatetest must never end up in a build for frames.");
 
     pub fn key() -> Option<[u8; 32]> {
         let hex = std::env::var("EINK_TEST_UPDATE_KEY").ok()?;
@@ -140,15 +140,15 @@ fn signed(root: &Path, channel: UpdateChannel, mut progress: Progress, restart: 
 /// `eink update`: suchen und einspielen, ohne Neustart. Den macht der Aufrufer.
 pub fn once(channel: UpdateChannel) -> Result<Option<String>, String> {
     let mut u = signed(&root(), channel, Box::new(|_| {}), Box::new(|| {}));
-    let Some(info) = u.check()? else { return Ok(None) };
-    u.install(&info)?;
+    let Some(info) = u.check().map_err(|e| e.en)? else { return Ok(None) };
+    u.install(&info).map_err(|e| e.en)?;
     Ok(Some(info.version))
 }
 
 #[derive(Default)]
 struct View {
     state: Option<&'static str>,
-    error: Option<String>,
+    error: Option<Say>,
     found: Option<UpdateInfo>,
 }
 
@@ -267,13 +267,13 @@ impl Updates {
     }
 
     /// Fragt den Server und merkt sich, seit wann es die Version gibt.
-    fn look(self: &Arc<Self>) -> Result<Option<UpdateInfo>, String> {
+    fn look(self: &Arc<Self>) -> Result<Option<UpdateInfo>, Say> {
         let found = self.updater().check()?;
         let path = self.root.join("seen");
         match &found {
             Some(f) => {
                 let seen = Seen::update(self.seen(), &f.version, self.clock.now().as_second());
-                write_file(&path, seen.line().as_bytes()).map_err(|e| e.to_string())?;
+                write_file(&path, seen.line().as_bytes()).map_err(|e| Say::from(e.to_string()))?;
             }
             None => drop(std::fs::remove_file(&path)),
         }
@@ -282,7 +282,7 @@ impl Updates {
     }
 
     pub fn check(self: &Arc<Self>) -> Result<UpdateStatus, PortError> {
-        let busy = || PortError::new(409, "busy", "Der Rahmen ist gerade mit einem Update beschäftigt.");
+        let busy = || PortError::new(409, "busy", say!(de: "Der Rahmen ist gerade mit einem Update beschäftigt.", en: "The frame is busy with an update right now."));
         let _job = self.job.try_lock().map_err(|_| busy())?;
         if self.enabled {
             if self.own.offline() {
@@ -296,8 +296,8 @@ impl Updates {
         Ok(self.status())
     }
 
-    fn apply(self: &Arc<Self>, info: &UpdateInfo) -> Result<(), String> {
-        log::info!("Update auf {}", info.version);
+    fn apply(self: &Arc<Self>, info: &UpdateInfo) -> Result<(), Say> {
+        log::info!("updating to {}", info.version);
         lock(&self.view).state = Some("downloading");
         let done = self.updater().install(info);
         let mut v = lock(&self.view);
@@ -311,12 +311,12 @@ impl Updates {
     /// Sofort, ohne die Wartezeit. Zurückgenommene Versionen bleiben gesperrt.
     pub fn install(self: &Arc<Self>) -> Result<(), PortError> {
         if !self.enabled || self.status().available.is_none() {
-            return Err(PortError::new(409, "no_update", "Es gibt keine neue Version."));
+            return Err(PortError::new(409, "no_update", say!(de: "Es gibt keine neue Version.", en: "There’s no new version.")));
         }
         if self.own.offline() {
             return Err(refused());
         }
-        drop(self.job.try_lock().map_err(|_| PortError::new(409, "busy", "Das Update läuft schon."))?);
+        drop(self.job.try_lock().map_err(|_| PortError::new(409, "busy", say!(de: "Das Update läuft schon.", en: "The update is already running.")))?);
         {
             let mut v = lock(&self.view);
             (v.state, v.error) = (Some("downloading"), None);
@@ -326,9 +326,9 @@ impl Updates {
             let _job = lock(&me.job);
             let known = lock(&me.view).found.clone();
             let info = known.map_or_else(|| me.look(), |i| Ok(Some(i)));
-            let done = info.and_then(|i| me.apply(&i.ok_or("Die neue Version wurde zurückgezogen.")?));
+            let done = info.and_then(|i| me.apply(&i.ok_or_else(|| say!(de: "Die neue Version wurde zurückgezogen.", en: "The new version has been withdrawn."))?));
             if let Err(e) = done {
-                log::error!("Update: {e}");
+                log::error!("update: {}", e.en);
                 let mut v = lock(&me.view);
                 (v.state, v.error) = (Some("failed"), Some(e));
             }
@@ -354,7 +354,7 @@ impl Updates {
             Ok(())
         });
         if let Err(e) = done {
-            log::warn!("nächtliches Update: {e}");
+            log::warn!("nightly update: {}", e.en);
         }
     }
 
@@ -403,7 +403,7 @@ pub struct WithUpdates {
 
 impl WithUpdates {
     fn updates(&self) -> Result<&Arc<Updates>, PortError> {
-        let text = "Dieser Rahmen kann sich nicht selbst aktualisieren.";
+        let text = say!(de: "Dieser Rahmen kann sich nicht selbst aktualisieren.", en: "This frame can’t update itself.");
         self.updates.as_ref().ok_or_else(|| PortError::new(409, "not_managed", text))
     }
 }

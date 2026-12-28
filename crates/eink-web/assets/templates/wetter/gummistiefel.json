@@ -35,5 +35,10 @@
   {"id":"titel","type":"text","x":28,"y":20,"width":370,"height":156,"properties":{"text":"Pfützen, wir kommen!","fontSize":62,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"titel","ask":"Überschrift","askMax":24,"onColor":{"color":"#FFFF00"}}},
   {"id":"plan","type":"text","x":30,"y":190,"width":344,"height":176,"properties":{"text":"Erst springen, dann Kakao und ein Film unter der Decke.","fontSize":40,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"plan","ask":"Was macht ihr heute?","askRows":4,"askMax":80,"onColor":{"color":"#FFFFFF"}}},
   {"id":"ort","type":"widget_weather","x":30,"y":392,"width":340,"height":60,"properties":{"layout":"custom","customTemplate":"%temperature%°, %description%","whenEmpty":"text","emptyText":"Gummistiefel an!","slot":"ort","fontSize":34,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":24,"fit":"shrink","onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Rain Boot Weather", "about": "What we do despite the rain, plus the weather", "elements": {
+   "titel": {"ask":"Heading","text":"Puddles, here we come!"},
+   "plan": {"text":"Jump first, then hot cocoa and a movie under the blanket.","ask":"What are you doing today?"},
+   "ort": {"emptyText":"Boots on!"}
+ }}
 }

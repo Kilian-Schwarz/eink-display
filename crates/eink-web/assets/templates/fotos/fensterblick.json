@@ -23,5 +23,11 @@
   {"id":"ort-2","type":"widget_weather","x":560,"y":246,"width":220,"height":84,"properties":{"layout":"custom","customTemplate":"%description%","whenEmpty":"text","emptyText":"Schau mal raus","slot":"ort","fontSize":34,"fontFamily":"Eink Rund","textAlign":"center","minFontSize":24,"fit":"shrink"}},
   {"id":"gruss","type":"text","x":50,"y":408,"width":460,"height":66,"properties":{"text":"Guten Morgen, Welt!","fontSize":46,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"gruss","askDay":"an","ask":"Was steht unter dem Fenster?","askMax":28}},
   {"id":"text","type":"text","x":610,"y":350,"width":130,"height":124,"properties":{"text":"☕","fontSize":100,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":100,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Window View", "about": "Your photo as the view, plus the weather outside", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "ort": {"emptyText":"Hello!"},
+   "ort-2": {"emptyText":"Take a look outside"},
+   "gruss": {"text":"Good morning, world!","ask":"What goes below the window?"}
+ }}
 }

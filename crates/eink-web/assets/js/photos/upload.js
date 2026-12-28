@@ -2,10 +2,11 @@
 import { api, errorText, isAborted, url, reach } from '../core/api.js';
 import { can } from '../core/basis.js';
 import { h, fill, icon, announce } from '../core/dom.js';
-import { plural, shorten } from '../core/format.js';
+import { shorten } from '../core/format.js';
 import { button, buttonRow, disclosure, notice, progress } from '../core/ui.js';
 import { thumb } from './common.js';
 import { prepare } from './prepare.js';
+import { t, tn } from '../core/sprache.js';
 
 const items = [];
 const events = new EventTarget();
@@ -23,7 +24,7 @@ export const uploading = () => items.some(open);
 export function add(files, album, stored) {
   if (!items.some(open) && !items.some((x) => x.state === 'fehler')) items.length = 0;
   for (const file of files) items.push({ file, album, onDone: stored, state: 'wartet', part: 0, warnings: [], name: file.name });
-  announce(`${plural(files.length, 'Foto', 'Fotos')} ausgewählt`);
+  announce(tn(files.length, '{n} photo selected', '{n} photos selected'));
   emit();
   run();
 }
@@ -38,7 +39,7 @@ function retry(list) {
 
 async function send(item) {
   item.state = 'aktiv';
-  item.step = 'Wird verkleinert';
+  item.step = t('Shrinking');
   emit();
   const { blob, name, takenAt } = await prepare(item.file);
   const form = new FormData();
@@ -47,7 +48,7 @@ async function send(item) {
   if (item.cancelled) return null;
   if (takenAt) form.append('taken_at', takenAt);
   if (item.album) form.append('album', item.album);
-  item.step = 'Wird übertragen';
+  item.step = t('Transferring');
   emit();
   control = new AbortController();
   return api.upload('/api/photos', form, { signal: control.signal, onProgress: (p) => { item.part = p; emit('part'); } });
@@ -73,9 +74,9 @@ async function run() {
       item.state = 'fehler';
       // prepare() wirft fertige Sätze, der Rahmen ApiError.
       item.error = error.kind ? errorText(error) : error.message;
-      if (error.kind === 'session') paused = 'Du bist nicht angemeldet.';
+      if (error.kind === 'session') paused = t('You’re not signed in.');
       misses = error.kind === 'offline' || error.kind === 'timeout' ? misses + 1 : 0;
-      if (misses >= 3) paused = reach.away ? 'Der Rahmen antwortet nicht. Prüfe dein Internet. Hilft das nicht, lade die Seite neu und wähle die Fotos noch einmal.' : 'Der Rahmen antwortet nicht. Prüfe Strom und WLAN.';
+      if (misses >= 3) paused = reach.away ? t('The frame isn’t responding. Check your internet connection. If that doesn’t help, reload the page and select the photos again.') : t('The frame isn’t responding. Check its power and Wi-Fi.');
     }
     emit();
   }
@@ -86,7 +87,7 @@ async function run() {
   emit('stored');
   if (!paused) {
     const failed = items.filter((x) => x.state === 'fehler').length;
-    announce(failed ? `Hochladen beendet, ${plural(failed, 'Foto', 'Fotos')} nicht geschafft` : 'Alle Fotos sind auf dem Rahmen');
+    announce(failed ? tn(failed, 'Upload finished, {n} photo didn’t make it', 'Upload finished, {n} photos didn’t make it') : t('All photos are on the frame'));
   }
 }
 function warn(event) { event.preventDefault(); event.returnValue = ''; }
@@ -102,14 +103,14 @@ function cancel() {
   emit();
 }
 
-const HINTS = { dark: 'Sehr dunkel. Du kannst es beim Bearbeiten aufhellen.', small: 'Sehr klein, es kann unscharf wirken.', duplicate: 'Dieses Foto war schon auf dem Rahmen.' };
+const HINTS = { dark: t('Very dark. You can brighten it when editing.'), small: t('Very small, it may look blurry.'), duplicate: t('This photo was already on the frame.') };
 
 function itemRow(item, bars) {
-  let text = { wartet: 'Wartet', fertig: 'Auf dem Rahmen gespeichert', fehler: item.error }[item.state];
+  let text = { wartet: t('Waiting'), fertig: t('Saved on the frame'), fehler: item.error }[item.state];
   let bar = null;
   if (item.state === 'aktiv') {
     text = item.step;
-    bar = h('progress', { max: 1, value: item.part, aria: { label: `${item.name} übertragen` } });
+    bar = h('progress', { max: 1, value: item.part, aria: { label: t('Transferring {name}', { name: item.name }) } });
     bars.push(bar);
   }
   const symbol = item.state === 'fehler' ? 'circle-alert' : item.state === 'fertig' ? 'circle-check' : 'image';
@@ -120,9 +121,9 @@ function itemRow(item, bars) {
       h('span', null, text),
       item.warnings.map((w) => h('span', { class: 'photos-zeile__hinweis' }, icon('triangle-alert', { size: 16 }), HINTS[w] || w)),
       bar),
-    item.state === 'fehler' && button({ label: 'Nochmal', small: true, icon: 'refresh-cw', onClick: () => retry([item]) }),
+    item.state === 'fehler' && button({ label: t('Again'), small: true, icon: 'refresh-cw', onClick: () => retry([item]) }),
     item.state === 'fertig' && item.warnings.includes('duplicate') && can('DELETE /api/media/images/{f}') && button({
-      label: 'Kopie entfernen', small: true, busy: 'Wird entfernt',
+      label: t('Remove copy'), small: true, busy: t('Removing'),
       onClick: async () => {
         await api.delete(url`/api/media/images/${item.stored}`);
         items.splice(items.indexOf(item), 1);
@@ -135,11 +136,11 @@ function itemRow(item, bars) {
 /** Anzeige der Warteschlange. onStored läuft, wenn neue Fotos auf dem Rahmen sind (gebündelt). */
 export function uploadPanel({ signal, onStored }) {
   const el = h('div', { class: 'photos-warteschlange', hidden: true });
-  const total = progress({ label: 'Fotos hochladen' });
+  const total = progress({ label: t('Uploading photos') });
   const head = h('div', { class: 'stapel' });
-  const notable = h('ul', { class: 'photos-liste', aria: { label: 'Gerade und mit Hinweis' } });
-  const allList = h('ul', { class: 'photos-liste', aria: { label: 'Alle Bilder dieser Runde' } });
-  const all = disclosure({ title: 'Jedes Bild einzeln ansehen', children: allList });
+  const notable = h('ul', { class: 'photos-liste', aria: { label: t('Current and flagged') } });
+  const allList = h('ul', { class: 'photos-liste', aria: { label: t('All pictures from this batch') } });
+  const all = disclosure({ title: t('View each picture'), children: allList });
   el.append(total, head, notable, all);
   let bars = [];
   const update = () => {
@@ -148,15 +149,15 @@ export function uploadPanel({ signal, onStored }) {
     const done = items.filter((x) => x.state === 'fertig').length;
     const failed = items.filter((x) => x.state === 'fehler');
     const busy = items.some(open);
-    total.set(done, items.length, busy && !paused ? 'Lass diese Seite offen und den Bildschirm an, bis alle Fotos oben sind.' : '');
+    total.set(done, items.length, busy && !paused ? t('Keep this page open and the screen on until all photos are up.') : '');
     fill(head,
-      paused && notice({ kind: 'warning', title: 'Hochladen angehalten', text: paused, actions: button({ label: 'Weiter hochladen', icon: 'play', onClick: () => retry(items.filter((x) => x.state === 'fehler')) }) }),
-      !busy && !failed.length && notice({ kind: 'success', text: done === 1 ? 'Das Foto ist auf dem Rahmen gespeichert.' : `Alle ${done} Fotos sind auf dem Rahmen gespeichert.` }),
-      !busy && failed.length > 0 && notice({ kind: 'error', text: `${plural(failed.length, 'Foto hat', 'Fotos haben')} nicht geklappt. ${done ? `${plural(done, 'Foto ist', 'Fotos sind')} gespeichert.` : ''}` }),
+      paused && notice({ kind: 'warning', title: t('Upload paused'), text: paused, actions: button({ label: t('Continue uploading'), icon: 'play', onClick: () => retry(items.filter((x) => x.state === 'fehler')) }) }),
+      !busy && !failed.length && notice({ kind: 'success', text: done === 1 ? t('The photo is saved on the frame.') : t('All {done} photos are saved on the frame.', { done }) }),
+      !busy && failed.length > 0 && notice({ kind: 'error', text: `${tn(failed.length, '{n} photo didn’t work.', '{n} photos didn’t work.')} ${done ? tn(done, '{n} photo is saved.', '{n} photos are saved.') : ''}` }),
       buttonRow(
-        !paused && failed.length > 1 && button({ label: `${failed.length} Fotos nochmal versuchen`, icon: 'refresh-cw', onClick: () => retry(failed) }),
-        busy && button({ label: 'Restliche abbrechen', kind: 'quiet', onClick: cancel }),
-        !busy && button({ label: 'Liste schließen', kind: 'quiet', onClick: () => { items.length = 0; emit(); } })));
+        !paused && failed.length > 1 && button({ label: t('Retry {length} photos', { length: failed.length }), icon: 'refresh-cw', onClick: () => retry(failed) }),
+        busy && button({ label: t('Cancel the rest'), kind: 'quiet', onClick: cancel }),
+        !busy && button({ label: t('Close list'), kind: 'quiet', onClick: () => { items.length = 0; emit(); } })));
     bars = [];
     fill(notable, items.filter((x) => x.state === 'aktiv' || x.state === 'fehler' || x.warnings.length).map((x) => itemRow(x, bars)));
     fill(allList, all.open ? items.map((x) => itemRow(x, bars)) : null);

@@ -7,23 +7,24 @@ import { frame } from '../core/status.js';
 import { load, openDialog, row, skeleton } from '../core/ui.js';
 import { hasCalendar } from './kalender.js';
 import { fullPages } from './data.js';
+import { t } from '../core/sprache.js';
 
 const KINDS = {
-  kalender: { type: 'widget_calendar', title: 'Kalender verbinden', text: 'Wo sollen deine Termine stehen?', has: hasCalendar, there: 'Zeigt schon einen Kalender, ansehen oder ändern', empty: 'Hier fehlt nur noch der Kalender', fresh: ['Neue Seite mit Terminen', 'Vorlage aussuchen, zum Beispiel Woche oder Familie', '#seiten/neu?suche=Termine'] },
-  muell: { type: 'widget_pickups', title: 'Müllabfuhr verbinden', text: 'Wo soll stehen, welche Tonne raus muss?', has: hasPickups, there: 'Zeigt schon die Abfuhr, ansehen oder ändern', empty: 'Hier fehlt nur noch der Müllkalender', fresh: ['Neue Seite „Müllabfuhr“', 'Die nächsten Termine auf einer eigenen Seite', '#seiten/neu/muellabfuhr'] },
+  kalender: { type: 'widget_calendar', title: t('Connect calendar'), text: t('Where should your events appear?'), has: hasCalendar, there: t('Already shows a calendar, view or change it'), empty: t('Only the calendar is missing here'), fresh: [t('New page with events'), t('Choose a template, for example Week or Family'), `#seiten/neu?suche=${encodeURIComponent(t('Events|search word'))}`] },
+  muell: { type: 'widget_pickups', title: t('Connect trash collection'), text: t('Where should it say which bin goes out?'), has: hasPickups, there: t('Already shows collections, view or change it'), empty: t('Only the trash calendar is missing here'), fresh: [t('New “Trash collection” page'), t('The next collections on a page of their own'), '#seiten/neu/muellabfuhr'] },
 };
 
 /** Wege zum Ziel, der kürzeste zuerst: [{ title, text, icon, href }]. pages: ganze Seiten, shownId: Seite auf dem Rahmen. */
 export function ways(kind, pages, shownId) {
   const k = KINDS[kind];
   const fields = (page) => (page.elements || []).filter((e) => e.type === k.type && e.visible !== false);
-  const name = (page) => `„${shorten(page.name, 40)}“`;
+  const name = (page) => t('“{name}”', { name: shorten(page.name, 40) });
   const found = pages.filter((p) => fields(p).length);
   const open = found.filter((p) => fields(p).some((e) => !k.has(e.properties)));
   const here = pages.find((p) => p.id === shownId) || pages.find((p) => p.active);
   return [
-    ...[...open, ...found.filter((p) => !open.includes(p))].map((p) => ({ title: `Seite ${name(p)}`, text: open.includes(p) ? k.empty : k.there, icon: 'layout-dashboard', href: link('seiten', p.id) })),
-    here && !found.includes(here) && { title: `Auf ${name(here)} ergänzen`, text: here.id === shownId ? 'Diese Seite hängt gerade im Rahmen' : 'Das ist deine Standardseite', icon: 'plus', href: link('seiten', here.id, 'gestalten', { dazu: k.type }) },
+    ...[...open, ...found.filter((p) => !open.includes(p))].map((p) => ({ title: t('Page {name}', { name: name(p) }), text: open.includes(p) ? k.empty : k.there, icon: 'layout-dashboard', href: link('seiten', p.id) })),
+    here && !found.includes(here) && { title: t('Add to {name}', { name: name(here) }), text: here.id === shownId ? t('This page is on the frame right now') : t('This is your default page'), icon: 'plus', href: link('seiten', here.id, 'gestalten', { dazu: k.type }) },
     { title: k.fresh[0], text: k.fresh[1], icon: 'layout-dashboard', href: k.fresh[2] },
   ].filter(Boolean);
 }

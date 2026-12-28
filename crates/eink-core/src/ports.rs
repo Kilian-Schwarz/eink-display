@@ -12,30 +12,32 @@ use crate::pickups::Pickup;
 use crate::frame::{FrameHash, PanelMode, Rect};
 use crate::record::PanelFound;
 use crate::settings::UpdateChannel;
+use crate::text::{say, Say};
 use crate::net::{ConnectError, Credentials, NetMode, NetStatus, Wifi};
 
-/// Fehler eines Anschlusses; `message` ist deutsch und für Laien, `status` der
+/// Fehler eines Anschlusses; `message` ist für Laien, `status` der
 /// passende HTTP-Status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PortError {
     pub status: u16,
     pub code: &'static str,
-    pub message: String,
+    pub message: Say,
 }
 
 impl PortError {
-    pub fn new(status: u16, code: &'static str, message: impl Into<String>) -> Self {
+    pub fn new(status: u16, code: &'static str, message: impl Into<Say>) -> Self {
         PortError { status, code, message: message.into() }
     }
 
     pub fn unavailable() -> Self {
-        Self::new(503, "unavailable", "Das kann der Rahmen gerade nicht.")
+        Self::new(503, "unavailable", say!(de: "Das kann der Rahmen gerade nicht.", en: "The frame can’t do that right now."))
     }
 }
 
+/// For the log, which is English.
 impl std::fmt::Display for PortError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
+        f.write_str(&self.message.en)
     }
 }
 
@@ -59,7 +61,7 @@ pub struct UpdateStatus {
     /// `idle`, `downloading`, `verifying`, `installing`, `restarting`, `failed`.
     pub state: String,
     /// Warum es zuletzt nicht ging.
-    pub error: Option<String>,
+    pub error: Option<Say>,
     /// Ob diese Fassung überhaupt Updates prüfen kann (Schlüssel eingebaut).
     pub enabled: bool,
     pub auto: bool,
@@ -424,7 +426,7 @@ mod fake {
         fn restore(&self, tar: &mut dyn Read) -> Result<RestoreReport, PortError> {
             let mut all = Vec::new();
             tar.read_to_end(&mut all)
-                .map_err(|_| PortError::new(400, "invalid", "Die Sicherung ist unvollständig."))?;
+                .map_err(|_| PortError::new(400, "invalid", say!(de: "Die Sicherung ist unvollständig.", en: "The backup is incomplete.")))?;
             *lock(&self.restored) = all;
             Ok(RestoreReport { designs: 4, photos: 37, plan: true })
         }
@@ -435,7 +437,7 @@ mod fake {
 
     impl Default for FakeDisplay {
         fn default() -> Self {
-            FakeDisplay(Mutex::new(PanelFound::Choose { reason: "unerkannt".into() }))
+            FakeDisplay(Mutex::new(PanelFound::Choose { reason: say!(de: "unerkannt", en: "not recognised") }))
         }
     }
 
@@ -451,11 +453,11 @@ mod fake {
             lock(&self.0).clone()
         }
         fn detect(&self) -> Result<PanelFound, PortError> {
-            self.set(PanelFound::Choose { reason: "unerkannt".into() })
+            self.set(PanelFound::Choose { reason: say!(de: "unerkannt", en: "not recognised") })
         }
         fn choose(&self, display_type: &str) -> Result<PanelFound, PortError> {
             if !display_type.starts_with("waveshare_") {
-                return Err(PortError::new(400, "invalid", "Dieses Display kennt der Rahmen nicht."));
+                return Err(PortError::new(400, "invalid", say!(de: "Dieses Display kennt der Rahmen nicht.", en: "The frame doesn’t know this display.")));
             }
             self.set(PanelFound::Confirm { suggested: display_type.into() })
         }
@@ -470,7 +472,7 @@ mod fake {
                     checked: jiff::Timestamp::UNIX_EPOCH,
                 })),
                 PanelFound::Confirm { .. } => self.detect(),
-                _ => Err(PortError::new(409, "not_chosen", "Zeige zuerst ein Testbild.")),
+                _ => Err(PortError::new(409, "not_chosen", say!(de: "Zeige zuerst ein Testbild.", en: "Show a test picture first."))),
             }
         }
     }
@@ -500,7 +502,7 @@ mod fake {
             let day = jiff::civil::date(2027, 1, 4);
             match file.starts_with(b"BEGIN:VCALENDAR") {
                 true => Ok(vec![Pickup { day, title: "Restmüll".into() }]),
-                false => Err(PortError::new(400, "no_calendar", "Das ist keine Kalenderdatei.")),
+                false => Err(PortError::new(400, "no_calendar", say!(de: "Das ist keine Kalenderdatei.", en: "This is not a calendar file."))),
             }
         }
         fn widget_content(&self, kind: &str, _: &Props) -> Option<String> {

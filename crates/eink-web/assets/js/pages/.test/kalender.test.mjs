@@ -1,3 +1,4 @@
+import '../../../../dev/sprache/deutsch.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MOST, addCalendar, calendarList, calendarProps, hasCalendar, renameCalendar, sameCalendar, suggestMark } from '../kalender.js';

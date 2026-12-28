@@ -82,17 +82,19 @@ fn overlap(a: Rect, b: Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-const ODD: &str = "Die Ziffern dieser Uhr lassen sich nicht einzeln wechseln, zum Beispiel weil sie schräg steht. Sekunden gehen nur bei einer geraden Uhr.";
+fn odd() -> eink_core::Say {
+    eink_core::say!(de: "Die Ziffern dieser Uhr lassen sich nicht einzeln wechseln, zum Beispiel weil sie schräg steht. Sekunden gehen nur bei einer geraden Uhr.", en: "The digits of this clock can’t change one by one, for example because it’s tilted. Seconds only work with a straight clock.")
+}
 
 /// Ob die Uhr dieser Seite Sekunden zeigen kann. Der Fehler ist für Menschen.
-pub fn check(zero: &Rendered) -> Result<(), &'static str> {
+pub fn check(zero: &Rendered) -> Result<(), eink_core::Say> {
     let cells = &zero.cells;
     if cells.is_empty() {
-        return Err(ODD);
+        return Err(odd());
     }
     let apart = cells.iter().enumerate().all(|(i, a)| cells[..i].iter().all(|b| !overlap(a.rect, b.rect)));
     if !apart || cells.iter().any(|c| c.rect.w == 0 || c.rect.h == 0) {
-        return Err(ODD);
+        return Err(odd());
     }
     Ok(())
 }
@@ -113,7 +115,7 @@ fn clocks_only(page: &Page) -> Option<Page> {
 impl Atlas {
     /// `zero` ist `page` mit lauter Nullen, `draw` zeichnet eine Seite mit
     /// einer anderen Ziffer. Der Fehler ist für Menschen.
-    pub fn of(page: &Page, zero: Rendered, draw: impl Fn(&Page, u8) -> Rendered) -> Result<Atlas, &'static str> {
+    pub fn of(page: &Page, zero: Rendered, draw: impl Fn(&Page, u8) -> Rendered) -> Result<Atlas, eink_core::Say> {
         check(&zero)?;
         if let Some(bare) = clocks_only(page) {
             let alone = draw(&bare, 0);
@@ -126,7 +128,7 @@ impl Atlas {
         Atlas::new(zero, |d| draw(page, d))
     }
 
-    fn new(zero: Rendered, mut draw: impl FnMut(u8) -> Rendered) -> Result<Atlas, &'static str> {
+    fn new(zero: Rendered, mut draw: impl FnMut(u8) -> Rendered) -> Result<Atlas, eink_core::Say> {
         let cells = zero.cells;
         let base = zero.frame;
         debug_assert_eq!(base.mode, PanelMode::Mono);
@@ -135,7 +137,7 @@ impl Atlas {
         for d in 1..10 {
             let r = draw(d);
             if r.cells != atlas.cells || !atlas.same_around(&r.frame) {
-                return Err(ODD);
+                return Err(odd());
             }
             for (g, c) in glyphs.iter_mut().zip(&atlas.cells) {
                 g.push(cut(&r.frame, c));

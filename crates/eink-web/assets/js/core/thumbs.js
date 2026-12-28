@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { at, key } from './basis.js';
 import { h, icon } from './dom.js';
 import { frame } from './status.js';
+import { t } from './sprache.js';
 
 const known = new Map(); // Seite -> { v, fresh }
 const open = new Set(); // Bilder, die gerade zu sehen sind
@@ -96,8 +97,8 @@ export function pageImage(page, { alt = '', signal } = {}) {
 }
 
 const TEMPLATES = new URL('../../templates/', import.meta.url).pathname;
-/** Fertiges Beispielbild einer Vorlage; t ist ihr Eintrag aus index.json. */
-export const templateImage = (t) => `${TEMPLATES}${t.dir ? `${t.dir}/` : ''}${t.id}${frame.status?.panel.mode === 'color6' ? '-farbe' : ''}.webp`;
+/** Fertiges Beispielbild einer Vorlage; tpl ist ihr Eintrag aus dem Verzeichnis und nennt seine Sprache, wenn es nicht Deutsch ist. */
+export const templateImage = (tpl) => `${TEMPLATES}${tpl.dir ? `${tpl.dir}/` : ''}${tpl.id}${tpl.lang ? `.${tpl.lang}` : ''}${frame.status?.panel.mode === 'color6' ? '-farbe' : ''}.webp`;
 
 /**
  * Nirgends ein kaputtes Bild: Jedes <img> der Oberfläche, das nicht lädt, wird nach einer Sekunde noch einmal versucht
@@ -114,7 +115,7 @@ export function guardImages() {
       setTimeout(() => { if (img.isConnected && img.src === src) { img.removeAttribute('src'); img.src = src; } }, 1000);
       return;
     }
-    img.replaceWith(h('span', { class: `${img.className} bild-fehlt`.trim(), role: 'img', aria: { label: img.alt || 'Bild lässt sich nicht laden' } }, icon('image')));
+    img.replaceWith(h('span', { class: `${img.className} bild-fehlt`.trim(), role: 'img', aria: { label: img.alt || t('Picture cannot be loaded') } }, icon('image')));
   }, true);
   addEventListener('load', (event) => { if (event.target.dataset?.nochmal) event.target.dataset.nochmal = 'da'; }, true);
 }

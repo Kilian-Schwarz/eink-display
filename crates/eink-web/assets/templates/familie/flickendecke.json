@@ -52,5 +52,9 @@
   {"id":"shape-39","type":"shape","x":200,"y":232,"width":400,"height":166,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0}},
   {"id":"satz","type":"text","x":222,"y":244,"width":356,"height":142,"properties":{"text":"Frühstück gibt es, wenn der Letzte wach ist.","fontSize":42,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was gilt heute?","askRows":3,"askMax":60}},
   {"id":"shape-40","type":"shape","x":0,"y":206,"width":800,"height":28,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0}}
- ]
+ ],
+ "en": {"name": "No Alarm Today", "about": "Pillows, a patchwork quilt and an unhurried Sunday", "elements": {
+   "gruss": {"ask":"Your greeting","text":"No alarm today"},
+   "satz": {"text":"Breakfast is when the last one wakes up.","ask":"What’s the rule today?"}
+ }}
 }

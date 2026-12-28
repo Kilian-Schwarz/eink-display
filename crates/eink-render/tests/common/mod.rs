@@ -257,6 +257,7 @@ pub fn page(elements: Vec<Element>) -> Page {
 }
 
 pub struct Scene {
+    pub lang: Lang,
     pub at: Zoned,
     pub clock_ok: bool,
     pub quiet: bool,
@@ -268,6 +269,7 @@ pub struct Scene {
 impl Scene {
     pub fn new(mode: PanelMode) -> Self {
         Scene {
+            lang: std::env::var("EINK_LANG").ok().and_then(|l| Lang::parse(&l)).unwrap_or_default(),
             at: zoned(NOW),
             clock_ok: true,
             quiet: false,
@@ -284,6 +286,7 @@ impl Scene {
     pub fn render_with(&self, page: &Page, media: &dyn MediaView) -> Rendered {
         eink_render::render(&RenderInput {
             page,
+            lang: self.lang,
             at: &self.at,
             clock_ok: self.clock_ok,
             quiet: self.quiet,

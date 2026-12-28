@@ -2,7 +2,7 @@
 import { api, errorText, isAborted, query, url } from '../core/api.js';
 import { can } from '../core/basis.js';
 import { h, fill, announce } from '../core/dom.js';
-import { date, plural } from '../core/format.js';
+import { date } from '../core/format.js';
 import { tileGrid } from '../core/tiles.js';
 import { autoLoad, button, buttonRow, emptyState, load, menu, notice, skeleton, undoBar } from '../core/ui.js';
 import { chooseAlbum, createAlbum, deleteAlbum, pickPhotos, renameAlbum } from './albums.js';
@@ -11,6 +11,7 @@ import { launchSlideshow } from '../diashow/launch.js';
 import { photoSource } from './source.js';
 import { add, uploadPanel } from './upload.js';
 import { bundledOffer } from './bundled.js';
+import { t, tn } from '../core/sprache.js';
 
 const STEP = 60;
 
@@ -42,22 +43,22 @@ export async function listView(root, ctx, albumId) {
   };
 
   const picker = !onlyHidden && can('POST /api/photos') && photoSource({
-    label: albumId ? 'Fotos in dieses Album laden' : 'Fotos hinzufügen', signal: ctx.signal,
-    hint: albumId ? 'Neue Fotos kommen gleich in dieses Album.' : 'Du kannst viele Fotos auf einmal auswählen.', onFiles: (files) => add(files, albumId),
+    label: albumId ? t('Upload photos to this album') : t('Add photos'), signal: ctx.signal,
+    hint: albumId ? t('New photos go straight into this album.') : t('You can select many photos at once.'), onFiles: (files) => add(files, albumId),
   });
   if (picker && ctx.route.path[0] === 'hinzufuegen') picker.classList.add('photos-bereit');
   const problemLine = h('div');
-  const chips = h('nav', { class: 'photos-alben', aria: { label: 'Alben' } });
+  const chips = h('nav', { class: 'photos-alben', aria: { label: t('Albums') } });
   const albumBar = h('div', { class: 'stapel' });
   const gridHost = h('div', { class: 'stapel' });
   const content = h('div', { class: 'stapel' });
   const offerHost = h('div');
   const grid = tileGrid({
-    label: 'Fotos',
+    label: t('Photos'),
     tile: (p) => ({
       id: p.filename, title: titleOf(p), src: thumb(p.filename, p.rotate), alt: '', muted: p.hidden && !onlyHidden,
       meta: p.taken_at ? date(p.taken_at) : null,
-      badges: p.hidden && !onlyHidden ? [{ label: 'Ausgeblendet', icon: 'eye-off' }] : [],
+      badges: p.hidden && !onlyHidden ? [{ label: t('Hidden'), icon: 'eye-off' }] : [],
     }),
     href: (p) => ctx.link('fotos', 'bild', p.filename, ...(albumId ? [{ album: albumId }] : [])),
     actions: can('POST /api/photos/bulk') ? (ids) => selectionActions(ids) : undefined,
@@ -68,13 +69,13 @@ export async function listView(root, ctx, albumId) {
       apply(await fetchAll(ctx.signal));
       fill(problemLine);
     } catch (error) {
-      if (!isAborted(error)) fill(problemLine, notice({ kind: 'error', text: errorText(error), actions: button({ label: 'Erneut versuchen', onClick: refresh }) }));
+      if (!isAborted(error)) fill(problemLine, notice({ kind: 'error', text: errorText(error), actions: button({ label: t('Try again'), onClick: refresh }) }));
     }
   }
 
   async function bulk(names, action, extra) {
     const answer = await api.post('/api/photos/bulk', { names, action, ...extra });
-    if (answer.failed.length) fill(problemLine, notice({ kind: 'error', text: `${plural(answer.failed.length, 'Foto', 'Fotos')} konnten nicht geändert werden. ${answer.failed[0].message}`, onClose: () => {} }));
+    if (answer.failed.length) fill(problemLine, notice({ kind: 'error', text: tn(answer.failed.length, '{n} photo couldn’t be changed. {message}', '{n} photos couldn’t be changed. {message}', { message: answer.failed[0].message }), onClose: () => {} }));
     grid.clearSelection();
     await refresh();
     return answer.ok;
@@ -83,26 +84,25 @@ export async function listView(root, ctx, albumId) {
   function selectionActions(ids) {
     const chosen = photos.filter((p) => ids.includes(p.filename));
     const step = (label, icon, action, done, back, extra, kind) => button({
-      label, icon, kind, small: true, busy: 'Einen Moment',
+      label, icon, kind, small: true, busy: t('One moment'),
       onClick: async () => {
         const ok = await bulk(ids, action, extra);
         if (ok.length) undoBar({ text: done(ok.length), undo: async () => { await back(ok); await refresh(); } });
       },
     });
-    const many = (n) => plural(n, 'Foto', 'Fotos');
     return [
-      chosen.some((p) => !p.hidden) && step('Ausblenden', 'eye-off', 'hide', (n) => `${many(n)} ausgeblendet`, (ok) => api.post('/api/photos/bulk', { names: ok, action: 'show' })),
-      chosen.some((p) => p.hidden) && step('Einblenden', 'eye', 'show', (n) => `${many(n)} wieder eingeblendet`, (ok) => api.post('/api/photos/bulk', { names: ok, action: 'hide' })),
-      button({ label: 'Ins Album', icon: 'folder-plus', small: true, onClick: async () => {
+      chosen.some((p) => !p.hidden) && step(t('Hide|plan'), 'eye-off', 'hide', (n) => tn(n, '{n} photo hidden', '{n} photos hidden'), (ok) => api.post('/api/photos/bulk', { names: ok, action: 'show' })),
+      chosen.some((p) => p.hidden) && step(t('Unhide'), 'eye', 'show', (n) => tn(n, '{n} photo shown again', '{n} photos shown again'), (ok) => api.post('/api/photos/bulk', { names: ok, action: 'hide' })),
+      button({ label: t('To album'), icon: 'folder-plus', small: true, onClick: async () => {
         const result = await chooseAlbum(albums, ids);
         if (!result) return;
         grid.clearSelection();
         await refresh();
-        announce(`In das Album ${result.album.name} gelegt`);
-        undoBar({ text: `Im Album „${result.album.name}“`, undo: result.added.length ? async () => { await api.post('/api/photos/bulk', { names: result.added, action: 'remove_album', album: result.album.id }); await refresh(); } : undefined });
+        announce(t('Added to the album {name}', { name: result.album.name }));
+        undoBar({ text: t('In the album “{name}”', { name: result.album.name }), undo: result.added.length ? async () => { await api.post('/api/photos/bulk', { names: result.added, action: 'remove_album', album: result.album.id }); await refresh(); } : undefined });
       } }),
-      albumId && step('Aus Album nehmen', 'minus', 'remove_album', (n) => `${many(n)} aus dem Album genommen`, (ok) => api.post('/api/photos/bulk', { names: ok, action: 'add_album', album: albumId }), { album: albumId }),
-      step('In den Papierkorb', 'trash-2', 'trash', (n) => `${many(n)} in den Papierkorb gelegt`, async (ok) => { for (const name of ok) await api.post(url`/api/trash/${name}/restore`); }, undefined, 'danger'),
+      albumId && step(t('Remove from album'), 'minus', 'remove_album', (n) => tn(n, '{n} photo removed from the album', '{n} photos removed from the album'), (ok) => api.post('/api/photos/bulk', { names: ok, action: 'add_album', album: albumId }), { album: albumId }),
+      step(t('Move to trash'), 'trash-2', 'trash', (n) => tn(n, '{n} photo moved to trash', '{n} photos moved to trash'), async (ok) => { for (const name of ok) await api.post(url`/api/trash/${name}/restore`); }, undefined, 'danger'),
     ].filter(Boolean);
   }
 
@@ -117,7 +117,7 @@ export async function listView(root, ctx, albumId) {
     fill(offerHost, bundledOffer({ albumId, onlyHidden, missing, allowed: can('POST /api/photos/bundled'), add: async () => {
       try {
         const { added } = await api.post('/api/photos/bundled');
-        announce(`${plural(added, 'Bild', 'Bilder')} hinzugefügt`);
+        announce(tn(added, '{n} picture added', '{n} pictures added'));
         await refresh();
       } catch (error) {
         fill(problemLine, notice({ kind: 'error', text: errorText(error), onClose: () => {} }));
@@ -125,39 +125,39 @@ export async function listView(root, ctx, albumId) {
       }
     } }));
     album = albums.find((a) => a.id === albumId) || null;
-    if (albumId) ctx.setHeader({ title: onlyHidden ? `${album?.name || 'Album'}: ausgeblendet` : album?.name || 'Album', back: onlyHidden ? { label: album?.name || 'Album', href: ctx.link('fotos', 'album', albumId) } : { label: 'Alle Fotos', href: '#fotos' } });
+    if (albumId) ctx.setHeader({ title: onlyHidden ? t('{name}: hidden', { name: album?.name || t('Album') }) : album?.name || t('Album'), back: onlyHidden ? { label: album?.name || t('Album'), href: ctx.link('fotos', 'album', albumId) } : { label: t('All photos'), href: '#fotos' } });
     fill(chips,
-      chip('Alle Fotos', '#fotos', !albumId && !onlyHidden),
+      chip(t('All photos'), '#fotos', !albumId && !onlyHidden),
       albums.map((a) => chip(`${a.name} (${a.photos.length})`, ctx.link('fotos', 'album', a.id), a.id === albumId, 'folder')),
-      can('POST /api/albums') && button({ label: 'Neues Album', icon: 'folder-plus', small: true, kind: 'quiet', onClick: async () => { const made = await createAlbum(); if (made) ctx.navigate(ctx.link('fotos', 'album', made.id)); } }),
-      chip(!albumId && away ? `Ausgeblendet (${away})` : 'Ausgeblendet', '#fotos?nur=ausgeblendet', onlyHidden && !albumId, 'eye-off'),
-      can('POST /api/trash/{f}/restore') && chip('Papierkorb', '#fotos/papierkorb', false, 'trash-2'));
+      can('POST /api/albums') && button({ label: t('New album'), icon: 'folder-plus', small: true, kind: 'quiet', onClick: async () => { const made = await createAlbum(); if (made) ctx.navigate(ctx.link('fotos', 'album', made.id)); } }),
+      chip(!albumId && away ? t('Hidden ({away})', { away }) : t('Hidden'), '#fotos?nur=ausgeblendet', onlyHidden && !albumId, 'eye-off'),
+      can('POST /api/trash/{f}/restore') && chip(t('Trash'), '#fotos/papierkorb', false, 'trash-2'));
     // Ohne „activate“ ließe sich die vorige Standardseite nicht zurückholen.
-    const slides = photos.length > 0 && !onlyHidden && can('POST /api/designs/{id}/activate') && button({ label: album ? 'Als Diashow zeigen' : 'Neue Diashow', icon: 'images', onClick: () => launchSlideshow({ album: album?.id, say: (node) => { fill(problemLine, node); if (node) problemLine.scrollIntoView({ block: 'nearest' }); } }) });
+    const slides = photos.length > 0 && !onlyHidden && can('POST /api/designs/{id}/activate') && button({ label: album ? t('Show as slideshow') : t('New slideshow'), icon: 'images', onClick: () => launchSlideshow({ album: album?.id, say: (node) => { fill(problemLine, node); if (node) problemLine.scrollIntoView({ block: 'nearest' }); } }) });
     fill(albumBar, !album && slides && buttonRow(slides), album && [
-      album.photos.length > 0 && can('POST /api/show_now') && showControl({ override: () => ({ show: { type: 'album', id: album.id }, until: null }), signal: ctx.signal, label: 'Album jetzt anzeigen', kind: 'plain' }),
+      album.photos.length > 0 && can('POST /api/show_now') && showControl({ override: () => ({ show: { type: 'album', id: album.id }, until: null }), signal: ctx.signal, label: t('Show album now'), kind: 'plain' }),
       buttonRow(
         slides,
-        can('POST /api/photos/bulk') && button({ label: 'Vorhandene Fotos wählen', icon: 'images', onClick: async () => { if (await pickPhotos(album, ctx.signal)) await refresh(); } }),
-        can('PATCH /api/albums/{id}') && menu({ label: 'Album ändern', items: [
-          { label: 'Umbenennen', icon: 'pencil', onSelect: async () => { if (await renameAlbum(album)) await refresh(); } },
-          can('DELETE /api/albums/{id}') && { label: 'Album löschen', icon: 'trash-2', danger: true, onSelect: async () => { if (await deleteAlbum(album)) ctx.navigate('#fotos'); } },
+        can('POST /api/photos/bulk') && button({ label: t('Choose existing photos'), icon: 'images', onClick: async () => { if (await pickPhotos(album, ctx.signal)) await refresh(); } }),
+        can('PATCH /api/albums/{id}') && menu({ label: t('Change album'), items: [
+          { label: t('Rename'), icon: 'pencil', onSelect: async () => { if (await renameAlbum(album)) await refresh(); } },
+          can('DELETE /api/albums/{id}') && { label: t('Delete album'), icon: 'trash-2', danger: true, onSelect: async () => { if (await deleteAlbum(album)) ctx.navigate('#fotos'); } },
         ].filter(Boolean) })),
     ]);
     grid.update(photos);
-    const seeHidden = away > 0 && !onlyHidden && button({ label: 'Ausgeblendete ansehen', icon: 'eye-off', small: true, kind: 'quiet', href: albumId ? ctx.link('fotos', 'album', albumId, { nur: 'ausgeblendet' }) : '#fotos?nur=ausgeblendet' });
+    const seeHidden = away > 0 && !onlyHidden && button({ label: t('View hidden photos'), icon: 'eye-off', small: true, kind: 'quiet', href: albumId ? ctx.link('fotos', 'album', albumId, { nur: 'ausgeblendet' }) : '#fotos?nur=ausgeblendet' });
     if (!photos.length) {
-      const text = onlyHidden ? ['eye', 'Nichts ausgeblendet', 'Ausgeblendete Fotos zeigt der Rahmen nicht. Sie bleiben gespeichert.']
-        : seeHidden ? ['eye-off', albumId ? 'Hier ist alles ausgeblendet' : 'Alle Fotos sind ausgeblendet', `${plural(away, 'Foto ist', 'Fotos sind')} ausgeblendet. Der Rahmen zeigt sie nicht von selbst.`]
-        : !picker ? ['images', albumId ? 'Dieses Album ist noch leer' : 'Noch keine Fotos', 'Sobald jemand Fotos schickt, siehst du sie hier.']
-        : albumId ? ['folder', 'Dieses Album ist noch leer', 'Lade neue Fotos hinein oder wähle vorhandene aus.']
-          : ['images', 'Noch keine Fotos', 'Füge oben welche hinzu. Danach zeigt der Rahmen deine Bilder.'];
+      const text = onlyHidden ? ['eye', t('Nothing hidden'), t('The frame doesn’t show hidden photos. They stay saved.')]
+        : seeHidden ? ['eye-off', albumId ? t('Everything here is hidden') : t('All photos are hidden'), tn(away, '{n} photo is hidden. The frame doesn’t show it on its own.', '{n} photos are hidden. The frame doesn’t show them on its own.')]
+        : !picker ? ['images', albumId ? t('This album is still empty') : t('No photos yet'), t('As soon as someone sends photos, you’ll see them here.')]
+        : albumId ? ['folder', t('This album is still empty'), t('Upload new photos into it or choose existing ones.')]
+          : ['images', t('No photos yet'), t('Add some above. Then the frame shows your pictures.')];
       fill(gridHost, emptyState({ icon: text[0], title: text[1], text: text[2], action: seeHidden || undefined }));
     } else {
       const count = h('p', { class: 'photos-zahl' });
-      const says = () => { count.textContent = plural(total, 'Foto', 'Fotos'); };
+      const says = () => { count.textContent = tn(total, '{n} photo', '{n} photos'); };
       says();
-      fill(gridHost, count, albumId && seeHidden && h('p', null, `${plural(away, 'Foto', 'Fotos')} ausgeblendet. `, seeHidden), grid, total > photos.length && autoLoad({ signal: ctx.signal, more: async () => {
+      fill(gridHost, count, albumId && seeHidden && h('p', null, tn(away, '{n} photo hidden.', '{n} photos hidden.'), ' ', seeHidden), grid, total > photos.length && autoLoad({ signal: ctx.signal, more: async () => {
         limit += STEP * 2;
         ({ photos, total, away } = await fetchAll(ctx.signal));
         grid.extend(photos);
@@ -173,7 +173,7 @@ export async function listView(root, ctx, albumId) {
   await load(area, fetchAll, {
     signal: ctx.signal, keep: `fotos:${albumId || ''}:${onlyHidden}`, placeholder: () => skeleton('kacheln', 8),
     render: (data) => {
-      if (albumId && !data.albums.some((a) => a.id === albumId)) return emptyState({ icon: 'folder', title: 'Dieses Album gibt es nicht mehr', action: button({ label: 'Alle Fotos', kind: 'main', href: '#fotos' }) });
+      if (albumId && !data.albums.some((a) => a.id === albumId)) return emptyState({ icon: 'folder', title: t('This album doesn’t exist anymore'), action: button({ label: t('All photos'), kind: 'main', href: '#fotos' }) });
       fill(content, problemLine, chips, albumBar, gridHost, offerHost);
       apply(data);
       return content;

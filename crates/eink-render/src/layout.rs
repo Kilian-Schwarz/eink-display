@@ -1,5 +1,6 @@
 //! Setzt Zeilen, Spalten und Symbole in eine Box und sucht die Größe.
 
+use eink_core::Lang;
 use crate::canvas::Area;
 use crate::font::{FaceId, Fonts, Run};
 use crate::icon::Icon;
@@ -297,7 +298,7 @@ impl Block {
     }
 
     /// Höchstens `keep` Einträge, danach „+n weitere“.
-    fn shortened(&self, keep: usize) -> Block {
+    fn shortened(&self, keep: usize, l: Lang) -> Block {
         let mut left = keep;
         let mut rows = Vec::new();
         for row in &self.rows {
@@ -312,7 +313,7 @@ impl Block {
         while rows.last().is_some_and(|r| r.role.is_heading()) {
             rows.pop();
         }
-        let more = format!("+{}\u{a0}weitere", self.items() - keep);
+        let more = format!("+{}\u{a0}{}", self.items() - keep, l.pick("weitere", "more"));
         rows.push(Row::line(vec![text(more)]).gap(0.1));
         Block { rows, aside: self.aside, columns: self.columns }
     }
@@ -1301,11 +1302,11 @@ impl Setter<'_, '_> {
         }
         let mut keep = block.items();
         if keep > MANY {
-            let low = |s: &mut Self, n| s.attempt(Trial::Height, &block.shortened(n), at, w, usize::MAX).ink.h <= h;
+            let low = |s: &mut Self, n| s.attempt(Trial::Height, &block.shortened(n, s.fonts.lang), at, w, usize::MAX).ink.h <= h;
             keep = keep.min(self.first_not(1, keep - 1, low) + 2);
         }
         for keep in (1..keep).rev() {
-            let placed = self.place(&block.shortened(keep), at, w, usize::MAX);
+            let placed = self.place(&block.shortened(keep, self.fonts.lang), at, w, usize::MAX);
             if placed.ink.h <= h {
                 return (placed, at, Outcome::Truncated);
             }

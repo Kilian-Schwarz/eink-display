@@ -33,5 +33,16 @@
   {"id":"shape-12","type":"shape","x":613,"y":113,"width":30,"height":30,"properties":{"fill":"#555555","stroke":"#555555","strokeWidth":0,"rx":15,"ry":15}},
   {"id":"shape-13","type":"shape","x":610,"y":109,"width":30,"height":30,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":15,"ry":15,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"shape-14","type":"shape","x":617,"y":115,"width":8,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}}
- ]
+ ],
+ "en": {"name": "On the Fridge", "about": "Photo and event note held up by colorful magnets", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "bildtext": {"ask":"What goes below the photo?","text":"Who finished the milk?"},
+   "text": {"text":"H"},
+   "text-2": {"text":"E"},
+   "text-3": {"text":"L"},
+   "text-4": {"text":"L"},
+   "text-5": {"text":"O"},
+   "text-6": {"text":"Don’t forget"},
+   "kalender": {"emptyText":"Nothing planned. Time for ice cream."}
+ }}
 }

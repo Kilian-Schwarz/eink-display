@@ -22,5 +22,10 @@
   {"id":"was","type":"text","x":28,"y":26,"width":440,"height":50,"properties":{"text":"Unsere Abfahrt","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"was","ask":"Worauf wartet ihr?","askMax":24}},
   {"id":"anlass","type":"widget_timer","x":28,"y":78,"width":480,"height":140,"properties":{"target":{"kind":"date"},"targetDate":"2027-07-07T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Unterwegs","slot":"anlass","ask":"Wann geht es los?","fontSize":116,"fontWeight":"bold","verticalAlign":"middle","minFontSize":60,"fit":"shrink"}},
   {"id":"satz","type":"text","x":28,"y":266,"width":308,"height":190,"properties":{"text":"Fenster runter,\nMusik an.","fontSize":40,"fontWeight":"bold","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Was macht ihr als Erstes?","askMax":34,"onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Road Trip", "about": "Counting the days until you hit the road", "elements": {
+   "was": {"ask":"What are you waiting for?","text":"Our road trip"},
+   "anlass": {"ask":"When does it start?","finishedText":"On our way"},
+   "satz": {"text":"Windows down,\nmusic up.","ask":"What will you do first?"}
+ }}
 }

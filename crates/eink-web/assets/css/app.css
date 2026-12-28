@@ -331,6 +331,8 @@ textarea.eingabe { resize: vertical; }
 @keyframes puls { to { background: var(--flaeche); } }
 .seitenbild[data-leer="ja"]::after { content: "Wird gezeichnet"; opacity: 0; animation: spaet 0s .4s forwards; }
 .seitenbild[data-leer="fehlt"]::after { content: "Keine Vorschau"; }
+:lang(en) .seitenbild[data-leer="ja"]::after { content: "Drawing"; }
+:lang(en) .seitenbild[data-leer="fehlt"]::after { content: "No preview"; }
 @keyframes spaet { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .seitenbild[data-leer="ja"] { animation: none; } }
 

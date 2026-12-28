@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eink_core::ports::PortError;
 use eink_core::store::{write_atomic, SECRET};
-use eink_core::{ZentralePort, ZentraleState, ZentraleStatus};
+use eink_core::{say, Say, ZentralePort, ZentraleState, ZentraleStatus};
 use eink_tunnel::anmeldung::Nein;
 use eink_tunnel::frame::{self, Gedaechtnis, Lage, Target, Woher, Ziel};
 use eink_tunnel::login::{hex, random, unhex, Identity};
@@ -24,7 +24,7 @@ pub const FILE: &str = "zentrale.json";
 const ALTE_ADRESSE_S: u64 = 30 * 24 * 3600;
 
 #[cfg(feature = "betrieb")]
-const _: () = assert!(SERVER_RESERVE.is_some(), "Für den Betrieb muss SERVER_RESERVE in eink-tunnel/src/server.rs eingetragen sein.");
+const _: () = assert!(SERVER_RESERVE.is_some(), "SERVER_RESERVE in eink-tunnel/src/server.rs must be set for production.");
 
 /// Inhalt der Datei. Fehlt sie, war die Verbindung nie an. Fassung 1 gehörte
 /// zur alten Zentrale: Davon bleibt nur der Schlüssel.
@@ -83,7 +83,7 @@ fn load(path: &Path) -> Saved {
         Ok(raw) => raw,
         Err(e) => {
             if e.kind() != io::ErrorKind::NotFound {
-                log::warn!("{FILE} nicht lesbar: {e}");
+                log::warn!("cannot read {FILE}: {e}");
             }
             return Saved::default();
         }
@@ -91,7 +91,7 @@ fn load(path: &Path) -> Saved {
     match serde_json::from_slice::<Saved>(&raw) {
         Ok(s) if matches!(s.version, 1 | 2) && (s.schluessel.is_empty() || s.seed().is_some()) => s,
         _ => {
-            log::warn!("{FILE} ist beschädigt, die Verbindung bleibt aus");
+            log::warn!("{FILE} is damaged, the connection stays off");
             Saved::default()
         }
     }
@@ -251,19 +251,19 @@ impl Zentrale {
         let an = saved.an && saved.version == 2 || self.richtet_ein();
         use ZentraleState as Z;
         let (zustand, text) = match &*self.lage.borrow() {
-            _ if !an => (Z::Off, ""),
-            Lage::Aus | Lage::Waehlt => (Z::Connecting, ""),
-            Lage::Vorraum => (Z::Vorraum, ""),
-            Lage::Verbunden { .. } => (Z::Connected, ""),
-            Lage::Wartet { warum } => (Z::Waiting, *warum),
-            Lage::Abgelehnt(Nein::Gesperrt) => (Z::Refused, "Dieser Rahmen ist auf dem Server gesperrt. Zu Hause ändert sich nichts."),
-            Lage::Abgelehnt(Nein::ZuAlt) => (Z::Refused, "Der Rahmen braucht zuerst ein Update. Danach verbindet er sich von selbst."),
-            Lage::Abgelehnt(Nein::Voll) => (Z::Waiting, "Auf dem Server ist gerade kein Platz frei."),
-            Lage::Abgelehnt(Nein::Pause) => (Z::Waiting, "Der Server macht gerade Pause."),
+            _ if !an => (Z::Off, Say::default()),
+            Lage::Aus | Lage::Waehlt => (Z::Connecting, Say::default()),
+            Lage::Vorraum => (Z::Vorraum, Say::default()),
+            Lage::Verbunden { .. } => (Z::Connected, Say::default()),
+            Lage::Wartet { warum } => (Z::Waiting, warum.clone()),
+            Lage::Abgelehnt(Nein::Gesperrt) => (Z::Refused, say!(de: "Dieser Rahmen ist auf dem Server gesperrt. Zu Hause ändert sich nichts.", en: "This frame is blocked on the server. Nothing changes at home.")),
+            Lage::Abgelehnt(Nein::ZuAlt) => (Z::Refused, say!(de: "Der Rahmen braucht zuerst ein Update. Danach verbindet er sich von selbst.", en: "The frame needs an update first. Then it connects by itself.")),
+            Lage::Abgelehnt(Nein::Voll) => (Z::Waiting, say!(de: "Auf dem Server ist gerade kein Platz frei.", en: "The server has no free space right now.")),
+            Lage::Abgelehnt(Nein::Pause) => (Z::Waiting, say!(de: "Der Server macht gerade Pause.", en: "The server is taking a break.")),
             Lage::Falsch(AusweisFehler::Unlesbar | AusweisFehler::Fremd | AusweisFehler::Veraltet) => {
-                (Z::Falsch, "Der Server hat sich nicht ausgewiesen. Es wurde nichts übertragen.")
+                (Z::Falsch, say!(de: "Der Server hat sich nicht ausgewiesen. Es wurde nichts übertragen.", en: "The server didn’t prove its identity. Nothing was sent."))
             }
-            Lage::Unbekannt => (Z::Unbekannt, "Der Server kennt diesen Rahmen nicht mehr. Richte ihn neu ein."),
+            Lage::Unbekannt => (Z::Unbekannt, say!(de: "Der Server kennt diesen Rahmen nicht mehr. Richte ihn neu ein.", en: "The server no longer knows this frame. Set it up again.")),
         };
         ZentraleStatus {
             an,
@@ -271,7 +271,7 @@ impl Zentrale {
             vorgabe: SERVER.into(),
             umstieg: saved.version == 1 && saved.an,
             zustand,
-            text: text.into(),
+            text,
             merkmal: saved.ausweis.as_ref().map(|a| a.reserve.chars().take(16).collect()),
         }
     }
@@ -315,8 +315,8 @@ fn mit_port(host: &str, port: u16) -> String {
 }
 
 fn failed(e: io::Error) -> PortError {
-    log::error!("{FILE} nicht gespeichert: {e}");
-    PortError::new(500, "internal", "Das ließ sich nicht speichern. Es hat sich nichts geändert.")
+    log::error!("{FILE} not saved: {e}");
+    PortError::new(500, "internal", say!(de: "Das ließ sich nicht speichern. Es hat sich nichts geändert.", en: "That couldn’t be saved. Nothing has changed."))
 }
 
 impl ZentralePort for Zentrale {
@@ -339,18 +339,18 @@ impl ZentralePort for Zentrale {
             let name = match Target::parse(&server, self.beat) {
                 Some(t) => mit_port(&t.host, t.port),
                 None if server.trim().is_empty() => SERVER.into(),
-                None => return Err(PortError::new(400, "invalid", "Das ist keine Serveradresse. Sie sieht aus wie eink.meine-seite.example.")),
+                None => return Err(PortError::new(400, "invalid", say!(de: "Das ist keine Serveradresse. Sie sieht aus wie eink.meine-seite.example.", en: "That isn’t a server address. It looks like eink.my-site.example."))),
             };
             if name != saved.server() {
                 if saved.an && saved.version == 2 || self.richtet_ein() {
-                    return Err(PortError::new(409, "first_off", "Trenne den Rahmen zuerst vom jetzigen Server."));
+                    return Err(PortError::new(409, "first_off", say!(de: "Trenne den Rahmen zuerst vom jetzigen Server.", en: "Disconnect the frame from the current server first.")));
                 }
                 new = Saved { version: 2, an: false, server: name, ausweis: None, alt: None, ..new };
             }
         }
         if let Some(on) = on {
             if on && (new.version != 2 || new.schluessel.is_empty()) {
-                return Err(PortError::new(409, "setup_first", "Richte den Rahmen zuerst ein."));
+                return Err(PortError::new(409, "setup_first", say!(de: "Richte den Rahmen zuerst ein.", en: "Set up the frame first.")));
             }
             // Ausschalten beendet auch ein „Neu verbinden“, sonst käme mit dem alten Schlüssel die Verbindung zurück.
             let alt = if on { None } else { new.vorher.take() };
@@ -423,13 +423,13 @@ impl ZentralePort for Zentrale {
     }
 
     fn ausweis(&self, brief: &str) -> Result<(), PortError> {
-        let falsch = || PortError::new(400, "falscher_ausweis", "Dieser Ausweis gehört nicht zum gemerkten Server.");
+        let falsch = || PortError::new(400, "falscher_ausweis", say!(de: "Dieser Ausweis gehört nicht zum gemerkten Server.", en: "This certificate doesn’t belong to the saved server."));
         let von = self.will.borrow().clone().ok_or_else(falsch)?;
         // Ohne gemerkten Ausweis wäre jeder recht, das entscheidet nur das Verbinden.
         let gemerkt = von.gemerkt.as_ref().ok_or_else(falsch)?;
         let brief: Brief = serde_json::from_str(brief).map_err(|_| falsch())?;
         let neu = Ausweis::pruefen(&brief, Some(gemerkt), None).map_err(|_| falsch())?;
-        if self.merken(&von, &neu) { Ok(()) } else { Err(PortError::new(500, "internal", "Das ließ sich nicht speichern.")) }
+        if self.merken(&von, &neu) { Ok(()) } else { Err(PortError::new(500, "internal", say!(de: "Das ließ sich nicht speichern.", en: "That couldn’t be saved."))) }
     }
 
     fn einrichten_ende(&self) {

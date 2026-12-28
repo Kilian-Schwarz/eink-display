@@ -39,5 +39,10 @@
   {"id":"shape-28","type":"shape","x":560,"y":344,"width":240,"height":136,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"text","type":"text","x":568,"y":352,"width":224,"height":36,"properties":{"text":"Abreise","fontSize":28,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"}},
   {"id":"anlass","type":"widget_timer","x":568,"y":390,"width":224,"height":82,"properties":{"target":{"kind":"date"},"targetDate":"2027-07-24T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Unterwegs","slot":"anlass","ask":"Wann geht es los?","fontSize":54,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":32,"fit":"shrink","onColor":{"color":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Travel Poster", "about": "A vintage poster with your destination and countdown", "elements": {
+   "anlass": {"ask":"When does it start?","finishedText":"On our way"},
+   "ziel": {"text":"LAKESIDE","ask":"Where are you going?"},
+   "text": {"text":"Departure"}
+ }}
 }

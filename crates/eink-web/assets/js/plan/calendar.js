@@ -10,9 +10,10 @@ import { pageTitle } from '../core/start.js';
 import { autoLoad, button, load, openDialog, problem, row, section, skeleton } from '../core/ui.js';
 import { addDays, fullDate, minuteOf, skipReason, upcoming, why, nearDay } from './model.js';
 import { thumb } from './thumb.js';
+import { t } from '../core/sprache.js';
 
 const FIRST = 12;
-const LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const LONG = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 
 export function calendar(data, ctx) {
   const today = wallNow(data.zone).date;
@@ -22,7 +23,7 @@ export function calendar(data, ctx) {
   const go = (d) => ctx.navigate(href(d), { replace: true });
   const title = `${LONG[new Date(`${day}T12:00:00Z`).getUTCDay()]}, ${fullDate(day)}`;
   const list = h('div', { class: 'plan-verlauf' });
-  const picker = dateField({ label: 'Tag wählen', value: day, onChange: (v) => { if (v) go(v); } });
+  const picker = dateField({ label: t('Pick a day'), value: day, onChange: (v) => { if (v) go(v); } });
 
   const describe = (segment) => {
     const at = wallNow(data.zone, new Date(segment.from));
@@ -31,30 +32,30 @@ export function calendar(data, ctx) {
   const name = (s) => pageTitle(s.target, data.catalog.designs, s.label);
   const range = (s) => {
     const end = wallNow(data.zone, new Date(s.to));
-    return `${time(s.from)} bis ${end.time === '00:00' ? '24:00' : time(s.to)} Uhr`;
+    return t('{from} to {to}|times', { from: time(s.from), to: end.time === '00:00' ? '24:00' : time(s.to) });
   };
   const open = (s) => openDialog({
     title: `${range(s)}: ${name(s)}`, wide: true,
     body: () => {
-      const view = panelView({ alt: `Vorschau ${name(s)}`, mode: 'gross' });
-      const state = h('p', { class: 'plan-leise', hidden: true }, 'Das genaue Bild wird gezeichnet');
+      const view = panelView({ alt: t('Preview {s}', { s: name(s) }), mode: 'gross' });
+      const state = h('p', { class: 'plan-leise', hidden: true }, t('Drawing the exact picture'));
       const failed = h('div');
       hint(view, s.target, { signal: ctx.signal });
       const draw = () => {
         if (!can('POST /api/render')) return;
         const slow = setTimeout(() => { state.hidden = false; }, 400);
         return renderPage('plan_at', { at: s.from, clientId: 'plan-kalender', signal: ctx.signal }).then((r) => { fill(failed); return view.show(r); })
-          .catch((error) => { if (!isAborted(error) && error.status !== 409) fill(failed, problem(error, { title: 'Das genaue Bild klappt gerade nicht', retry: draw })); })
+          .catch((error) => { if (!isAborted(error) && error.status !== 409) fill(failed, problem(error, { title: t('The exact picture isn’t available right now'), retry: draw })); })
           .finally(() => { clearTimeout(slow); state.hidden = true; });
       };
       draw();
       return [view, state, failed, h('p', null, describe(s))];
     },
-    actions: (d) => [button({ label: 'Schließen', onClick: () => d.close() }), s.reason.entry && can('PUT /api/plan') && button({ label: 'Eintrag ändern', kind: 'main', href: `#plan/${encodeURIComponent(s.reason.entry)}` })],
+    actions: (d) => [button({ label: t('Close'), onClick: () => d.close() }), s.reason.entry && can('PUT /api/plan') && button({ label: t('Change entry'), kind: 'main', href: `#plan/${encodeURIComponent(s.reason.entry)}` })],
   });
   const card = (s) => {
-    const image = thumb(s.target, { alt: `Vorschau ${range(s)}: ${name(s)}`, signal: ctx.signal });
-    const link = h('button', { class: 'plan-abschnitt__bild', type: 'button', aria: { label: `${name(s)} groß ansehen` }, on: { click: () => open(s) } }, image);
+    const image = thumb(s.target, { alt: t('Preview {s}: {x2}', { s: range(s), x2: name(s) }), signal: ctx.signal });
+    const link = h('button', { class: 'plan-abschnitt__bild', type: 'button', aria: { label: t('View {s} larger', { s: name(s) }) }, on: { click: () => open(s) } }, image);
     return h('li', { class: 'plan-abschnitt' }, link, h('div', null, h('p', { class: 'plan-abschnitt__zeit' }, range(s)), h('h3', null, name(s)), h('p', { class: 'plan-leise' }, describe(s))));
   };
 
@@ -62,7 +63,7 @@ export function calendar(data, ctx) {
     signal: ctx.signal,
     placeholder: () => skeleton('bild', 3),
     render: ({ segments }) => {
-      if (!segments.length) return h('p', { class: 'plan-leise' }, 'Für diesen Tag gibt es nichts zu zeigen.');
+      if (!segments.length) return h('p', { class: 'plan-leise' }, t('There’s nothing to show for this day.'));
       const ol = h('ol', { class: 'plan-liste' }, segments.slice(0, FIRST).map(card));
       let n = FIRST;
       const more = segments.length > n && autoLoad({ signal: ctx.signal, more: () => { ol.append(...segments.slice(n, n + FIRST).map(card)); n += FIRST; return n < segments.length; } });
@@ -73,12 +74,12 @@ export function calendar(data, ctx) {
   const soon = upcoming(data.plan.entries, today);
   return h('div', { class: 'plan-seite' },
     h('div', { class: 'plan-tag' },
-      h('h2', null, day === today ? `Heute, ${fullDate(day)}` : title),
+      h('h2', null, day === today ? t('Today, {day}', { day: fullDate(day) }) : title),
       h('div', { class: 'knopfreihe' },
-        button({ label: 'Tag davor', icon: 'chevron-left', onClick: () => go(addDays(day, -1)) }),
-        day !== today && button({ label: 'Heute', onClick: () => go(today) }),
-        button({ label: 'Tag danach', icon: 'chevron-right', onClick: () => go(addDays(day, 1)) })),
+        button({ label: t('Day before'), icon: 'chevron-left', onClick: () => go(addDays(day, -1)) }),
+        day !== today && button({ label: t('Today'), onClick: () => go(today) }),
+        button({ label: t('Day after'), icon: 'chevron-right', onClick: () => go(addDays(day, 1)) })),
       picker),
     list,
-    soon.length > 0 && section({ title: 'Nächste besondere Tage', children: h('div', { class: 'zeilenliste plan-tage' }, soon.map((x) => row({ title: x.entry.name, text: nearDay(x.date, today).replace('Am ', ''), icon: 'calendar-days', href: href(x.date) }))) }));
+    soon.length > 0 && section({ title: t('Upcoming special days'), children: h('div', { class: 'zeilenliste plan-tage' }, soon.map((x) => row({ title: x.entry.name, text: nearDay(x.date, today).replace(t('On|day'), ''), icon: 'calendar-days', href: href(x.date) }))) }));
 }

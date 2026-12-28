@@ -1,3 +1,4 @@
+use eink_core::say;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use eink_core::{Canvas, Change, Design, DesignPatch, Element, Show, Store, StoreError};
@@ -5,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::Ctx;
-use crate::http::{blocking, message, ok, ApiError, ApiResult, Json};
+use crate::http::{blocking, lang, message, ok, ApiError, ApiResult, Json};
 
 fn missing(e: StoreError, what: &str) -> ApiError {
     match e {
@@ -144,7 +145,7 @@ pub async fn delete(
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 "in_use",
-                format!("Diese Seite ist eingeplant: „{name}“."),
+                say!(de: "Diese Seite ist eingeplant: „{name}“.", en: "This page is in the schedule: “{name}”."),
             )
             .with("used_by", &used));
         }
@@ -172,7 +173,7 @@ pub fn used_by(store: &Store, what: &Show) -> Vec<Value> {
             .map(|p| json!({ "type": "playlist", "id": p.id, "name": p.name })),
     );
     if plan.default.as_ref() == Some(what) {
-        used.push(json!({ "type": "default", "id": "default", "name": "Standard" }));
+        used.push(json!({ "type": "default", "id": "default", "name": say!(de: "Standard", en: "Default page").get(lang()) }));
     }
     used
 }
@@ -190,7 +191,8 @@ pub async fn duplicate(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiRes
     let now = ctx.now();
     let copy = ctx
         .write(move |s| {
-            let name = format!("Kopie von {}", source.name);
+            let copy_of = say!(de: "Kopie von {}", en: "Copy of {}"; source.name);
+            let name = copy_of.get(eink_core::text::spoken()).to_string();
             let copy = s.duplicate_design(&source.id, &name, now)?;
             // Die Kopie liegt neben dem Original.
             if let Some(folder) = s.page_book().folder_of(&source.id) {
@@ -225,8 +227,8 @@ pub async fn history(
 
 fn not_in_trash(e: StoreError) -> ApiError {
     let (status, code, text) = match e {
-        StoreError::NotFound => (StatusCode::NOT_FOUND, "not_found", "Diese Seite liegt nicht mehr im Papierkorb."),
-        StoreError::Conflict => (StatusCode::CONFLICT, "conflict", "Diese Seite ist schon wieder da."),
+        StoreError::NotFound => (StatusCode::NOT_FOUND, "not_found", say!(de: "Diese Seite liegt nicht mehr im Papierkorb.", en: "This page is no longer in the trash.")),
+        StoreError::Conflict => (StatusCode::CONFLICT, "conflict", say!(de: "Diese Seite ist schon wieder da.", en: "This page is already back.")),
         other => return other.into(),
     };
     ApiError::new(status, code, text)
@@ -267,7 +269,7 @@ pub async fn forget(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult
     })
     .await?
     .map_err(not_in_trash)?;
-    message("Endgültig gelöscht.")
+    message(say!(de: "Endgültig gelöscht.", en: "Deleted for good."))
 }
 
 /// Zeitstempel werden zu Dateinamen: nur, was wie einer aussieht.

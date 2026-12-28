@@ -1,4 +1,5 @@
 // node --test assets/js/plan/.test/model.test.mjs   (Ordner mit Punkt: build.rs packt ihn nicht ein)
+import '../../../../dev/sprache/deutsch.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../model.js';

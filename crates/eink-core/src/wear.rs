@@ -71,14 +71,25 @@ pub enum PanelError {
 impl fmt::Display for PanelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PanelError::TooSoon(d) => write!(f, "nächstes Bild erst in {} s", d.as_secs()),
-            PanelError::Busy => f.write_str("Panel ist beschäftigt"),
+            PanelError::TooSoon(d) => write!(f, "next picture in {} s", d.as_secs()),
+            PanelError::Busy => f.write_str("panel is busy"),
             PanelError::Hardware(why) => write!(f, "Panel: {why}"),
         }
     }
 }
 
 impl std::error::Error for PanelError {}
+
+impl PanelError {
+    /// For the interface; `Display` is for the log.
+    pub fn say(&self) -> crate::Say {
+        match self {
+            PanelError::TooSoon(d) => crate::say!(de: "nächstes Bild erst in {} s", en: "Next picture in {} s at the earliest"; d.as_secs()),
+            PanelError::Busy => crate::say!(de: "Panel ist beschäftigt", en: "The display is busy"),
+            PanelError::Hardware(why) => crate::say!(de: "Panel: {why}", en: "Display: {why}"),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

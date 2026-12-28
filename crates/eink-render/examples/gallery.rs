@@ -202,6 +202,12 @@ fn pages() -> Vec<(&'static str, Page)> {
         ("hotspot", Page::Screen(hotspot(None))),
         ("hotspot-problem",
             Page::Screen(hotspot(Some("Das Passwort für „Heimnetz“ stimmt nicht.")))),
+        ("hotspot-beide", Page::Screen(both(hotspot(None), None))),
+        ("hotspot-beide-problem", Page::Screen(both(hotspot(None), Some(say!(
+            de: "Das Passwort für „Heimnetz“ stimmt nicht.", en: "The password for “Heimnetz” is wrong."))))),
+        ("hotspot-beide-lang", Page::Screen(both(own(LONG_NAME, LONG_PASSWORD, None, None), Some(say!(
+            de: "Der neue Hotspot wurde nicht benutzt, es gilt wieder der alte.",
+            en: "Nobody used the new hotspot, so the old one is back."))))),
         ("verbunden", Page::Screen(Screen::Connected {
             url_ip: "http://192.168.178.42".into(),
             url_name: "http://eink-display-7f3a.local".into(),
@@ -232,10 +238,19 @@ fn own(ssid: &str, password: &str, code: Option<&str>, problem: Option<&str>) ->
         ssid: ssid.into(),
         password: password.into(),
         url: "http://10.42.0.1".into(),
-        problem: problem.map(Into::into),
+        problem: problem.map(Say::name),
         own: true,
         code: code.map(Into::into),
+        both: false,
     }
+}
+
+/// Before anybody has chosen a language.
+fn both(mut s: Screen, say: Option<Say>) -> Screen {
+    if let Screen::Hotspot { both, own, problem, .. } = &mut s {
+        (*both, *own, *problem) = (true, false, say);
+    }
+    s
 }
 
 fn hotspot(problem: Option<&str>) -> Screen {
@@ -243,16 +258,17 @@ fn hotspot(problem: Option<&str>) -> Screen {
         ssid: "E-Ink-Display-7f3a".into(),
         password: "sonne-4821".into(),
         url: "http://10.42.0.1".into(),
-        problem: problem.map(Into::into),
+        problem: problem.map(Say::name),
         own: false,
         code: None,
+        both: false,
     }
 }
 
 fn notice(title: &str, lines: &[&str], qr: Option<&str>) -> Page {
     Page::Screen(Screen::Notice {
         title: title.into(),
-        lines: lines.iter().map(|l| l.to_string()).collect(),
+        lines: lines.iter().map(|l| (*l).into()).collect(),
         qr: qr.map(Into::into),
     })
 }

@@ -6,6 +6,7 @@
 import { h, fill, icon, uid } from './dom.js';
 import { WEEKDAYS } from './format.js';
 import { button } from './ui.js';
+import { lang, t } from './sprache.js';
 
 function shell({ label, hint, optional, group = false }, id, control) {
   const hintId = uid('hinweis');
@@ -58,8 +59,8 @@ export function passwordField({ autocomplete = 'current-password', ...o }) {
   const toggle = h('button', { class: 'knopf knopf--plain', type: 'button', aria: { controls: id }, on: { click: () => {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
-    toggle.textContent = show ? 'Verbergen' : 'Zeigen';
-  } } }, 'Zeigen');
+    toggle.textContent = show ? t('Hide') : t('Show');
+  } } }, t('Show'));
   const el = shell(o, id, h('div', { class: 'eingabe-reihe' }, input, toggle));
   accessor(el, () => input.value, (v) => { input.value = v ?? ''; });
   return el;
@@ -111,20 +112,20 @@ export function numberField({ min = 0, max = 99, step = 1, unit, ...o }) {
   let value = o.value ?? min;
   const set = (n, tell) => {
     value = Number(Math.min(max, Math.max(min, Math.round(n / step) * step)).toFixed(4));
-    input.value = String(value).replace('.', ',');
+    input.value = lang === 'de' ? String(value).replace('.', ',') : String(value);
     el.setError(null);
     if (tell) o.onChange?.(value);
   };
   const input = h('input', { id, class: 'eingabe', type: 'text', inputmode: step % 1 ? 'decimal' : 'numeric', autocomplete: 'off', on: {
     change: () => {
       const n = Number(input.value.replace(',', '.'));
-      if (!input.value.trim() || Number.isNaN(n)) el.setError('Bitte eine Zahl eingeben.');
-      else if (n < min || n > max) el.setError(`Möglich sind ${min} bis ${max}.`);
+      if (!input.value.trim() || Number.isNaN(n)) el.setError(t('Please enter a number.'));
+      else if (n < min || n > max) el.setError(t('Choose a number from {min} to {max}.', { min, max }));
       else set(n, true);
     },
     keydown: (e) => { const d = { ArrowUp: step, ArrowDown: -step }[e.key]; if (d) { e.preventDefault(); set(value + d, true); } },
   } });
-  const el = shell(o, id, h('div', { class: 'zaehler' }, symbolButton('minus', `${o.label}: weniger`, () => set(value - step, true)), input, symbolButton('plus', `${o.label}: mehr`, () => set(value + step, true)), unit && h('span', { class: 'zaehler__einheit' }, unit)));
+  const el = shell(o, id, h('div', { class: 'zaehler' }, symbolButton('minus', t('{label}: less', { label: o.label }), () => set(value - step, true)), input, symbolButton('plus', t('{label}: more', { label: o.label }), () => set(value + step, true)), unit && h('span', { class: 'zaehler__einheit' }, unit)));
   accessor(el, () => value, (v) => set(v ?? min));
   set(value);
   return el;
@@ -140,7 +141,7 @@ export function sliderField({ min = -100, max = 100, step = 1, ends, reset, form
   const input = h('input', { id, type: 'range', class: 'regler', min: String(min), max: String(max), step: String(step), on: { input: () => { show(); onInput?.(el.value); }, change: () => o.onChange?.(el.value) } });
   const change = (v) => { el.value = v; onInput?.(el.value); o.onChange?.(el.value); };
   const nudge = Math.max(step, Math.round((max - min) / 20 / step) * step);
-  const back = reset !== undefined && h('button', { class: 'knopf knopf--quiet knopf--klein', type: 'button', aria: { label: `${o.label} zurücksetzen` }, on: { click: () => { change(reset); input.focus(); } } }, 'Zurücksetzen');
+  const back = reset !== undefined && h('button', { class: 'knopf knopf--quiet knopf--klein', type: 'button', aria: { label: t('Reset {label}', { label: o.label }) }, on: { click: () => { change(reset); input.focus(); } } }, t('Reset'));
   const show = () => {
     out.textContent = format(el.value);
     input.setAttribute('aria-valuetext', format(el.value));
@@ -148,7 +149,7 @@ export function sliderField({ min = -100, max = 100, step = 1, ends, reset, form
     if (back) back.classList.toggle('unsichtbar', el.value === reset);
   };
   const el = shell(o, id, h('div', { class: 'regler-block' },
-    h('div', { class: 'regler-reihe' }, symbolButton('minus', `${o.label}: weniger`, () => change(el.value - nudge)), input, symbolButton('plus', `${o.label}: mehr`, () => change(el.value + nudge))),
+    h('div', { class: 'regler-reihe' }, symbolButton('minus', t('{label}: less', { label: o.label }), () => change(el.value - nudge)), input, symbolButton('plus', t('{label}: more', { label: o.label }), () => change(el.value + nudge))),
     h('div', { class: 'regler-fuss' }, ends && h('span', { aria: { hidden: 'true' } }, ends[0]), h('span', { class: 'regler-mitte' }, out, back), ends && h('span', { aria: { hidden: 'true' } }, ends[1]))));
   accessor(el, () => Number(input.value), (v) => { input.value = String(v ?? 0); show(); });
   el.value = o.value ?? 0;
@@ -156,18 +157,18 @@ export function sliderField({ min = -100, max = 100, step = 1, ends, reset, form
 }
 
 /** Wochentage. value: ["mo","tu",…] wie im Plan; leer heißt jeden Tag. Vor dem Speichern isValid() prüfen. */
-export function weekdayField({ label = 'An diesen Tagen', value = [], onChange, ...o }) {
+export function weekdayField({ label = t('On these days'), value = [], onChange, ...o }) {
   const boxes = WEEKDAYS.map(([id]) => h('input', { type: 'checkbox', value: id, on: { change: () => emit() } }));
   const read = () => boxes.filter((b) => b.checked).map((b) => b.value);
   const emit = () => { el.setError(null); mark(); onChange?.(el.value); };
-  const quick = [['Jeden Tag', '0123456'], ['Mo bis Fr', '01234'], ['Wochenende', '56']].map(([text, days]) => h('button', { class: 'knopf knopf--plain knopf--klein', type: 'button', data: { tage: days }, on: { click: () => { boxes.forEach((b, i) => { b.checked = days.includes(i); }); emit(); } } }, text));
+  const quick = [[t('Every day'), '0123456'], [t('Mon to Fri'), '01234'], [t('Weekend'), '56']].map(([text, days]) => h('button', { class: 'knopf knopf--plain knopf--klein', type: 'button', data: { tage: days }, on: { click: () => { boxes.forEach((b, i) => { b.checked = days.includes(i); }); emit(); } } }, text));
   const mark = () => { const now = boxes.map((b, i) => (b.checked ? i : '')).join(''); for (const q of quick) q.setAttribute('aria-pressed', String(q.dataset.tage === now)); };
   const el = shell({ label, ...o, group: true }, null, h('div', { class: 'stapel' },
     h('div', { class: 'tage' }, WEEKDAYS.map(([, short, long], i) => h('label', { class: 'tage__tag' }, boxes[i], h('span', { aria: { hidden: 'true' } }, short), h('span', { class: 'nur-vorlesen' }, long)))),
     h('div', { class: 'tage__schnell' }, quick)));
   // Kein Tag angekreuzt hieße für Menschen "nie", im Plan aber "immer". Darum isValid().
   el.isValid = () => read().length > 0;
-  el.problem = () => (el.isValid() ? null : 'Wähle mindestens einen Tag.');
+  el.problem = () => (el.isValid() ? null : t('Choose at least one day.'));
   accessor(el, () => { const days = read(); return days.length === 7 ? [] : days; }, (v) => { boxes.forEach((b) => { b.checked = !v?.length || v.includes(b.value); }); mark(); });
   el.value = value;
   el.input = boxes[0];
@@ -175,21 +176,21 @@ export function weekdayField({ label = 'An diesen Tagen', value = [], onChange, 
 }
 
 /** Zeitraum am Tag. value: { from: "06:00", to: "09:00" } oder null für den ganzen Tag. */
-export function timeRangeField({ label = 'Uhrzeit', value = null, onChange, allDay = true, ...o }) {
-  const from = timeField({ label: 'Von', onChange: () => emit() });
-  const to = timeField({ label: 'Bis', onChange: () => emit() });
-  const whole = allDay && switchField({ label: 'Den ganzen Tag', onChange: () => { show(); if (!whole.value) from.input.focus(); emit(); } });
+export function timeRangeField({ label = t('Time'), value = null, onChange, allDay = true, ...o }) {
+  const from = timeField({ label: t('From|time'), onChange: () => emit() });
+  const to = timeField({ label: t('To|time'), onChange: () => emit() });
+  const whole = allDay && switchField({ label: t('All day'), onChange: () => { show(); if (!whole.value) from.input.focus(); emit(); } });
   const note = h('p', { class: 'feld__hinweis', role: 'status' });
   const times = h('div', { class: 'feld-paar' }, from, to);
   const show = () => {
     times.hidden = !!whole && whole.value;
-    note.textContent = !times.hidden && from.value && to.value && to.value < from.value ? 'Geht über Mitternacht bis zum nächsten Tag.' : '';
+    note.textContent = !times.hidden && from.value && to.value && to.value < from.value ? t('Runs past midnight into the next day.') : '';
     note.hidden = !note.textContent;
   };
   const emit = () => { el.setError(null); show(); if (el.isValid()) onChange?.(el.value); };
   const el = shell({ label, ...o, group: true }, null, h('div', { class: 'stapel' }, whole, times, note));
   el.isValid = () => (!!whole && whole.value) || (!!from.value && !!to.value && from.value !== to.value);
-  el.problem = () => (el.isValid() ? null : from.value && from.value === to.value ? 'Anfang und Ende sind gleich. Wähle zwei verschiedene Zeiten.' : 'Bitte Anfang und Ende angeben.');
+  el.problem = () => (el.isValid() ? null : from.value && from.value === to.value ? t('Start and end are the same. Choose two different times.') : t('Please enter start and end.'));
   accessor(el, () => (whole && whole.value ? null : { from: from.value, to: to.value }), (v) => { if (whole) whole.value = !v; from.value = v?.from || '08:00'; to.value = v?.to || '20:00'; show(); });
   el.value = value;
   el.input = whole ? whole.input : from.input;

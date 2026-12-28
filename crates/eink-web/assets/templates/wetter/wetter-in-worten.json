@@ -17,5 +17,10 @@
   {"id":"text","type":"text","x":101.5,"y":351.8,"width":717,"height":41,"properties":{"text":"– – – – – – – – – – – – – – – – – – – – – – –","fontSize":34,"fontWeight":"bold","minFontSize":34,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":358},
   {"id":"ps","type":"text","x":100.9,"y":390.9,"width":610,"height":58,"properties":{"text":"Der Schirm steht im Flur.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"ps","ask":"Was sollen sie noch wissen?","askMax":38},"rotation":358},
   {"id":"shape-3","type":"shape","x":335.3,"y":13.7,"width":150,"height":34,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":1}
- ]
+ ],
+ "en": {"name": "Weather in Words", "about": "The weather as a little note instead of a table", "elements": {
+   "gruss": {"text":"Good day, everyone!","ask":"Who are you greeting?"},
+   "ort-2": {"emptyText":"How is it outside? Open the window and take a look.","customTemplate":"It’s %temperature% degrees right now. Today won’t get warmer than %temp_max%, or colder than %temp_min%."},
+   "ps": {"text":"The umbrella is in the hall.","ask":"What else should they know?"}
+ }}
 }

@@ -40,5 +40,10 @@
   {"id":"buchstabe","type":"text","x":300,"y":74,"width":200,"height":220,"properties":{"text":"S","fontSize":200,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":80,"fit":"shrink","slot":"buchstabe","ask":"Welcher Buchstabe?","askMax":2,"onColor":{"color":"#FFFF00"}}},
   {"id":"name","type":"text","x":124,"y":352,"width":552,"height":68,"properties":{"text":"Familie Sommer","fontSize":56,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"name","ask":"Wer wohnt hier?","askMax":24}},
   {"id":"gruss","type":"text","x":124,"y":420,"width":552,"height":40,"properties":{"text":"Schön, dass ihr da seid","fontSize":30,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"gruss","ask":"Was steht darunter?","askMax":36}}
- ]
+ ],
+ "en": {"name": "Monogram", "about": "Your initial in Roaring Twenties style", "elements": {
+   "gruss": {"ask":"What goes below?","text":"So glad you’re here"},
+   "buchstabe": {"text":"S","ask":"Which letter?"},
+   "name": {"text":"The Summers Family","ask":"Who lives here?"}
+ }}
 }

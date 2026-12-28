@@ -1,5 +1,6 @@
 // Erinnerungen: Fotos vom selben Tag früherer Jahre. Gleiche Regel wie eink-core/src/memories.rs, ohne Dokument und Netz.
 import { wallNow } from '../core/format.js';
+import { t, tDisplay } from '../core/sprache.js';
 
 const ALL = 'alle';
 const NEAR = 3;
@@ -14,11 +15,11 @@ export function memoriesOf(id) {
 export const memoriesId = ({ spare = ALL, line = true } = {}) => `erinnerungen${line ? '' : '-ohne'}${spare === ALL ? '' : `:${spare}`}`;
 
 /** Name einer Quelle; undefined, wenn es das Album nicht mehr gibt. */
-export const sourceName = (id, albums) => (memoriesOf(id) ? 'Erinnerungen' : id === ALL ? 'Alle Fotos' : albums.find((a) => a.id === id)?.name);
+export const sourceName = (id, albums) => (memoriesOf(id) ? t('Memories') : id === ALL ? t('All photos') : albums.find((a) => a.id === id)?.name);
 /** Kann das Foto überhaupt als Erinnerung kommen? */
 export const canRemember = (p) => !!p.taken_at && !p.hidden && !p.no_memory;
 /** "Für 143 von 365 Tagen gibt es ein passendes Foto." */
-export const daysText = (days) => (days ? `Für ${days} von 365 Tagen gibt es ein passendes Foto.` : 'Noch gibt es für keinen Tag ein passendes Foto. Es zählen nur Fotos mit Aufnahmedatum aus früheren Jahren.');
+export const daysText = (days) => (days ? t('There’s a matching photo for {days} of 365 days.', { days }) : t('There’s no matching photo for any day yet. Only photos with a date taken in earlier years count.'));
 
 const utc = (y, m, d) => { const t = Date.UTC(y, m - 1, d); return new Date(t).getUTCMonth() === m - 1 ? t : Date.UTC(y, 1, 28); };
 const parts = (iso) => iso.split('-').map(Number);
@@ -33,13 +34,17 @@ function anniversary([y, m, d], today, year) {
   }
   return best;
 }
+const lineOf = (exact, years) => {
+  if (years === 1) return exact ? tDisplay('One year ago today') : tDisplay('One year ago this week');
+  return exact ? tDisplay('{years} years ago today', { years }) : tDisplay('{years} years ago this week', { years });
+};
 /** Passende Fotos als [{ photo, line }], in der Reihenfolge der Liste. */
 export function memories(photos, zone, now = new Date()) {
   const [y, m, d] = parts(wallNow(zone, now).date);
   const today = Date.UTC(y, m - 1, d);
   const found = photos.map((photo) => ({ photo, hit: takenDay(photo, zone) })).filter((x) => x.hit).map((x) => ({ photo: x.photo, hit: anniversary(x.hit, today, y) })).filter((x) => x.hit);
   const exact = found.some((x) => x.hit.away === 0);
-  return found.filter((x) => !exact || x.hit.away === 0).map(({ photo, hit }) => ({ photo, line: `${exact ? 'Heute' : 'Diese Woche'} vor ${hit.years === 1 ? 'einem Jahr' : `${hit.years} Jahren`}` }));
+  return found.filter((x) => !exact || x.hit.away === 0).map(({ photo, hit }) => ({ photo, line: lineOf(exact, hit.years) }));
 }
 /** An wie vielen der nächsten 365 Tage gibt es ein passendes Foto? */
 export function memoryDays(photos, zone, now = new Date()) {

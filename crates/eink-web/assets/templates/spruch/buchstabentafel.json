@@ -19,5 +19,11 @@
   {"id":"zeile-2","type":"text","x":48,"y":149,"width":704,"height":84,"properties":{"text":"SAG BITTE NICHTS","fontSize":66,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":36,"fit":"shrink","slot":"zeile-2","ask":"Zeile 2","askMax":18}},
   {"id":"zeile-3","type":"text","x":48,"y":246,"width":704,"height":84,"properties":{"text":"VOR DEM","fontSize":66,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":36,"fit":"shrink","slot":"zeile-3","ask":"Zeile 3","askMax":18}},
   {"id":"zeile-4","type":"text","x":48,"y":343,"width":704,"height":84,"properties":{"text":"ERSTEN SCHLUCK.","fontSize":66,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":36,"fit":"shrink","slot":"zeile-4","ask":"Zeile 4","askMax":18}}
- ]
+ ],
+ "en": {"name": "Letter Board", "about": "Four lines on a black letter board", "elements": {
+   "zeile-1": {"text":"COFFEE IS READY.","ask":"Line 1"},
+   "zeile-2": {"text":"PLEASE DON’T TALK","ask":"Line 2"},
+   "zeile-3": {"text":"UNTIL AFTER","ask":"Line 3"},
+   "zeile-4": {"text":"THE FIRST SIP.","ask":"Line 4"}
+ }}
 }

@@ -44,5 +44,18 @@
   {"id":"shape-22","type":"shape","x":638,"y":436,"width":3,"height":14,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-23","type":"shape","x":698,"y":436,"width":3,"height":14,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-24","type":"shape","x":758,"y":436,"width":3,"height":28,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}}
- ]
+ ],
+ "en": {"name": "School Week", "about": "A timetable with highlighter, pencil and ruler", "elements": {
+   "text-2": {"text":"Mon"},
+   "text-3": {"text":"Tue"},
+   "text-4": {"text":"Wed"},
+   "text-5": {"text":"Thu"},
+   "text-6": {"text":"Fri"},
+   "titel": {"text":"Emma’s week","ask":"Whose timetable is this?"},
+   "mo": {"text":"Math\nEnglish\nEnglish\nGym\nGym","ask":"Classes on Monday"},
+   "di": {"text":"Art\nArt\nMath\nSpanish\nMusic","ask":"Classes on Tuesday"},
+   "mi": {"text":"English\nMath\nScience\nHistory\nChoir","ask":"Classes on Wednesday"},
+   "do": {"text":"Spanish\nEnglish\nMath\nScience","ask":"Classes on Thursday"},
+   "fr": {"text":"Swimming\nSwimming\nEnglish\nMath","ask":"Classes on Friday"}
+ }}
 }

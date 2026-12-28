@@ -31,5 +31,10 @@
   {"id":"shape-19","type":"shape","x":738,"y":330,"width":112,"height":56,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":56,"ry":28,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"anlass","type":"widget_timer","x":30,"y":388,"width":300,"height":80,"properties":{"target":{"kind":"date"},"targetDate":"2027-05-23T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Angespült!","slot":"anlass","ask":"Wann kommst du an?","fontSize":64,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":38,"fit":"shrink"}},
   {"id":"hafen","type":"text","x":340,"y":388,"width":440,"height":80,"properties":{"text":"bis Hafen Jonte, Wind von hinten","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"hafen","ask":"Wohin treibt sie?","askMax":40}}
- ]
+ ],
+ "en": {"name": "Message in a Bottle", "about": "A note that’s drifting your way right now", "elements": {
+   "post": {"text":"On my way. Go ahead and put the pasta on.","ask":"What does the message say?"},
+   "anlass": {"ask":"When do you arrive?","finishedText":"Washed ashore!"},
+   "hafen": {"text":"to Port Ben, wind at my back","ask":"Where is it drifting?"}
+ }}
 }

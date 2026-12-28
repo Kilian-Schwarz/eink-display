@@ -55,13 +55,13 @@ impl Helper for Systemd {
         if mine && told.lines().any(|l| l == "ergebnis=fehler") {
             Ok(())
         } else {
-            Err(io::Error::other("systemctl start abgelehnt oder gescheitert"))
+            Err(io::Error::other("systemctl start refused or failed"))
         }
     }
 
     fn stop(&self, job: Job) {
         if let Err(e) = systemctl("stop", job) {
-            log::error!("Fernzugriff: Abbrechen: {e}");
+            log::error!("remote access: cancel: {e}");
         }
     }
 

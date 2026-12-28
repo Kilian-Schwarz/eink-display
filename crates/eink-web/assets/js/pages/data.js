@@ -8,6 +8,7 @@ import { renderPage } from '../core/panel.js';
 import { pageImage } from '../core/thumbs.js';
 import { quietTime } from './gruss.js';
 import { calendarsIn } from './model.js';
+import { t } from '../core/sprache.js';
 
 const pause = (ms, signal) => new Promise((resolve) => { const t = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
 
@@ -45,7 +46,7 @@ export async function putPage(id, value) {
     const { elements, lost } = renewMarks(value.elements, now.elements);
     // Nach einem Neustart des Rahmens sind nur die Marken neu, an der Seite hat niemand etwas geändert.
     const same = !lost && value.updated_at && value.updated_at === now.updated_at;
-    if (!same && !await confirmDialog({ title: 'Diese Seite wurde woanders geändert', text: `Deine Änderungen sind noch da. Speicherst du jetzt, gilt deine Fassung, die andere bleibt unter „Frühere Fassungen“.${lost ? ' Kalender, Ort oder Home Assistant fehlen dann an einer Stelle und müssen neu eingetragen werden.' : ''}`, confirm: 'Meine Fassung speichern' })) throw cancelled();
+    if (!same && !await confirmDialog({ title: t('This page was changed somewhere else'), text: [t('Your changes are still here. If you save now, your version counts and the other one stays under “Earlier versions”.'), lost && t('A calendar, place or Home Assistant will then be missing in one spot and has to be entered again.')].filter(Boolean).join(' '), confirm: t('Save my version') })) throw cancelled();
     return api.put(url`/api/designs/${id}`, { ...value, elements });
   }
 }
@@ -81,7 +82,7 @@ export function previewQueue(signal, clientId) {
     while (waiting.size && !signal.aborted) {
       const job = [...waiting].sort((a, b) => a.view.getBoundingClientRect().top - b.view.getBoundingClientRect().top)[0];
       waiting.delete(job);
-      try { const answer = await renderPage(job.page, { clientId, signal }); await job.view.show(answer, { signal }); } catch (error) { if (!isAborted(error)) { job.view.dataset.fehlt = 'ja'; job.view.after(h('span', { class: 'pages-ohne-bild', id: uid('bild') }, 'Keine Vorschau')); } }
+      try { const answer = await renderPage(job.page, { clientId, signal }); await job.view.show(answer, { signal }); } catch (error) { if (!isAborted(error)) { job.view.dataset.fehlt = 'ja'; job.view.after(h('span', { class: 'pages-ohne-bild', id: uid('bild') }, t('No preview'))); } }
     }
     running = false;
   };

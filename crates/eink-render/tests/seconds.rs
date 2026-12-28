@@ -23,7 +23,7 @@ fn page(clock: Value) -> Page {
 }
 
 fn draw(s: &Scene, page: &Page, seconds: Option<u8>) -> Rendered {
-    eink_render::render(&RenderInput {
+    eink_render::render(&RenderInput { lang: eink_core::Lang::De,
         page,
         at: &s.at,
         clock_ok: true,

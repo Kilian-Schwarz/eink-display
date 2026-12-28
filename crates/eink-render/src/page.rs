@@ -1,7 +1,7 @@
 //! Seiten aus einem Design: Elemente in Reihenfolge, Boxen, Gültigkeit.
 
 use eink_core::{
-    fresh_first, memories, BoxState, Design, Element, ElementBox, Fitted, Memories, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
+    Lang, fresh_first, memories, BoxState, Design, Element, ElementBox, Fitted, Memories, PanelMode, PhotoExtra, PhotoFit, PhotoKey, Props, PropsExt,
     RenderInput, SourceData, SourceKey, Validity, Weight, ALBUM_ALL,
 };
 use jiff::{SignedDuration, Timestamp, Zoned};
@@ -128,6 +128,10 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
     let mut still = DefaultHasher::new();
     format!("{:?}", input.panel).hash(&mut still);
     (input.quiet, input.clock_ok, d.canvas.width, d.canvas.height, &d.canvas.background).hash(&mut still);
+    // Only for English, so that German marks stay what they were.
+    if input.lang == Lang::En {
+        input.lang.hash(&mut still);
+    }
     let codes: HashSet<&str> = elements
         .iter()
         .filter(|e| kind(e) == "widget_qr" && !qr_content(&e.properties).is_empty())
@@ -617,7 +621,7 @@ fn image(
                 let (i, text) = &fit[mixed_fresh(&keys, &id, every, shift, input.at)];
                 names.push(photos[*i].name.clone());
                 if m.line {
-                    line.clone_from(text);
+                    text.get(input.lang).clone_into(&mut line);
                 }
             }
             // Morgen passen andere Fotos.

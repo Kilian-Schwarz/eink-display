@@ -1,6 +1,7 @@
 //! Lebensdauer des Displays: Übersicht, „Display getauscht“, die tägliche
 //! Meldung an den Server und seine Antwort.
 
+use eink_core::say;
 use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use eink_core::leben::{Beginn, Frueher};
@@ -115,10 +116,10 @@ fn bauen(ctx: &Ctx) -> Option<Leben> {
 /// `POST /leitung/leben`: was frühere Speicherkarten gezählt haben.
 pub async fn vom_server(State(ctx): State<Ctx>, Json(f): Json<stand::Frueher>) -> ApiResult {
     if !ctx.gaeste.sichern().gemeldet_mit_haken() {
-        return Err(ApiError::new(StatusCode::CONFLICT, "nicht_gewollt", "Dieser Rahmen sichert die Nutzung seines Displays nicht."));
+        return Err(ApiError::new(StatusCode::CONFLICT, "nicht_gewollt", say!(de: "Dieser Rahmen sichert die Nutzung seines Displays nicht.", en: "This frame doesn’t save how its display is used.")));
     }
     if !ctx.app.clock.synced() {
-        return Err(ApiError::new(StatusCode::CONFLICT, "no_time", "Der Rahmen kennt die Uhrzeit noch nicht."));
+        return Err(ApiError::new(StatusCode::CONFLICT, "no_time", say!(de: "Der Rahmen kennt die Uhrzeit noch nicht.", en: "The frame doesn’t know the time yet.")));
     }
     let z = f.frueher;
     let neu = Frueher {
@@ -142,7 +143,7 @@ pub async fn vom_server(State(ctx): State<Ctx>, Json(f): Json<stand::Frueher>) -
     match grund {
         None => ok(&json!({ "ok": true })),
         Some(warum) => {
-            log::warn!("Frühere Zählung vom Server abgelehnt: {warum}");
+            log::warn!("Rejected the earlier count from the server: {}", warum.en);
             Err(ApiError::new(StatusCode::BAD_REQUEST, "unplausibel", warum))
         }
     }

@@ -15,5 +15,10 @@
   {"id":"text","type":"text","x":160,"y":66,"width":540,"height":210,"properties":{"text":"3 %","fontSize":200,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":100,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"was","type":"text","x":36,"y":322,"width":730,"height":74,"properties":{"text":"Kuschelakku fast leer","fontSize":60,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"was","ask":"Was ist fast leer?","askMax":28}},
   {"id":"satz","type":"text","x":36,"y":398,"width":730,"height":58,"properties":{"text":"Bitte sofort zu mir aufs Sofa.","fontSize":40,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Wie wird geladen?","askMax":46}}
- ]
+ ],
+ "en": {"name": "Cuddle Battery", "about": "Almost empty. Only one person can charge it", "elements": {
+   "was": {"text":"Cuddle battery low","ask":"What is running low?"},
+   "text": {"text":"3%"},
+   "satz": {"text":"Please join me on the couch right away.","ask":"How does it charge?"}
+ }}
 }

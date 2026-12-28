@@ -1,12 +1,14 @@
 // Display: erkanntes Modell, Nachfrage mit Testbild, Beanspruchung.
+import { t } from '../core/sprache.js';
 import { h, fill } from '../core/dom.js';
 import { api } from '../core/api.js';
 import { choiceField, switchField } from '../core/fields.js';
 import { date } from '../core/format.js';
 import { button, card, confirmDialog, notice, section, spinner } from '../core/ui.js';
 import { PANELS, panelName, wearText } from './text.js';
+import { joined } from './times.js';
 
-const SOURCE = { detected: 'vom Rahmen selbst erkannt', confirmed: 'von dir bestätigt', fixed: 'fest eingestellt' };
+const SOURCE = { detected: t('detected by the frame'), confirmed: t('confirmed by you'), fixed: t('set manually') };
 const picture = (kind) => h('span', { class: `device-muster device-muster--${kind}`, aria: { hidden: 'true' } }, h('i'), h('i'), h('i'), h('i'));
 
 /** draft: Entwurf für "Bild steht auf dem Kopf". changed(found) meldet den neuen Stand. */
@@ -21,53 +23,53 @@ export function displaySection({ draft, found, wear, changed, signal }) {
   const choose = async (type) => {
     await api.post('/api/panel/choose', { display_type: type }, { timeout: 90000, signal });
     fill(box, card(
-      h('h3', null, 'Siehst du das Testbild?'),
-      h('p', null, `Auf dem Rahmen sollte jetzt ein Testbild erscheinen. Das dauert ${PANELS[type].takes}.`),
+      h('h3', null, t('Do you see the test picture?')),
+      h('p', null, t('A test picture should now appear on the frame. This takes {time}.', { time: PANELS[type].takes })),
       h('div', { class: 'knopfreihe' },
-        button({ label: 'Ja, ich sehe es richtig', kind: 'main', busy: 'Wird gespeichert', onClick: async () => { await api.post('/api/panel/confirm', { ok: true }, { signal }); await reload(); } }),
-        button({ label: 'Nein, nichts oder falsch', busy: 'Einen Moment', onClick: async () => { await api.post('/api/panel/confirm', { ok: false }, { signal }); set({ state: 'choose', reason: 'Dieses war es nicht. Wähle das andere oder prüfe das Kabel.' }); } }))));
+        button({ label: t('Yes, it looks right'), kind: 'main', busy: t('Saving'), onClick: async () => { await api.post('/api/panel/confirm', { ok: true }, { signal }); await reload(); } }),
+        button({ label: t('No, nothing or wrong'), busy: t('One moment'), onClick: async () => { await api.post('/api/panel/confirm', { ok: false }, { signal }); set({ state: 'choose', reason: t('That was not the one. Choose the other one or check the cable.') }); } }))));
     box.querySelector('.knopf').focus();
   };
-  const option = (type, main) => h('div', { class: 'device-wahl' }, picture(PANELS[type].kind), h('strong', null, PANELS[type].name), h('small', null, PANELS[type].kind === 'mono' ? 'Nur Schwarz und Weiß' : 'Mit Rot, Gelb, Grün und Blau'), testButton(type, main));
+  const option = (type, main) => h('div', { class: 'device-wahl' }, picture(PANELS[type].kind), h('strong', null, PANELS[type].name), h('small', null, PANELS[type].kind === 'mono' ? t('Black and white only') : t('With red, yellow, green and blue')), testButton(type, main));
   const testButton = (type, main) => {
-    const b = button({ label: 'Testbild zeigen', kind: main ? 'main' : 'plain', busy: 'Testbild wird gezeichnet', onClick: () => choose(type) });
-    b.setAttribute('aria-label', `Testbild zeigen: ${PANELS[type].name}`);
+    const b = button({ label: t('Show test picture'), kind: main ? 'main' : 'plain', busy: t('Drawing test picture'), onClick: () => choose(type) });
+    b.setAttribute('aria-label', t('Show test picture: {display}', { display: PANELS[type].name }));
     return b;
   };
-  const redetect = (label) => button({ label, icon: 'refresh-cw', busy: 'Wird geprüft', onClick: async () => { await api.post('/api/panel/detect', {}, { timeout: 90000, signal }); await reload(); } });
+  const redetect = (label) => button({ label, icon: 'refresh-cw', busy: t('Checking'), onClick: async () => { await api.post('/api/panel/detect', {}, { timeout: 90000, signal }); await reload(); } });
 
   function show() {
     clearTimeout(timer);
     if (!found) { fill(box); return; }
     switch (found.state) {
       case 'checking':
-        fill(box, spinner('Das Display wird gerade erkannt'));
+        fill(box, spinner(t('Detecting the display')));
         timer = setTimeout(() => reload().catch(() => {}), 3000);
         break;
       case 'ready':
-        fill(box, card(h('p', null, h('strong', null, panelName(found.display_type)), h('br'), h('small', null, SOURCE[found.source] || '')), rotate, PANELS[found.display_type]?.kind === 'mono' && gray, h('div', { class: 'knopfreihe' }, redetect('Display neu erkennen'))));
+        fill(box, card(h('p', null, h('strong', null, panelName(found.display_type)), h('br'), h('small', null, SOURCE[found.source] || '')), rotate, PANELS[found.display_type]?.kind === 'mono' && gray, h('div', { class: 'knopfreihe' }, redetect(t('Detect display again')))));
         break;
       case 'confirm':
-        fill(box, card(h('h3', null, 'Ist das dein Display?'), h('p', null, 'Der Rahmen ist sich nicht ganz sicher. Er zeigt ein Testbild, du sagst, ob es richtig aussieht.'), option(found.suggested, true),
-          h('div', { class: 'knopfreihe' }, button({ label: 'Nein, ich habe ein anderes', kind: 'quiet', onClick: () => set({ state: 'choose', reason: '' }) }))));
+        fill(box, card(h('h3', null, t('Is this your display?')), h('p', null, t('The frame is not quite sure. It shows a test picture, and you say whether it looks right.')), option(found.suggested, true),
+          h('div', { class: 'knopfreihe' }, button({ label: t('No, I have a different one'), kind: 'quiet', onClick: () => set({ state: 'choose', reason: '' }) }))));
         break;
       case 'choose':
-        fill(box, card(h('h3', null, 'Welches Display hast du?'), h('p', null, found.reason || 'Der Rahmen kann es nicht selbst erkennen.'), h('p', null, 'Die Größe steht auf der Verpackung oder Rechnung. Der Rahmen zeigt danach ein Testbild.'), h('div', { class: 'device-wahlen' }, Object.keys(PANELS).map((t) => option(t)))));
+        fill(box, card(h('h3', null, t('Which display do you have?')), h('p', null, found.reason || t('The frame cannot detect it by itself.')), h('p', null, t('You can find the size on the box or the receipt. The frame then shows a test picture.')), h('div', { class: 'device-wahlen' }, Object.keys(PANELS).map((type) => option(type)))));
         break;
       case 'unsupported':
-        fill(box, notice({ kind: 'error', title: 'Dieses Display wird nicht unterstützt', text: `Erkannt: ${found.name}. Unterstützt werden ${Object.values(PANELS).map((p) => p.name).join(' und ')}.`, actions: redetect('Noch einmal prüfen') }));
+        fill(box, notice({ kind: 'error', title: t('This display is not supported'), text: t('Detected: {name}. Supported displays: {list}.', { name: found.name, list: joined(Object.values(PANELS).map((p) => p.name)) }), actions: redetect(t('Check again')) }));
         break;
       default:
-        fill(box, notice({ kind: 'error', title: 'Kein Display gefunden', text: 'Ziehe den Stecker. Prüfe, ob das flache Kabel an beiden Enden fest sitzt. Stecke den Rahmen wieder ein und prüfe noch einmal.', actions: redetect('Noch einmal prüfen') }));
+        fill(box, notice({ kind: 'error', title: t('No display found'), text: t('Unplug the frame. Make sure the flat cable is firmly seated at both ends. Plug the frame back in and check again.'), actions: redetect(t('Check again')) }));
     }
   }
 
-  const rotate = switchField({ label: 'Bild steht auf dem Kopf', hint: 'Dreht alles um, wenn der Rahmen andersherum hängt.', value: draft.value.rotate180, onChange: (v) => draft.set({ rotate180: v }) });
+  const rotate = switchField({ label: t('Picture is upside down'), hint: t('Turns everything around if the frame hangs the other way up.'), value: draft.value.rotate180, onChange: (v) => draft.set({ rotate180: v }) });
   draft.onReset(() => { rotate.value = draft.value.rotate180; });
 
   const gray = choiceField({
-    label: 'Farbtöne', hint: 'Vier Töne gelingen nicht auf jedem Display. Bleibt das Bild fleckig oder ohne Grau, nimm „Schwarz-Weiß“.',
-    options: [{ value: 'auto', label: 'Automatisch' }, { value: 'mono', label: 'Schwarz-Weiß' }, { value: 'gray4', label: 'Mit Grautönen' }],
+    label: t('Shades'), hint: t('Four shades do not work on every display. If the picture looks blotchy or has no gray, choose “Black and white”.'),
+    options: [{ value: 'auto', label: t('Automatic') }, { value: 'mono', label: t('Black and white') }, { value: 'gray4', label: t('With shades of gray') }],
     value: draft.value.panel_mode, onChange: (v) => draft.set({ panel_mode: v }),
   });
   draft.onReset(() => { gray.value = draft.value.panel_mode; });
@@ -75,12 +77,12 @@ export function displaySection({ draft, found, wear, changed, signal }) {
   // „Display getauscht“ und der Rückweg; ohne Antwort des Rahmens fehlt beides.
   const swap = h('div', { class: 'stapel' });
   const showSwap = (l) => fill(swap,
-    l.frueher.voll + l.frueher.grau + l.frueher.schnell + l.frueher.teil > 0 && h('p', { class: 'feld__hinweis' }, 'Mitgezählt ist, was dieses Display mit einer früheren Speicherkarte gezeigt hat.'),
-    l.rueckgaengig_bis && notice({ kind: 'info', title: 'Der Zähler hat neu angefangen', text: `Hängt doch noch das alte Display am Rahmen? Bis ${date(l.rueckgaengig_bis * 1000)} kannst du das rückgängig machen.`,
-      actions: button({ label: 'Rückgängig machen', small: true, busy: 'Einen Moment', onClick: () => told(api.delete('/api/leben/neu', { signal })) }) }),
-    h('div', { class: 'knopfreihe' }, button({ label: 'Display getauscht', icon: 'refresh-cw', onClick: () => {
-      confirmDialog({ title: 'Hast du ein neues Display eingebaut?', text: 'Der Zähler beginnt dann wieder bei null und der Rahmen zeichnet das Bild neu. Eine neue Speicherkarte zählt nicht als neues Display.',
-        confirm: 'Ja, neues Display', busy: 'Einen Moment', onConfirm: () => told(api.post('/api/leben/neu', {}, { signal })) });
+    l.frueher.voll + l.frueher.grau + l.frueher.schnell + l.frueher.teil > 0 && h('p', { class: 'feld__hinweis' }, t('This includes what the display showed with an earlier memory card.')),
+    l.rueckgaengig_bis && notice({ kind: 'info', title: t('The counter has started over'), text: t('Is the old display still connected after all? You can undo this until {date}.', { date: date(l.rueckgaengig_bis * 1000) }),
+      actions: button({ label: t('Undo|verb'), small: true, busy: t('One moment'), onClick: () => told(api.delete('/api/leben/neu', { signal })) }) }),
+    h('div', { class: 'knopfreihe' }, button({ label: t('Display replaced'), icon: 'refresh-cw', onClick: () => {
+      confirmDialog({ title: t('Have you installed a new display?'), text: t('The counter then starts again at zero and the frame redraws the picture. A new memory card does not count as a new display.'),
+        confirm: t('Yes, new display'), busy: t('One moment'), onConfirm: () => told(api.post('/api/leben/neu', {}, { signal })) });
     } })));
   const told = async (request) => {
     showSwap(await request);
@@ -89,11 +91,11 @@ export function displaySection({ draft, found, wear, changed, signal }) {
   const loadSwap = () => api.get('/api/leben', { signal }).then(showSwap, () => {});
 
   const showWear = (w) => {
-    const t = wearText(w);
-    fill(wearBox, t.level && notice(t.level), card(
-      h('div', null, h('h3', null, 'Beanspruchung'), h('p', { class: 'feld__hinweis' }, 'E-Paper nutzt sich nur ab, wenn das Bild wechselt. Ein stehendes Bild kostet nichts.')),
-      h('dl', { class: 'device-zahlen' }, t.rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
-      t.outlook && h('p', null, t.outlook),
+    const worn = wearText(w);
+    fill(wearBox, worn.level && notice(worn.level), card(
+      h('div', null, h('h3', null, t('Wear')), h('p', { class: 'feld__hinweis' }, t('E-paper only wears when the picture changes. A still picture costs nothing.'))),
+      h('dl', { class: 'device-zahlen' }, worn.rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+      worn.outlook && h('p', null, worn.outlook),
       swap));
   };
   show();
@@ -101,7 +103,7 @@ export function displaySection({ draft, found, wear, changed, signal }) {
   loadSwap();
   // Ohne Antwort zur Erkennung bleibt wenigstens die Drehung bedienbar.
   if (!found) fill(box, card(rotate));
-  const el = section({ title: 'Display', children: h('div', { class: 'stapel' }, box, wearBox) });
+  const el = section({ title: t('Display|panel'), children: h('div', { class: 'stapel' }, box, wearBox) });
   el.update = (status) => showWear(status.wear);
   return el;
 }

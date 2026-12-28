@@ -282,6 +282,7 @@ version = "2.0.0-dev"
 dependencies = [
  "eink-core",
  "eink-image",
+ "eink-text",
  "flate2",
  "jiff",
  "jpeg-encoder",
@@ -374,10 +375,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "eink-text"
+version = "2.0.0-dev"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "eink-tunnel"
 version = "2.0.0-dev"
 dependencies = [
  "base64 0.22.1",
+ "eink-text",
  "eink-tunnel",
  "futures-util",
  "http-body-util",

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use eink_core::{
-    BoxState, Event, EventTime, Fetched, HassState, Props, PropsExt, RenderInput, SourceData,
+    Lang, BoxState, Event, EventTime, Fetched, HassState, Props, PropsExt, RenderInput, SourceData,
     SourceKey, SourceView, Weather,
 };
 use jiff::civil::{date, Date, DateTime};
@@ -13,7 +13,7 @@ use eink_core::people::{Person, PersonKind};
 use eink_core::pickups::{self, Pickup, MAX_PICKUPS};
 use serde::Deserialize;
 use crate::daytime::Greeting;
-use crate::german as de;
+use crate::words;
 use crate::holidays;
 use crate::icon::Icon;
 use crate::arrange::Form;
@@ -28,6 +28,7 @@ const MISSED_TWICE: SignedDuration = SignedDuration::from_mins(2);
 
 pub struct Context<'a> {
     pub now: Zoned,
+    pub lang: Lang,
     pub clock_ok: bool,
     pub quiet: bool,
     /// Panel kann Teilaktualisierung, Uhren dürfen laufen.
@@ -41,6 +42,7 @@ impl<'a> Context<'a> {
     pub fn new(input: &RenderInput<'a>) -> Self {
         Context {
             now: input.at.clone(),
+            lang: input.lang,
             clock_ok: input.clock_ok,
             quiet: input.quiet,
             live: input.panel.live,
@@ -257,7 +259,7 @@ fn content(kind: &str, p: &Props, cx: &Context<'_>) -> Filled {
                     block.rows.iter_mut().for_each(|r| r.tidy = true);
                     block
                 };
-                let Some(greeting) = Greeting::parse(p, plain.clone()) else {
+                let Some(greeting) = Greeting::parse(cx.lang, p, plain.clone()) else {
                     return Filled { block: lines(&plain), ..Default::default() };
                 };
                 let peers = greeting.longest().iter().map(|t| lines(t)).collect();
@@ -413,10 +415,11 @@ fn fetch(key: &SourceKey, p: &Props, hours: i64, cx: &Context<'_>) -> Result<Got
         if now >= from {
             let at = got.data.fetched_at.to_zoned(cx.now.time_zone().clone());
             let time = format!("{:02}:{:02}", at.hour(), at.minute());
-            let label = match de::days_between(at.date(), cx.now.date()) {
-                0 => format!("Stand {time}"),
-                1..=6 => format!("Stand {} {time}", de::weekday_short(at.date())),
-                _ => format!("Stand {}", de::day_month(at.date())),
+            let as_of = cx.lang.pick("Stand", "As of");
+            let label = match words::days_between(at.date(), cx.now.date()) {
+                0 => format!("{as_of} {time}"),
+                1..=6 => format!("{as_of} {} {time}", words::weekday_short(cx.lang, at.date())),
+                _ => format!("{as_of} {}", words::day_month(cx.lang, at.date())),
             };
             got.stale = Some(label);
         } else {
@@ -484,11 +487,11 @@ fn clock(p: &Props, cx: &Context<'_>) -> Filled {
             f.state = Some(BoxState::Hidden);
             return f;
         }
-        if let Some(forms) = clock_forms(layout, p, &cx.now, None) {
+        if let Some(forms) = clock_forms(cx.lang, layout, p, &cx.now, None) {
             return Filled { until: f.until, even: true, ..Filled::arranged(forms) };
         }
-        f.block.rows = date_instead(layout, &shape, &cx.now);
-        f.like = Some(clock_block(layout, &shape, &cx.now, None));
+        f.block.rows = date_instead(cx.lang, layout, &shape, &cx.now);
+        f.like = Some(clock_block(cx.lang, layout, &shape, &cx.now, None));
         return f;
     }
     let twelve = layout == "custom" && (shape.contains("%hh%") || shape.contains("%AMPM%") || !shape.contains("%MM%"));
@@ -497,10 +500,10 @@ fn clock(p: &Props, cx: &Context<'_>) -> Filled {
         f.ticks = every.or(seconds.map(|_| 1));
     }
     let time = time_text(&cx.now, seconds);
-    if let Some(forms) = clock_forms(layout, p, &cx.now, Some(&time)) {
+    if let Some(forms) = clock_forms(cx.lang, layout, p, &cx.now, Some(&time)) {
         return Filled { until: f.until, ticks: f.ticks, even: true, ..Filled::arranged(forms) };
     }
-    f.block = clock_block(layout, &shape, &cx.now, seconds);
+    f.block = clock_block(cx.lang, layout, &shape, &cx.now, seconds);
     f
 }
 
@@ -544,42 +547,49 @@ impl Written {
     }
 
     /// Wochentag und Tag. `now`: das heutige Datum, sonst das längste.
-    fn parts(self, now: Option<Date>) -> (Option<Piece>, Vec<Piece>) {
-        let word = |of: fn(Date) -> &'static str, all: &'static [&'static str]| match now {
-            Some(d) => Piece::Text(of(d).into()),
+    fn parts(self, l: Lang, now: Option<Date>) -> (Option<Piece>, Vec<Piece>) {
+        let word = |of: fn(Lang, Date) -> &'static str, all: &'static [&'static str]| match now {
+            Some(d) => Piece::Text(of(l, d).into()),
             None => Piece::Widest(all),
         };
         let own = |s: String| Piece::Text(s);
         let (day, month, year) = now.map_or((30, 9, 2000), |d| (d.day(), d.month(), d.year()));
-        let numbered = own(format!("{day}.\u{a0}"));
+        let numbered = own(format!("{day}{}\u{a0}", l.pick(".", "")));
+        let weekday = || word(words::weekday, words::weekdays(l));
+        let short = || word(words::month_short, words::months_short(l));
         match self {
-            Written::Long => {
-                (Some(word(de::weekday, &de::WEEKDAYS)), vec![numbered, word(de::month, &de::MONTHS)])
-            }
+            Written::Long => (Some(weekday()), vec![numbered, word(words::month, words::months(l))]),
             Written::Year => (
-                Some(word(de::weekday, &de::WEEKDAYS)),
-                vec![numbered, word(de::month, &de::MONTHS), own(format!(" {year}"))],
+                Some(weekday()),
+                vec![numbered, word(words::month, words::months(l)), own(format!(" {year}"))],
             ),
-            Written::Short => (
-                Some(word(de::weekday_short, &de::WEEKDAYS_SHORT)),
-                vec![numbered, word(de::month_short, &de::MONTHS_SHORT)],
-            ),
-            Written::Numeric => (None, vec![own(format!("{day:02}.{month:02}.{year}"))]),
-            Written::Day => (None, vec![own(format!("{day:02}.{month:02}."))]),
+            Written::Short => {
+                (Some(word(words::weekday_short, words::weekdays_short(l))), vec![numbered, short()])
+            }
+            Written::Numeric => (None, match l {
+                Lang::De => vec![own(format!("{day:02}.{month:02}.{year}"))],
+                Lang::En => vec![numbered, short(), own(format!("\u{a0}{year}"))],
+            }),
+            Written::Day => (None, match l {
+                Lang::De => vec![own(format!("{day:02}.{month:02}."))],
+                Lang::En => vec![numbered, short()],
+            }),
         }
     }
 
-    fn line(self, now: Option<Date>, scale: f32) -> Vec<Span> {
-        let (weekday, mut day) = self.parts(now);
+    fn line(self, l: Lang, now: Option<Date>, scale: f32) -> Vec<Span> {
+        let (weekday, mut day) = self.parts(l, now);
+        // `Fri 25 Dec`, but `Friday, 25 December`.
+        let between = if self == Written::Short { l.pick(", ", " ") } else { ", " };
         if let Some(w) = weekday {
-            day.splice(0..0, [w, Piece::Text(", ".into())]);
+            day.splice(0..0, [w, Piece::Text(between.into())]);
         }
         day.into_iter().map(|piece| Span { piece, scale, bold: false }).collect()
     }
 
     /// Wochentag über dem Tag; nur einer davon, wenn es keinen gibt.
-    fn lines(self, now: Option<Date>, scale: f32) -> Vec<Row> {
-        let (weekday, day) = self.parts(now);
+    fn lines(self, l: Lang, now: Option<Date>, scale: f32) -> Vec<Row> {
+        let (weekday, day) = self.parts(l, now);
         let row = |pieces: Vec<Piece>| {
             let spans = pieces.into_iter().map(|piece| Span { piece, scale, bold: false });
             Row::line(spans.collect()).max_lines(1)
@@ -590,7 +600,7 @@ impl Written {
 
 /// Anordnungen von Uhrzeit und Datum. Ohne `time` steht statt der Uhrzeit der
 /// Tag: Sonst steht dort der Tag und beim Datum der Wochentag.
-fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Option<Vec<Form>> {
+fn clock_forms(l: Lang, layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Option<Vec<Form>> {
     let day = now.date();
     let wanted = Written::of(p);
     let share = p.f64_or("dateScale", f64::NAN) as f32 / 100.0;
@@ -598,12 +608,12 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Opti
     match layout {
         "date_only" => {
             let how = wanted.filter(|w| *w != Written::Numeric)?;
-            let form = |name, rows: fn(Written, Option<Date>) -> Vec<Row>| {
-                Form::new(name, Block::rows(rows(how, Some(day)))).probe(Block::rows(rows(how, None)))
+            let form = |name, rows: fn(Lang, Written, Option<Date>) -> Vec<Row>| {
+                Form::new(name, Block::rows(rows(l, how, Some(day)))).probe(Block::rows(rows(l, how, None)))
             };
-            let mut all = vec![form("line", |w, d| vec![Row::line(w.line(d, 1.0)).max_lines(1)])];
+            let mut all = vec![form("line", |l, w, d| vec![Row::line(w.line(l, d, 1.0)).max_lines(1)])];
             if how != Written::Day {
-                all.push(form("two_lines", |w, d| w.lines(d, 1.0)));
+                all.push(form("two_lines", |l, w, d| w.lines(l, d, 1.0)));
             }
             return Some(all);
         }
@@ -626,19 +636,19 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Opti
     let build = |show: Show, how: Written, make: &dyn Fn(Span, &dyn Fn(f32, bool) -> Vec<Row>) -> Block| {
         let (head, with_time, date) = match show {
             Show::Now if running => (time.clone(), true, Some(day)),
-            Show::Now => (de::day_month(day), false, Some(day)),
+            Show::Now => (words::day_month(l, day), false, Some(day)),
             Show::Longest => (longest.clone(), true, None),
-            Show::LongestDay => ("00.00.".into(), false, None),
+            Show::LongestDay => (l.pick("00.00.", "00\u{a0}May").into(), false, None),
         };
         make(text(head), &|scale, two| {
             if with_time {
                 if two {
-                    return how.lines(date, scale);
+                    return how.lines(l, date, scale);
                 }
-                return vec![Row::line(how.line(date, scale)).max_lines(1)];
+                return vec![Row::line(how.line(l, date, scale)).max_lines(1)];
             }
-            let piece = date.map_or(Piece::Widest(&de::WEEKDAYS), |d| {
-                Piece::Text(de::weekday(d).into())
+            let piece = date.map_or(Piece::Widest(words::weekdays(l)), |d| {
+                Piece::Text(words::weekday(l, d).into())
             });
             vec![Row::line(vec![Span { piece, scale, bold: false }]).max_lines(1)]
         })
@@ -647,9 +657,9 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Opti
     if full {
         // Alles in einer Zeile, gleich groß; bricht um, wo es nötig ist.
         let line = |date: Option<Date>, tail: Option<String>| {
-            let mut spans = wanted.unwrap_or(Written::Year).line(date, 1.0);
+            let mut spans = wanted.unwrap_or(Written::Year).line(l, date, 1.0);
             if let Some(t) = tail {
-                spans.push(text(format!(" · {t}\u{a0}Uhr")));
+                spans.push(text(format!(" · {t}{}", l.pick("\u{a0}Uhr", ""))));
             }
             Block::rows(vec![Row::line(spans)])
         };
@@ -690,7 +700,7 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Opti
     for (how, rich) in formats {
         for (name, scales, make) in shapes {
             // Zwei Zeilen brauchen einen Wochentag.
-            if matches!(name, "beside" | "narrow") && how.parts(None).0.is_none() {
+            if matches!(name, "beside" | "narrow") && how.parts(l, None).0.is_none() {
                 continue;
             }
             let one = fixed.map(|f| [f]);
@@ -710,19 +720,19 @@ fn clock_forms(layout: &str, p: &Props, now: &Zoned, time: Option<&str>) -> Opti
     Some(all)
 }
 
-fn clock_block(layout: &str, shape: &str, now: &Zoned, seconds: Option<u8>) -> Block {
+fn clock_block(l: Lang, layout: &str, shape: &str, now: &Zoned, seconds: Option<u8>) -> Block {
     let day = now.date();
     let time = time_text(now, seconds);
     let rows = match layout {
         "digital_with_date" => vec![
             Row::line(vec![text(time)]),
-            Row::line(vec![text(de::day_and_month(day)).scaled(0.42)]).gap(0.06).max_lines(1),
+            Row::line(vec![text(words::day_and_month(l, day)).scaled(0.42)]).gap(0.06).max_lines(1),
         ],
-        "date_only" => vec![Row::line(vec![text(de::numeric(day))])],
+        "date_only" => vec![Row::line(vec![text(words::numeric(l, day))])],
         "full" => {
-            vec![Row::line(vec![text(format!("{} · {time}\u{a0}Uhr", de::long_date(day)))])]
+            vec![Row::line(vec![text(format!("{} · {time}{}", words::long_date(l, day), l.pick("\u{a0}Uhr", "")))])]
         }
-        "custom" => return Block::lines(&clock_text(shape, now, seconds)),
+        "custom" => return Block::lines(&clock_text(l, shape, now, seconds)),
         _ => vec![Row::line(vec![text(time)])],
     };
     Block::rows(rows)
@@ -755,7 +765,7 @@ fn legacy_clock(format: &str) -> String {
 
 /// `%SS%` gibt es nur im Sekundentakt; dann stehen Sekunden auch ohne den
 /// Platzhalter hinter den Minuten.
-fn clock_text(shape: &str, now: &Zoned, seconds: Option<u8>) -> String {
+fn clock_text(l: Lang, shape: &str, now: &Zoned, seconds: Option<u8>) -> String {
     let shape = match seconds {
         Some(_) if shape.contains("%SS%") => shape.to_owned(),
         Some(_) => shape.replacen("%MM%", "%MM%:%SS%", 1),
@@ -775,40 +785,40 @@ fn clock_text(shape: &str, now: &Zoned, seconds: Option<u8>) -> String {
             ("dd", two(day.day())),
             ("mm", two(day.month())),
             ("yyyy", day.year().to_string()),
-            ("WEEKDAY", de::weekday(day).into()),
-            ("WEEKDAY_SHORT", de::weekday_short(day).into()),
-            ("MONTH_NAME", de::month(day).into()),
+            ("WEEKDAY", words::weekday(l, day).into()),
+            ("WEEKDAY_SHORT", words::weekday_short(l, day).into()),
+            ("MONTH_NAME", words::month(l, day).into()),
         ],
     )
 }
 
 /// Datum in der Box einer Uhr, die nicht laufen darf, mit denselben Zeilen.
-fn date_instead(layout: &str, shape: &str, now: &Zoned) -> Vec<Row> {
+fn date_instead(l: Lang, layout: &str, shape: &str, now: &Zoned) -> Vec<Row> {
     let day = now.date();
-    let short = Row::line(vec![text(de::day_month(day))]);
+    let short = Row::line(vec![text(words::day_month(l, day))]);
     match layout {
         "digital_with_date" => {
-            vec![short, Row::line(vec![text(de::weekday(day)).scaled(0.42)]).gap(0.06)]
+            vec![short, Row::line(vec![text(words::weekday(l, day)).scaled(0.42)]).gap(0.06)]
         }
-        "full" => vec![Row::line(vec![text(de::long_date(day))])],
+        "full" => vec![Row::line(vec![text(words::long_date(l, day))])],
         "custom" => {
             let has = |s: &str, marks: &[&str]| marks.iter().any(|m| s.contains(m));
             const DAYS: [&str; 2] = ["%dd%", "%MONTH"];
-            let line = |l: &str| {
-                if !has(l, &TIME_MARKS) {
-                    return clock_text(l, now, None);
+            let line = |t: &str| {
+                if !has(t, &TIME_MARKS) {
+                    return clock_text(l, t, now, None);
                 }
                 // Enthält die Zeile selbst ein Datum, wird es ausgeschrieben.
                 // Steht es schon in einer anderen, bleibt der Wochentag.
-                if has(l, &DAYS) || l.contains("%WEEKDAY") {
-                    de::long_date(day)
+                if has(t, &DAYS) || t.contains("%WEEKDAY") {
+                    words::long_date(l, day)
                 } else if has(shape, &DAYS) && !shape.contains("%WEEKDAY") {
-                    de::weekday(day).into()
+                    words::weekday(l, day).into()
                 } else {
-                    de::day_month(day)
+                    words::day_month(l, day)
                 }
             };
-            shape.split('\n').map(|l| Row::line(vec![text(line(l))])).collect()
+            shape.split('\n').map(|t| Row::line(vec![text(line(t))])).collect()
         }
         _ => vec![short],
     }
@@ -827,8 +837,8 @@ fn weather(p: &Props, cx: &Context<'_>) -> Filled {
     let SourceData::Weather(w) = &got.data.data else {
         return Filled::empty(BoxState::Failed);
     };
-    let (name, symbol) = de::weather(w.code);
-    let degrees = format!("{}\u{a0}°C", de::whole(w.temp));
+    let (name, symbol) = words::weather(cx.lang, w.code);
+    let degrees = format!("{}\u{a0}°C", words::whole(w.temp));
     let today = if cx.clock_ok {
         w.daily.iter().find(|d| d.date == cx.now.date())
     } else {
@@ -844,20 +854,21 @@ fn weather(p: &Props, cx: &Context<'_>) -> Filled {
     let mut lead = None;
     match layout.as_str() {
         "minimal" => {
-            f.block.rows = vec![Row::line(vec![text(format!("{}°", de::whole(w.temp)))])];
+            f.block.rows = vec![Row::line(vec![text(format!("{}°", words::whole(w.temp)))])];
         }
         "standard" => lead = Some(1.6),
         "detailed" => {
             lead = Some(1.8);
             if let Some(d) = today {
-                let range = |a: &str, b: &str| small(format!("Heute {a}° bis {b}°")).gap(0.25);
-                extra.push(range(&de::whole(d.min), &de::whole(d.max)));
+                let range = |a: &str, b: &str| small(cx.lang.pick(format!("Heute {a}° bis {b}°"), format!("Today {a}° to {b}°"))).gap(0.25);
+                extra.push(range(&words::whole(d.min), &words::whole(d.max)));
                 longest.push(range("\u{2212}00", "\u{2212}00"));
             }
-            let bits: Vec<(String, &str)> = [
-                w.feels_like.map(|v| (format!("Gefühlt {}°", de::whole(v)), "Gefühlt \u{2212}00°")),
-                w.humidity.map(|v| (format!("Feuchte {}\u{a0}%", de::whole(v)), "Feuchte 100 %")),
-                w.wind_kmh.map(|v| (format!("Wind {}\u{a0}km/h", de::whole(v)), "Wind 000 km/h")),
+            let (feels, humid) = cx.lang.pick(("Gefühlt", "Feuchte"), ("Feels like", "Humidity"));
+            let bits: Vec<(String, String)> = [
+                w.feels_like.map(|v| (format!("{feels} {}°", words::whole(v)), format!("{feels} \u{2212}00°"))),
+                w.humidity.map(|v| (format!("{humid} {}\u{a0}%", words::whole(v)), format!("{humid} 100 %"))),
+                w.wind_kmh.map(|v| (format!("Wind {}\u{a0}km/h", words::whole(v)), "Wind 000 km/h".to_string())),
             ]
             .into_iter()
             .flatten()
@@ -868,7 +879,7 @@ fn weather(p: &Props, cx: &Context<'_>) -> Filled {
                     small(all.join(" · "))
                 };
                 extra.push(line(bits.iter().map(|b| b.0.as_str()).collect()));
-                longest.push(line(bits.iter().map(|b| b.1).collect()));
+                longest.push(line(bits.iter().map(|b| b.1.as_str()).collect()));
             }
         }
         "custom" => {
@@ -883,7 +894,7 @@ fn weather(p: &Props, cx: &Context<'_>) -> Filled {
         _ => lead = Some(1.0),
     }
     if let Some(lead) = lead {
-        let probe = weather_forms(lead, "\u{2212}00\u{a0}°C", LONGEST_WEATHER, symbol, &longest);
+        let probe = weather_forms(lead, "\u{2212}00\u{a0}°C", words::longest_weather(cx.lang), symbol, &longest);
         f.forms = weather_forms(lead, &degrees, name, symbol, &extra);
         for (form, probe) in f.forms.iter_mut().zip(probe) {
             form.probe = Some(probe.block);
@@ -892,9 +903,6 @@ fn weather(p: &Props, cx: &Context<'_>) -> Filled {
     }
     got.finish(f)
 }
-
-/// Das breiteste Wort und die längste Zeile unter den Wetterlagen.
-const LONGEST_WEATHER: &str = "Gefrierender Nieselregen";
 
 /// Symbol, Temperatur und Wetterlage; `extra` steht nur in „ausführlich“.
 fn weather_forms(
@@ -976,9 +984,9 @@ fn weather_values(
     today: Option<(f64, f64)>,
     name: &str,
 ) -> Vec<(&'static str, String)> {
-    let or_dash = |v: Option<f64>| v.map_or("–".into(), de::whole);
+    let or_dash = |v: Option<f64>| v.map_or("–".into(), words::whole);
     vec![
-        ("temperature", de::whole(w.temp)),
+        ("temperature", words::whole(w.temp)),
         ("feels_like", or_dash(w.feels_like)),
         ("description", name.into()),
         ("humidity", or_dash(w.humidity)),
@@ -1025,15 +1033,18 @@ fn umbrella(p: &Props, cx: &Context<'_>) -> Filled {
     let mut f = Filled::default();
     if let Some(first) = (from.max(hour)..to).find(wet) {
         let (when, short, change) = if first > hour {
-            let short = format!("ab\u{a0}{first}\u{a0}Uhr");
-            (format!("Regen {short}"), short, first)
+            let short = cx.lang.pick(format!("ab\u{a0}{first}\u{a0}Uhr"), format!("from\u{a0}{first:02}:00"));
+            (format!("{} {short}", cx.lang.pick("Regen", "rain")), short, first)
         } else {
             let end = (hour..to).find(|h| !wet(h)).unwrap_or(to);
-            ("jetzt\u{a0}Regen".to_string(), "jetzt".to_string(), end)
+            (cx.lang.pick("jetzt\u{a0}Regen", "rain\u{a0}now").to_string(), cx.lang.pick("jetzt", "now").to_string(), end)
         };
         // Das g steht für die Unterlänge von „jetzt“, damit auch sie Platz hat.
-        let probe = umbrella_forms("Regen ab\u{a0}00\u{a0}Uhr", "gb\u{a0}00\u{a0}Uhr");
-        let forms = umbrella_forms(&when, &short).into_iter().zip(probe);
+        let probe = match cx.lang {
+            Lang::De => umbrella_forms(cx.lang, "Regen ab\u{a0}00\u{a0}Uhr", "gb\u{a0}00\u{a0}Uhr"),
+            Lang::En => umbrella_forms(cx.lang, "rain from\u{a0}00:00", "from\u{a0}00:00"),
+        };
+        let forms = umbrella_forms(cx.lang, &when, &short).into_iter().zip(probe);
         f = Filled::arranged(forms.map(|(f, longest)| f.probe(longest.block)).collect());
         f.even = true;
         let at = day.at(change.min(23) as i8, 0, 0, 0).to_zoned(cx.now.time_zone().clone());
@@ -1043,9 +1054,10 @@ fn umbrella(p: &Props, cx: &Context<'_>) -> Filled {
     got.finish(f)
 }
 
-fn umbrella_forms(when: &str, short: &str) -> Vec<Form> {
+fn umbrella_forms(l: Lang, when: &str, short: &str) -> Vec<Form> {
+    let take = l.pick("Schirm mitnehmen,", "Take an umbrella,");
     let sign = |scale: f32| icon(Icon::Umbrella, scale);
-    let rows = || vec![Row::line(vec![text("Schirm mitnehmen,")]), Row::line(vec![text(when)])];
+    let rows = || vec![Row::line(vec![text(take)]), Row::line(vec![text(when)])];
     let beside = Block { rows: rows(), aside: Some((Icon::Umbrella, 2.4)), columns: 1 };
     let mut stacked = vec![Row::line(vec![sign(2.4)])];
     stacked.extend(rows());
@@ -1060,7 +1072,7 @@ fn umbrella_forms(when: &str, short: &str) -> Vec<Form> {
     ]);
     // Die kurze Fassung nur, wenn der ganze Satz zu klein würde.
     vec![
-        Form::new("line", one_line(format!("Schirm mitnehmen, {when}"))),
+        Form::new("line", one_line(format!("{take} {when}"))),
         Form::new("beside", beside),
         Form::new("stacked", Block::rows(stacked)),
         Form::new("icon_only", one_line(short.into())).sizes(1.0, 0.75).rich(0.68),
@@ -1088,15 +1100,15 @@ fn forecast(p: &Props, cx: &Context<'_>) -> Filled {
     let rows = shown
         .iter()
         .flat_map(|d| {
-            let (name, symbol) = de::weather(d.code);
+            let (name, symbol) = words::weather(cx.lang, d.code);
             let full = match today {
-                Some(t) if t == d.date => "Heute",
-                _ => de::weekday(d.date),
+                Some(t) if t == d.date => cx.lang.pick("Heute", "Today"),
+                _ => words::weekday(cx.lang, d.date),
             };
-            let (min, max) = (de::whole(d.min), de::whole(d.max));
+            let (min, max) = (words::whole(d.min), words::whole(d.max));
             match layout.as_ref() {
                 "compact_row" => vec![Row::cells(vec![
-                    Cell::new(vec![text(de::weekday_short(d.date))]),
+                    Cell::new(vec![text(words::weekday_short(cx.lang, d.date))]),
                     Cell::new(vec![icon(symbol, 1.1)]),
                     Cell::new(vec![text(format!("{min}/{max}°"))]).right(),
                 ])],
@@ -1139,14 +1151,14 @@ fn forecast(p: &Props, cx: &Context<'_>) -> Filled {
         let days: Vec<_> = shown
             .iter()
             .map(|d| {
-                let (name, symbol) = de::weather(d.code);
+                let (name, symbol) = words::weather(cx.lang, d.code);
                 let now = today == Some(d.date);
-                let full = if now { "Heute" } else { de::weekday(d.date) };
-                let short = if now { "Heute" } else { de::weekday_short(d.date) };
-                Card { full, short, name, symbol, max: de::whole(d.max), min: de::whole(d.min) }
+                let full = if now { cx.lang.pick("Heute", "Today") } else { words::weekday(cx.lang, d.date) };
+                let short = if now { cx.lang.pick("Heute", "Today") } else { words::weekday_short(cx.lang, d.date) };
+                Card { full, short, name, symbol, max: words::whole(d.max), min: words::whole(d.min) }
             })
             .collect();
-        Filled::arranged(forecast_forms(&layout, Block::rows(rows), &days))
+        Filled::arranged(forecast_forms(cx.lang, &layout, Block::rows(rows), &days))
     };
     if cx.clock_ok {
         f.until.extend(midnight(&cx.now));
@@ -1166,7 +1178,7 @@ struct Card {
 }
 
 /// Zeilen untereinander, in Spalten oder je Tag eine Karte.
-fn forecast_forms(layout: &str, rows: Block, days: &[Card]) -> Vec<Form> {
+fn forecast_forms(l: Lang, layout: &str, rows: Block, days: &[Card]) -> Vec<Form> {
     let with_text = layout == "detailed_list";
     let cards = |days: &[Card], full: bool, named: bool| {
         let parts = days.iter().map(|d| {
@@ -1192,9 +1204,9 @@ fn forecast_forms(layout: &str, rows: Block, days: &[Card]) -> Vec<Form> {
     let widest: Vec<Card> = days
         .iter()
         .map(|d| Card {
-            full: "Donnerstag",
-            short: if d.short == "Heute" { "Heute" } else { "Mo" },
-            name: LONGEST_WEATHER,
+            full: l.pick("Donnerstag", "Wednesday"),
+            short: if d.short == l.pick("Heute", "Today") { d.short } else { l.pick("Mo", "Wed") },
+            name: words::longest_weather(l),
             symbol: d.symbol,
             max: "\u{2212}00".into(),
             min: "\u{2212}00".into(),
@@ -1203,7 +1215,7 @@ fn forecast_forms(layout: &str, rows: Block, days: &[Card]) -> Vec<Form> {
     let mut all: Vec<Form> = list_forms(rows)
         .into_iter()
         .filter(|f| !matches!(f.name, "dense" | "two_dense"))
-        .map(|f| Form { probe: Some(widest_days(&f.block)), ..f })
+        .map(|f| Form { probe: Some(widest_days(l, &f.block)), ..f })
         .collect();
     let plain = if with_text { 0.85 } else { 1.0 };
     for (name, full, named, rich) in
@@ -1230,7 +1242,7 @@ fn forecast_forms(layout: &str, rows: Block, days: &[Card]) -> Vec<Form> {
             }
             b
         };
-        let probe = widest_days(&all[0].block);
+        let probe = widest_days(l, &all[0].block);
         let first = Form::new("short", bare(&all[0].block)).probe(bare(&probe)).rich(plain);
         all.push(first);
     }
@@ -1238,7 +1250,7 @@ fn forecast_forms(layout: &str, rows: Block, days: &[Card]) -> Vec<Form> {
 }
 
 /// Dieselben Zeilen mit dem längsten Wochentag, Wetter und Wert je Spalte.
-fn widest_days(b: &Block) -> Block {
+fn widest_days(l: Lang, b: &Block) -> Block {
     let mut b = b.clone();
     for row in &mut b.rows {
         let Kind::Cells(cells) = &mut row.kind else { continue };
@@ -1246,11 +1258,11 @@ fn widest_days(b: &Block) -> Block {
         for (i, cell) in cells.iter_mut().enumerate() {
             let Some(span) = cell.spans.first_mut() else { continue };
             span.piece = match (i, &span.piece) {
-                (0, _) if short => Piece::Widest(&de::WEEKDAYS_SHORT),
-                (0, _) => Piece::Widest(&de::WEEKDAYS),
+                (0, _) if short => Piece::Widest(words::weekdays_short(l)),
+                (0, _) => Piece::Widest(words::weekdays(l)),
                 (2, _) if short => Piece::Text("\u{2212}00/\u{2212}00°".into()),
                 (2 | 3, _) => Piece::Text("\u{2212}00°".into()),
-                (4, _) => Piece::Text(LONGEST_WEATHER.into()),
+                (4, _) => Piece::Text(words::longest_weather(l).into()),
                 (_, keep) => keep.clone(),
             };
         }
@@ -1327,7 +1339,7 @@ fn load(feeds: &[Feed], p: &Props, cx: &Context<'_>) -> Result<Loaded, BoxState>
     let mut notes = Vec::new();
     for feed in feeds {
         let who = [&feed.name, &feed.mark].into_iter().find(|s| !s.is_empty());
-        let who = who.map_or("Ein Kalender", String::as_str);
+        let who = who.map_or(cx.lang.pick("Ein Kalender", "A calendar"), String::as_str);
         let got = fetch(&feed.key, p, 72, cx).map_err(|f| f.state.unwrap_or(BoxState::Failed));
         let got = got.and_then(|g| match g.data.data {
             SourceData::Calendar(_) => Ok(g),
@@ -1349,7 +1361,7 @@ fn load(feeds: &[Feed], p: &Props, cx: &Context<'_>) -> Result<Loaded, BoxState>
             }
             Err(e) => {
                 if e != BoxState::Loading {
-                    notes.push(format!("{who} fehlt gerade"));
+                    notes.push(format!("{who} {}", cx.lang.pick("fehlt gerade", "is missing right now")));
                 }
                 // Ein Ausfall sagt mehr als ein Abruf, der noch läuft.
                 if state.is_none_or(|s| s == BoxState::Loading) {
@@ -1365,7 +1377,7 @@ fn load(feeds: &[Feed], p: &Props, cx: &Context<'_>) -> Result<Loaded, BoxState>
     Ok((loaded, Rest { got, state }))
 }
 
-fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timestamp>)> {
+fn shown<'a>(l: Lang, event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timestamp>)> {
     let today = now.date();
     match event.when {
         EventTime::AllDay { from, to_incl } => {
@@ -1374,7 +1386,7 @@ fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timesta
             }
             let day = from.max(today);
             let time = if to_incl > day {
-                format!("bis\u{a0}{}", de::day_month(to_incl))
+                format!("{}\u{a0}{}", l.pick("bis", "until"), words::day_month(l, to_incl))
             } else {
                 String::new()
             };
@@ -1391,8 +1403,8 @@ fn shown<'a>(event: &'a Event, now: &Zoned) -> Option<(Shown<'a>, Option<Timesta
             let clock = |z: &Zoned| format!("{:02}:{:02}", z.hour(), z.minute());
             let time = match () {
                 () if from.date() >= today => clock(&from),
-                () if to.date() == today => format!("bis\u{a0}{}", clock(&to)),
-                () => format!("bis\u{a0}{}", de::day_month(to.date())),
+                () if to.date() == today => format!("{}\u{a0}{}", l.pick("bis", "until"), clock(&to)),
+                () => format!("{}\u{a0}{}", l.pick("bis", "until"), words::day_month(l, to.date())),
             };
             let day = from.date().max(today);
             Some((
@@ -1416,7 +1428,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
         let SourceData::Calendar(events) = &got.data else { continue };
         // Nur gegen die Kalender davor: Was in einem doppelt steht, bleibt so.
         let before = list.len();
-        for (mut s, end) in events.iter().filter_map(|e| shown(e, &cx.now)).filter(|(s, _)| s.day <= last) {
+        for (mut s, end) in events.iter().filter_map(|e| shown(cx.lang, e, &cx.now)).filter(|(s, _)| s.day <= last) {
             let twin = list[..before].iter_mut().find(|(t, _)| t.last != i && same(t.event, s.event));
             if let Some((twin, _)) = twin {
                 twin.last = i;
@@ -1460,7 +1472,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
         "custom" => {
             let next = &list[0].0;
             let when = if next.all_day && next.time.is_empty() {
-                "ganztägig".into()
+                cx.lang.pick("ganztägig", "all day").into()
             } else {
                 next.time.clone()
             };
@@ -1470,7 +1482,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
                 &[
                     ("next_event", next.title()),
                     ("next_time", when),
-                    ("next_date", de::near_day(next.day, today)),
+                    ("next_date", words::near_day(cx.lang, next.day, today)),
                     ("event_count", total.to_string()),
                 ],
             );
@@ -1482,13 +1494,13 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
                 if day != Some(s.day) {
                     let gap = if day.is_some() { 0.45 } else { 0.1 };
                     day = Some(s.day);
-                    let label = match de::days_between(today, s.day) {
+                    let label = match words::days_between(today, s.day) {
                         0 | 1 => format!(
                             "{}, {}",
-                            de::near_day(s.day, today),
-                            de::day_month(s.day)
+                            words::near_day(cx.lang, s.day, today),
+                            words::day_month(cx.lang, s.day)
                         ),
-                        _ => format!("{}, {}", de::weekday(s.day), de::day_month(s.day)),
+                        _ => format!("{}, {}", words::weekday(cx.lang, s.day), words::day_month(cx.lang, s.day)),
                     };
                     rows.push(Row::line(vec![bold(label)]).role(Role::Heading).gap(gap));
                     rows.push(Row::of(Kind::Rule).role(Role::Heading).gap(0.08));
@@ -1509,7 +1521,7 @@ fn calendar(p: &Props, cx: &Context<'_>) -> Filled {
                 // Der Tag steht nur beim ersten Termin des Tages.
                 let label = match day.replace(s.day) {
                     Some(d) if d == s.day => String::new(),
-                    _ => de::near_day(s.day, today),
+                    _ => words::near_day(cx.lang, s.day, today),
                 };
                 let sticky = label.is_empty();
                 rows.push(Row {
@@ -1729,13 +1741,13 @@ fn timer(p: &Props, cx: &Context<'_>) -> Filled {
         Filled { block, until, state, ..Default::default() }
     };
     let Some((goal, label)) = hit else { return ended(Vec::new()) };
-    let left_days = de::days_between(today, goal.day());
+    let left_days = words::days_between(today, goal.day());
     if left_days < 0 {
         return ended(Vec::new());
     }
 
     let layout = p.str_or("layout", "countdown_large");
-    let mut shape = p.str_or("customTemplate", "%days% Tage %hours%:%minutes%").into_owned();
+    let mut shape = p.str_or("customTemplate", cx.lang.pick("%days% Tage %hours%:%minutes%", "%days% days %hours%:%minutes%")).into_owned();
     let legacy = p.str_or("format", "");
     let mut layout = layout.as_ref();
     if layout == "countdown_large" && !legacy.is_empty() && legacy != "days" {
@@ -1772,9 +1784,9 @@ fn timer(p: &Props, cx: &Context<'_>) -> Filled {
     }
     let (d, h, m) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
     let in_days = || match left_days {
-        0 => "Heute".to_string(),
-        n if label.is_empty() && layout != "days_only" => format!("Noch {}", de::days(n)),
-        n => de::days(n),
+        0 => cx.lang.pick("Heute", "Today").to_string(),
+        n if label.is_empty() && layout != "days_only" => cx.lang.pick(format!("Noch {}", words::days(cx.lang, n)), format!("{} left", words::days(cx.lang, n))),
+        n => words::days(cx.lang, n),
     };
     let value = match layout {
         _ if !show_time && layout != "custom" => in_days(),
@@ -1783,7 +1795,7 @@ fn timer(p: &Props, cx: &Context<'_>) -> Filled {
             let n = if has_time { d } else { left_days };
             let mut shape = shape.replace(":%seconds%", "").replace("%seconds%", "");
             if n == 1 {
-                shape = shape.replace("%days% Tage", "%days% Tag");
+                shape = shape.replace("%days% Tage", "%days% Tag").replace("%days% days", "%days% day");
             }
             let filled = template(
                 &shape,
@@ -1800,9 +1812,9 @@ fn timer(p: &Props, cx: &Context<'_>) -> Filled {
         }
         "custom" => in_days(),
         "countdown_compact" if d == 0 => format!("{h}\u{a0}h {m:02}\u{a0}min"),
-        "countdown_compact" => format!("{d}\u{a0}T {h}\u{a0}h {m:02}\u{a0}min"),
-        _ if d == 0 => format!("{h:02}:{m:02}\u{a0}Stunden"),
-        _ => format!("{} {h:02}:{m:02}", de::days(d)),
+        "countdown_compact" => format!("{d}\u{a0}{} {h}\u{a0}h {m:02}\u{a0}min", cx.lang.pick("T", "d")),
+        _ if d == 0 => format!("{h:02}:{m:02}\u{a0}{}", cx.lang.pick("Stunden", "hours")),
+        _ => format!("{} {h:02}:{m:02}", words::days(cx.lang, d)),
     };
     if label.is_empty() || layout == "custom" {
         f.block.rows = vec![Row::line(labelled(&label, value))];
@@ -1811,9 +1823,9 @@ fn timer(p: &Props, cx: &Context<'_>) -> Filled {
     // Gemessen mit drei Stellen und Uhrzeit, damit die Anordnung bis zum
     // letzten Tag und auf beiden Displayarten dieselbe bleibt.
     let longest = match layout {
-        "days_only" => "000\u{a0}Tage",
-        "countdown_compact" => "000\u{a0}T 00\u{a0}h 00\u{a0}min",
-        _ => "000\u{a0}Tage 00:00",
+        "days_only" => cx.lang.pick("000\u{a0}Tage", "000\u{a0}days"),
+        "countdown_compact" => cx.lang.pick("000\u{a0}T 00\u{a0}h 00\u{a0}min", "000\u{a0}d 00\u{a0}h 00\u{a0}min"),
+        _ => cx.lang.pick("000\u{a0}Tage 00:00", "000\u{a0}days 00:00"),
     };
     let line = |value: &str| Block::rows(vec![Row::line(labelled(&label, value.into()))]);
     let above = |value: &str, scale: f32| {
@@ -1862,10 +1874,15 @@ fn since(p: &Props, target: &Props, label: &str, cx: &Context<'_>) -> Filled {
     let own = p.str_or("customTemplate", "");
     // Uhrzeiten aus einem früheren Countdown gibt es hier nicht.
     let timed = ["%hours%", "%minutes%", "%seconds%", "%total_hours%"];
+    let sentence = match cx.lang {
+        Lang::De => "Seit %since% %label%",
+        Lang::En if label.is_empty() => "For %since%",
+        Lang::En => "%label% for %since%",
+    };
     let shape = match layout.as_ref() {
-        "since_line" => "Seit %since% %label%",
+        "since_line" => sentence,
         "custom" if own.trim().is_empty() || timed.iter().any(|t| own.contains(t)) => {
-            "Seit %since% %label%"
+            sentence
         }
         "custom" => own.as_ref(),
         _ => "",
@@ -1873,20 +1890,20 @@ fn since(p: &Props, target: &Props, label: &str, cx: &Context<'_>) -> Filled {
     let digits = shape.contains("%digit_");
     let show = |day: Date| -> Count {
         let e = Elapsed::new(start, day);
-        let words = |dative| e.words(unit, dative);
+        let words = |dative| e.words(cx.lang, unit, dative);
         let mut c = Count {
             value: match (e.ahead, words(false)) {
                 (0, Some(w)) => w,
-                (0, None) => "Erster Tag".into(),
-                (1, _) => "Morgen".into(),
-                (n, _) => format!("In {n}\u{a0}Tagen"),
+                (0, None) => cx.lang.pick("Erster Tag", "First day").into(),
+                (1, _) => cx.lang.pick("Morgen", "Tomorrow").into(),
+                (n, _) => format!("In {n}\u{a0}{}", cx.lang.pick("Tagen", "days")),
             },
             label: label.to_string(),
             line: None,
             strokes: 0,
             praised: false,
         };
-        let special = e.milestone().filter(|_| round);
+        let special = e.milestone(cx.lang).filter(|_| round);
         if let Some(m) = &special {
             c.value = format!("{m}!");
             if !praise.is_empty() {
@@ -1904,7 +1921,7 @@ fn since(p: &Props, target: &Props, label: &str, cx: &Context<'_>) -> Filled {
                 c.value.clear();
             }
         } else if digits || (!shape.is_empty() && special.is_none() && e.days > 0) {
-            c.line = Some(count_line(shape, &e, unit, start, label));
+            c.line = Some(count_line(cx.lang, shape, &e, unit, start, label));
         }
         c
     };
@@ -1968,7 +1985,7 @@ fn since(p: &Props, target: &Props, label: &str, cx: &Context<'_>) -> Filled {
     // Gemessen am längsten Stand, damit die Anordnung über Jahre bleibt.
     f.forms = forms(&now.value)
         .into_iter()
-        .zip(forms(unit.longest()))
+        .zip(forms(unit.longest(cx.lang)))
         .map(|((id, scale, block), (_, _, long))| {
             let form = Form::new(id, block).probe(long);
             if scale < 1.0 { form.sizes(1.0, scale) } else { form }
@@ -1979,24 +1996,25 @@ fn since(p: &Props, target: &Props, label: &str, cx: &Context<'_>) -> Filled {
 }
 
 /// Setzt die Platzhalter eines Zählers ein. `%digit_1%` ist die letzte Ziffer.
-fn count_line(shape: &str, e: &Elapsed, unit: Unit, start: Date, label: &str) -> String {
+fn count_line(l: Lang, shape: &str, e: &Elapsed, unit: Unit, start: Date, label: &str) -> String {
     let mut shape = shape.to_string();
-    for (n, name, many, one) in [
-        (e.days, "days", "Tage", "Tag"),
-        (e.days / 7, "weeks", "Wochen", "Woche"),
-        (e.months, "months", "Monate", "Monat"),
-        (e.years(), "years", "Jahre", "Jahr"),
-        (e.months % 12, "months_left", "Monate", "Monat"),
-        (e.rest, "days_left", "Tage", "Tag"),
+    for (n, name, many, one, english) in [
+        (e.days, "days", "Tage", "Tag", "day"),
+        (e.days / 7, "weeks", "Wochen", "Woche", "week"),
+        (e.months, "months", "Monate", "Monat", "month"),
+        (e.years(), "years", "Jahre", "Jahr", "year"),
+        (e.months % 12, "months_left", "Monate", "Monat", "month"),
+        (e.rest, "days_left", "Tage", "Tag", "day"),
     ] {
         if n == 1 {
             shape = shape
                 .replace(&format!("%{name}% {many}n"), &format!("%{name}% {one}"))
-                .replace(&format!("%{name}% {many}"), &format!("%{name}% {one}"));
+                .replace(&format!("%{name}% {many}"), &format!("%{name}% {one}"))
+                .replace(&format!("%{name}% {english}s"), &format!("%{name}% {english}"));
         }
     }
     let count = if e.ahead > 0 { e.ahead } else { e.count(unit) };
-    let words = |dative| e.words(unit, dative).unwrap_or_default();
+    let words = |dative| e.words(l, unit, dative).unwrap_or_default();
     let mut values = vec![
         ("value", words(false)),
         ("since", words(true)),
@@ -2006,7 +2024,7 @@ fn count_line(shape: &str, e: &Elapsed, unit: Unit, start: Date, label: &str) ->
         ("years", e.years().to_string()),
         ("months_left", (e.months % 12).to_string()),
         ("days_left", e.rest.to_string()),
-        ("start", de::numeric(start)),
+        ("start", words::numeric(l, start)),
         ("label", label.to_string()),
     ];
     let mut left = count;
@@ -2078,8 +2096,8 @@ fn custom(p: &Props, cx: &Context<'_>) -> Filled {
     let value = match value {
         None | Some(serde_json::Value::Null) => return Filled::empty(BoxState::Failed),
         Some(serde_json::Value::String(s)) => s.clone(),
-        Some(serde_json::Value::Bool(b)) => if *b { "Ja" } else { "Nein" }.into(),
-        Some(serde_json::Value::Number(n)) => de::localized(&n.to_string()),
+        Some(serde_json::Value::Bool(b)) => if *b { cx.lang.pick("Ja", "Yes") } else { cx.lang.pick("Nein", "No") }.into(),
+        Some(serde_json::Value::Number(n)) => words::localized(cx.lang, &n.to_string()),
         Some(other) => other.to_string(),
     };
     let value: String = value.chars().take(200).collect();
@@ -2095,18 +2113,18 @@ fn system(p: &Props, cx: &Context<'_>) -> Filled {
     let SourceData::System(s) = &got.data.data else {
         return Filled::empty(BoxState::Failed);
     };
-    let load = format!("{:.2}", s.load[0]).replace('.', ",");
+    let load = words::localized(cx.lang, &format!("{:.2}", s.load[0]));
     let memory = format!("{}/{}\u{a0}MB", s.mem_used_mb, s.mem_total_mb);
     let heat = s.temp_c.map(|t| format!("{t:.0}\u{a0}°C"));
     let up = match s.uptime_s / 86400 {
         0 => format!("{}\u{a0}h", s.uptime_s / 3600),
-        d => de::days(d as i64),
+        d => words::days(cx.lang, d as i64),
     };
     let labels = p.bool_or("showLabels", true);
     let values = [
-        ("Last", Some(load.clone())),
-        ("Speicher", Some(memory.clone())),
-        ("Temperatur", heat.clone()),
+        (cx.lang.pick("Last", "Load"), Some(load.clone())),
+        (cx.lang.pick("Speicher", "Memory"), Some(memory.clone())),
+        (cx.lang.pick("Temperatur", "Temperature"), heat.clone()),
     ];
     let values = values.into_iter().filter_map(|(l, v)| Some((l, v?)));
     let rows = match p.str_or("layout", "vertical").as_ref() {
@@ -2177,28 +2195,28 @@ fn hass(p: &Props, cx: &Context<'_>) -> Filled {
     }
     let label = p.str_or("label", "");
     let reading = |s: &HassState| match s.state.trim().parse::<f64>() {
-        Ok(_) if s.unit.is_empty() => de::localized(&s.state),
-        Ok(_) => format!("{}\u{a0}{}", de::localized(&s.state), s.unit),
+        Ok(_) if s.unit.is_empty() => words::localized(cx.lang, &s.state),
+        Ok(_) => format!("{}\u{a0}{}", words::localized(cx.lang, &s.state), s.unit),
         Err(_) => "–".into(),
     };
     let name = |s: &HassState| if s.name.is_empty() { s.entity.clone() } else { s.name.clone() };
     let mode = p.str_or("hassMode", "temperature");
     let several = keys.len() > 1 && mode != "alarm";
     let single = match mode.as_ref() {
-        "alarm" => de::alarm(&found[0].state),
-        "presence" => de::presence(&found[0].state),
+        "alarm" => words::alarm(cx.lang, &found[0].state),
+        "presence" => words::presence(cx.lang, &found[0].state),
         _ => reading(&found[0]),
     };
     let rows = match mode.as_ref() {
-        "alarm" => vec![Row::line(labelled(&label, de::alarm(&found[0].state)))],
+        "alarm" => vec![Row::line(labelled(&label, words::alarm(cx.lang, &found[0].state)))],
         "presence" if keys.len() == 1 => {
-            vec![Row::line(labelled(&label, de::presence(&found[0].state)))]
+            vec![Row::line(labelled(&label, words::presence(cx.lang, &found[0].state)))]
         }
         "presence" => {
             let home: Vec<_> = found.iter().filter(|s| s.state == "home").collect();
             let head = match home.len() {
-                0 => "Niemand zuhause".to_string(),
-                n => format!("{n} zuhause"),
+                0 => cx.lang.pick("Niemand zuhause", "Nobody home").to_string(),
+                n => format!("{n} {}", cx.lang.pick("zuhause", "home")),
             };
             let mut rows = vec![Row::line(vec![bold(head)]).role(Role::Title)];
             rows.extend(home.iter().map(|s| Row::line(vec![text(name(s))]).role(Role::Item)));
@@ -2241,24 +2259,26 @@ fn progress(p: &Props, cx: &Context<'_>) -> Filled {
     let today = cx.now.date();
     let period = p.str_or("period", "year");
     // In ganzen Tagen bzw. Stunden, damit das Bild dazwischen gleich bleibt.
-    let (name, unit, done, total) = match period.as_ref() {
-        "month" => ("Monat", "Tag", i32::from(today.day()), i32::from(today.days_in_month())),
+    let (german, english, done, total) = match period.as_ref() {
+        "month" => (("Monat", "Tag"), ("Month", "Day"), i32::from(today.day()), i32::from(today.days_in_month())),
         "week" => {
-            ("Woche", "Tag", i32::from(today.weekday().to_monday_one_offset()), 7)
+            (("Woche", "Tag"), ("Week", "Day"), i32::from(today.weekday().to_monday_one_offset()), 7)
         }
-        "day" => ("Tag", "Stunde", i32::from(cx.now.hour()) + 1, 24),
-        _ => ("Jahr", "Tag", i32::from(today.day_of_year()), i32::from(today.days_in_year())),
+        "day" => (("Tag", "Stunde"), ("Day", "Hour"), i32::from(cx.now.hour()) + 1, 24),
+        _ => (("Jahr", "Tag"), ("Year", "Day"), i32::from(today.day_of_year()), i32::from(today.days_in_year())),
     };
+    let (name, unit) = cx.lang.pick(german, english);
     let ratio = (done - 1) as f32 / total as f32;
     let percent = format!("{}\u{a0}%", (done - 1) * 100 / total);
-    let count = format!("{unit} {done} von {total}");
+    let of = cx.lang.pick("von", "of");
+    let count = format!("{unit} {done} {of} {total}");
     let layout = p.str_or("layout", "bar_percent");
     let full = "100\u{a0}%";
     let bar = |label: Option<&str>| Row::of(Kind::Bar(ratio, label.map(Into::into)));
     let line = |s: &str| Row::line(vec![text(s)]).max_lines(1);
     let forms = match layout.as_ref() {
         "full" => {
-            let most = format!("{unit} {total} von {total}");
+            let most = format!("{unit} {total} {of} {total}");
             let with = |p: &str, c: &str| Block::rows(vec![line(c), bar(Some(p)).gap(0.1)]);
             let apart = |p: &str, c: &str, s: f32| {
                 let count = Row::line(vec![text(c).scaled(s)]);
@@ -2311,26 +2331,26 @@ fn next_hour(now: &Zoned) -> Option<Timestamp> {
 
 fn holiday(p: &Props, cx: &Context<'_>) -> Filled {
     let today = cx.now.date();
-    let (code, state) = holidays::state(p.str_or("state", "DE").trim());
+    let (code, state) = holidays::state(cx.lang, p.str_or("state", "DE").trim());
     let layout = p.str_or("layout", "next_countdown");
     let count = p.i64_or("count", 3).clamp(1, 10) as usize;
-    let list = holidays::upcoming(today, code, count);
+    let list = holidays::upcoming(cx.lang, today, code, count);
     let mut f = Filled { until: midnight(&cx.now).into_iter().collect(), ..Default::default() };
     let Some(&(day, name)) = list.first() else { return f };
-    let left = de::days_between(today, day);
+    let left = words::days_between(today, day);
     let when = match left {
-        0 => "heute".to_string(),
-        1 => "morgen".into(),
-        n => format!("in\u{a0}{n}\u{a0}Tagen"),
+        0 => cx.lang.pick("heute", "today").to_string(),
+        1 => cx.lang.pick("morgen", "tomorrow").into(),
+        n => format!("in\u{a0}{n}\u{a0}{}", cx.lang.pick("Tagen", "days")),
     };
-    let dated = format!("{},\u{a0}{}", de::weekday_short(day), de::numeric(day));
+    let dated = words::with_weekday(cx.lang, words::weekday_short(cx.lang, day), &words::numeric(cx.lang, day));
     if layout == "list" {
         let rows = list
             .iter()
             .map(|&(d, n)| {
                 Row::cells(vec![
-                    Cell::new(vec![text(de::weekday_short(d))]),
-                    Cell::new(vec![text(de::numeric(d))]),
+                    Cell::new(vec![text(words::weekday_short(cx.lang, d))]),
+                    Cell::new(vec![text(words::numeric(cx.lang, d))]),
                     Cell::new(vec![bold(n)]).grow(),
                 ])
                 .gap(0.05)
@@ -2345,8 +2365,8 @@ fn holiday(p: &Props, cx: &Context<'_>) -> Filled {
                 &shape,
                 &[
                     ("name", name.into()),
-                    ("weekday", de::weekday_short(day).into()),
-                    ("date", de::numeric(day)),
+                    ("weekday", words::weekday_short(cx.lang, day).into()),
+                    ("date", words::numeric(cx.lang, day)),
                     ("days", left.to_string()),
                     ("state", state.into()),
                 ],
@@ -2356,15 +2376,15 @@ fn holiday(p: &Props, cx: &Context<'_>) -> Filled {
         _ => {
             let next = layout == "next";
             // Der längste Name im Jahr, damit nicht jeder Feiertag anders aussieht.
-            let longest = holidays::upcoming(today, code, 20)
+            let longest = holidays::upcoming(cx.lang, today, code, 20)
                 .into_iter()
                 .map(|h| h.1)
                 .max_by_key(|n| (n.chars().count(), *n))
                 .unwrap_or(name);
             let forms = holiday_forms(name, &dated, (!next).then_some(when.as_str()));
-            let day = "Mo,\u{a0}00.00.0000";
+            let day = cx.lang.pick("Mo,\u{a0}00.00.0000", "Wed\u{a0}00\u{a0}May\u{a0}0000");
             let probes =
-                holiday_forms(longest, day, (!next).then_some("in\u{a0}000\u{a0}Tagen"));
+                holiday_forms(longest, day, (!next).then_some(cx.lang.pick("in\u{a0}000\u{a0}Tagen", "in\u{a0}000\u{a0}days")));
             let forms = forms.into_iter().zip(probes).map(|(f, p)| f.probe(p.block)).collect();
             return Filled { until: f.until, ..Filled::arranged(forms) };
         }
@@ -2387,7 +2407,7 @@ fn birthdays(p: &Props, cx: &Context<'_>) -> Filled {
     let mut list: Vec<_> = people(p)
         .into_iter()
         .filter_map(|x| x.next(today).map(|day| (day, x)))
-        .filter(|(day, _)| de::days_between(today, *day) <= ahead)
+        .filter(|(day, _)| words::days_between(today, *day) <= ahead)
         .collect();
     list.sort_by(|a, b| (a.0, &a.1.name).cmp(&(b.0, &b.1.name)));
     list.truncate(count);
@@ -2395,16 +2415,17 @@ fn birthdays(p: &Props, cx: &Context<'_>) -> Filled {
     let said = |day: Date, x: &Person| {
         let name = x.name.trim();
         let years = x.years(day).filter(|_| ages).map(|n| match x.kind {
-            PersonKind::Birthday => format!("wird\u{a0}{n}"),
-            PersonKind::Anniversary if n == 1 => "1\u{a0}Jahr".into(),
-            PersonKind::Anniversary => format!("{n}\u{a0}Jahre"),
+            PersonKind::Birthday => format!("{}\u{a0}{n}", cx.lang.pick("wird", "turns")),
+            PersonKind::Anniversary if n == 1 => cx.lang.pick("1\u{a0}Jahr", "1\u{a0}year").into(),
+            PersonKind::Anniversary => format!("{n}\u{a0}{}", cx.lang.pick("Jahre", "years")),
         });
-        match (de::days_between(today, day), years) {
-            (0, Some(y)) if x.kind == PersonKind::Birthday => (format!("Heute: {name} {y}"), None),
-            (0, Some(y)) => (format!("Heute: {name}, {y}"), None),
-            (0, None) => (format!("Heute: {name}"), None),
-            (1, y) => (format!("{name} morgen"), y),
-            (n, y) => (format!("{name} in\u{a0}{n}\u{a0}Tagen"), y),
+        let now = cx.lang.pick("Heute", "Today");
+        match (words::days_between(today, day), years) {
+            (0, Some(y)) if x.kind == PersonKind::Birthday => (format!("{now}: {name} {y}"), None),
+            (0, Some(y)) => (format!("{now}: {name}, {y}"), None),
+            (0, None) => (format!("{now}: {name}"), None),
+            (1, y) => (format!("{name} {}", cx.lang.pick("morgen", "tomorrow")), y),
+            (n, y) => (format!("{name} in\u{a0}{n}\u{a0}{}", cx.lang.pick("Tagen", "days")), y),
         }
     };
     let filled = match &list[..] {
@@ -2414,7 +2435,7 @@ fn birthdays(p: &Props, cx: &Context<'_>) -> Filled {
             if *day == today {
                 Filled::block(vec![Row::line(vec![bold(title)])])
             } else {
-                let dated = format!("{},\u{a0}{}", de::weekday_short(*day), de::day_month(*day));
+                let dated = words::with_weekday(cx.lang, words::weekday_short(cx.lang, *day), &words::day_month(cx.lang, *day));
                 let more = years.map_or(dated.clone(), |y| format!("{y} · {dated}"));
                 Filled::arranged(holiday_forms(&title, &more, None))
             }
@@ -2442,15 +2463,6 @@ fn own_pickups(p: &Props) -> Vec<Pickup> {
     pickups::tidy(list.iter().map(|x| (x.day, x.title.as_str())))
 }
 
-/// „Restmüll, Bio und Papier“
-fn and(names: &[&str]) -> String {
-    match names {
-        [all @ .., a, b] => all.iter().map(|n| format!("{n}, ")).collect::<String>() + a + " und " + b,
-        one => one.concat(),
-    }
-}
-
-/// Müllabfuhr: am Vortag „rausstellen“, am Tag selbst nur der Name.
 fn bins(p: &Props, cx: &Context<'_>) -> Filled {
     let mut list = own_pickups(p);
     let mut got = None;
@@ -2485,7 +2497,7 @@ fn bins(p: &Props, cx: &Context<'_>) -> Filled {
             _ => days.push((x.day, vec![&x.title])),
         }
     }
-    let names = |day: Option<Date>| days.iter().find(|(d, _)| Some(*d) == day).map(|(_, n)| and(n));
+    let names = |day: Option<Date>| days.iter().find(|(d, _)| Some(*d) == day).map(|(_, n)| words::and(cx.lang, n));
     let (now, next) = (names(Some(today)), names(today.tomorrow().ok()));
     let as_list = p.str_or("layout", "notice") == "list";
     let mut until: Vec<Timestamp> = midnight(&cx.now).into_iter().collect();
@@ -2496,9 +2508,9 @@ fn bins(p: &Props, cx: &Context<'_>) -> Filled {
         let count = p.i64_or("count", 4).clamp(1, 10) as usize;
         let rows = days.iter().filter(|(d, _)| *d > today || !over).take(count).map(|(day, names)| {
             Row::cells(vec![
-                Cell::new(vec![text(de::weekday_short(*day))]),
-                Cell::new(vec![text(de::day_month(*day))]),
-                Cell::new(vec![bold(and(names))]).grow(),
+                Cell::new(vec![text(words::weekday_short(cx.lang, *day))]),
+                Cell::new(vec![text(words::day_month(cx.lang, *day))]),
+                Cell::new(vec![bold(words::and(cx.lang, names))]).grow(),
             ])
             .gap(0.05)
         });
@@ -2506,8 +2518,11 @@ fn bins(p: &Props, cx: &Context<'_>) -> Filled {
         if block.is_empty() { Filled::default() } else { Filled::arranged(list_forms(block)) }
     } else {
         let mut said = Vec::new();
-        said.extend(now.filter(|_| !over).map(|n| ("Heute", n, "")));
-        said.extend(next.filter(|_| evening).map(|n| ("Morgen", n, "rausstellen")));
+        said.extend(now.filter(|_| !over).map(|n| (cx.lang.pick("Heute", "Today"), n, "")));
+        said.extend(next.filter(|_| evening).map(|n| {
+            let (when, what) = cx.lang.pick(("Morgen", "rausstellen"), ("Put out for tomorrow", ""));
+            (when, n, what)
+        }));
         if said.is_empty() { Filled::default() } else { Filled::arranged(bin_forms(&said)) }
     };
     let ends = list.last().map(|x| x.day);

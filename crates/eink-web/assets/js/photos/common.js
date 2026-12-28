@@ -3,6 +3,7 @@ import { at } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { showNow } from '../core/status.js';
 import { button, notice } from '../core/ui.js';
+import { t } from '../core/sprache.js';
 
 // Ein unbrauchbarer Name ergibt ein fehlendes Bild, nicht eine fehlende Seite.
 const safe = (make) => { try { return make(); } catch { return ''; } };
@@ -12,10 +13,10 @@ export const original = (name) => safe(() => at(url`/image/${name}`));
 export const titleOf = (photo) => photo.title || photo.caption || (photo.original_name || photo.filename).replace(/\.[^.]*$/, '');
 
 /** Knopf "Jetzt anzeigen" mit dem ehrlichen Verlauf darunter. before() läuft vorher und darf abbrechen. */
-export function showControl({ override, signal, before, label = 'Jetzt anzeigen', kind = 'main' }) {
+export function showControl({ override, signal, before, label = t('Show now|plan'), kind = 'main' }) {
   const line = h('div', { class: 'photos-verlauf', aria: { live: 'polite' } });
   const go = button({
-    label, icon: 'monitor', kind, busy: 'Wird angezeigt',
+    label, icon: 'monitor', kind, busy: t('Showing'),
     onClick: async () => {
       fill(line);
       if (before && !(await before())) return;

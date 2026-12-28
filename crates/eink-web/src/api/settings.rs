@@ -1,5 +1,6 @@
 //! Einstellungen, der alte Client, Home Assistant, Vorlieben, Widgets.
 
+use eink_core::say;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, Request, State};
@@ -14,7 +15,7 @@ use serde_json::{json, Map, Value};
 use tokio::time::timeout;
 
 use super::Ctx;
-use crate::http::{blocking, ok, read_body, ApiError, ApiResult, Json, MAX_JSON};
+use crate::http::{blocking, lang, ok, read_body, ApiError, ApiResult, Json, MAX_JSON};
 
 /// So lange hält `GET /api/refresh_status` die Anfrage offen.
 const HOLD: Duration = Duration::from_secs(25);
@@ -31,6 +32,7 @@ fn settings_json(s: &Settings) -> Value {
         "panel_image_mode": if s.panel_image_mode.is_empty() { "dithered" } else { &s.panel_image_mode },
         "sleep_start": s.sleep_start,
         "sleep_end": s.sleep_end,
+        "language": s.lang().code(),
     })
 }
 
@@ -50,6 +52,8 @@ pub struct Update {
     sleep_start: Option<String>,
     sleep_end: Option<String>,
     setup_completed: Option<bool>,
+    /// `de` or `en`, for the display.
+    language: Option<String>,
 }
 
 pub async fn update_settings(State(ctx): State<Ctx>, Json(mut u): Json<Update>) -> ApiResult {
@@ -90,6 +94,9 @@ pub async fn update_settings(State(ctx): State<Ctx>, Json(mut u): Json<Update>) 
             }
         }
     }
+    if u.language.as_ref().is_some_and(|l| eink_core::Lang::parse(l).is_none()) {
+        return Err(bad("language must be de or en".into()));
+    }
     if u.sleep_start.is_some() || u.sleep_end.is_some() {
         let old = ctx.app.store.settings();
         let start = u.sleep_start.as_ref().unwrap_or(&old.sleep_start);
@@ -120,6 +127,7 @@ pub async fn update_settings(State(ctx): State<Ctx>, Json(mut u): Json<Update>) 
                 set(&mut s.panel_image_mode, u.panel_image_mode);
                 set(&mut s.sleep_start, u.sleep_start);
                 set(&mut s.sleep_end, u.sleep_end);
+                set(&mut s.language, u.language);
                 // Nur in eine Richtung.
                 s.setup_completed |= u.setup_completed == Some(true);
             })
@@ -307,34 +315,34 @@ fn valid_name(name: &str) -> bool {
         && !b.ends_with(b"-")
 }
 
-pub fn valid_prefs(p: &Prefs) -> Result<(), &'static str> {
+pub fn valid_prefs(p: &Prefs) -> Result<(), eink_core::Say> {
     if !p.timezone.is_empty() && jiff::tz::TimeZone::get(&p.timezone).is_err() {
-        return Err("Diese Zeitzone kennt der Rahmen nicht.");
+        return Err(say!(de: "Diese Zeitzone kennt der Rahmen nicht.", en: "The frame doesn’t know this time zone."));
     }
     if !valid_name(&p.device_name) {
-        return Err("Der Name darf nur Buchstaben ohne Umlaute, Ziffern und Bindestriche enthalten.");
+        return Err(say!(de: "Der Name darf nur Buchstaben ohne Umlaute, Ziffern und Bindestriche enthalten.", en: "The name may only contain letters without accents, digits, and hyphens."));
     }
     if p.place.as_ref().is_some_and(|l| {
         !(-90.0..=90.0).contains(&l.lat) || !(-180.0..=180.0).contains(&l.lon) || l.name.len() > 200
     }) {
-        return Err("Dieser Ort passt nicht.");
+        return Err(say!(de: "Dieser Ort passt nicht.", en: "This place doesn’t work."));
     }
     if p.holiday_state.len() > 8 {
-        return Err("Dieses Bundesland kennt der Rahmen nicht.");
+        return Err(say!(de: "Dieses Bundesland kennt der Rahmen nicht.", en: "The frame doesn’t know this German state."));
     }
     if let Some(people) = &p.people {
         if people.len() > MAX_PEOPLE {
-            return Err("Mehr als 200 Einträge passen nicht in die Liste.");
+            return Err(say!(de: "Mehr als 200 Einträge passen nicht in die Liste.", en: "No more than 200 entries fit in the list."));
         }
         if !people.iter().all(Person::valid) {
-            return Err("Ein Eintrag passt nicht. Prüfe Name, Tag und Jahr.");
+            return Err(say!(de: "Ein Eintrag passt nicht. Prüfe Name, Tag und Jahr.", en: "One entry doesn’t work. Check the name, day, and year."));
         }
     }
     if !p.energy.valid() {
-        return Err("Die Angaben zum Strom passen nicht.");
+        return Err(say!(de: "Die Angaben zum Strom passen nicht.", en: "The power details don’t work."));
     }
     if p.gray_levels.is_some_and(|g| g.windows(2).any(|w| w[0] >= w[1])) {
-        return Err("Die Graustufen müssen von dunkel nach hell steigen.");
+        return Err(say!(de: "Die Graustufen müssen von dunkel nach hell steigen.", en: "The gray levels must go from dark to light."));
     }
     Ok(())
 }
@@ -345,7 +353,7 @@ pub async fn patch_prefs(
 ) -> ApiResult {
     let old = ctx.app.store.prefs();
     let Value::Object(mut all) = serde_json::to_value(&old).map_err(ApiError::internal)? else {
-        return Err(ApiError::internal("eink.json ist kein Objekt"));
+        return Err(ApiError::internal("eink.json is not an object"));
     };
     for (key, value) in patch {
         if key != "version" {
@@ -353,14 +361,14 @@ pub async fn patch_prefs(
         }
     }
     let mut new: Prefs = serde_json::from_value(Value::Object(all))
-        .map_err(|_| ApiError::invalid("Diese Angaben passen nicht."))?;
+        .map_err(|_| ApiError::invalid(say!(de: "Diese Angaben passen nicht.", en: "These details don’t work.")))?;
     // Ein früher gespeicherter Name mit Umlaut darf andere Änderungen nicht aufhalten.
     if new.device_name == old.device_name && !valid_name(&new.device_name) {
         new.device_name = eink_device::identity::hostname(&new.device_name).unwrap_or_else(|| "eink".into());
     }
     // Unbekannte Felder wandern sonst unbegrenzt in die Datei.
     if new.extra != old.extra {
-        return Err(ApiError::invalid("Diese Einstellung gibt es nicht."));
+        return Err(ApiError::invalid(say!(de: "Diese Einstellung gibt es nicht.", en: "This setting doesn’t exist.")));
     }
     valid_prefs(&new).map_err(ApiError::invalid)?;
     let saved = ctx.write(move |s| s.edit_prefs(|p| *p = new)).await?;
@@ -499,12 +507,85 @@ fn layouts(kind: &str) -> (Layouts, &'static [&'static str]) {
     }
 }
 
+/// English for the names and descriptions in the tables above.
+fn layout_text(de: &'static str) -> eink_core::Say {
+    let en = match de {
+        "Eigenes Format" => "Custom format",
+        "Aus Platzhaltern selbst zusammengestellt" => "Put together from placeholders",
+        "Große Uhr" => "Large clock",
+        "Nur die Uhrzeit, groß" => "Just the time, large",
+        "Uhrzeit" => "Time",
+        "Wie die große Uhr, Sekunden zeigt das Display nicht" => "Like the large clock, the display doesn’t show seconds",
+        "Uhr mit Datum" => "Clock with date",
+        "Uhrzeit und Datum" => "Time and date",
+        "Nur Datum" => "Date only",
+        "Datum ohne Uhrzeit" => "Date without time",
+        "Ausführlich" => "Detailed",
+        "Wochentag, Datum und Uhrzeit" => "Weekday, date, and time",
+        "Knapp" => "Short",
+        "Symbol und Temperatur" => "Icon and temperature",
+        "Normal" => "Standard",
+        "Temperatur und Beschreibung" => "Temperature and description",
+        "Alle Wetterangaben" => "All weather details",
+        "Nur Temperatur" => "Temperature only",
+        "Nur die Temperatur" => "Just the temperature",
+        "Untereinander" => "Stacked",
+        "Die Tage untereinander" => "The days one below the other",
+        "Eine Zeile je Tag" => "One line per day",
+        "Tag, Höchst- und Tiefstwert, Beschreibung" => "Day, high and low, description",
+        "Liste" => "List",
+        "Zeit und Titel je Termin" => "Time and title for each event",
+        "Nach Tagen" => "By day",
+        "Termine nach Datum gruppiert" => "Events grouped by date",
+        "Die nächsten drei" => "Next three",
+        "Nur die nächsten drei Termine" => "Only the next three events",
+        "Mit Ort" => "With place",
+        "Zusätzlich der Ort" => "Adds the place",
+        "Schlagzeilen" => "Headlines",
+        "Nur die Überschriften" => "Just the headlines",
+        "Mit Text" => "With text",
+        "Überschrift und Kurztext" => "Headline and short text",
+        "Eine groß" => "One large",
+        "Die neueste Meldung groß" => "The latest story, large",
+        "Jeder Wert in einer Zeile" => "Each value on its own line",
+        "Nebeneinander" => "Side by side",
+        "Alle Werte in einer Zeile" => "All values in one line",
+        "Nur Werte" => "Values only",
+        "Ohne Beschriftung" => "Without labels",
+        "Groß" => "Large",
+        "Der ganze Countdown" => "The full countdown",
+        "Kurze Schreibweise" => "Short form",
+        "Mit Titel darüber" => "Title above",
+        "Titel oben, Countdown darunter" => "Title on top, countdown below",
+        "Nur Tage" => "Days only",
+        "Nur die verbleibenden Tage" => "Just the days left",
+        "Balken" => "Bar",
+        "Nur der Balken" => "Just the bar",
+        "Prozent" => "Percent",
+        "Nur die Prozentzahl" => "Just the percentage",
+        "Balken mit Prozent" => "Bar with percent",
+        "Balken und Prozentzahl" => "Bar and percentage",
+        "Anzahl" => "Count",
+        "Vergangene Tage des Zeitraums" => "Days passed in the period",
+        "Alles" => "Everything",
+        "Anzahl, Balken und Prozent" => "Count, bar, and percent",
+        "Nächster Feiertag" => "Next holiday",
+        "Name und Datum" => "Name and date",
+        "Mit Countdown" => "With countdown",
+        "Dazu die verbleibenden Tage" => "Also the days left",
+        "Die nächsten Feiertage, einer je Zeile" => "The next holidays, one per line",
+        "Die übliche Darstellung" => "The usual look",
+        other => other,
+    };
+    eink_core::Say::new(de, en)
+}
+
 pub async fn widget_layouts(Path(kind): Path<String>) -> ApiResult {
     let (layouts, placeholders) = layouts(&kind);
     let layouts: Vec<Value> = layouts
         .iter()
         .map(|(id, name, description)| {
-            json!({ "id": id, "name": name, "description": description })
+            json!({ "id": id, "name": layout_text(name).get(lang()), "description": layout_text(description).get(lang()) })
         })
         .collect();
     ok(&json!({ "layouts": layouts, "placeholders": placeholders }))

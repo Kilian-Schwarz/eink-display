@@ -69,7 +69,7 @@ pub(crate) fn fetch(
         away: false,
     })?;
     let state: State = serde_json::from_slice(&body.bytes).map_err(|_| {
-        log::warn!("Home Assistant: Antwort ist unlesbar");
+        log::warn!("Home Assistant: unreadable answer");
         FetchError::Invalid
     })?;
     Ok(HassState {

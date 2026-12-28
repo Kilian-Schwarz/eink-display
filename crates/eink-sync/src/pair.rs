@@ -199,6 +199,8 @@ impl Node {
             renew: false,
             pending: None,
             mine: false,
+            proto: 1,
+            same_ms: None,
         });
         st.failed = None;
         st.dirty = true;
@@ -437,8 +439,9 @@ impl Node {
         }
         drop(st);
         self.unpair(&id, link);
-        self.lock().failed = Some(format!(
-            "„{name}“ erreicht diesen Rahmen nicht. Starte das Verbinden bitte an „{name}“."
+        self.lock().failed = Some(say!(
+            de: "„{name}“ erreicht diesen Rahmen nicht. Starte das Verbinden bitte an „{name}“.",
+            en: "“{name}” can’t reach this frame. Please start connecting on “{name}”."
         ));
     }
 
@@ -452,11 +455,11 @@ impl Node {
                 st.links.entry(id.into()).or_default().next_at = Duration::ZERO;
                 return;
             }
-            Err(Fail::NoSpace) => "Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.",
-            Err(Fail::Unknown) => "Der andere Rahmen kennt diese Verbindung nicht mehr. Es wurde nichts geändert.",
-            Err(Fail::NeedsUpdate) => "Einer der Rahmen braucht erst ein Update. Es wurde nichts geändert.",
+            Err(Fail::NoSpace) => say!(de: "Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.", en: "There isn’t enough space on the memory card. Nothing was changed."),
+            Err(Fail::Unknown) => say!(de: "Der andere Rahmen kennt diese Verbindung nicht mehr. Es wurde nichts geändert.", en: "The other frame no longer knows this connection. Nothing was changed."),
+            Err(Fail::NeedsUpdate) => say!(de: "Einer der Rahmen braucht erst ein Update. Es wurde nichts geändert.", en: "One of the frames needs an update first. Nothing was changed."),
             Err(Fail::Io) if st.join_failures >= 5 => {
-                "Das Übernehmen hat nicht geklappt. Es wurde nichts geändert."
+                say!(de: "Das Übernehmen hat nicht geklappt. Es wurde nichts geändert.", en: "Copying didn’t work. Nothing was changed.")
             }
             Err(_) => {
                 // Angefangene Dateien bleiben, es geht dort weiter.
@@ -468,7 +471,7 @@ impl Node {
         };
         drop(st);
         self.unpair(id, link);
-        self.lock().failed = Some(why.into());
+        self.lock().failed = Some(why);
     }
 
     pub(crate) fn pairing(&self, st: &State) -> Option<Pairing> {
@@ -494,7 +497,7 @@ impl Node {
     }
 }
 
-fn valid_card(c: &FrameCard) -> bool {
+pub(crate) fn valid_card(c: &FrameCard) -> bool {
     let plain = |s: &str, max: usize| s.len() <= max && !s.chars().any(char::is_control);
     !c.name.is_empty() && plain(&c.name, 200) && plain(&c.addr, 255) && plain(&c.version, 64) && plain(&c.panel.model, 64)
 }

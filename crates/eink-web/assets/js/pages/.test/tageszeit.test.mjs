@@ -1,4 +1,5 @@
 // node --test assets/js/pages/.test/tageszeit.test.mjs
+import '../../../../dev/sprache/deutsch.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as t from '../tageszeit.js'; import { KINDS } from '../baukasten/inhalte.js'; import { answer, askOf, greet, questions } from '../baukasten/felder.js';

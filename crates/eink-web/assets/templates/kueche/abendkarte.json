@@ -25,5 +25,12 @@
   {"id":"shape-11","type":"shape","x":545,"y":348.5,"width":12,"height":12,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":45},
   {"id":"shape-12","type":"shape","x":570,"y":356,"width":140,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"nachtisch","type":"text","x":320,"y":380,"width":450,"height":64,"properties":{"text":"Zwetschgen mit Zimtsahne","fontSize":38,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"nachtisch","ask":"Was gibt es zum Nachtisch?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Tonight’s Menu", "about": "Three courses, served like in a restaurant", "elements": {
+   "wann": {"text":"Tonight","ask":"When is dinner?"},
+   "uhrzeit": {"ask":"At what time?","text":"at seven"},
+   "vorweg": {"text":"Pumpkin soup","ask":"What’s the starter?"},
+   "hauptgang": {"text":"Roast beef\nwith potatoes","ask":"And the main course?"},
+   "nachtisch": {"text":"Plums with cinnamon cream","ask":"What’s for dessert?"}
+ }}
 }

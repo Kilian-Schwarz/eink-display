@@ -45,5 +45,7 @@ grow_partition() {
     "$PARTX" -u --nr 2 "$disk"
 }
 
-grow_partition "${EINK_ROOTDEV:-$(findmnt -no MAJ:MIN /)}" || log "Partition nicht vergrößert"
+# findmnt füllt die Spalte mit Leerzeichen auf.
+rootdev=${EINK_ROOTDEV:-$(findmnt -no MAJ:MIN /)}
+grow_partition "$(echo $rootdev)" || log "Partition nicht vergrößert"
 exec "$GROWFS" /

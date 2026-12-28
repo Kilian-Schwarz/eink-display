@@ -62,16 +62,22 @@ fn hatte_code(ctx: &Ctx, id: &str) -> bool {
 }
 
 pub fn bild() -> ApiResult<Vec<u8>> {
-    static BILD: OnceLock<Vec<u8>> = OnceLock::new();
-    if let Some(b) = BILD.get() {
+    static BILDER: [OnceLock<Vec<u8>>; 2] = [const { OnceLock::new() }; 2];
+    let lang = crate::http::lang();
+    let bild = &BILDER[lang as usize];
+    if let Some(b) = bild.get() {
         return Ok(b.clone());
     }
     let page = Page::Screen(Screen::Notice {
-        title: "Nur zu Hause zu sehen".into(),
-        lines: vec!["Hier steht gerade etwas, das nur im WLAN des Rahmens zu sehen ist.".into()],
+        title: eink_core::say!(de: "Nur zu Hause zu sehen", en: "Only visible at home"),
+        lines: vec![eink_core::say!(
+            de: "Hier steht gerade etwas, das nur im WLAN des Rahmens zu sehen ist.",
+            en: "The frame is showing something that can only be seen on its Wi-Fi."
+        )],
         qr: None,
     });
     let frame = eink_render::render(&eink_render::RenderInput {
+        lang,
         page: &page,
         at: &jiff::Zoned::default(),
         clock_ok: false,
@@ -83,5 +89,5 @@ pub fn bild() -> ApiResult<Vec<u8>> {
     })
     .frame;
     let bytes = png(&frame, Look::Panel)?;
-    Ok(BILD.get_or_init(|| bytes).clone())
+    Ok(bild.get_or_init(|| bytes).clone())
 }

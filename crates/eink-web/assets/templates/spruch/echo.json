@@ -14,5 +14,12 @@
   {"id":"wort-3","type":"text","x":24,"y":320,"width":276,"height":72,"properties":{"text":"Ruhe.","fontSize":70,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":29,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}},
   {"id":"wort-4","type":"text","x":26,"y":394,"width":174,"height":46,"properties":{"text":"Ruhe.","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":18,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}},
   {"id":"wort-5","type":"text","x":27,"y":442,"width":111,"height":32,"properties":{"text":"Ruhe.","fontSize":28,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":18,"fit":"shrink","slot":"wort","ask":"Welches Wort soll nachhallen?","askMax":9,"onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Echo", "about": "One word that lingers and slowly fades", "elements": {
+   "wort": {"text":"Quiet.","ask":"Which word should echo?"},
+   "wort-2": {"text":"Quiet.","ask":"Which word should echo?"},
+   "wort-3": {"text":"Quiet.","ask":"Which word should echo?"},
+   "wort-4": {"text":"Quiet.","ask":"Which word should echo?"},
+   "wort-5": {"text":"Quiet.","ask":"Which word should echo?"}
+ }}
 }

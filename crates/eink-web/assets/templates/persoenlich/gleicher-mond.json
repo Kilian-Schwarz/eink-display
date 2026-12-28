@@ -26,5 +26,10 @@
   {"id":"shape-9","type":"shape","x":-160,"y":436,"width":520,"height":160,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":260,"ry":80}},
   {"id":"text-4","type":"text","x":640,"y":360,"width":78,"height":74,"properties":{"text":"🏠","fontSize":60,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink"}},
   {"id":"text-5","type":"text","x":40,"y":392,"width":57,"height":55,"properties":{"text":"🏠","fontSize":44,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "The Same Moon", "about": "Count the days until you’re together again", "elements": {
+   "anlass": {"ask":"When will you see each other?","finishedText":"At last!","customTemplate":"%days% days\nto go,"},
+   "dann": {"ask":"And then?","text":"and I’m with you"},
+   "gruss": {"text":"Look up. I can see it too.","ask":"Your greeting across the miles"}
+ }}
 }

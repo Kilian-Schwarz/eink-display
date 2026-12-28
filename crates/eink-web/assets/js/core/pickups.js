@@ -1,6 +1,9 @@
 // Müllabfuhr: Regeln ohne Oberfläche. Die Termine stehen als `pickups` ([{ day: 'JJJJ-MM-TT', title }]) im Element,
 // oder `icalUrl` nennt den Kalender des Entsorgers. Eine Datei geht vor, wie in eink-render/src/widgets.rs.
-const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+import { listed, WEEKDAYS } from './format.js';
+import { lang, t } from './sprache.js';
+
+export const MONTHS = [t('January'), t('February'), t('March'), t('April'), t('May'), t('June'), t('July'), t('August'), t('September'), t('October'), t('November'), t('December')];
 /** So lange vor dem Ende fragt die Oberfläche nach dem neuen Kalender. */
 export const WARN_DAYS = 28;
 
@@ -11,9 +14,14 @@ export const pickupProps = (v) => (v?.pickups?.length ? { pickups: v.pickups, ic
 
 const stamp = (day) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8)));
 const between = (from, to) => Math.round((stamp(to) - stamp(from)) / 864e5);
-export const fullDay = (day) => `${day.slice(8)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
-export const shortDay = (day) => `${WEEKDAYS[new Date(stamp(day)).getUTCDay()]}, ${day.slice(8)}.${day.slice(5, 7)}.`;
-export const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0] || '');
+// Plain calendar days, so no time zone may shift them. English never as 25/12.
+const dayMonth = (day) => (lang === 'en' ? `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)}` : `${day.slice(8)}.${day.slice(5, 7)}.`);
+/** "24.12.2026", "24 Dec 2026" */
+export const fullDay = (day) => `${dayMonth(day)}${lang === 'en' ? ' ' : ''}${day.slice(0, 4)}`;
+/** "Do, 24.12.", "Thu 24 Dec" */
+export const shortDay = (day) => `${WEEKDAYS[(new Date(stamp(day)).getUTCDay() + 6) % 7][1]}${lang === 'en' ? ' ' : ', '}${dayMonth(day)}`;
+/** Same as listed() from format.js; pages/tonnen.js still uses this name. */
+export const andList = listed;
 
 /** Termine ab heute, je Tag einer: [{ day, titles }] */
 export function byDay(list, today) {
@@ -28,20 +36,20 @@ export const lastDay = (p, box) => (ownDays(p).length ? ownDays(p).map((x) => x.
 export function endText(p, box, today) {
   if (!hasPickups(p)) return null;
   const file = ownDays(p).length > 0;
-  const todo = file ? 'Lade ihn beim Entsorger herunter und verbinde ihn neu.' : 'Viele Entsorger vergeben jedes Jahr eine neue Adresse. Verbinde den Kalender damit neu.';
+  const todo = file ? t('Download it from your waste collection service and connect it again.') : t('Many waste collection services use a new address every year. Connect the calendar again with the new one.');
   const last = lastDay(p, box);
   // Ohne Tag: Der Kalender kam an, es steht aber nichts mehr darin.
-  if (!last) return box?.state === 'hidden' ? `Im Müllkalender steht kein Termin mehr. Der neue fehlt noch. ${todo}` : null;
+  if (!last) return box?.state === 'hidden' ? t('The trash calendar has no more dates. The new one is still missing. {todo}', { todo }) : null;
   const left = between(today, last);
-  if (left < 0) return `Der Müllkalender ging nur bis ${fullDay(last)}. Der neue fehlt noch. ${todo}`;
-  return left <= WARN_DAYS ? `Der Müllkalender geht nur bis ${fullDay(last)}. Der neue fehlt noch. ${todo}` : null;
+  if (left < 0) return t('The trash calendar ended on {last}. The new one is still missing. {todo}', { last: fullDay(last), todo });
+  return left <= WARN_DAYS ? t('The trash calendar ends on {last}. The new one is still missing. {todo}', { last: fullDay(last), todo }) : null;
 }
 
 /** Warum gerade nichts zu sehen ist. */
 export function quietText(p, box, today) {
-  if (!hasPickups(p)) return 'Es fehlt noch der Kalender der Müllabfuhr. Bis dahin ist das Element unsichtbar.';
+  if (!hasPickups(p)) return t('The trash calendar is still missing. Until then the element is invisible.');
   const [next] = byDay(ownDays(p), today);
-  const when = next ? ` Als Nächstes: ${andList(next.titles)} am ${shortDay(next.day)}` : '';
-  if (p.layout === 'list' || !lastDay(p, box)) return 'Gerade steht kein Termin an, deshalb ist das Element unsichtbar.';
-  return `Das Element erscheint am Tag vor der Abfuhr ab ${p.fromHour ?? 12} Uhr. Bis dahin ist es unsichtbar.${when}`;
+  const when = next ? ` ${t('Next: {titles} on {day}', { titles: listed(next.titles), day: shortDay(next.day) })}` : '';
+  if (p.layout === 'list' || !lastDay(p, box)) return t('No collection is coming up right now, so the element is invisible.');
+  return `${t('The element appears the day before collection, from {hour}:00. Until then it is invisible.', { hour: p.fromHour ?? 12 })}${when}`;
 }

@@ -2,6 +2,7 @@
 //! Sitzung. Eigene Datei, eigener Topf: Weder das Passwort noch eine Anmeldung
 //! von zu Hause gilt unterwegs, und umgekehrt.
 
+use eink_core::say;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -250,7 +251,7 @@ impl Gaeste {
         let token = new_token()?;
         let now = seconds(now);
         if art == Art::Dazu && lock(&self.live).personen.iter().filter(|p| p.person != v.person).count() >= MAX_PERSONS {
-            return Err(io::Error::other("zu viele Personen"));
+            return Err(io::Error::other("too many people"));
         }
         let mut live = lock(&self.live);
         let mut new = live.clone();
@@ -275,7 +276,7 @@ impl Gaeste {
                 }),
             }
             if !d.anmelden(v, &token, now, synced) {
-                return Err(io::Error::other("zu viele Geräte"));
+                return Err(io::Error::other("too many devices"));
             }
         }
         write_secret(&self.path, &new)?;
@@ -286,32 +287,32 @@ impl Gaeste {
     /// Lädt mit der Sitzung `token` ein: jemand Neues nur als Besitzer, ein
     /// weiteres eigenes Gerät jeder.
     pub fn einladen(&self, token: &str, e: NeueEinladung, now: Timestamp, synced: bool) -> ApiResult<()> {
-        let nein = |status, code: &str, text: &str| Err(ApiError::new(status, code, text));
+        let nein = |status, code: &str, text: eink_core::Say| Err(ApiError::new(status, code, text));
         if !synced {
-            return nein(StatusCode::CONFLICT, "no_time", "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal.");
+            return nein(StatusCode::CONFLICT, "no_time", say!(de: "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal.", en: "The frame doesn’t know the time yet. Try again in a moment."));
         }
         let (now, sitzung) = (seconds(now), digest(token));
         let nr = e.nr.len() == 16 && e.nr.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         if !nr || Vertrauen::lesen(&e.vertrauen).is_none() || !(1..=GILT_EINLADUNG).contains(&e.sekunden) {
-            return Err(ApiError::invalid("Diese Einladung ist unvollständig."));
+            return Err(ApiError::invalid(say!(de: "Diese Einladung ist unvollständig.", en: "This invitation is incomplete.")));
         }
         // Prüfen und Merken unter einer Sperre: Wer gerade entfernt wird, lädt nicht mehr ein.
         let mut live = lock(&self.live);
         let Some(von) = live.person(&sitzung, now) else {
-            return nein(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", "Der Rahmen kennt dieses Gerät nicht.");
+            return nein(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", say!(de: "Der Rahmen kennt dieses Gerät nicht.", en: "The frame doesn’t know this device."));
         };
         let erlaubt = match &e.person {
             Some(p) => *p == von.person,
             None => von.rolle == Rolle::Besitzer && e.rolle != Rolle::Besitzer,
         };
         if !erlaubt {
-            return nein(StatusCode::FORBIDDEN, "nicht_erlaubt", "So darf dieses Gerät niemanden einladen.");
+            return nein(StatusCode::FORBIDDEN, "nicht_erlaubt", say!(de: "So darf dieses Gerät niemanden einladen.", en: "This device can’t invite anyone this way."));
         }
         let (von, rolle) = (von.person.clone(), if e.person.is_some() { von.rolle } else { e.rolle });
         let mut new = live.clone();
         new.einladungen.retain(|a| a.gilt(now) && !(a.nr == e.nr && a.von == von));
         if new.einladungen.len() >= MAX_EINLADUNGEN || new.einladungen.iter().any(|a| a.nr == e.nr) {
-            return nein(StatusCode::CONFLICT, "zu_viele", "Es sind schon zu viele Einladungen offen.");
+            return nein(StatusCode::CONFLICT, "zu_viele", say!(de: "Es sind schon zu viele Einladungen offen.", en: "There are already too many open invitations."));
         }
         let bis = now + u64::from(e.sekunden);
         new.einladungen.push(Einladung { nr: e.nr, vertrauen: e.vertrauen, rolle, person: e.person, von, sitzung, bis });
@@ -325,11 +326,11 @@ impl Gaeste {
         let now = seconds(now);
         let mut live = lock(&self.live);
         let Some(wer) = live.person(&digest(token), now) else {
-            return Err(ApiError::new(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", "Der Rahmen kennt dieses Gerät nicht."));
+            return Err(ApiError::new(StatusCode::UNAUTHORIZED, "kennt_dich_nicht", say!(de: "Der Rahmen kennt dieses Gerät nicht.", en: "The frame doesn’t know this device.")));
         };
         let meine = |e: &Einladung| e.nr == nr && (e.von == wer.person || wer.rolle == Rolle::Besitzer);
         if !live.einladungen.iter().any(|e| meine(e) && e.gilt(now)) {
-            return Err(ApiError::missing("Diese Einladung gibt es nicht."));
+            return Err(ApiError::missing(say!(de: "Diese Einladung gibt es nicht.", en: "This invitation doesn’t exist.")));
         }
         let mut new = live.clone();
         new.einladungen.retain(|e| !meine(e));

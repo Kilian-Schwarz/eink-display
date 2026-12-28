@@ -211,5 +211,5 @@ fn reset_does_not_follow_links() {
 fn update_without_updater_is_explained() {
     let dir = data();
     let mut s = LinuxSystem::with_run(&dir.0, None, Box::new(|_| Ok(())));
-    assert!(s.check_update().unwrap_err().contains("nicht selbst aktualisieren"));
+    assert!(s.check_update().unwrap_err().de.contains("nicht selbst aktualisieren"));
 }

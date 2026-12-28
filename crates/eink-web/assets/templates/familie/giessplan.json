@@ -23,5 +23,9 @@
   {"id":"shape-11","type":"shape","x":761.5,"y":198,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
   {"id":"shape-12","type":"shape","x":733.5,"y":230,"width":17,"height":32,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":8.5,"ry":16,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}},"rotation":0},
   {"id":"text","type":"text","x":594,"y":288,"width":185,"height":176,"properties":{"text":"🪴","fontSize":142,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":142,"fit":"shrink","onColor":{"color":"#00FF00"}}}
- ]
+ ],
+ "en": {"name": "Watering Can", "about": "What needs water today, written on the can", "elements": {
+   "titel": {"ask":"Heading","text":"Who’s thirsty?"},
+   "liste": {"text":"☐ Tomatoes\n☐ Basil\n☐ Bathroom fern\n☐ Geraniums","ask":"What needs watering?"}
+ }}
 }

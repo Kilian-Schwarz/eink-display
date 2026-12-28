@@ -38,5 +38,11 @@
   {"id":"tag","type":"text","x":456,"y":84,"width":320,"height":50,"properties":{"text":"Jeden Donnerstag","fontSize":36,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"tag","ask":"An welchen Tagen?","askMax":22}},
   {"id":"plan","type":"text","x":456,"y":144,"width":320,"height":170,"properties":{"text":"Du kochst dort, ich hier.","fontSize":60,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"plan","ask":"Was macht ihr dabei?","askMax":34,"onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":456,"y":326,"width":320,"height":120,"properties":{"text":"Wer zuerst kleckert, spült beim nächsten Besuch.","fontSize":36,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Noch eine Regel dazu?","askMax":60}}
- ]
+ ],
+ "en": {"name": "About to Ring", "about": "The alarm clock for your regular call", "elements": {
+   "uhr": {"ask":"What time is your call?"},
+   "tag": {"text":"Every Thursday","ask":"On which days?"},
+   "plan": {"text":"You cook there, I cook here.","ask":"What do you do on the call?"},
+   "satz": {"text":"First one to spill does the dishes next visit.","ask":"Any other rules?"}
+ }}
 }

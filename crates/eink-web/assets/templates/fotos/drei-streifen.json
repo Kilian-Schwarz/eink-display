@@ -21,5 +21,10 @@
   {"id":"foto-3","type":"image","x":376,"y":0,"width":158,"height":330,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
   {"id":"titel","type":"text","x":566,"y":24,"width":216,"height":250,"properties":{"text":"Drei Orte, ein Sommer","fontSize":56,"fontWeight":"bold","minFontSize":34,"fit":"shrink","slot":"titel","ask":"Was verbindet die Bilder?","askMax":28}},
   {"id":"ort","type":"text","x":566,"y":326,"width":216,"height":130,"properties":{"text":"Meer, Wüste und Tante Inge","fontSize":34,"verticalAlign":"bottom","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"ort","ask":"Wo oder wann war das?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Three Strips", "about": "Three slim photos, staggered like in a gallery", "elements": {
+   "ohne-foto": {"text":"Your\nphotos"},
+   "titel": {"text":"Three places, one summer","ask":"What connects the pictures?"},
+   "ort": {"text":"Sea, desert and Aunt Sue","ask":"Where or when was it?"}
+ }}
 }

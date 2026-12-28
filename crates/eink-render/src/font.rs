@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use eink_core::MediaView;
+use eink_core::{say, MediaView, Say};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{
     DrawSettings, Engine, HintingInstance, HintingOptions, OutlineGlyphCollection, OutlinePen,
@@ -113,6 +113,8 @@ struct Scaled {
 /// Lädt Schriften nach Bedarf und merkt sich gezeichnete Zeichen für die
 /// Dauer eines Bilds.
 pub struct Fonts<'a> {
+    /// For the few words the layout adds itself.
+    pub lang: eink_core::Lang,
     media: &'a dyn MediaView,
     faces: Vec<Face>,
     ids: HashMap<(String, bool, bool), FaceId>,
@@ -138,6 +140,7 @@ const NEW_GLYPH: u64 = 100;
 impl<'a> Fonts<'a> {
     pub fn new(media: &'a dyn MediaView) -> Self {
         Fonts {
+            lang: eink_core::Lang::De,
             media,
             faces: Vec::new(),
             ids: HashMap::new(),
@@ -354,7 +357,7 @@ impl<'a> Fonts<'a> {
         }
         // Ein fremdes Bildchen im Kalendertitel ist Zierde, ein Kästchen stört.
         if seen.chars().all(|c| matches!(c, '\u{2600}'..='\u{27bf}' | '\u{1f000}'..='\u{1faff}')) {
-            log::debug!("Symbol fehlt in allen Schriften: {seen}");
+            log::debug!("symbol missing in all fonts: {seen}");
             return Vec::new();
         }
         let boxed = self.face("", false, false);
@@ -517,14 +520,19 @@ const ALL_POINTS: usize = 3_000_000;
 /// Sekunden, unter Last auch einmal eine Minute.
 const PATIENCE: Duration = Duration::from_secs(300);
 
-const BROKEN: &str = "Die Datei lässt sich nicht als Schrift lesen. Vermutlich ist sie beschädigt.";
-const SLOW: &str = "Die Prüfung der Schrift hat zu lange gedauert. Versuch es später noch einmal.";
+fn broken() -> Say {
+    say!(de: "Die Datei lässt sich nicht als Schrift lesen. Vermutlich ist sie beschädigt.", en: "This file can’t be read as a font. It’s probably damaged.")
+}
+
+fn slow() -> Say {
+    say!(de: "Die Prüfung der Schrift hat zu lange gedauert. Versuch es später noch einmal.", en: "Checking the font took too long. Try again later.")
+}
 
 /// Prüft eine fremde Datei auf dem Weg des Renderers: setzt und zeichnet die
 /// gebräuchlichen Zeichen, abseits des eigenen Fadens. Begrenzt ist der Aufwand,
 /// die Zeit nur für den Fall, dass die Probe nie endet. Liefert
 /// die fehlenden deutschen Zeichen, sonst den Grund der Ablehnung.
-pub fn check_font(bytes: Arc<Vec<u8>>) -> std::result::Result<String, &'static str> {
+pub fn check_font(bytes: Arc<Vec<u8>>) -> std::result::Result<String, Say> {
     check_within(bytes, PATIENCE, || {})
 }
 
@@ -533,24 +541,24 @@ fn check_within(
     bytes: Arc<Vec<u8>>,
     patience: Duration,
     each: impl Fn() + Send + 'static,
-) -> std::result::Result<String, &'static str> {
+) -> std::result::Result<String, Say> {
     let (send, receive) = mpsc::channel();
     std::thread::Builder::new()
         .name("schriftprobe".into())
         .spawn(move || {
             let _ = send.send(probe(bytes, each));
         })
-        .map_err(|_| "Die Schrift lässt sich gerade nicht prüfen. Versuch es noch einmal.")?;
+        .map_err(|_| say!(de: "Die Schrift lässt sich gerade nicht prüfen. Versuch es noch einmal.", en: "The font can’t be checked right now. Try again."))?;
     // Stürzt die Probe ab, endet der Kanal ohne Antwort.
     let answer = receive.recv_timeout(patience).map_err(|e| match e {
-        mpsc::RecvTimeoutError::Timeout => SLOW,
-        mpsc::RecvTimeoutError::Disconnected => BROKEN,
+        mpsc::RecvTimeoutError::Timeout => slow(),
+        mpsc::RecvTimeoutError::Disconnected => broken(),
     })?;
-    answer.ok_or(BROKEN)?
+    answer.ok_or_else(broken)?
 }
 
 /// `None`: unlesbar.
-fn probe(bytes: Arc<Vec<u8>>, each: impl Fn()) -> Option<std::result::Result<String, &'static str>> {
+fn probe(bytes: Arc<Vec<u8>>, each: impl Fn()) -> Option<std::result::Result<String, Say>> {
     let missing = font_gaps(&bytes)?;
     let data = Data::Shared(bytes);
     let face = Face { data: data.clone(), slant: false, embolden: false };
@@ -574,12 +582,12 @@ fn probe(bytes: Arc<Vec<u8>>, each: impl Fn()) -> Option<std::result::Result<Str
             if advance.unsigned_abs() > REACH as u32 * size
                 || path.as_ref().is_some_and(|p| oversized(p, size))
             {
-                return Some(Err("Diese Schrift hat übergroße Zeichen und kann nicht benutzt werden."));
+                return Some(Err(say!(de: "Diese Schrift hat übergroße Zeichen und kann nicht benutzt werden.", en: "This font has oversized characters and can’t be used.")));
             }
             let many = path.as_ref().map_or(0, |p| p.points().len());
             points += many;
             if many > GLYPH_POINTS || points > ALL_POINTS {
-                return Some(Err("Diese Schrift ist zu fein gezeichnet und würde den Rahmen ausbremsen."));
+                return Some(Err(say!(de: "Diese Schrift ist zu fein gezeichnet und würde den Rahmen ausbremsen.", en: "This font is drawn in too much detail and would slow the frame down.")));
             }
             if let Some(p) = path {
                 ink |= !fill(&p, true).data.is_empty();
@@ -589,7 +597,7 @@ fn probe(bytes: Arc<Vec<u8>>, each: impl Fn()) -> Option<std::result::Result<Str
     }
     Some(match ink && letters {
         true => Ok(missing),
-        false => Err("Diese Datei enthält weder Buchstaben noch Ziffern (zum Beispiel eine Symbolschrift)."),
+        false => Err(say!(de: "Diese Datei enthält weder Buchstaben noch Ziffern (zum Beispiel eine Symbolschrift).", en: "This file has neither letters nor numbers (a symbol font, for example).")),
     })
 }
 
@@ -817,9 +825,9 @@ mod tests {
         assert!(check_within(good.clone(), PATIENCE, slow).is_ok());
         // Reißt die Zeit doch, ist die Datei nicht schuld.
         let stuck = || std::thread::sleep(Duration::from_millis(50));
-        assert_eq!(check_within(good.clone(), Duration::from_millis(20), stuck), Err(SLOW));
-        assert_eq!(check_within(good, PATIENCE, || panic!("Absturz")), Err(BROKEN));
-        assert_eq!(check_font(Arc::new(b"kein Font".to_vec())), Err(BROKEN));
+        assert_eq!(check_within(good.clone(), Duration::from_millis(20), stuck), Err(super::slow()));
+        assert_eq!(check_within(good, PATIENCE, || panic!("Absturz")), Err(broken()));
+        assert_eq!(check_font(Arc::new(b"kein Font".to_vec())), Err(broken()));
     }
 
     #[test]

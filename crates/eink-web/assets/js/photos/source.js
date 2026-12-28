@@ -9,6 +9,7 @@
 import { h, icon } from '../core/dom.js';
 import { iconButton, notice } from '../core/ui.js';
 import { isIOS } from './prepare.js';
+import { t } from '../core/sprache.js';
 
 const ANY = 'application/octet-stream';
 const TIP = 'eink:fotos-tipp-zu';
@@ -24,7 +25,7 @@ const tipClosed = () => { try { return !!localStorage.getItem(TIP); } catch { re
  * photoSource({ onFiles, signal, label, hint, kind }): Knöpfe zum Hinzufügen. onFiles(Datei[]) läuft je Auswahl.
  * label gilt am Computer; am Handy heißen die Knöpfe nach der Quelle. signal beendet Ziehen und Einfügen.
  */
-export function photoSource({ onFiles, signal, label = 'Fotos auswählen', hint, kind = 'main' }) {
+export function photoSource({ onFiles, signal, label = t('Choose photos'), hint, kind = 'main' }) {
   const says = h('div', { role: 'status' });
   const take = (files) => { says.replaceChildren(); if (files.length) onFiles(files); };
   const opener = (text, symbol, look, attrs) => {
@@ -36,17 +37,17 @@ export function photoSource({ onFiles, signal, label = 'Fotos auswählen', hint,
   if (handheld) {
     el.append(
       h('div', { class: 'fotoquelle__knoepfe' },
-        opener('Aus der Galerie', 'images', `knopf--${kind}`, { accept: accept(), multiple: true }),
-        opener('Foto aufnehmen', 'camera', 'knopf--plain', { accept: 'image/*', capture: 'environment' })),
-      h('p', { class: 'feld__hinweis' }, hint || 'Du kannst viele Fotos auf einmal auswählen.', isIOS() && ' Tippe im Menü auf „Fotomediathek“.'),
-      h('div', null, opener('Aus Dateien', 'folder', 'knopf--quiet knopf--klein', { accept: ANY, multiple: true })), says);
+        opener(t('From gallery'), 'images', `knopf--${kind}`, { accept: accept(), multiple: true }),
+        opener(t('Take a photo'), 'camera', 'knopf--plain', { accept: 'image/*', capture: 'environment' })),
+      h('p', { class: 'feld__hinweis' }, hint || t('You can select many photos at once.'), isIOS() && t(' Tap “Photo Library” in the menu.')),
+      h('div', null, opener(t('From files'), 'folder', 'knopf--quiet knopf--klein', { accept: ANY, multiple: true })), says);
     return el;
   }
   el.append(...opener(label, 'image-plus', `knopf--${kind}`, { accept: accept(), multiple: true }),
-    h('p', { class: 'feld__hinweis' }, hint && `${hint} `, `Oder zieh Fotos hierher${isMac() ? ', auch aus der App „Fotos“,' : ''} oder füge sie mit ${isMac() ? 'Cmd+V' : 'Strg+V'} ein.`), says);
+    h('p', { class: 'feld__hinweis' }, hint && `${hint} `, isMac() ? t('Or drag photos here, even from the Photos app, or paste them with Cmd+V.') : t('Or drag photos here or paste them with Ctrl+V.')), says);
   if (isMac() && !tipClosed()) {
-    const tip = h('div', { class: 'fotoquelle__tipp' }, icon('info', { size: 20 }), h('p', null, 'Deine Mediathek findest du auch im Auswahlfenster: links in der Seitenleiste unter „Medien“ auf „Fotos“ klicken.'),
-      iconButton({ label: 'Hinweis ausblenden', icon: 'x', onClick: () => { tip.remove(); try { localStorage.setItem(TIP, '1'); } catch { /* kommt eben wieder */ } el.querySelector('button').focus(); } }));
+    const tip = h('div', { class: 'fotoquelle__tipp' }, icon('info', { size: 20 }), h('p', null, t('You’ll also find your library in the file window: click “Photos” under “Media” in the sidebar.')),
+      iconButton({ label: t('Hide tip'), icon: 'x', onClick: () => { tip.remove(); try { localStorage.setItem(TIP, '1'); } catch { /* kommt eben wieder */ } el.querySelector('button').focus(); } }));
     el.append(tip);
   }
 
@@ -69,13 +70,13 @@ export function photoSource({ onFiles, signal, label = 'Fotos auswählen', hint,
     mark(false);
     const files = [...e.dataTransfer.files];
     if (files.length) take(files);
-    else missing('Von dort gibt der Browser das Foto nicht weiter. Kopiere es und füge es hier ein, oder nimm den Knopf.');
+    else missing(t('The browser can’t get the photo from there. Copy it and paste it here, or use the button.'));
   });
   on('paste', (e) => {
     if (!mine()) return;
     const files = [...(e.clipboardData?.files || [])];
     const typing = e.target instanceof Element && e.target.closest('input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable]');
-    if (files.length) { e.preventDefault(); take(files); } else if (!typing) missing('In der Zwischenablage ist kein Foto. Kopiere erst ein Foto und füge es dann hier ein.');
+    if (files.length) { e.preventDefault(); take(files); } else if (!typing) missing(t('There’s no photo on the clipboard. Copy a photo first, then paste it here.'));
   });
   return el;
 }

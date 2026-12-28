@@ -5,6 +5,7 @@
 //   #plan/abfolge/<id|neu> Abfolge
 //   #plan/verlauf/<zeit>   Frühere Pläne
 //   #plan/<id>             Eintrag ändern
+import { t } from '../core/sprache.js';
 import { can } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { button, load, skeleton } from '../core/ui.js';
@@ -20,7 +21,7 @@ export async function mount(root, ctx) {
   const [first, second] = ctx.route.path;
   if (first === 'verlauf') { await historyView(root, ctx, second); return undefined; }
   const listing = !first || first === 'kalender';
-  if (listing) ctx.setHeader({ title: 'Plan', actions: [can('PUT /api/plan') && button({ label: 'Neuer Eintrag', icon: 'calendar-plus', kind: 'main', href: '#plan/neu' })] });
+  if (listing) ctx.setHeader({ title: t('Schedule'), actions: [can('PUT /api/plan') && button({ label: t('New entry'), icon: 'calendar-plus', kind: 'main', href: '#plan/neu' })] });
 
   const body = h('div');
   root.append(...(listing ? [tabs(first || ''), body] : [body]));

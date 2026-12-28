@@ -44,7 +44,7 @@ fn every_file_arrives_byte_for_byte_with_and_without_gzip() {
             assert_eq!(plain.header("cache-control"), "no-cache", "{path}");
             // Die Kennung stammt aus dem Inhalt vor dem Packen, auch bei den Bündeln.
             assert_eq!(plain.header("etag"), etag(&plain.body), "{path}");
-            if encoding.is_empty() && a.path != "index.html" && a.path != "login.html" {
+            if encoding.is_empty() && !["index.", "login."].iter().any(|p| a.path.starts_with(p)) && a.path != "js/texte-de.js" {
                 if let Ok(want) = std::fs::read(source().join(a.path)) {
                     assert!(plain.body == want, "{path}: anders als die Quelle");
                     same += 1;
@@ -78,7 +78,7 @@ fn every_file_arrives_byte_for_byte_with_and_without_gzip() {
             assert_eq!(again.header("etag"), full.header("etag"), "{path}");
         }
     }
-    assert_eq!(same, ASSETS.len() - 4, "bis auf zwei Seiten und zwei Bündel hat alles eine Quelle");
+    assert_eq!(same, ASSETS.len() - 9, "bis auf sechs Seiten, zwei Bündel und die deutschen Texte hat alles eine Quelle");
     assert!(packed > 150, "{packed}");
 }
 
@@ -104,6 +104,9 @@ fn only_what_the_bundle_contains_is_left_out() {
     walk(&source(), "", &mut all);
     let mut left_out = 0;
     for name in all.iter().filter(|n| crate::assets::find(n).is_none()) {
+        if name.starts_with("texte/") || ["index.html", "login.html"].contains(&name.as_str()) {
+            continue; // one page per language, tested below
+        }
         left_out += 1;
         if name.ends_with(".js") {
             assert!(js.contains(&format!("all[{name:?}] = ")), "{name}");
@@ -114,6 +117,31 @@ fn only_what_the_bundle_contains_is_left_out() {
     }
     assert!(left_out > 100, "{left_out}");
     assert_eq!(s.get("/static/js/core/app.js").status, 404);
+}
+
+#[test]
+fn the_page_follows_the_choice_then_the_browser() {
+    let s = Server::signed_in();
+    let ask = |path: &str, cookie: &str, accept: &str| {
+        s.send(Request::new("GET", path).header("Cookie", &format!("{}; {cookie}", s.cookie)).header("Accept-Language", accept))
+    };
+    for path in ["/designer", "/login"] {
+        for (cookie, accept, lang) in [("", "", "de"), ("", "de-DE,de;q=0.9,en;q=0.8", "de"), ("", "en-US,en", "en"), ("", "fr-FR", "en"), ("eink_sprache=de", "en", "de"), ("eink_sprache=en", "de", "en")] {
+            let r = ask(path, cookie, accept);
+            let html = r.text();
+            assert_eq!(r.status, 200);
+            assert!(html.contains("<html data-start=\"") && html.contains(&format!("lang=\"{lang}\" data-display=\"de\"")), "{path} {cookie} {accept}: {html}");
+            assert!(!html.contains("[["), "{html}");
+            assert_eq!(html.contains("Turn on JavaScript"), lang == "en");
+            assert_eq!(html.contains("texte-de.js"), lang == "de" || path == "/designer");
+            assert_eq!(r.header("vary"), "Accept-Encoding, Accept-Language, Cookie");
+            assert_eq!(r.header("set-cookie").starts_with(cookie) && !cookie.is_empty(), !cookie.is_empty(), "{}", r.header("set-cookie"));
+        }
+    }
+    let (de, en) = (ask("/designer", "", "de"), ask("/designer", "", "en"));
+    assert_ne!(de.header("etag"), en.header("etag"));
+    let words = de.text().split("src=\"").find(|p| p.contains("texte-de")).unwrap().split('"').next().unwrap().to_string();
+    assert!(s.get(&words).text().starts_with("globalThis.texteDe = {"));
 }
 
 /// Bereiche gab es für die Oberfläche nie: Es kommt immer alles.

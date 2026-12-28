@@ -57,7 +57,7 @@ fn broken_newer_or_dangling_file_does_no_harm() {
     std::fs::write(d.join("pages.json"), "{halb").unwrap();
     let s = Store::open(&d).unwrap();
     assert!(s.page_book().folders.is_empty());
-    assert!(s.problems().iter().any(|p| p.contains("pages.json")));
+    assert!(s.problems().iter().any(|p| p.de.contains("pages.json")));
     s.create_folder("Neu", &[]).unwrap();
 
     // Verweise auf gelöschte Seiten und Ordner gelten nicht, fremde Felder bleiben.

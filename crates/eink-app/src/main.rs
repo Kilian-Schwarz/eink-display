@@ -9,30 +9,30 @@ use eink_app::serve::{self, Options, Output};
 use eink_core::settings::DISPLAY_7IN5_V2;
 use eink_core::{PanelMode, Store};
 
-const HELP: &str = "eink, Programm für das E-Ink Display
+const HELP: &str = "eink, the program for the E-Ink Display
 
-eink serve [--data ORDNER] [--port 5000] [--panel auto|none|png:ORDNER]
-eink client                       Bilder von EINK_SERVER_URL holen und zeigen
-eink render --design DATEI | --template NAME | --photo DATEI | --screen DATEI
+eink serve [--data FOLDER] [--port 5000] [--panel auto|none|png:FOLDER]
+eink client                       fetch pictures from EINK_SERVER_URL and show them
+eink render --design FILE | --template NAME | --photo FILE | --screen FILE
             --at 2027-03-28T09:00[Europe/Berlin] [--no-clock] [--quiet]
-            [--sources ORDNER] [--media ORDNER] [--mode mono|gray4|color6]
-            [--boxes DATEI] -o DATEI.png
-eink render --cases ORDNER -o ORDNER
-eink panel detect                 angeschlossenes Display erkennen
-eink check [--data ORDNER]        Datenordner prüfen, ohne ihn zu ändern
-eink optimize [--data ORDNER] [--apply]
-                                  Fotos sparsamer packen, ohne --apply nur
-                                  anzeigen; den Dienst vorher anhalten
-eink healthcheck [--port 5000]    antwortet der Dienst?
-eink update                       neue Version suchen und bereitlegen, ohne
-                                  Neustart; läuft sonst nachts von selbst
+            [--sources FOLDER] [--media FOLDER] [--mode mono|gray4|color6]
+            [--boxes FILE] -o FILE.png
+eink render --cases FOLDER -o FOLDER
+eink panel detect                 detect the connected display
+eink check [--data FOLDER]        check the data folder without changing it
+eink optimize [--data FOLDER] [--apply]
+                                  pack photos smaller, without --apply only
+                                  show; stop the service first
+eink healthcheck [--port 5000]    is the service answering?
+eink update                       look for a new version and put it in place,
+                                  without restarting; runs by itself at night
 eink --version
 
-Umgebung (Auswahl):
-EINK_DATA_DIR, PORT, EINK_PANEL   wie die Schalter oben
-EINK_OLD_PORT=0                   keine Umleitung von der alten Adresse :5000
-                                  (gibt es nur, wenn der Dienst auf 80 läuft)
-EINK_LOG=debug|warn               mehr oder weniger Protokoll
+Environment (selection):
+EINK_DATA_DIR, PORT, EINK_PANEL   like the options above
+EINK_OLD_PORT=0                   no redirect from the old address :5000
+                                  (only exists when the service runs on 80)
+EINK_LOG=debug|warn               more or less logging
 ";
 
 fn env(name: &str) -> String {
@@ -51,10 +51,10 @@ impl Args {
             if switches.contains(&name) {
                 map.insert(name.into(), String::new());
             } else if known.contains(&name) {
-                let v = it.next().ok_or(format!("{a}: Angabe fehlt"))?;
+                let v = it.next().ok_or(format!("{a}: value missing"))?;
                 map.insert(name.into(), v.clone());
             } else {
-                return Err(format!("{a} ist unbekannt, siehe eink --help"));
+                return Err(format!("{a} is unknown, see eink --help"));
             }
         }
         Ok(Args(map))
@@ -74,7 +74,7 @@ fn data(a: &Args) -> PathBuf {
 
 fn port(a: &Args) -> Result<u16, String> {
     let set = a.get("port").map(String::from).unwrap_or(env("PORT"));
-    if set.is_empty() { Ok(5000) } else { set.parse().map_err(|_| format!("Port \"{set}\" ist ungültig")) }
+    if set.is_empty() { Ok(5000) } else { set.parse().map_err(|_| format!("port \"{set}\" is not valid")) }
 }
 
 fn run_serve(args: &[String]) -> Result<(), String> {
@@ -89,14 +89,14 @@ fn run_render(args: &[String]) -> Result<(), String> {
         &["no-clock", "quiet"],
         &["design", "template", "photo", "screen", "at", "sources", "media", "mode", "boxes", "cases", "templates", "out"],
     )?;
-    let out = a.get("out").ok_or("-o fehlt")?;
+    let out = a.get("out").ok_or("-o is missing")?;
     let templates = a.get("templates").map_or_else(
         || PathBuf::from("crates/eink-web/assets/templates"),
         PathBuf::from,
     );
     if let Some(dir) = a.get("cases") {
         let (n, problems) = cases::run_all(Path::new(dir), &templates, Path::new(out))?;
-        println!("{n} Fälle nach {out}");
+        println!("{n} cases to {out}");
         return if problems.is_empty() { Ok(()) } else { Err(problems.join("\n")) };
     }
     let read = |f: &str| std::fs::read(f).map_err(|e| format!("{f}: {e}"));
@@ -122,7 +122,7 @@ fn run_render(args: &[String]) -> Result<(), String> {
         None => jiff::Timestamp::now().to_zoned(eink_app::timezone("")),
     });
     let mode: PanelMode = serde_json::from_value(a.get("mode").unwrap_or("mono").into())
-        .map_err(|_| "--mode: mono, gray4 oder color6")?;
+        .map_err(|_| "--mode: mono, gray4 or color6")?;
     let paths = Paths {
         sources: a.get("sources").unwrap_or("quellen-fehlen").into(),
         media,
@@ -143,7 +143,7 @@ fn run_check(args: &[String]) -> Result<(), String> {
     let a = Args::parse(args, &[], &["data"])?;
     let dir = data(&a);
     if !dir.is_dir() {
-        return Err(format!("{} gibt es nicht", dir.display()));
+        return Err(format!("{} does not exist", dir.display()));
     }
     let temp = std::env::temp_dir().join(format!("eink-check-{}", std::process::id()));
     let result = (|| -> Result<(), String> {
@@ -154,15 +154,15 @@ fn run_check(args: &[String]) -> Result<(), String> {
             .unwrap_or(0);
         let s = store.settings();
         println!("Designs: {}", store.designs().len());
-        println!("Aktives Design: {}", store.active_id().unwrap_or("keins".into()));
-        println!("Bilder: {images}");
-        println!("Display laut Einstellungen: {}", s.display_type);
-        println!("Aktualisierung alle {} s {}", s.refresh_interval, s.refresh_cron);
-        println!("Passwort gesetzt: {}", if store.auth_hash().is_some() { "ja" } else { "nein" });
+        println!("Active design: {}", store.active_id().unwrap_or("none".into()));
+        println!("Pictures: {images}");
+        println!("Display according to the settings: {}", s.display_type);
+        println!("Refresh every {} s {}", s.refresh_interval, s.refresh_cron);
+        println!("Password set: {}", if store.auth_hash().is_some() { "yes" } else { "no" });
         if !store.problems().is_empty() {
-            return Err(store.problems().join("\n"));
+            return Err(store.problems().iter().map(|p| p.en.as_str()).collect::<Vec<_>>().join("\n"));
         }
-        println!("Alles lesbar.");
+        println!("Everything is readable.");
         Ok(())
     })();
     let _ = std::fs::remove_dir_all(&temp);
@@ -174,28 +174,28 @@ fn run_optimize(args: &[String]) -> Result<(), String> {
     let a = Args::parse(args, &["apply"], &["data", "port"])?;
     let dir = data(&a);
     if !dir.is_dir() {
-        return Err(format!("{} gibt es nicht", dir.display()));
+        return Err(format!("{} does not exist", dir.display()));
     }
     // Zwei Programme auf einem Datenordner überschreiben sich gegenseitig.
     if a.has("apply") && serve::health(port(&a)?).is_ok() {
-        return Err("Der Dienst läuft noch, bitte vorher anhalten.".into());
+        return Err("The service is still running, please stop it first.".into());
     }
     let store = Store::open(&dir).map_err(|e| format!("{e:?}"))?;
     let state = OptimizeState { apply: a.has("apply"), ..Default::default() };
     let end = eink_app::upkeep::run(&store, state, |s| {
         if let Some(i) = s.items.last() {
             let what = match i.result {
-                OptimizeResult::Smaller => "kleiner",
-                OptimizeResult::Kept => "bleibt",
-                OptimizeResult::Differs => "bleibt, sähe anders aus",
-                OptimizeResult::Failed => "nicht lesbar oder nicht ersetzt",
+                OptimizeResult::Smaller => "smaller",
+                OptimizeResult::Kept => "kept",
+                OptimizeResult::Differs => "kept, would look different",
+                OptimizeResult::Failed => "unreadable or not replaced",
             };
             println!("{:>6} KB -> {:>6} KB  {what}  {}", i.before >> 10, i.after >> 10, i.name);
         }
         true
     });
     let sum = |f: fn(&eink_core::ports::OptimizeItem) -> u64| end.items.iter().map(f).sum::<u64>() >> 10;
-    println!("zusammen {} KB -> {} KB{}", sum(|i| i.before), sum(|i| i.after), if end.apply { "" } else { " (nur geprüft)" });
+    println!("total {} KB -> {} KB{}", sum(|i| i.before), sum(|i| i.after), if end.apply { "" } else { " (checked only)" });
     Ok(())
 }
 
@@ -219,8 +219,8 @@ fn run_update(args: &[String]) -> Result<(), String> {
     let prefs = std::fs::read(data(&a).join("eink.json")).ok();
     let prefs: eink_core::Prefs = prefs.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     match eink_app::update::once(prefs.update_channel)? {
-        Some(v) => println!("Version {v} liegt bereit und startet mit dem nächsten Neustart des Dienstes."),
-        None => println!("Nichts Neues."),
+        Some(v) => println!("Version {v} is ready and starts with the next restart of the service."),
+        None => println!("Nothing new."),
     }
     Ok(())
 }
@@ -243,7 +243,7 @@ fn run_panel(args: &[String]) -> Result<(), String> {
 
 #[cfg(not(target_os = "linux"))]
 fn run_panel(_: &[String]) -> Result<(), String> {
-    Err("Ein echtes Display geht nur unter Linux.".into())
+    Err("A real display only works on Linux.".into())
 }
 
 /// Typ aus `EINK_DISPLAY_TYPE` oder dem alten Treibernamen.
@@ -257,14 +257,14 @@ fn client_type() -> &'static str {
 
 fn run_client(args: &[String]) -> Result<(), String> {
     Args::parse(args, &[], &[])?;
-    let server = Some(env("EINK_SERVER_URL")).filter(|s| !s.is_empty()).ok_or("EINK_SERVER_URL fehlt")?;
+    let server = Some(env("EINK_SERVER_URL")).filter(|s| !s.is_empty()).ok_or("EINK_SERVER_URL is missing")?;
     let o = client::Options { server, token: env("EINK_CLIENT_TOKEN") };
     let kind = client_type();
-    let model = panel::model(kind).ok_or("unbekanntes Display")?;
+    let model = panel::model(kind).ok_or("unknown display")?;
     let mode = client::mode(kind, env("EINK_PANEL_MODE") == "gray4");
     let signals = serve::block_signals();
     match Output::parse(&env("EINK_PANEL"))? {
-        Output::Png(dir) | Output::PngAsk(dir) => {
+        Output::Png(dir) | Output::PngAsk(dir, _) => {
             let port = panel::PngFile::new(dir, model).map_err(|e| e.to_string())?;
             std::thread::spawn(move || Client::new(port, o, mode).run());
         }
@@ -277,14 +277,14 @@ fn run_client(args: &[String]) -> Result<(), String> {
             let (_, d) = eink_panel::detect(&mut t).map_err(|e| e.to_string())?;
             if let eink_panel::Verdict::Found { model: seen, confidence: eink_panel::Confidence::Certain, .. } = d.verdict {
                 if seen != model {
-                    return Err(format!("Angeschlossen ist {seen:?}, eingestellt {model:?}. EINK_DISPLAY_TYPE prüfen."));
+                    return Err(format!("Connected is {seen:?}, configured is {model:?}. Check EINK_DISPLAY_TYPE."));
                 }
             }
             let port = panel::Epd::new(eink_panel::Panel::with_transport(model, t));
             std::thread::spawn(move || Client::new(port, o, mode).run());
         }
         #[cfg(not(target_os = "linux"))]
-        Output::Hardware => return Err("Ein echtes Display geht nur unter Linux.".into()),
+        Output::Hardware => return Err("A real display only works on Linux.".into()),
     }
     serve::wait_for_stop(&signals);
     // Ein laufendes Bild wird noch fertig; die Sperre bleibt bis zum Ende.
@@ -318,7 +318,7 @@ fn main() -> ExitCode {
             print!("{HELP}");
             Ok(())
         }
-        Some(other) => Err(format!("{other} ist unbekannt, siehe eink --help")),
+        Some(other) => Err(format!("{other} is unknown, see eink --help")),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

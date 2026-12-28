@@ -41,5 +41,9 @@
   {"id":"shape-27","type":"shape","x":646.1,"y":66,"width":30,"height":50,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":15,"ry":25,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":355},
   {"id":"shape-28","type":"shape","x":761.4,"y":119.6,"width":16,"height":300,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":0,"ry":0,"onColor":{"fill":"#FFFFFF"}},"rotation":12},
   {"id":"shape-29","type":"shape","x":759.1,"y":96.6,"width":30,"height":50,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":15,"ry":25,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":12}
- ]
+ ],
+ "en": {"name": "Matchbox", "about": "A small label with a flame and a line for someone", "elements": {
+   "spruch": {"text":"You and me: a perfect match","ask":"What does the box say?"},
+   "inhalt": {"text":"Contents: 40 little bright spots","ask":"What’s inside?"}
+ }}
 }

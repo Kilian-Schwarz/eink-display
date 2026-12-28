@@ -1,3 +1,4 @@
+use eink_core::say;
 use std::collections::BTreeSet;
 
 use axum::extract::{Path, Query, Request, State};
@@ -17,11 +18,11 @@ use crate::http::{
 };
 
 fn gone() -> ApiError {
-    ApiError::missing("Dieses Foto gibt es nicht mehr.")
+    ApiError::missing(say!(de: "Dieses Foto gibt es nicht mehr.", en: "This photo no longer exists."))
 }
 
 fn no_album() -> ApiError {
-    ApiError::missing("Dieses Album gibt es nicht mehr.")
+    ApiError::missing(say!(de: "Dieses Album gibt es nicht mehr.", en: "This album no longer exists."))
 }
 
 #[derive(Serialize)]
@@ -125,12 +126,12 @@ async fn read_upload(store: &Store, request: Request) -> ApiResult<Upload> {
     while let Some(mut field) = next_field(&mut form).await? {
         fields += 1;
         if fields > 8 {
-            return Err(ApiError::invalid("Zu viele Angaben."));
+            return Err(ApiError::invalid(say!(de: "Zu viele Angaben.", en: "Too many details.")));
         }
         match field.name().unwrap_or_default() {
             "file" => {
                 if file.is_some() {
-                    return Err(ApiError::invalid("Bitte ein Bild je Anfrage."));
+                    return Err(ApiError::invalid(say!(de: "Bitte ein Bild je Anfrage.", en: "Please send one picture per request.")));
                 }
                 let name = field.file_name().unwrap_or_default().to_string();
                 file = Some((name, save_field(store, &mut field, MAX_IMAGE).await?));
@@ -142,13 +143,13 @@ async fn read_upload(store: &Store, request: Request) -> ApiResult<Upload> {
             }
             "album" => {
                 let text = String::from_utf8(read_field(&mut field, 128).await?)
-                    .map_err(|_| ApiError::invalid("Unbekanntes Album."))?;
+                    .map_err(|_| ApiError::invalid(say!(de: "Unbekanntes Album.", en: "Unknown album.")))?;
                 album = Some(text).filter(|t| !t.is_empty() && t != ALBUM_ALL);
             }
             _ => drop(read_field(&mut field, 4096).await?),
         }
     }
-    let (name, file) = file.ok_or_else(|| ApiError::invalid("Es kam kein Bild an."))?;
+    let (name, file) = file.ok_or_else(|| ApiError::invalid(say!(de: "Es kam kein Bild an.", en: "No picture arrived.")))?;
     Ok(Upload { name, file, taken_at, album })
 }
 
@@ -206,7 +207,7 @@ fn warnings(a: &Added) -> Vec<&'static str> {
 
 /// Übernimmt nur die genannten Felder.
 fn merged(old: &PhotoExtra, patch: &Map<String, Value>) -> ApiResult<PhotoExtra> {
-    let bad = || ApiError::invalid("Diese Angaben passen nicht.");
+    let bad = || ApiError::invalid(say!(de: "Diese Angaben passen nicht.", en: "These details don’t work."));
     let Value::Object(mut all) = serde_json::to_value(old).map_err(ApiError::internal)? else {
         return Err(bad());
     };
@@ -262,11 +263,11 @@ pub struct Bulk {
 
 pub async fn bulk(State(ctx): State<Ctx>, Json(body): Json<Bulk>) -> ApiResult {
     if body.names.len() > 1000 {
-        return Err(ApiError::invalid("Bitte höchstens 1000 Fotos auf einmal."));
+        return Err(ApiError::invalid(say!(de: "Bitte höchstens 1.000 Fotos auf einmal.", en: "Please no more than 1,000 photos at once.")));
     }
     let action = body.action.as_str();
     if !matches!(action, "hide" | "show" | "trash" | "add_album" | "remove_album") {
-        return Err(ApiError::invalid("Unbekannte Aktion."));
+        return Err(ApiError::invalid(say!(de: "Unbekannte Aktion.", en: "Unknown action.")));
     }
     if action.ends_with("_album") {
         let book = ctx.app.store.photos();
@@ -278,16 +279,16 @@ pub async fn bulk(State(ctx): State<Ctx>, Json(body): Json<Bulk>) -> ApiResult {
     let (done, failed) = ctx
         .write(move |s| {
             let (mut done, mut failed) = (Vec::new(), Vec::new());
-            let mut fail = |name: &str, message: &str| {
+            let mut fail = |name: &str, message: eink_core::Say| {
                 failed.push(json!({ "name": name, "message": message }));
             };
             for name in &body.names {
                 if s.image_path(name).is_err() {
-                    fail(name, "Dieses Foto gibt es nicht mehr.");
+                    fail(name, say!(de: "Dieses Foto gibt es nicht mehr.", en: "This photo no longer exists."));
                 } else if body.action != "trash" || s.trash_image(name, now).is_ok() {
                     done.push(name.clone());
                 } else {
-                    fail(name, "Das Löschen hat nicht geklappt.");
+                    fail(name, say!(de: "Das Löschen hat nicht geklappt.", en: "Deleting didn’t work."));
                 }
             }
             if body.action != "trash" && !done.is_empty() {
@@ -333,7 +334,7 @@ pub async fn panel(
     let display = ctx.app.store.settings().display();
     let (w, h) = (q.w.unwrap_or(display.width), q.h.unwrap_or(display.height));
     if !(1..=display.width).contains(&w) || !(1..=display.height).contains(&h) {
-        return Err(ApiError::invalid("Diese Größe passt nicht auf das Display."));
+        return Err(ApiError::invalid(say!(de: "Diese Größe passt nicht auf das Display.", en: "This size doesn’t fit on the display.")));
     }
     let boxed = (w, h) != (display.width, display.height);
     let page = if boxed {
@@ -412,11 +413,11 @@ pub struct Names {
 /// Löscht einzelne Fotos im Papierkorb endgültig.
 pub async fn erase(State(ctx): State<Ctx>, Json(body): Json<Names>) -> ApiResult {
     if body.names.len() > 1000 {
-        return Err(ApiError::invalid("Bitte höchstens 1000 Fotos auf einmal."));
+        return Err(ApiError::invalid(say!(de: "Bitte höchstens 1.000 Fotos auf einmal.", en: "Please no more than 1,000 photos at once.")));
     }
     ctx.write(move |s| s.erase_photos(&body.names)).await?;
     ctx.changed(Change::Photos);
-    message("Endgültig gelöscht.")
+    message(say!(de: "Endgültig gelöscht.", en: "Deleted for good."))
 }
 
 /// Frühere Angaben eines Fotos (Ausschnitt, Drehung, Regler), neueste zuerst.
@@ -454,7 +455,7 @@ pub async fn restore(State(ctx): State<Ctx>, Path(name): Path<String>) -> ApiRes
 
 pub async fn empty_trash(State(ctx): State<Ctx>) -> ApiResult {
     ctx.write(|s| s.empty_trash()).await?;
-    message("Der Papierkorb ist leer.")
+    message(say!(de: "Der Papierkorb ist leer.", en: "The trash is empty."))
 }
 
 pub async fn albums(State(ctx): State<Ctx>) -> ApiResult {
@@ -470,7 +471,7 @@ pub struct AlbumBody {
 fn album_name(name: &str) -> ApiResult<String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 100 {
-        return Err(ApiError::invalid("Bitte gib dem Album einen Namen (höchstens 100 Zeichen)."));
+        return Err(ApiError::invalid(say!(de: "Bitte gib dem Album einen Namen (höchstens 100 Zeichen).", en: "Please give the album a name (up to 100 characters).")));
     }
     Ok(name.to_string())
 }
@@ -553,12 +554,12 @@ pub async fn delete_album(
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 "in_use",
-                format!("Dieses Album ist eingeplant: „{name}“."),
+                say!(de: "Dieses Album ist eingeplant: „{name}“.", en: "This album is in the schedule: “{name}”."),
             )
             .with("used_by", &used));
         }
     }
     ctx.write(move |s| s.edit_photos(|b| b.albums.retain(|a| a.id != id))).await?;
     ctx.changed(Change::Photos);
-    message("Album gelöscht, die Fotos bleiben.")
+    message(say!(de: "Album gelöscht, die Fotos bleiben.", en: "Album deleted, the photos stay."))
 }

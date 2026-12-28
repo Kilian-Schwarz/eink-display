@@ -11,25 +11,26 @@ import { onStatus, refreshStatus } from './status.js';
 import { watchFrame } from './still.js';
 import { guardImages } from './thumbs.js';
 import { askUnsaved, button, closeAllDialogs, emptyState, notice, problem, spinner, standby } from './ui.js';
+import { t } from './sprache.js';
 
 const AREAS = {
-  start: { title: 'Start', file: './start.js' },
-  fotos: { title: 'Fotos', file: '../photos/index.js' },
-  seiten: { title: 'Seiten', file: '../pages/index.js' },
-  plan: { title: 'Plan', file: '../plan/index.js' },
-  geraet: { title: 'Gerät', file: '../device/index.js' },
+  start: { title: t('Home'), file: './start.js' },
+  fotos: { title: t('Photos'), file: '../photos/index.js' },
+  seiten: { title: t('Pages'), file: '../pages/index.js' },
+  plan: { title: t('Schedule'), file: '../plan/index.js' },
+  geraet: { title: t('Settings'), file: '../device/index.js' },
 };
 const product = 'E-Ink Display';
 /** Unterwegs fehlt manches. Statt toter Knöpfe steht dort, wo es geht. */
 function onlyHome({ area, path }) {
   if (!remote) return null;
-  const old = mayChange() && far.wege < 2 && ['Aktualisiere den Rahmen', 'Mit der neuen Fassung geht das auch von unterwegs. Öffne ihn zu Hause unter „Gerät“, „Updates“.'];
-  const looking = ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, etwas zu ändern.'];
+  const old = mayChange() && far.wege < 2 && [t('Update the frame'), t('With the new version this also works away from home. Open the frame at home under “Settings”, “Updates”.')];
+  const looking = [t('You have view-only access'), t('The household manager can allow you to make changes.')];
   if (area === 'geraet' && !can('GET /settings')) return old || looking;
   if (area === 'seiten' && path[0] && path[0] !== 'ordner' && !can('GET /api/designs/{id}')) return old || looking;
-  if (area === 'fotos' && path[0] === 'hinzufuegen' && !can('POST /api/photos')) return ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, Fotos zu schicken.'];
+  if (area === 'fotos' && path[0] === 'hinzufuegen' && !can('POST /api/photos')) return [t('You have view-only access'), t('The household manager can allow you to send photos.')];
   if (area === 'plan' && path[0] === 'verlauf' && !can('GET /api/plan/history')) return old || looking;
-  if (area === 'plan' && path[0] && path[0] !== 'kalender' && !can('PUT /api/plan')) return ['Du darfst nur ansehen', 'Wer den Haushalt verwaltet, kann dir erlauben, den Plan zu ändern.'];
+  if (area === 'plan' && path[0] && path[0] !== 'kalender' && !can('PUT /api/plan')) return [t('You have view-only access'), t('The household manager can allow you to change the schedule.')];
   return null;
 }
 const $ = (id) => document.getElementById(id);
@@ -69,15 +70,15 @@ async function show(route) {
   leave();
   const focus = () => { if (first) first = false; else { scrollTo(0, 0); title.focus({ preventScroll: true }); } };
   if (!area) {
-    setHeader({ title: 'Seite nicht gefunden' });
-    fill(main, emptyState({ icon: 'search', title: 'Hier ist nichts', text: 'Vielleicht ist der Link veraltet.', action: button({ label: 'Zur Startseite', kind: 'main', href: '#start' }) }));
+    setHeader({ title: t('Page not found') });
+    fill(main, emptyState({ icon: 'search', title: t('There is nothing here'), text: t('The link may be out of date.'), action: button({ label: t('Go to Home'), kind: 'main', href: '#start' }) }));
     focus();
     return;
   }
   const away = onlyHome(route);
   if (away) {
     setHeader({ title: area.title });
-    fill(main, emptyState({ icon: 'house', title: away[0], text: away[1], action: button({ label: route.area === 'geraet' ? 'Zur Startseite' : 'Zurück', kind: 'main', href: route.area === 'geraet' ? '#start' : `#${route.area}` }) }));
+    fill(main, emptyState({ icon: 'house', title: away[0], text: away[1], action: button({ label: route.area === 'geraet' ? t('Go to Home') : t('Back'), kind: 'main', href: route.area === 'geraet' ? '#start' : `#${route.area}` }) }));
     focus();
     return;
   }
@@ -89,7 +90,7 @@ async function show(route) {
   focus();
   const slow = setTimeout(() => { if (active === mine && !root.firstChild) root.append(spinner()); }, 400);
   try {
-    const module = await import(area.file).catch((error) => { console.error(error); throw new ApiError('offline', 'Dieser Bereich ließ sich nicht laden. Prüfe dein Internet und versuche es noch einmal.', { code: 'laden' }); });
+    const module = await import(area.file).catch((error) => { console.error(error); throw new ApiError('offline', t('This section could not be loaded. Check your internet and try again.'), { code: 'laden' }); });
     if (active !== mine) return;
     clearTimeout(slow);
     root.replaceChildren();
@@ -110,16 +111,16 @@ async function show(route) {
 }
 
 function farState() {
-  const [title, text, again, all, imprint] = STATES[connection.code] || ['Es kam keine Antwort', 'Prüfe dein Internet. Was du siehst, kann veraltet sein.', true];
+  const [title, text, again, all, imprint] = STATES[connection.code] || [t('No answer came'), t('Check your internet. What you see may be out of date.'), true];
   return notice({ kind: 'warning', title, text, actions: [
-    again && button({ label: 'Noch einmal', icon: 'refresh-cw', busy: 'Wird geprüft', onClick: () => refreshStatus().catch(() => {}) }),
-    imprint && button({ label: 'Impressum', href: '/impressum' }),
-    all && button({ label: 'Alle Rahmen', href: '/#rahmen' })] });
+    again && button({ label: t('Once more'), icon: 'refresh-cw', busy: t('Checking'), onClick: () => refreshStatus().catch(() => {}) }),
+    imprint && button({ label: t('Legal notice'), href: '/impressum' }),
+    all && button({ label: t('All frames'), href: '/#rahmen' })] });
 }
 function waitState() {
   return connection.waiting === 'langsam'
-    ? notice({ title: 'Die Leitung ist gerade langsam', text: 'Es dauert länger als sonst. Warte einen Moment oder versuche es später noch einmal, deine Eingaben bleiben stehen.' })
-    : h('div', { class: 'verbindet' }, spinner(`${far.name ? `„${far.name}“` : 'Der Rahmen'} wird verbunden. Einen Moment bitte.`));
+    ? notice({ title: t('The connection is slow right now'), text: t('It is taking longer than usual. Wait a moment or try again later, your entries stay here.') })
+    : h('div', { class: 'verbindet' }, spinner(far.name ? t('Connecting “{name}”. One moment please.', { name: far.name }) : t('Connecting the frame. One moment please.')));
 }
 /** Unterwegs von selbst nachsehen, bis der Rahmen wieder antwortet: nach 5 s, dann seltener, höchstens alle 30 s. */
 let looking;
@@ -137,12 +138,12 @@ connection.addEventListener('change', () => {
   if (remote) lookAgain();
   if (remote) { fill($('stoerung'), connection.lost ? farState() : connection.waiting && waitState()); return; }
   fill($('stoerung'), connection.lost && notice({
-    kind: 'warning', title: 'Keine Verbindung zum Rahmen',
+    kind: 'warning', title: t('No connection to the frame'),
     text: reach.away
-      ? 'Lade die Seite neu. Bleibt es so, ist dein Internet weg oder der Rahmen zu Hause ausgeschaltet oder ohne WLAN.'
-      : 'Prüfe, ob er Strom hat und dein Gerät im selben WLAN ist. Was du siehst, kann veraltet sein.',
-    actions: [reach.away && button({ label: 'Seite neu laden', icon: 'refresh-cw', onClick: () => location.reload() }),
-      button({ label: 'Erneut versuchen', icon: reach.away ? undefined : 'refresh-cw', busy: 'Wird geprüft', onClick: () => refreshStatus().catch(() => {}) })],
+      ? t('Reload the page. If that does not help, your internet is down or the frame at home is switched off or without Wi-Fi.')
+      : t('Check that it has power and that your device is on the same Wi-Fi. What you see may be out of date.'),
+    actions: [reach.away && button({ label: t('Reload page'), icon: 'refresh-cw', onClick: () => location.reload() }),
+      button({ label: t('Try again'), icon: reach.away ? undefined : 'refresh-cw', busy: t('Checking'), onClick: () => refreshStatus().catch(() => {}) })],
   }));
 });
 onStatus((status) => {

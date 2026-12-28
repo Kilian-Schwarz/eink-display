@@ -4,6 +4,7 @@ import { frame, refreshStatus } from '../core/status.js';
 import { loadPeople, peopleHere } from '../core/people.js';
 import { randomId } from '../core/dom.js';
 import { allPhotos } from '../photos/common.js';
+import { t } from '../core/sprache.js';
 
 export const newId = (prefix) => `${prefix}-${randomId().slice(0, 8)}`;
 /** Ansichten hören darauf und laden neu, auch wenn "Rückgängig" von einer anderen Seite kommt. */
@@ -54,7 +55,7 @@ async function save(data, mutate) {
   return data.plan;
 }
 
-const gone = () => new ApiError('conflict', 'Das wurde inzwischen an einem anderen Gerät geändert. Lade die Seite neu und sieh nach, was dort steht.');
+const gone = () => new ApiError('conflict', t('This was changed on another device in the meantime. Reload the page and check what’s there now.'));
 /** Ersetzt einen Eintrag (oder eine Abfolge), aber nur, wenn er noch so ist wie beim Öffnen. */
 export function replaceIn(list, before, after) {
   const at = list.findIndex((x) => x.id === before.id);

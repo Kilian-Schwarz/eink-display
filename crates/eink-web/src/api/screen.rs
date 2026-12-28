@@ -1,5 +1,7 @@
 //! Alles rund um das Bild: Vorschau, Status, "Jetzt anzeigen".
 
+use eink_core::say;
+use eink_core::text::{speaking, Lang};
 use std::time::Duration;
 
 use axum::extract::{Extension, Query, State};
@@ -16,7 +18,7 @@ use super::{png, Ctx};
 use crate::auth::base64;
 use crate::away::Via;
 use crate::guard::Remote;
-use crate::http::{blocking, cached, file, ok, ApiError, ApiResult, Json};
+use crate::http::{blocking, cached, file, lang, ok, ApiError, ApiResult, Json};
 
 const RENDER_WAIT: Duration = Duration::from_secs(30);
 
@@ -36,12 +38,12 @@ pub async fn ask(
         Ok(None) => Err(ApiError::new(
             StatusCode::CONFLICT,
             "superseded",
-            "Eine neuere Vorschau hat diese überholt.",
+            say!(de: "Eine neuere Vorschau hat diese überholt.", en: "A newer preview has replaced this one."),
         )),
         Err(_) => Err(ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "busy",
-            "Der Rahmen ist gerade beschäftigt.",
+            say!(de: "Der Rahmen ist gerade beschäftigt.", en: "The frame is busy right now."),
         )),
     }
 }
@@ -95,7 +97,7 @@ fn geheim(ctx: &Ctx, id: &str) -> bool {
 
 pub async fn render(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(body): Json<Render>) -> ApiResult {
     if body.client_id.len() > 128 {
-        return Err(ApiError::invalid("client_id ist zu lang."));
+        return Err(ApiError::invalid(say!(de: "client_id ist zu lang.", en: "client_id is too long.")));
     }
     // Vorher und nachher gefragt, falls die Seite inzwischen anders gespeichert wurde.
     let seite = match &body.page {
@@ -130,7 +132,13 @@ pub async fn render(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(bo
 /// Status der Engine, ergänzt um Namen der Seiten und Meldungen der Ablage.
 pub async fn status(State(ctx): State<Ctx>, Extension(from): Extension<Remote>) -> ApiResult {
     let status = ctx.app.engine.status();
-    let mut out = serde_json::to_value(&status).map_err(ApiError::internal)?;
+    // `Say` becomes text here already, so the language must be set.
+    let mut out = speaking(lang(), || serde_json::to_value(&status)).map_err(ApiError::internal)?;
+    if lang() == Lang::En {
+        for source in out["sources"].as_array_mut().into_iter().flatten() {
+            source["key_label"] = json!(source_in_english(source["key_label"].as_str().unwrap_or("")));
+        }
+    }
     let pages = [
         ("shown", status.shown.map(|s| s.page)),
         ("next", status.next.map(|n| n.page)),
@@ -140,6 +148,8 @@ pub async fn status(State(ctx): State<Ctx>, Extension(from): Extension<Remote>) 
             out[key]["label"] = json!(label(&ctx, &page));
         }
     }
+    // Language of the display, not of the reader.
+    out["language"] = json!(ctx.app.store.settings().lang().code());
     // Das WLAN zu Hause geht unterwegs niemanden etwas an.
     if from.away {
         (out["net"]["ssid"], out["net"]["ip"]) = (json!(null), json!(null));
@@ -148,6 +158,16 @@ pub async fn status(State(ctx): State<Ctx>, Extension(from): Extension<Remote>) 
     // Nur mit eigenem Hotspot, also ohne Internet.
     out["offline"] = json!(ctx.app.device.own_hotspot());
     ok(&out)
+}
+
+/// The engine names its sources in German, see `label` in eink-app/src/feeds.rs.
+fn source_in_english(name: &str) -> String {
+    for (de, en) in [("Wetter", "Weather"), ("Kalender", "Calendar"), ("Nachrichten", "News"), ("Daten", "Data"), ("Gerät", "Device")] {
+        if let Some(rest) = name.strip_prefix(de).filter(|r| r.is_empty() || r.starts_with(' ')) {
+            return format!("{en}{rest}");
+        }
+    }
+    name.into()
 }
 
 /// Name einer Seite für Menschen.
@@ -176,7 +196,7 @@ pub async fn shown(State(ctx): State<Ctx>, via: Option<Extension<Via>>, headers:
         .app
         .engine
         .shown()
-        .ok_or_else(|| ApiError::missing("Der Rahmen hat noch nichts angezeigt."))?;
+        .ok_or_else(|| ApiError::missing(say!(de: "Der Rahmen hat noch nichts angezeigt.", en: "The frame hasn’t shown anything yet.")))?;
     // Vorher und nachher gefragt, falls das Bild gerade wechselt.
     if via.is_some() && (before || ctx.app.engine.shown_private()) {
         return nur_zuhause();
@@ -198,7 +218,7 @@ pub struct ThumbsQuery {
 pub async fn thumbs(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Query(q): Query<ThumbsQuery>) -> ApiResult {
     let want: Vec<String> = match q.want.as_str() {
         "" => Vec::new(),
-        w => serde_json::from_str(w).map_err(|_| ApiError::invalid("want ist keine Liste."))?,
+        w => serde_json::from_str(w).map_err(|_| ApiError::invalid(say!(de: "want ist keine Liste.", en: "want is not a list.")))?,
     };
     let mut items = ctx.app.engine.thumbs(&want);
     if via.is_some() {
@@ -238,7 +258,7 @@ pub async fn thumb(
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "pending",
-            "Diese Vorschau wird noch gezeichnet.",
+            say!(de: "Diese Vorschau wird noch gezeichnet.", en: "This preview is still being drawn."),
         ));
     };
     let mut response = cached(&headers, &format!("\"{v}\""), || file("image/png", bytes));
@@ -295,11 +315,11 @@ fn exists(ctx: &Ctx, show: &Show) -> bool {
 pub async fn show_now(State(ctx): State<Ctx>, via: Option<Extension<Via>>, Json(ov): Json<Override>) -> ApiResult {
     if let OverrideShow::Show(show) = &ov.show {
         if !exists(&ctx, show) {
-            return Err(ApiError::missing("Das gibt es nicht mehr."));
+            return Err(ApiError::missing(say!(de: "Das gibt es nicht mehr.", en: "That no longer exists.")));
         }
     }
     if ov.until.is_some_and(|u| u <= ctx.now()) {
-        return Err(ApiError::invalid("Dieser Zeitpunkt ist schon vorbei."));
+        return Err(ApiError::invalid(say!(de: "Dieser Zeitpunkt ist schon vorbei.", en: "This time has already passed.")));
     }
     if via.is_some() {
         ctx.bremse.nehmen(ctx.app.clock.mono())?;

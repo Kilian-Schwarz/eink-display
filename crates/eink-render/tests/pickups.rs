@@ -36,7 +36,7 @@ fn with(mut p: Value) -> Value {
 
 fn text(s: &Scene, p: Value) -> String {
     let e = el("widget_pickups", FIELDS[0], with(p));
-    let input = RenderInput {
+    let input = RenderInput { lang: eink_core::Lang::De,
         page: &Page::Builtin, at: &s.at, clock_ok: s.clock_ok, quiet: false, seconds: None,
         panel: &s.panel, sources: &s.sources, media: &s.media,
     };

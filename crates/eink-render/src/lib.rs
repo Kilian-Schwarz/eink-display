@@ -7,7 +7,6 @@ mod arrange;
 mod canvas;
 mod daytime;
 mod font;
-mod german;
 mod holidays;
 mod icon;
 mod layout;
@@ -20,6 +19,7 @@ mod raster;
 mod screens;
 mod since;
 mod widgets;
+mod words;
 
 pub use font::{check_font, font_gaps};
 #[doc(hidden)]
@@ -41,6 +41,7 @@ pub fn render(input: &RenderInput<'_>) -> Rendered {
 #[doc(hidden)]
 pub fn render_counted(input: &RenderInput<'_>) -> (Rendered, u64) {
     let mut fonts = font::Fonts::new(input.media);
+    fonts.lang = input.lang;
     let (canvas, out) = match input.page {
         Page::Design(d) => page::design(d, input, &mut fonts),
         Page::Photo(name) => screens::photo(name, input, &mut fonts),

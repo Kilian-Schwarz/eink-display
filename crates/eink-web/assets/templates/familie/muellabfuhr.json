@@ -31,5 +31,11 @@
   {"id":"shape-17","type":"shape","x":494,"y":56,"width":292,"height":52,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":18,"ry":18,"onColor":{"fill":"#00FF00","stroke":"#000000"}}},
   {"id":"shape-18","type":"shape","x":596,"y":36,"width":88,"height":24,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":10,"ry":10}},
   {"id":"text-3","type":"text","x":550,"y":160,"width":180,"height":180,"properties":{"text":"♻","fontSize":140,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":100,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Trash Day", "about": "Which bin goes out next", "elements": {
+   "text": {"text":"Trash day"},
+   "kalender": {"ask":"Your trash collection calendar","emptyText":"Nothing to take out today."},
+   "text-2": {"text":"Next collections"},
+   "kalender-2": {"emptyText":"Nothing scheduled right now."}
+ }}
 }

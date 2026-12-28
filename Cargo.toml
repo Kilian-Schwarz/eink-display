@@ -14,6 +14,7 @@ eink-image = { path = "crates/eink-image" }
 eink-panel = { path = "crates/eink-panel" }
 eink-render = { path = "crates/eink-render" }
 eink-sources = { path = "crates/eink-sources" }
+eink-text = { path = "crates/eink-text" }
 eink-schedule = { path = "crates/eink-schedule" }
 eink-device = { path = "crates/eink-device" }
 eink-sync = { path = "crates/eink-sync" }

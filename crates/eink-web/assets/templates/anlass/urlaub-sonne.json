@@ -28,5 +28,9 @@
   {"id":"shape-16","type":"shape","x":630,"y":436,"width":140,"height":8,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":4,"ry":4}},
   {"id":"text","type":"text","x":652,"y":238,"width":104,"height":99,"properties":{"text":"⛵","fontSize":80,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":80,"fit":"shrink"}},
   {"id":"ziel","type":"text","x":200,"y":350,"width":420,"height":110,"properties":{"text":"Ab nach Kreta!","fontSize":60,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":34,"fit":"shrink","slot":"ziel","ask":"Wohin geht es?","askMax":20}}
- ]
+ ],
+ "en": {"name": "Vacation in Sight", "about": "The days until your trip in a big bright sun", "elements": {
+   "anlass": {"ask":"When does it start?","finishedText":"At last!"},
+   "ziel": {"text":"Off to Crete!","ask":"Where are you going?"}
+ }}
 }

@@ -677,3 +677,33 @@ fn a_deadly_job_is_not_repeated_forever() {
     let kept: serde_json::Value = serde_json::from_slice(net.devices[0].host.disk().journal.as_ref().unwrap()).unwrap();
     assert_eq!(kept["tries"], 1);
 }
+
+/// Umbenannt oder mit anderem Display: Der Partner erfährt es beim nächsten
+/// Kontakt. Und wer noch nichts hat, wird auch dann gezählt, wenn ein Dritter
+/// schon gleich ist.
+#[test]
+fn three_frames_count_and_learn_for_themselves() {
+    let net = Net::new(3, 11);
+    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+        net.couple(a, b);
+    }
+    (0..3).for_each(|i| assert!(net.start(i)));
+    for (a, b) in [(0, 1), (0, 2), (1, 2), (0, 1), (0, 2)] {
+        assert_eq!(net.exchange(a, b), Some(Outcome::Same));
+    }
+    *net.devices[0].host.renamed.lock().unwrap() = Some("Neuer Name".into());
+    net.devices[0].host.put("plan", doc(5));
+    assert_eq!(net.exchange(0, 1), Some(Outcome::Same));
+    let of = |i: usize, id: usize| {
+        let f = net.node(i).unwrap().frames();
+        f.peers.into_iter().find(|p| p.card.id == net.devices[id].host.id).unwrap()
+    };
+    assert_eq!(of(1, 0).card.name, "Neuer Name");
+    assert_ne!(of(2, 0).card.name, "Neuer Name");
+    net.stop(2);
+    net.exchange(0, 2);
+    assert_eq!((of(0, 1).waiting, of(0, 2).waiting), (0, 1), "der dritte hat den Plan noch nicht");
+    net.start(2);
+    assert_eq!(net.exchange(0, 2), Some(Outcome::Same));
+    assert_eq!(of(0, 2).waiting, 0);
+}

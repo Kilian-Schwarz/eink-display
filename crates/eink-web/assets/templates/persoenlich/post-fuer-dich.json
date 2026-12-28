@@ -19,5 +19,9 @@
   {"id":"shape-6","type":"shape","x":400,"y":372.4,"width":56,"height":56,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":45},
   {"id":"shape-7","type":"shape","x":352.2,"y":364.2,"width":56,"height":56,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":28,"ry":28,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":0},
   {"id":"shape-8","type":"shape","x":391.8,"y":364.2,"width":56,"height":56,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":28,"ry":28,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}},"rotation":0}
- ]
+ ],
+ "en": {"name": "Mail for You", "about": "A little letter peeks out of its envelope", "elements": {
+   "gruss": {"ask":"What do you want to say?","text":"I miss you."},
+   "brief": {"text":"The kitchen is too tidy and nobody steals the covers. Come home soon.","ask":"A few lines to go with it"}
+ }}
 }

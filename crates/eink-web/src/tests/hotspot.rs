@@ -147,6 +147,51 @@ fn setup_with_own_hotspot_sets_the_password_first() {
     assert_eq!(login(&s, "rahmen-passwort"), 200);
 }
 
+/// The page sends its language along; the display follows it, not the browser.
+#[test]
+fn setup_brings_the_language_of_the_page() {
+    let hotspot = json!({ "ssid": "Rahmen", "password": "sonne-regal-4827", "times": { "kind": "always" } });
+    let wifi = json!({ "ssid": "Heimnetz", "password": "wlan-geheim" });
+    for (kind, target) in [("hotspot", &hotspot), ("wifi", &wifi)] {
+        for (language, accept, want) in [("en", "de", "en"), ("de", "en", "de"), ("", "en-US", "en"), ("fr", "de", "de")] {
+            let s = managed(false);
+            s.device.set_hotspot(true);
+            let body = json!({ kind: target, "password": "rahmen-passwort", "language": language });
+            let r = s.send(Request::new("POST", "/api/setup/finish").header("accept-language", accept).json(&body));
+            assert_eq!((r.status, s.store.raw_settings().language.as_str()), (202, want), "{kind} {language} {accept}");
+        }
+    }
+}
+
+/// A failed first try (wrong Wi-Fi password) must not fix the language.
+#[test]
+fn a_later_language_counts_until_the_frame_was_online() {
+    let wifi = json!({ "ssid": "Heimnetz", "password": "wlan-geheim" });
+    for (new, last) in [(true, "en"), (false, "de")] {
+        let s = managed(false);
+        s.device.set_hotspot(true);
+        if new {
+            s.device.set_new();
+        }
+        for language in ["de", "en"] {
+            let body = json!({ "wifi": wifi, "password": "rahmen-passwort", "language": language });
+            assert_eq!(s.send(Request::new("POST", "/api/setup/finish").json(&body)).status, 202);
+        }
+        assert_eq!(s.store.raw_settings().language, last);
+    }
+}
+
+#[test]
+fn hotspot_messages_follow_the_reader() {
+    let s = managed(false);
+    s.device.set_hotspot(true);
+    let short = json!({ "hotspot": { "ssid": "Rahmen", "password": "kurz", "times": { "kind": "always" } }, "password": "rahmen-passwort" });
+    for (accept, start) in [("en", "The Wi-Fi password needs"), ("de", "Das WLAN-Passwort braucht")] {
+        let r = s.send(Request::new("POST", "/api/setup/finish").header("accept-language", accept).json(&short));
+        assert!(r.status == 400 && r.json()["message"].as_str().unwrap().starts_with(start), "{}", r.text());
+    }
+}
+
 #[test]
 fn reset_needs_the_code_from_the_display() {
     let mut s = own();

@@ -21,5 +21,15 @@
   {"id":"shape-3","type":"shape","x":482,"y":308,"width":290,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"text-5","type":"text","x":482,"y":326,"width":296,"height":34,"properties":{"text":"Verbindet sich mit","fontSize":26,"minFontSize":20,"fit":"shrink"}},
   {"id":"bindung","type":"text","x":482,"y":360,"width":296,"height":84,"properties":{"text":"Sofa, Decke und mir","fontSize":38,"fontWeight":"bold","minFontSize":24,"fit":"shrink","slot":"bindung","ask":"Womit verbindet es sich?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Element You", "about": "The most important element in the periodic table", "elements": {
+   "text-2": {"text":"You"},
+   "name": {"text":"Favorite Human","ask":"What is the element called?"},
+   "text-3": {"text":"Occurrence"},
+   "vorkommen": {"text":"one of a kind","ask":"How rare is it?"},
+   "text-4": {"text":"Boiling point"},
+   "siede": {"text":"out of cookies","ask":"What makes you boil?"},
+   "text-5": {"text":"Bonds with"},
+   "bindung": {"text":"couch, blanket and me","ask":"What does it bond with?"}
+ }}
 }

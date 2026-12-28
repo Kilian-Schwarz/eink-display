@@ -29,6 +29,8 @@ pub mod source;
 pub mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
+/// Both languages, see `eink-text`.
+pub use eink_text as text;
 pub mod ticks;
 pub mod view;
 pub mod wear;
@@ -51,6 +53,7 @@ pub use remote::*;
 pub use reply::{Reply, ReplyReceiver};
 pub use settings::{DisplayProfile, HassConfig, PanelChoice, Place, Prefs, Settings, UpdateChannel};
 pub use source::*;
+pub use text::{say, Lang, Say};
 pub use ticks::{ClockTicks, SecondsFor, SecondsWish, TickOption};
 pub use zentrale::*;
 pub use store::{is_bundled, BUNDLED_ALBUM};

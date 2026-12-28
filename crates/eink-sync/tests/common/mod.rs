@@ -66,6 +66,7 @@ pub struct Disk {
 pub struct FakeHost {
     pub id: String,
     pub name: String,
+    pub renamed: Mutex<Option<String>>,
     pub dir: PathBuf,
     pub disk: Mutex<Disk>,
     pub clock: Arc<TestClock>,
@@ -89,6 +90,7 @@ impl FakeHost {
         FakeHost {
             id: format!("{:016x}", 0xa0 + i),
             name: format!("Rahmen {i}"),
+            renamed: Mutex::new(None),
             dir,
             disk: Mutex::new(Disk::default()),
             clock,
@@ -218,7 +220,7 @@ impl Host for FakeHost {
     fn card(&self) -> FrameCard {
         FrameCard {
             id: self.id.clone(),
-            name: self.name.clone(),
+            name: self.renamed.lock().unwrap().clone().unwrap_or_else(|| self.name.clone()),
             panel: PanelInfo {
                 model: "waveshare_7in5_v2".into(),
                 width: 800,
@@ -392,6 +394,8 @@ impl Net {
                 renew: false,
                 pending: None,
                 mine: false,
+                proto: 1,
+                same_ms: None,
             });
             host.disk().sync = Some(serde_json::to_vec(&f).unwrap());
         }

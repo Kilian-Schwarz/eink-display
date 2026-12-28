@@ -25,7 +25,9 @@ const WEAR = {
   unknown: { full: 320, partial: 0, forecast: { used_percent: null, age_percent: null, per_day_full: 24, per_day_partial: 0, years_left: null, limited_by: null, level: 'ok' } },
   new: { full: 2, partial: 0, forecast: { used_percent: 0.0002, age_percent: 0, per_day_full: 0, per_day_partial: 0, years_left: null, limited_by: null, level: 'ok' } },
 };
-export const status = (answer) => { if (state.getauscht) answer.wear = WEAR.new; else if (WEAR[state.wear]) answer.wear = WEAR[state.wear]; return answer; };
+/** Language of the display, setting `language`. */
+export const language = () => state.settings.language || 'de';
+export const status = (answer) => { if (state.getauscht) answer.wear = WEAR.new; else if (WEAR[state.wear]) answer.wear = WEAR[state.wear]; answer.language = state.settings.language || 'de'; return answer; };
 
 // Strom: erfundene Zahlen eines Zero W mit einer Lücke. GET /dev/geraet?strom=jahr|neu|unbekannt
 function energy() {
@@ -61,7 +63,8 @@ export async function device(method, path, data, fixture) {
     Object.assign(state.energy, data);
     return energy();
   }
-  if (key === 'GET /settings') return { ...(await fixture('_settings')), ...state.settings };
+  if (key === 'GET /settings') return { language: 'de', ...(await fixture('_settings')), ...state.settings };
+  if (key === 'POST /update_settings' && data.language !== undefined && !['de', 'en'].includes(data.language)) return [400, { message: 'language must be de or en' }];
   if (key === 'POST /update_settings') { Object.assign(state.settings, data); return { success: true }; }
   if (key === 'POST /api/auth/password') return data.old === 'rahmen' ? { ok: true } : [401, { code: 'wrong_password', message: 'Das alte Passwort stimmt nicht.' }];
   if (key === 'GET /api/panel') return panel || panels[state.panel];

@@ -33,5 +33,22 @@
   {"id":"shape-8","type":"shape","x":274,"y":407,"width":66,"height":50,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":3,"rx":14,"ry":14,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"text-9","type":"text","x":274,"y":407,"width":66,"height":50,"properties":{"text":"So","fontSize":30,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"}},
   {"id":"so","type":"text","x":360,"y":403,"width":420,"height":58,"properties":{"text":"Reste oder Restaurant","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"so","ask":"Sonntag","askMax":28}}
- ]
+ ],
+ "en": {"name": "Meal Plan", "about": "What’s for dinner this week, day by day", "elements": {
+   "text-2": {"text":"What’s for dinner today?"},
+   "text-3": {"fontSize":26,"text":"Mon"},
+   "mo": {"text":"Lentil soup","ask":"Monday"},
+   "text-4": {"fontSize":26,"text":"Tue"},
+   "text-5": {"fontSize":26,"text":"Wed"},
+   "text-6": {"fontSize":26,"text":"Thu"},
+   "text-7": {"fontSize":26,"text":"Fri"},
+   "di": {"text":"Pasta with pesto","ask":"Tuesday"},
+   "mi": {"text":"Roast vegetables","ask":"Wednesday"},
+   "do": {"text":"Pancakes","ask":"Thursday"},
+   "fr": {"text":"Fish sticks and mash","ask":"Friday"},
+   "text-8": {"fontSize":26,"text":"Sat"},
+   "sa": {"text":"Homemade pizza","ask":"Saturday"},
+   "text-9": {"fontSize":26,"text":"Sun"},
+   "so": {"text":"Leftovers or eating out","ask":"Sunday"}
+ }}
 }

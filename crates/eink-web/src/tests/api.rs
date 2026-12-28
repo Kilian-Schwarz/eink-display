@@ -755,3 +755,45 @@ fn an_old_name_with_umlauts_does_not_block_other_settings() {
     assert_eq!(s.store.prefs().device_name, "kueche-oben");
     assert_eq!(patch(json!({ "device_name": "Küche" })), 400);
 }
+
+/// The setting decides for the display, the browser for the messages.
+#[test]
+fn languages_of_display_and_reader() {
+    let s = Server::signed_in();
+    let status = || s.get("/api/status").json()["language"].clone();
+    assert_eq!(status(), "de", "a frame in use stays German");
+    let set = |l: &str| s.call("POST", "/update_settings", json!({ "language": l }));
+    assert_eq!(set("fr").status, 400);
+    assert_eq!(set("en").json()["language"], "en");
+    assert_eq!(status(), "en");
+}
+
+/// A new frame takes the language of its setup, an old one keeps German.
+#[test]
+fn setup_brings_the_language() {
+    for (body, accept, want) in [
+        (json!({"password": "sonnenschein"}), "en-US", "en"),
+        (json!({"password": "sonnenschein"}), "de", "de"),
+        (json!({"password": "sonnenschein", "language": "de"}), "en", "de"),
+    ] {
+        let s = Server::start(Setup { password: false, seed: false, ..Setup::default() });
+        let r = s.send(Request::new("POST", "/api/auth/setup").header("accept-language", accept).json(&body));
+        assert_eq!((r.status, s.store.raw_settings().language.as_str()), (200, want));
+    }
+    // Set up before the setting existed.
+    let s = Server::start(Setup { password: false, seed: false, ..Setup::default() });
+    s.store.edit_settings(|x| x.setup_completed = true).unwrap();
+    let r = s.send(Request::new("POST", "/api/auth/setup").header("accept-language", "en").json(&json!({"password": "sonnenschein"})));
+    assert_eq!((r.status, s.store.settings().lang()), (200, eink_core::Lang::De));
+}
+
+/// Sentences inside `json!` and `to_value` follow the reader, too.
+#[test]
+fn nested_sentences_follow_the_reader() {
+    let s = Server::signed_in();
+    let ask = |path: &str, accept: &str| s.send(Request::new("GET", path).header("Cookie", &s.cookie).header("Accept-Language", accept)).json();
+    for (accept, name) in [("de", "Uhr mit Datum"), ("en", "Clock with date")] {
+        let r = ask("/api/widget_layouts/widget_clock", accept);
+        assert!(r["layouts"].as_array().unwrap().iter().any(|l| l["name"] == name), "{r}");
+    }
+}

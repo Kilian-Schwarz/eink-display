@@ -49,5 +49,10 @@
   {"id":"namen","type":"text","x":472,"y":74,"width":304,"height":150,"properties":{"text":"Karin und Jürgen","fontSize":60,"fontFamily":"Times New Roman","verticalAlign":"bottom","color":"#FFFFFF","minFontSize":36,"fit":"shrink","slot":"namen","ask":"Wer feiert?","askMax":24}},
   {"id":"shape-37","type":"shape","x":472,"y":240,"width":120,"height":3,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"satz","type":"text","x":472,"y":258,"width":304,"height":160,"properties":{"text":"und immer noch streiten sie, wer fahren darf","fontSize":36,"fontFamily":"Times New Roman","fontStyle":"italic","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Was gehört dazu gesagt?","askRows":3,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Wedding Anniversary", "about": "Your years together in a laurel wreath", "elements": {
+   "jahre": {"ask":"How many years is it?"},
+   "namen": {"text":"Karen and George","ask":"Who is celebrating?"},
+   "satz": {"text":"and still arguing about who drives","ask":"What needs to be said?"}
+ }}
 }

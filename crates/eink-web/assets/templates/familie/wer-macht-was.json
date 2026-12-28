@@ -42,5 +42,16 @@
   {"id":"text-9","type":"text","x":618.8,"y":297.2,"width":152,"height":72,"properties":{"text":"Blumen gießen","fontSize":26,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"},"rotation":2},
   {"id":"wer-4","type":"text","x":618.1,"y":373.2,"width":148,"height":70,"properties":{"text":"Mama","fontSize":56,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"wer-4","ask":"Wer macht das: Blumen gießen?","askMax":10,"onColor":{"color":"#0000FF"}},"rotation":2},
   {"id":"shape-21","type":"shape","x":690,"y":80,"width":24,"height":24,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":12,"ry":12,"onColor":{"fill":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Who Does What?", "about": "Four chores on a board with hooks and your names", "elements": {
+   "wer-2": {"text":"Dad","ask":"Who does this: Take out the trash?"},
+   "text": {"text":"Who does what?"},
+   "text-3": {"text":"Set the table"},
+   "wer-1": {"text":"Mia","ask":"Who does this: Set the table?"},
+   "text-5": {"text":"Take out the trash"},
+   "text-7": {"text":"Sweep the kitchen"},
+   "wer-3": {"text":"Leo","ask":"Who does this: Sweep the kitchen?"},
+   "text-9": {"text":"Water the plants"},
+   "wer-4": {"text":"Mom","ask":"Who does this: Water the plants?"}
+ }}
 }

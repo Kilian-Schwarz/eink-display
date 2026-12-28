@@ -1,5 +1,6 @@
 //! Gerät > Energie: Schätzung, Verlauf, Strompreis und eigener Messwert.
 
+use eink_core::say;
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -16,7 +17,7 @@ fn upkeep(ctx: &Ctx) -> ApiResult<Arc<dyn UpkeepPort>> {
 }
 
 fn missing() -> ApiError {
-    ApiError::new(StatusCode::CONFLICT, "not_managed", "Das geht auf diesem Rahmen nicht.")
+    ApiError::new(StatusCode::CONFLICT, "not_managed", say!(de: "Das geht auf diesem Rahmen nicht.", en: "That doesn’t work on this frame."))
 }
 
 async fn report(port: Arc<dyn UpkeepPort>) -> ApiResult<Report> {
@@ -70,7 +71,7 @@ pub async fn patch(State(ctx): State<Ctx>, Json(body): Json<Patch>) -> ApiResult
         };
     }
     if !new.valid() {
-        return Err(ApiError::invalid("Diese Angaben passen nicht."));
+        return Err(ApiError::invalid(say!(de: "Diese Angaben passen nicht.", en: "These details don’t work.")));
     }
     ctx.write(move |s| s.edit_prefs(|p| p.energy = new)).await?;
     if plug.is_some() {

@@ -56,6 +56,11 @@ impl TestDevice {
         self.inner.set_hotspot(on);
     }
 
+    /// Noch nie im Heimnetz gewesen, wie frisch ausgepackt.
+    pub fn set_new(&self) {
+        self.state.lock().unwrap().home_known = false;
+    }
+
     pub fn used(&self) -> usize {
         self.used.load(Ordering::SeqCst)
     }

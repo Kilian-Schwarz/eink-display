@@ -25,5 +25,9 @@
   {"id":"anlass","type":"widget_timer","x":176,"y":160,"width":232,"height":140,"properties":{"target":{"kind":"date"},"targetDate":"2027-07-16T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Frei!","slot":"anlass","ask":"Wann fangen sie an?","fontSize":64,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink"}},
   {"id":"titel","type":"text","x":508,"y":20,"width":270,"height":136,"properties":{"text":"Bis zu den Sommerferien","fontSize":44,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"titel","ask":"Worauf wartet ihr?","askMax":26,"onColor":{"color":"#FF0000"}}},
   {"id":"text","type":"text","x":12,"y":441,"width":788,"height":36,"properties":{"text":"– – – – – – – – – – – – – – – – – – – – – – – – – – – – – –","fontSize":30,"fontFamily":"Eink Rund","fontWeight":"bold","minFontSize":30,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Vacation Snail", "about": "Vacation is coming slowly, but it’s coming", "elements": {
+   "titel": {"ask":"What are you waiting for?","text":"Until summer vacation"},
+   "anlass": {"ask":"When does it start?","finishedText":"School’s out!"}
+ }}
 }

@@ -66,5 +66,9 @@
   {"id":"shape-55","type":"shape","x":722.5,"y":79.3,"width":24,"height":3,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0},"rotation":358},
   {"id":"gruss","type":"text","x":408,"y":150,"width":372,"height":190,"properties":{"text":"Wünsch dir was!","fontSize":84,"fontFamily":"Eink Schmuck","verticalAlign":"middle","color":"#FFFFFF","minFontSize":44,"fit":"shrink","slot":"gruss","ask":"Dein Satz","askMax":24,"onColor":{"color":"#FFFF00"}}},
   {"id":"satz","type":"text","x":412,"y":362,"width":362,"height":100,"properties":{"text":"Ich puste mit, dann fliegt es weiter.","fontSize":38,"fontFamily":"Eink Handschrift","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und darunter?","askRows":2,"askMax":52}}
- ]
+ ],
+ "en": {"name": "Dandelion", "about": "A wish that is just taking off", "elements": {
+   "satz": {"ask":"And below that?","text":"I’ll blow too, so it flies farther."},
+   "gruss": {"text":"Make a wish!","ask":"Your message"}
+ }}
 }

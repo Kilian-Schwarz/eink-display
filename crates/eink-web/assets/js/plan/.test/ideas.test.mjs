@@ -1,3 +1,4 @@
+import '../../../../dev/sprache/deutsch.mjs';
 // node --test assets/js/plan/.test/ideas.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

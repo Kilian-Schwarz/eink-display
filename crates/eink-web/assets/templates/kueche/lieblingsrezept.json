@@ -21,5 +21,11 @@
   {"id":"ohne-foto","type":"text","x":561.7,"y":242.1,"width":186,"height":100,"properties":{"text":"Hier erscheint dein Foto.","fontSize":28,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"},"rotation":5},
   {"id":"foto","type":"image","x":559.8,"y":172.7,"width":202,"height":238,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":5},
   {"id":"text-2","type":"text","x":634,"y":126,"width":73,"height":69,"properties":{"text":"📎","fontSize":56,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":56,"fit":"shrink","onColor":{"color":"#0000FF"}}}
- ]
+ ],
+ "en": {"name": "Favorite Recipe", "about": "A recipe card with photo, ingredients and steps", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "titel": {"text":"Grandma’s Apple Cake","ask":"What is the recipe called?"},
+   "zutaten": {"text":"200 g butter\n150 g sugar\n3 eggs\n250 g flour\n5 apples\nlots of cinnamon","ask":"What goes in?"},
+   "schritte": {"text":"Mix everything, apples on top. Bake for an hour at 180 °C. Eat warm!","ask":"How is it made?"}
+ }}
 }

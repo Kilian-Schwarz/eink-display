@@ -30,7 +30,7 @@ impl Repeats {
             s.printed = now;
             return Some(match std::mem::take(&mut s.skipped) {
                 0 => text,
-                n => format!("{text} (seit der letzten Meldung {n}-mal wiederholt)"),
+                n => format!("{text} (repeated {n} times since the last message)"),
             });
         }
         if self.0.len() == REMEMBER {
@@ -54,7 +54,7 @@ pub fn attach(store: &Store) {
         store.note("update", version);
     }
     if let Err(e) = store.leben_start() {
-        log::warn!("leben.json nicht gespeichert: {e:?}");
+        log::warn!("leben.json not saved: {e:?}");
     }
     let _ = STORE.set(store.clone());
 }
@@ -128,7 +128,7 @@ mod tests {
             assert_eq!(r.admit("a".into(), t + Duration::from_secs(60)), None);
         }
         let later = r.admit("a".into(), t + QUIET).unwrap();
-        assert!(later.starts_with("a (") && later.contains("500-mal"), "{later}");
+        assert!(later.starts_with("a (") && later.contains("500 times"), "{later}");
         for i in 0..1000 {
             r.admit(i.to_string(), t);
         }

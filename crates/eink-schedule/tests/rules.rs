@@ -91,7 +91,7 @@ fn problems_are_named_with_their_place() {
     let paths: Vec<String> = validate(&p)
         .unwrap_err()
         .into_iter()
-        .inspect(|x| assert!(x.message.ends_with('.'), "{}", x.message))
+        .inspect(|x| assert!(x.message.de.ends_with('.'), "{:?}", x.message))
         .map(|x| x.path)
         .collect();
     assert_eq!(
@@ -117,8 +117,8 @@ fn problems_are_named_with_their_place() {
         ]
     );
     let problems = validate(&p).unwrap_err();
-    assert_eq!(problems[15].message, "Das Ende liegt vor dem Anfang.");
-    assert_eq!(problems[14].message, "Dieses Datum gibt es nicht.");
+    assert_eq!(problems[15].message.de, "Das Ende liegt vor dem Anfang.");
+    assert_eq!(problems[14].message.de, "Dieses Datum gibt es nicht.");
 }
 
 fn hit(a: When, b: When) -> bool {

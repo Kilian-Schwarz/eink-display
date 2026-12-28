@@ -2,24 +2,25 @@
 // (eink-core/energy.rs), hier wird nur gezeigt. Lädt erst beim Aufklappen.
 import { fill, h } from '../core/dom.js';
 import { api } from '../core/api.js';
+import { MONTHS } from '../core/pickups.js';
+import { lang, locale, t, tn } from '../core/sprache.js';
 import { date, number } from '../core/format.js';
 import { choiceField, form, numberField, textField } from '../core/fields.js';
 import { button, load, notice, skeleton } from '../core/ui.js';
 import { entityField } from '../pages/entity.js';
 
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-
 export const energy = (wh) => (wh < 1000 ? `${number(wh, wh < 10 ? 1 : 0)} Wh` : `${number(wh / 1000, wh < 10000 ? 2 : 1)} kWh`);
+const cents = (n) => tn(n === number(1) ? 1 : 2, '{n} cent', '{n} cents', { n });
 /** Kosten aus Wattstunden und Cent je Kilowattstunde. */
 export const cost = (wh, price) => {
   const cent = (wh / 1000) * price;
-  if (cent === 0) return '0 Cent';
-  if (cent < 0.1) return 'unter 0,1 Cent';
-  if (cent < 10) return `${number(cent, 1)} Cent`;
-  if (cent < 100) return `${number(cent)} Cent`;
-  return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cent / 100);
+  if (cent === 0) return cents('0');
+  if (cent < 0.1) return t('under {n} cents', { n: number(0.1, 1) });
+  if (cent < 10) return cents(number(cent, 1));
+  if (cent < 100) return cents(number(cent));
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cent / 100);
 };
-const watts = (w) => (w < 0.01 ? 'unter 0,01 W' : `${number(w, 2)} W`);
+const watts = (w) => (w < 0.01 ? t('under {n} W', { n: number(0.01, 2) }) : `${number(w, 2)} W`);
 
 export function periodName(key) {
   if (key.length === 10) return date(`${key}T12:00:00Z`);
@@ -27,7 +28,7 @@ export function periodName(key) {
   return key;
 }
 
-const SPAN = { days: 'der letzten 31 Tage', months: 'der letzten 12 Monate', years: 'der letzten Jahre' };
+const SPAN = { days: t('of the last 31 days'), months: t('of the last 12 months'), years: t('of recent years') };
 
 /** Alle Tage, Monate oder Jahre bis heute; ohne Aufzeichnung steht `null` statt einer Null. */
 export function columns(kind, { days, months, years, today }) {
@@ -48,10 +49,12 @@ export function niceMax(max) {
   return [1, 2, 5, 10].map((f) => f * ten).find((v) => v >= max * 0.999);
 }
 
-const source = (p) => (p.measured >= 0.9 ? 'gemessen' : p.measured > 0.05 ? 'teils gemessen, teils geschätzt' : 'geschätzt');
+const source = (p) => (p.measured >= 0.9 ? t('measured') : p.measured > 0.05 ? t('partly measured, partly estimated') : t('estimated'));
+const dayShort = (key) => (lang === 'en' ? `${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1].slice(0, 3)}` : `${Number(key.slice(8))}.${Number(key.slice(5, 7))}.`);
 const describe = (key, p, price) => (p
-  ? `${periodName(key)}: ${energy(p.wh)}, ${cost(p.wh, price)}, ${source(p)}, lief ${p.hours < 48 ? `${number(p.hours, p.hours < 10 ? 1 : 0)} Std.` : `${number(p.hours / 24, 0)} Tage`}`
-  : `${periodName(key)}: keine Aufzeichnung`);
+  ? t('{period}: {energy}, {cost}, {source}, ran {duration}', { period: periodName(key), energy: energy(p.wh), cost: cost(p.wh, price), source: source(p),
+    duration: p.hours < 48 ? t('{n} hrs', { n: number(p.hours, p.hours < 10 ? 1 : 0) }) : t('{n} days|ran', { n: number(p.hours / 24, 0) }) })
+  : t('{period}: no record', { period: periodName(key) }));
 
 function chart(kind, report) {
   const list = columns(kind, report);
@@ -73,41 +76,41 @@ function chart(kind, report) {
   const at = (e) => { const r = plot.getBoundingClientRect(); pick(Math.min(list.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * list.length)))); };
   plot.addEventListener('pointermove', at);
   plot.addEventListener('pointerdown', at);
-  const short = (key) => (kind === 'years' ? key : kind === 'days' ? `${Number(key.slice(8))}.${Number(key.slice(5, 7))}.` : MONTHS[Number(key.slice(5)) - 1].slice(0, 3));
+  const short = (key) => (kind === 'years' ? key : kind === 'days' ? dayShort(key) : MONTHS[Number(key.slice(5)) - 1].slice(0, 3));
   const every = kind === 'days' ? 10 : 1;
   const labels = h('div', { class: `strom__achse strom__achse--${kind}`, aria: { hidden: 'true' } }, list.map((c, i) => h('span', null, (list.length - 1 - i) % every === 0 ? short(c.key) : '')));
   const recorded = list.filter((c) => c.value);
-  const label = `Balkenbild ${SPAN[kind]}: ${recorded.length} mit Aufzeichnung, zusammen ${energy(recorded.reduce((n, c) => n + c.value.wh, 0))}. Alle Werte stehen in der Tabelle.`;
+  const label = t('Bar chart {span}: {count} with a record, {energy} in total. All values are in the table.', { span: SPAN[kind], count: recorded.length, energy: energy(recorded.reduce((n, c) => n + c.value.wh, 0)) });
   return h('div', { class: 'strom' }, readout,
     h('div', { class: 'strom__bild', role: 'img', aria: { label } },
       h('span', { class: 'strom__marke' }, energy(top)), h('span', { class: 'strom__marke strom__marke--unten' }, '0'), plot),
     labels,
-    recorded.length < list.length && h('p', { class: 'feld__hinweis strom__legende' }, h('i', { class: 'strom__luecke' }), 'Gestrichelt: keine Aufzeichnung. Der Rahmen war aus oder noch nicht da.'));
+    recorded.length < list.length && h('p', { class: 'feld__hinweis strom__legende' }, h('i', { class: 'strom__luecke' }), t('Dashed: no record. The frame was off or not there yet.')));
 }
 
 function table(rows, price) {
   return h('div', { class: 'strom__tabelle' }, h('table', null,
-    h('thead', null, h('tr', null, ['Zeitraum', 'Verbrauch', 'Kosten', 'Lief', 'Herkunft'].map((t) => h('th', { scope: 'col' }, t)))),
-    h('tbody', null, rows.map((p) => h('tr', null, h('th', { scope: 'row' }, periodName(p.key)), h('td', null, energy(p.wh)), h('td', null, cost(p.wh, price)), h('td', null, `${number(p.hours)} Std.`), h('td', null, source(p)))))));
+    h('thead', null, h('tr', null, [t('Period'), t('Consumption'), t('Cost'), t('Ran'), t('Source')].map((head) => h('th', { scope: 'col' }, head)))),
+    h('tbody', null, rows.map((p) => h('tr', null, h('th', { scope: 'row' }, periodName(p.key)), h('td', null, energy(p.wh)), h('td', null, cost(p.wh, price)), h('td', null, t('{n} hrs', { n: number(p.hours) })), h('td', null, source(p)))))));
 }
 
 const TIPS = {
-  busy: (t) => ({ title: `Der Pi rechnet dauernd, im Mittel ${number(t.amount)} % der Zeit`, text: 'Üblich sind wenige Prozent. Ein Neustart hilft oft. Bleibt es so, läuft auf dem Gerät etwas, das nicht zum Rahmen gehört.', label: 'Zum Neustart', href: '#geraet/neustart' }),
-  fast_wifi: () => ({ title: '„Immer schnell erreichbar“ ist an', text: 'Das WLAN döst nie. Ausgeschaltet öffnet sich diese Oberfläche manchmal einen Moment später.', label: 'Zum Schalter', href: '#geraet/wlan', most: true }),
-  clock: (t) => ({ title: `Eine Uhr stellt sich etwa ${number(t.amount)}-mal am Tag weiter`, text: 'Das kostet kaum Strom, nutzt aber das Display ab. Den Takt stellst du an der Uhr auf der Seite ein.', label: 'Zu den Seiten', href: '#seiten' }),
-  vpn: () => ({ title: 'Der Fernzugriff (VPN) ist an', text: 'Er hält die Verbindung auch dann offen, wenn sie niemand nutzt.', label: 'Zum Fernzugriff', href: '#geraet/unterwegs' }),
+  busy: (tip) => ({ title: t('The Pi is busy all the time, {amount} % of the time on average', { amount: number(tip.amount) }), text: t('A few percent is normal. A restart often helps. If it stays like this, something that isn’t part of the frame is running on the device.'), label: t('Go to restart'), href: '#geraet/neustart' }),
+  fast_wifi: () => ({ title: t('“Always quickly reachable” is on'), text: t('The Wi-Fi never dozes. With it off, this screen sometimes opens a moment later.'), label: t('Go to the switch'), href: '#geraet/wlan', most: true }),
+  clock: (tip) => ({ title: t('A clock moves on about {amount} times a day', { amount: number(tip.amount) }), text: t('This hardly uses any power, but it wears the display. You set the interval on the clock on the page.'), label: t('Go to pages'), href: '#seiten' }),
+  vpn: () => ({ title: t('Remote access (VPN) is on'), text: t('It keeps the connection open even when nobody uses it.'), label: t('Go to remote access'), href: '#geraet/unterwegs' }),
 };
 
 function tips(report) {
-  if (!report.tips.length) return report.known && h('p', null, 'Hier ist nichts mehr zu holen: Der Rahmen läuft schon so sparsam, wie es dieser Pi zulässt.');
-  return report.tips.filter((t) => TIPS[t.id]).map((t) => {
-    const x = TIPS[t.id](t);
-    const wh = t.kwh_year * 1000;
+  if (!report.tips.length) return report.known && h('p', null, t('There’s nothing more to gain here: the frame already runs as sparingly as this Pi allows.'));
+  return report.tips.filter((tip) => TIPS[tip.id]).map((tip) => {
+    const x = TIPS[tip.id](tip);
+    const wh = tip.kwh_year * 1000;
     // Nicht jeder Rahmen hat jeden Abschnitt (Neustart nur mit dem fertigen Abbild).
     const [area, section] = x.href.slice(1).split('/');
     const there = area !== 'geraet' || document.getElementById(`device-${section}`);
     return h('div', { class: 'device-tipp' }, h('p', null, h('strong', null, x.title), h('br'), x.text),
-      h('p', { class: 'feld__hinweis' }, `Spart ${x.most ? 'höchstens' : 'etwa'} ${energy(wh)} im Jahr (${cost(wh, report.price_ct)}).`),
+      h('p', { class: 'feld__hinweis' }, x.most ? t('Saves at most {energy} a year ({cost}).', { energy: energy(wh), cost: cost(wh, report.price_ct) }) : t('Saves about {energy} a year ({cost}).', { energy: energy(wh), cost: cost(wh, report.price_ct) })),
       there && button({ label: x.label, href: x.href, small: true }));
   });
 }
@@ -125,20 +128,20 @@ export function energyBody({ signal, hass }) {
     const content = (report) => {
       const find = (list, key) => list.find((p) => p.key === key);
       const year = report.today.slice(0, 4);
-      const figures = [['Heute', find(report.days, report.today)], ['Dieser Monat', find(report.months, report.today.slice(0, 7))], ['Dieses Jahr', find(report.years, year)], ['Letztes Jahr', find(report.years, String(year - 1))]]
+      const figures = [[t('Today'), find(report.days, report.today)], [t('This month'), find(report.months, report.today.slice(0, 7))], [t('This year'), find(report.years, year)], [t('Last year'), find(report.years, String(year - 1))]]
         .filter(([, p]) => p).map(([name, p]) => h('div', { class: 'strom__zahl' }, h('dt', null, name), h('dd', null, h('strong', null, energy(p.wh)), h('small', null, `${cost(p.wh, report.price_ct)}, ${source(p)}`))));
       const again = async (patch, text) => { const now = await api.patch('/api/device/energy', patch); fill(all, content(now)); const note = notice({ kind: 'success', text }); note.tabIndex = -1; all.prepend(note); note.scrollIntoView({ block: 'nearest' }); note.focus({ preventScroll: true }); };
       return [
-        !report.known && notice({ kind: 'info', title: 'Für dieses Gerät gibt es noch keine Schätzung', text: `Belegte Werte fehlen${report.model ? ` für „${report.model}“` : ''}. Miss den Verbrauch mit einem Messgerät und trage ihn unten ein, dann rechnet der Rahmen damit.` }),
-        report.watts !== null && h('p', { class: 'strom__haupt' }, h('strong', null, `Etwa ${energy(report.year_kwh * 1000)} im Jahr, ${cost(report.year_kwh * 1000, report.price_ct)}`), h('span', null, `Hochgerechnet aus ${watts(report.watts)} im Mittel, mit Netzteil.${report.prefs.plug ? '' : ' Der Rahmen kann Strom nicht selbst messen, das ist eine Schätzung.'}`)),
+        !report.known && notice({ kind: 'info', title: t('There is no estimate for this device yet'), text: [report.model ? t('There are no reliable figures for “{model}”.', { model: report.model }) : t('There are no reliable figures.'), t('Measure the consumption with a power meter and enter it below, then the frame uses that.')].join(' ') }),
+        report.watts !== null && h('p', { class: 'strom__haupt' }, h('strong', null, t('About {energy} a year, {cost}', { energy: energy(report.year_kwh * 1000), cost: cost(report.year_kwh * 1000, report.price_ct) })), h('span', null, [t('Projected from {watts} on average, including the power supply.', { watts: watts(report.watts) }), !report.prefs.plug && t('The frame cannot measure power itself, so this is an estimate.')].filter(Boolean).join(' '))),
         figures.length > 0 && h('dl', { class: 'strom__zahlen' }, figures),
-        h('h3', null, 'Verlauf'),
-        report.since ? history(report) : h('p', null, 'Die Aufzeichnung beginnt gerade. Morgen stehen hier die ersten Werte.'),
-        report.parts && h('h3', null, 'Wofür der Strom draufgeht (geschätzt)'),
-        report.own_hotspot && h('p', { class: 'feld__hinweis' }, 'Geschätzt für den Betrieb im WLAN. Mit eigenem Hotspot ist der Verbrauch nicht gemessen: Dauernd sendend dürfte er etwas höher liegen, mit Zeitfenster niedriger.'),
-        report.parts && h('dl', { class: 'device-zahlen' }, line('Pi und WLAN, auch wenn nichts passiert', watts(report.parts.idle)), line('Verlust im Netzteil', watts(report.parts.supply)), line('Rechnen', watts(report.parts.cpu)), report.parts.wifi > 0 && line('WLAN ohne Pause', watts(report.parts.wifi)), line('Display', watts(report.parts.panel))),
-        (report.known || report.tips.length > 0) && h('h3', null, 'Sparen'), tips(report),
-        h('h3', null, 'Strompreis und Messwert'), price(report, again), own(report, again),
+        h('h3', null, t('History')),
+        report.since ? history(report) : h('p', null, t('Recording is just starting. The first figures will be here tomorrow.')),
+        report.parts && h('h3', null, t('Where the power goes (estimated)')),
+        report.own_hotspot && h('p', { class: 'feld__hinweis' }, t('Estimated for use on Wi-Fi. With its own hotspot the consumption hasn’t been measured: sending all the time it is likely a bit higher, with a time window lower.')),
+        report.parts && h('dl', { class: 'device-zahlen' }, line(t('Pi and Wi-Fi, even when nothing happens'), watts(report.parts.idle)), line(t('Loss in the power supply'), watts(report.parts.supply)), line(t('Computing'), watts(report.parts.cpu)), report.parts.wifi > 0 && line(t('Wi-Fi without breaks'), watts(report.parts.wifi)), line(t('Display|panel'), watts(report.parts.panel))),
+        (report.known || report.tips.length > 0) && h('h3', null, t('Save power')), tips(report),
+        h('h3', null, t('Electricity price and measurement')), price(report, again), own(report, again),
         hass && plug(report, again),
       ];
     };
@@ -148,43 +151,43 @@ export function energyBody({ signal, hass }) {
   function history(report) {
     const box = h('div', { class: 'stapel strom__verlauf' });
     const list = h('div');
-    const choose = choiceField({ label: 'Zeitraum', options: [{ value: 'days', label: '31 Tage' }, { value: 'months', label: '12 Monate' }, { value: 'years', label: 'Jahre' }], value: kind, onChange: (v) => { kind = v; draw(); } });
+    const choose = choiceField({ label: t('Period'), options: [{ value: 'days', label: t('31 days') }, { value: 'months', label: t('12 months') }, { value: 'years', label: t('Years') }], value: kind, onChange: (v) => { kind = v; draw(); } });
     let shown = false;
     const rows = () => report[kind].toReversed();
-    const toggle = button({ label: 'Als Tabelle zeigen', small: true, onClick: () => { shown = !shown; draw(); } });
+    const toggle = button({ label: t('Show as table'), small: true, onClick: () => { shown = !shown; draw(); } });
     const view = h('div');
     const draw = () => {
       fill(view, chart(kind, report));
       fill(list, shown && table(rows(), report.price_ct));
-      toggle.setLabel(shown ? 'Tabelle ausblenden' : 'Als Tabelle zeigen');
+      toggle.setLabel(shown ? t('Hide table') : t('Show as table'));
       toggle.setAttribute('aria-expanded', String(shown));
     };
     draw();
-    fill(box, h('p', { class: 'feld__hinweis' }, `Aufzeichnung seit ${periodName(report.since)}.`), choose, view, h('div', { class: 'knopfreihe' }, toggle), list);
+    fill(box, h('p', { class: 'feld__hinweis' }, t('Recording since {since}.', { since: periodName(report.since) })), choose, view, h('div', { class: 'knopfreihe' }, toggle), list);
     return box;
   }
 
   const price = (report, again) => {
-    const field = numberField({ label: 'Strompreis', unit: 'Cent je kWh', min: 0, max: 200, step: 0.1, value: report.price_ct, hint: report.price_is_default ? 'Vorgabe: Durchschnitt für Haushalte in Deutschland, Oktober 2026 (BDEW). Deiner steht auf der Stromrechnung.' : 'Steht auf der Stromrechnung.' });
-    return form({ fields: [field], submit: 'Strompreis speichern', busy: 'Wird gespeichert', check: () => [], onSubmit: () => again({ price_ct: field.value }, 'Strompreis gespeichert.') });
+    const field = numberField({ label: t('Electricity price'), unit: t('cents per kWh'), min: 0, max: 200, step: 0.1, value: report.price_ct, hint: report.price_is_default ? t('Default: average for households in Germany, October 2026 (BDEW). Yours is on your electricity bill.') : t('It’s on your electricity bill.') });
+    return form({ fields: [field], submit: t('Save electricity price'), busy: t('Saving'), check: () => [], onSubmit: () => again({ price_ct: field.value }, t('Electricity price saved.')) });
   };
 
   const own = (report, again) => {
     const m = report.prefs.measured;
-    const w = textField({ label: 'Selbst gemessen, in Watt', inputmode: 'decimal', width: 'kurz', value: m ? String(m.watts).replace('.', ',') : '', hint: 'Mittelwert über mindestens einen Tag im normalen Betrieb. Danach rechnet der ganze Verlauf mit deinem Wert.' });
-    const where = choiceField({ label: 'Wo gemessen?', layout: 'liste', options: [{ value: 'plug', label: 'An der Steckdose', text: 'Mit Netzteil, etwa mit einem Zwischenstecker' }, { value: 'usb', label: 'Am USB-Kabel', text: 'Ohne Netzteil, dessen Verlust kommt geschätzt dazu' }], value: m && !m.at_plug ? 'usb' : 'plug' });
+    const w = textField({ label: t('Your own measurement, in watts'), inputmode: 'decimal', width: 'kurz', value: m ? (lang === 'en' ? String(m.watts) : String(m.watts).replace('.', ',')) : '', hint: t('Average over at least one day of normal use. From then on the whole history uses your figure.') });
+    const where = choiceField({ label: t('Where did you measure?'), layout: 'liste', options: [{ value: 'plug', label: t('At the wall socket'), text: t('Including the power supply, for example with a plug-in meter') }, { value: 'usb', label: t('At the USB cable'), text: t('Without the power supply, whose loss is added as an estimate') }], value: m && !m.at_plug ? 'usb' : 'plug' });
     const value = () => Number(w.value.trim().replace(',', '.'));
     return h('div', { class: 'stapel' },
-      form({ fields: [w, where], submit: 'Messwert übernehmen', busy: 'Wird übernommen', check: () => [!(value() >= 0.05 && value() <= 30) && [w, 'Bitte gib einen Wert zwischen 0,05 und 30 Watt ein.']], onSubmit: () => again({ measured: { watts: value(), at_plug: where.value === 'plug' } }, 'Der Verlauf rechnet jetzt mit deinem Messwert.') }),
-      m && button({ label: 'Messwert entfernen', small: true, busy: 'Wird entfernt', onClick: () => again({ measured: null }, 'Es gilt wieder die Schätzung.') }));
+      form({ fields: [w, where], submit: t('Use measurement'), busy: t('Applying'), check: () => [!(value() >= 0.05 && value() <= 30) && [w, t('Please enter a value between 0.05 and 30 watts.')]], onSubmit: () => again({ measured: { watts: value(), at_plug: where.value === 'plug' } }, t('The history now uses your measurement.')) }),
+      m && button({ label: t('Remove measurement'), small: true, busy: t('Removing'), onClick: () => again({ measured: null }, t('The estimate applies again.')) }));
   };
 
   const plug = (report, again) => {
     let entity = report.prefs.plug || '';
     return h('div', { class: 'stapel' },
-      h('p', null, 'Steckt der Rahmen in einer messenden Steckdose, die Home Assistant kennt? Dann zeigt der Verlauf ab jetzt gemessene Werte, Netzteil inbegriffen. An der Steckdose darf nur der Rahmen hängen.'),
+      h('p', null, t('Is the frame plugged into a metering smart plug that Home Assistant knows? Then the history shows measured values from now on, power supply included. Only the frame may be on that plug.')),
       entityField({ value: entity, mode: 'energy', signal, onChange: (v) => { entity = v.trim(); } }),
-      button({ label: 'Steckdose speichern', busy: 'Wird gespeichert', onClick: () => again({ plug: entity }, entity ? 'Gespeichert. Der Rahmen liest den Zähler alle sechs Stunden ab, die ersten Werte kommen nach dem zweiten Mal.' : 'Steckdose entfernt.') }));
+      button({ label: t('Save smart plug'), busy: t('Saving'), onClick: () => again({ plug: entity }, entity ? t('Saved. The frame reads the meter every six hours; the first figures arrive after the second reading.') : t('Smart plug removed.')) }));
   };
 
   // Der Rahmen soll dafür nicht rechnen, solange es niemand sehen will.

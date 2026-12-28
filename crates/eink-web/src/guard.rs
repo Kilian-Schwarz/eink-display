@@ -1,5 +1,6 @@
 //! Der eine Wächter vor allen Routen (Vertrag 3.1, Reihenfolge verbindlich).
 
+use eink_core::say;
 use std::net::IpAddr;
 
 use axum::extract::{ConnectInfo, Request, State};
@@ -214,7 +215,7 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "password_first",
-            "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat. Lege es zu Hause unter Gerät fest.",
+            say!(de: "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat. Lege es zu Hause unter Gerät fest.", en: "Away from home only works once the frame has a password. Set one at home under Settings."),
         )
         .into_response());
     }

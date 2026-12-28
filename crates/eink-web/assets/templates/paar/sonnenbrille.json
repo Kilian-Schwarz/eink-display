@@ -22,5 +22,12 @@
   {"id":"shape-8","type":"shape","x":432,"y":72,"width":326,"height":238,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":30,"rx":84,"ry":84,"onColor":{"stroke":"#FF0000"}}},
   {"id":"satz","type":"text","x":30,"y":332,"width":740,"height":88,"properties":{"text":"Wir, leicht verbrannt","fontSize":72,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"satz","ask":"Was steht darunter?","askMax":30}},
   {"id":"wann","type":"text","x":30,"y":422,"width":740,"height":46,"properties":{"text":"Sommer, zweite Woche","fontSize":32,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"wann","ask":"Wann war das?","askMax":36}}
- ]
+ ],
+ "en": {"name": "Through Sunglasses", "about": "Two photos reflected in the lenses", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "foto": {"ask":"Which photos are reflected?"},
+   "foto-2": {"ask":"Which photos are reflected?"},
+   "satz": {"ask":"What goes below?","text":"Us, slightly sunburned"},
+   "wann": {"ask":"When was that?","text":"Summer, week two"}
+ }}
 }

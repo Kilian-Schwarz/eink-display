@@ -1,10 +1,12 @@
 // Feste Uhrzeiten <-> Cron-Ausdruck (`refresh_cron`). Reine Funktionen, Tests in dev/times.test.mjs.
 // Wochentage wie im Vertrag: mo..su, leer heißt jeden Tag. Mehrere Ausdrücke trennt ";".
+import { WEEKDAYS, listed } from '../core/format.js';
+import { t, tn } from '../core/sprache.js';
 
 export const MAX_TIMES = 8;
 const DAYS = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'];
 const WEEK = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
-const NAMES = { mo: 'Montag', tu: 'Dienstag', we: 'Mittwoch', th: 'Donnerstag', fr: 'Freitag', sa: 'Samstag', su: 'Sonntag' };
+const NAMES = Object.fromEntries(WEEKDAYS.map(([id, , name]) => [id, name]));
 const two = (n) => String(n).padStart(2, '0');
 
 const numbers = (text, max) => {
@@ -47,23 +49,24 @@ export function fromCron(spec) {
 export function toCron(times, days = []) {
   const dow = !days.length || days.length === 7 ? '*' : WEEK.filter((d) => days.includes(d)).map((d) => DAYS.indexOf(d)).join(',');
   const byMinute = new Map();
-  for (const t of [...new Set(times.filter(Boolean))].sort()) {
-    const [h, m] = t.split(':').map(Number);
+  for (const at of [...new Set(times.filter(Boolean))].sort()) {
+    const [h, m] = at.split(':').map(Number);
     byMinute.set(m, [...(byMinute.get(m) || []), h]);
   }
   return [...byMinute].map(([m, hours]) => `${m} ${hours.join(',')} * * ${dow}`).join(';');
 }
 
-const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} und ${items.at(-1)}`);
+/** "A and B", for a sentence about each of them */
+export const joined = (items) => items.reduce((a, b) => t('{a} and {b}', { a, b }));
 
 export function daysText(days) {
-  if (!days.length || days.length === 7) return 'jeden Tag';
-  if (days.join() === 'mo,tu,we,th,fr') return 'Montag bis Freitag';
-  if (days.join() === 'sa,su') return 'am Wochenende';
-  return list(days.map((d) => NAMES[d]));
+  if (!days.length || days.length === 7) return t('every day');
+  if (days.join() === 'mo,tu,we,th,fr') return t('Monday to Friday');
+  if (days.join() === 'sa,su') return t('on weekends');
+  return listed(days.map((d) => NAMES[d]));
 }
 
-export const timesText = (times, days) => `${daysText(days)} um ${list([...new Set(times.filter(Boolean))].sort())} Uhr`;
+export const timesText = (times, days) => t('{days} at {times}', { days: daysText(days), times: listed([...new Set(times.filter(Boolean))].sort()) });
 
 /** Ein Ausdruck, den die Auswahl nicht kennt, so gut es geht in Worten. */
 export function describeCron(spec) {
@@ -73,19 +76,19 @@ export function describeCron(spec) {
   if (f.length === 5 && !spec.includes(';') && f[2] === '*' && f[3] === '*') {
     const [minute, hour] = f;
     const days = weekdaysOf(f[4]);
-    const when = days && (days.length ? `, ${daysText(days)}` : '');
+    const when = (rhythm) => (days.length ? `${rhythm}, ${daysText(days)}` : rhythm);
     const step = /^\*\/(\d+)$/.exec(minute);
     const every = /^\*\/(\d+)$/.exec(hour);
     const span = /^(\d+)-(\d+)$/.exec(hour);
-    if (days && hour === '*' && step) return `alle ${step[1]} Minuten${when}`;
-    if (days && hour === '*' && minute === '*') return `jede Minute${when}`;
+    if (days && hour === '*' && step) return when(tn(Number(step[1]), 'every {n} minute', 'every {n} minutes'));
+    if (days && hour === '*' && minute === '*') return when(t('every minute'));
     if (days && /^\d+$/.test(minute)) {
-      if (hour === '*') return `jede Stunde${when}`;
-      if (every) return `alle ${every[1]} Stunden${when}`;
-      if (span) return `stündlich von ${span[1]} bis ${span[2]} Uhr${when}`;
+      if (hour === '*') return when(t('every hour'));
+      if (every) return when(tn(Number(every[1]), 'every {n} hour', 'every {n} hours'));
+      if (span) return when(t('every hour from {from}:00 to {to}:00', { from: span[1], to: span[2] }));
     }
   }
-  return 'zu besonderen Zeiten';
+  return t('at special times');
 }
 
 /** Liegt "HH:MM" in der Nachtruhe { from, to }? Über Mitternacht erlaubt. */

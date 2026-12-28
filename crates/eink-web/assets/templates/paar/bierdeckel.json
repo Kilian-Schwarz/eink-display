@@ -23,5 +23,11 @@
   {"id":"shape-9","type":"shape","x":574.1,"y":121.4,"width":204,"height":224,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
   {"id":"shape-10","type":"shape","x":568.6,"y":113,"width":204,"height":224,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":3,"rx":0,"ry":0},"rotation":4},
   {"id":"notiz","type":"text","x":579.9,"y":123.9,"width":180,"height":204,"properties":{"text":"Zahlen wir später. Noch eine Runde!","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"notiz","ask":"Was steht auf dem Zettel?","askRows":2,"askMax":40},"rotation":4}
- ]
+ ],
+ "en": {"name": "On the Tab", "about": "One tally mark for every year together", "elements": {
+   "notiz": {"ask":"What does the note say?","text":"We’ll pay later. One more round!"},
+   "wirtshaus": {"text":"The Golden Us","ask":"What is your pub called?"},
+   "seit": {"ask":"When did you open your tab?"},
+   "seit-2": {"label":"on the tab"}
+ }}
 }

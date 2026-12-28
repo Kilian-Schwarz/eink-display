@@ -35,7 +35,7 @@ pub struct ZentraleStatus {
     pub umstieg: bool,
     pub zustand: ZentraleState,
     /// Grund für Menschen.
-    pub text: String,
+    pub text: crate::Say,
     /// Woran der Server zu erkennen ist, Anfang seines Reserveschlüssels.
     pub merkmal: Option<String>,
 }

@@ -1,6 +1,7 @@
 //! Der Inhalt von Anfragen von unterwegs: Größe, Takt, gespeicherte Werte
 //! statt Marken, und was sich nur zu Hause ändern lässt.
 
+use eink_core::say;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -53,7 +54,7 @@ impl Takt {
         let zusammen: usize = alle.iter().filter(|(k, _)| k.0 == name).map(|(_, q)| q.len()).sum();
         let q = alle.entry((name, person.to_string())).or_default();
         if q.len() >= zahl || zusammen >= zahl * ALLE {
-            return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "zu_schnell", "Das waren viele Anfragen auf einmal. Versuche es gleich noch einmal."));
+            return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "zu_schnell", say!(de: "Das waren viele Anfragen auf einmal. Versuche es gleich noch einmal.", en: "That was a lot of requests at once. Try again in a moment.")));
         }
         q.push_back(now);
         Ok(())
@@ -61,14 +62,14 @@ impl Takt {
 }
 
 fn zuhause() -> ApiError {
-    ApiError::new(StatusCode::FORBIDDEN, "nur_zuhause", "Das geht nur zu Hause, im WLAN des Rahmens.")
+    ApiError::new(StatusCode::FORBIDDEN, "nur_zuhause", say!(de: "Das geht nur zu Hause, im WLAN des Rahmens.", en: "This only works at home, on the frame’s Wi-Fi."))
 }
 
 impl From<Fehler> for ApiError {
     fn from(f: Fehler) -> Self {
         match f {
-            Fehler::Unbekannt => ApiError::new(StatusCode::CONFLICT, "marke_unbekannt", "Diese Seite wurde inzwischen geändert. Lade sie neu."),
-            Fehler::NurOeffentlich => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "nur_oeffentlich", "Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein."),
+            Fehler::Unbekannt => ApiError::new(StatusCode::CONFLICT, "marke_unbekannt", say!(de: "Diese Seite wurde inzwischen geändert. Lade sie neu.", en: "This page has been changed in the meantime. Reload it.")),
+            Fehler::NurOeffentlich => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "nur_oeffentlich", say!(de: "Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein.", en: "This address doesn’t work from away. Enter it at home.")),
             Fehler::NurZuhause => zuhause(),
         }
     }
@@ -84,7 +85,7 @@ pub async fn herein(ctx: &Ctx, zutritt: &crate::away::Zutritt, request: Request)
     let grenze = usize::try_from(route.anfrage).unwrap_or(usize::MAX);
     let bytes = axum::body::to_bytes(body, grenze)
         .await
-        .map_err(|_| ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "zu_gross", "Das ist zu groß.").into_response())?;
+        .map_err(|_| ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "zu_gross", say!(de: "Das ist zu groß.", en: "That’s too big.")).into_response())?;
     let umbau = matches!(
         (route.methode, route.pfad),
         ("PUT", "/api/designs/{id}") | ("POST", "/api/designs" | "/api/templates" | "/api/render" | "/api/widget_content" | "/update_settings" | "/api/clock/seconds")
@@ -94,7 +95,7 @@ pub async fn herein(ctx: &Ctx, zutritt: &crate::away::Zutritt, request: Request)
         return Ok(Request::from_parts(head, Body::from(bytes)));
     }
     let Ok(Value::Object(mut v)) = serde_json::from_slice(&bytes) else {
-        return Err(ApiError::invalid("Diese Angaben passen nicht.").into_response());
+        return Err(ApiError::invalid(say!(de: "Diese Angaben passen nicht.", en: "These details don’t work.")).into_response());
     };
     let kennung = head.uri.path().rsplit('/').next().unwrap_or_default().to_string();
     let c = ctx.clone();
@@ -131,7 +132,7 @@ fn umbauen(ctx: &Ctx, route: &Route, person: &str, id: &str, v: &mut Map<String,
         // Eine Vorlage zeigt unterwegs keine geheimen Angaben; mitgespeichert gingen sie verloren.
         ("PATCH", "/api/templates/{id}" | "/api/designs/{id}") if v.contains_key("elements") => return Err(zuhause()),
         (_, "/api/render") => {
-            let mut page: PageRef = v.get("page").cloned().and_then(|p| serde_json::from_value(p).ok()).ok_or_else(|| ApiError::invalid("Diese Seite passt nicht."))?;
+            let mut page: PageRef = v.get("page").cloned().and_then(|p| serde_json::from_value(p).ok()).ok_or_else(|| ApiError::invalid(say!(de: "Diese Seite passt nicht.", en: "This page doesn’t work.")))?;
             if let PageRef::Inline(d) = &mut page {
                 let mut e = json!(d.elements);
                 flaeche_passt(Some(&json!(d.canvas)), store.design(&d.id).ok().as_deref())?;
@@ -164,7 +165,7 @@ fn umbauen(ctx: &Ctx, route: &Route, person: &str, id: &str, v: &mut Map<String,
             if let Some(Value::Object(ort)) = v.get_mut("place") {
                 if !ort.get("lat").is_some_and(Value::is_number) || !ort.get("lon").is_some_and(Value::is_number) {
                     let alt = store.prefs().place.filter(|a| ort.get("name").and_then(Value::as_str) == Some(&a.name));
-                    v.insert("place".into(), json!(alt.ok_or_else(|| ApiError::invalid("Wähle den Ort aus der Liste."))?));
+                    v.insert("place".into(), json!(alt.ok_or_else(|| ApiError::invalid(say!(de: "Wähle den Ort aus der Liste.", en: "Pick the place from the list.")))?));
                 }
             }
         }
@@ -178,7 +179,7 @@ fn umbauen(ctx: &Ctx, route: &Route, person: &str, id: &str, v: &mut Map<String,
 /// Welches Gerät von Home Assistant den Strom misst, steht nur zu Hause.
 /// Fehlt es, bleibt das gespeicherte. Eine Liste läse serde als Felder der Reihe nach.
 fn steckdose_bleibt(ctx: &Ctx, energy: &mut Value) -> Result<(), ApiError> {
-    let Value::Object(e) = energy else { return Err(ApiError::invalid("Diese Angaben passen nicht.")) };
+    let Value::Object(e) = energy else { return Err(ApiError::invalid(say!(de: "Diese Angaben passen nicht.", en: "These details don’t work."))) };
     if e.get("plug").is_some_and(|p| p.as_str() != Some("")) {
         return Err(zuhause());
     }
@@ -227,7 +228,7 @@ fn seite_passt(elemente: &Value, da: Option<&eink_core::Design>) -> Result<(), A
     // Alte Seiten von zu Hause können doppelte Kennungen haben. Die bleiben, neue kommen nicht dazu.
     let bisher = |id: &str| da.map_or(0, |d| d.elements.iter().filter(|e| e.id == id).count());
     if zahl.into_iter().any(|(id, n)| n > 1 && !id.is_empty() && n > bisher(id)) {
-        return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "element_doppelt", "Zwei Elemente dieser Seite haben dieselbe Kennung. Lade die Seite neu."));
+        return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "element_doppelt", say!(de: "Zwei Elemente dieser Seite haben dieselbe Kennung. Lade die Seite neu.", en: "Two elements on this page have the same ID. Reload the page.")));
     }
     Ok(())
 }
@@ -247,7 +248,7 @@ fn angaben_passen(p: &Value) -> Result<(), ApiError> {
 }
 
 fn zu_viel() -> ApiError {
-    ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "seite_zu_voll", "Diese Seite ist für unterwegs zu umfangreich. Bearbeite sie zu Hause.")
+    ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "seite_zu_voll", say!(de: "Diese Seite ist für unterwegs zu umfangreich. Bearbeite sie zu Hause.", en: "This page is too large to edit from away. Edit it at home."))
 }
 
 /// `/api/prefs` für unterwegs: nur Bekanntes, nie Koordinaten. Gäste sehen,

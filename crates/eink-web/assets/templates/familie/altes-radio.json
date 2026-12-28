@@ -48,5 +48,9 @@
   {"id":"shape-34","type":"shape","x":536,"y":346,"width":28,"height":52,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":5,"ry":5}},
   {"id":"shape-35","type":"shape","x":572,"y":346,"width":28,"height":42,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":5,"ry":5}},
   {"id":"shape-36","type":"shape","x":608,"y":346,"width":28,"height":42,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":5,"ry":5}}
- ]
+ ],
+ "en": {"name": "Old Radio", "about": "Your next event is on the air today", "elements": {
+   "kalender": {"emptyText":"Listeners’ choice"},
+   "kalender-2": {"emptyText":"All day today"}
+ }}
 }

@@ -17,5 +17,12 @@
   {"id":"wlan","type":"widget_qr","x":535,"y":83,"width":230,"height":230,"properties":{"slot":"wlan","wifi":{"ssid":"","password":""}}},
   {"id":"wlan-2","type":"text","x":510,"y":334,"width":280,"height":58,"properties":{"text":"Name deines WLANs","fontSize":30,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink","slot":"wlan","fill":"ssid"}},
   {"id":"wlan-3","type":"text","x":504,"y":396,"width":292,"height":66,"properties":{"text":"Passwort","fontSize":28,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":18,"fit":"shrink","slot":"wlan","fill":"password"}}
- ]
+ ],
+ "en": {"name": "Welcome with Wi-Fi", "about": "A greeting for guests and Wi-Fi they can scan", "elements": {
+   "gruss": {"ask":"How do you greet your guests?","text":"Welcome!"},
+   "hinweis": {"ask":"What should they know?","text":"Towels are in the closet, coffee is in the kitchen. Make yourself at home."},
+   "text-2": {"text":"Wi-Fi"},
+   "wlan-2": {"text":"Your Wi-Fi name"},
+   "wlan-3": {"text":"Password"}
+ }}
 }

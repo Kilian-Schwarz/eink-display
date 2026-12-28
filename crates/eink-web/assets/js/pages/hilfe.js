@@ -4,6 +4,7 @@
 import { kindOf } from './catalog.js';
 import { bounds, distribute, enlarge, fitInside, normAngle, overhang, overlaps } from './geometry.js';
 import { isVisible, paintOrder, replace, setProps, textOf } from './model.js';
+import { t } from '../core/sprache.js';
 
 export const MIN_FONT = 18; // Punkte: rund 3,7 mm auf 7,5 Zoll, aus zwei Metern gerade noch lesbar
 const MIN_CONTRAST = 4.5;
@@ -75,19 +76,19 @@ export function check(elements, canvas, boxes = new Map()) {
 
   for (const el of free.filter(content)) {
     const over = !isOrnament(el) && overhang(el, canvas);
-    if (over && (tilted(el) ? Math.max(...Object.values(over)) > el.height / 2 : overhang({ ...el, rotation: 0, ...box(written(el)) }, canvas))) add('rand', [el.id], 'Ragt über den Rand der Seite hinaus.', 'Auf die Seite holen', [fitInside(el, canvas)]);
+    if (over && (tilted(el) ? Math.max(...Object.values(over)) > el.height / 2 : overhang({ ...el, rotation: 0, ...box(written(el)) }, canvas))) add('rand', [el.id], t('Sticks out over the edge of the page.'), t('Bring onto the page'), [fitInside(el, canvas)]);
     const state = boxes.get(el.id); const more = state?.state === 'truncated' && state.fitted?.need && enlarge(el, state.fitted.need, state, canvas);
-    if (more) add('abgeschnitten', [el.id], 'Nicht alles passt hinein.', 'Feld vergrößern', [{ ...el, ...more }]);
+    if (more) add('abgeschnitten', [el.id], t('Not everything fits.'), t('Make box bigger'), [{ ...el, ...more }]);
     const own = Number(el.properties.fontSize) || 0; const drawn = boxes.get(el.id)?.font_size || own;
     if (drawn && drawn < MIN_FONT) {
       // Das Feld wächst mit, sonst verkleinert der Rahmen die Schrift gleich wieder.
       const k = MIN_FONT / drawn; const size = Math.max(own, MIN_FONT);
       const big = setProps({ ...el, height: Math.min(canvas.height, Math.ceil(el.height * k)), width: own < MIN_FONT ? el.width : Math.min(canvas.width, Math.ceil(el.width * k)) }, own ? { fontSize: size } : {});
-      add('klein', [el.id], `Die Schrift ist nur ${px(drawn)} Punkte groß. Aus der Entfernung ist das schwer zu lesen.`, 'Größer machen', [el.rotation ? big : fitInside(big, canvas)]);
+      add('klein', [el.id], t('The text is only {drawn} points in size. That is hard to read from a distance.', { drawn: px(drawn) }), t('Make bigger'), [el.rotation ? big : fitInside(big, canvas)]);
     }
     if (el.properties.color) {
       const back = ground(el, order, canvas); const ratio = back && contrast(el.properties.color, back);
-      if (ratio && ratio < MIN_CONTRAST) { const best = contrast('#000000', back) >= contrast('#FFFFFF', back) ? '#000000' : '#FFFFFF'; add('kontrast', [el.id], 'Die Schrift hebt sich in Schwarz-Weiß kaum vom Hintergrund ab.', best === '#000000' ? 'Schwarz schreiben' : 'Weiß schreiben', [setProps(el, { color: best })]); }
+      if (ratio && ratio < MIN_CONTRAST) { const best = contrast('#000000', back) >= contrast('#FFFFFF', back) ? '#000000' : '#FFFFFF'; add('kontrast', [el.id], t('In black and white, the text hardly stands out from the background.'), best === '#000000' ? t('Make text black') : t('Make text white'), [setProps(el, { color: best })]); }
     }
   }
   main.forEach((a, i) => main.slice(i + 1).forEach((b) => {
@@ -101,7 +102,7 @@ export function check(elements, canvas, boxes = new Map()) {
     if ((tilted(a) || tilted(b)) && !middle(p, q) && !middle(q, p)) return;
     if (deep < GAP || (deep < Math.min(p.h, q.h) / 3 && deep < line) || wide < Math.min(p.w, q.w) / 3) return;
     const [stay, go] = b.locked ? [b, a] : [a, b];
-    add('ueberlappt', [stay.id, go.id], 'Zwei Elemente liegen übereinander.', 'Auseinanderrücken', apart(stay, go, main.filter((x) => x !== a && x !== b), canvas));
+    add('ueberlappt', [stay.id, go.id], t('Two elements overlap.'), t('Move apart'), apart(stay, go, main.filter((x) => x !== a && x !== b), canvas));
   }));
   // Gleiche Abstände erwartet nur, wer gleich große, gleichartige Elemente reiht. Neben schrägen Formen ist Unruhe gewollt.
   const alike = (a, b) => kindOf(a) === kindOf(b) && Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2 && a.properties.fontSize === b.properties.fontSize;
@@ -115,7 +116,7 @@ export function check(elements, canvas, boxes = new Map()) {
       const gaps = line.slice(1).map((x, i) => bounds(x)[axis] - bounds(line[i])[axis] - bounds(line[i])[size]);
       const spread = Math.max(...gaps) - Math.min(...gaps);
       // Nur fast gleiche Abstände sind ein Versehen, große Unterschiede sind Gestaltung.
-      if (Math.min(...gaps) >= 0 && spread > 4 && spread <= 32) add('abstand', line.map((x) => x.id), `Die Abstände zwischen ${line.length} Elementen sind fast gleich, aber nicht ganz.`, 'Gleichmäßig verteilen', distribute(line, axis).filter((x, i) => x !== line[i]));
+      if (Math.min(...gaps) >= 0 && spread > 4 && spread <= 32) add('abstand', line.map((x) => x.id), t('The gaps between {length} elements are almost even, but not quite.', { length: line.length }), t('Space evenly'), distribute(line, axis).filter((x, i) => x !== line[i]));
     }
   }
   return out;

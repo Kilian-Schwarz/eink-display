@@ -15,6 +15,7 @@ import { fillIn, followParts, readGreeting, writeGreeting } from '../tageszeit.j
 import { hasPickups, ownDays, pickupProps } from '../../core/pickups.js';
 import { wifiText } from './qr.js';
 import { drawQr } from './wlan.js';
+import { tDisplay } from '../../core/sprache.js';
 
 const KIND = { image: 'photo', widget_calendar: 'calendar', widget_timer: 'event', widget_weather: 'place', widget_forecast: 'place', widget_umbrella: 'place', widget_holidays: 'state', widget_birthdays: 'people', widget_pickups: 'pickups', widget_news: 'news', widget_hass: 'hass', widget_qr: 'wifi' };
 /** Art der Angabe, die ein Element braucht, oder null. */
@@ -97,7 +98,7 @@ const WRITE = {
 export function answer(elements, question, value) {
   const { kind, slot } = question;
   const out = elements.map((el) => {
-    if (kind === 'wifi' && kindOf(el) === 'text' && el.properties.slot === slot && el.properties.fill) return setText(el, el.properties.fill === 'ssid' ? value.ssid : value.password || 'ohne Passwort');
+    if (kind === 'wifi' && kindOf(el) === 'text' && el.properties.slot === slot && el.properties.fill) return setText(el, el.properties.fill === 'ssid' ? value.ssid : value.password || tDisplay('no password'));
     return askOf(el) === kind && slotOf(el, kind) === question.id ? WRITE[kind](el, value) : el;
   });
   return kind === 'greeting' ? followParts(out, value) : out;
@@ -138,16 +139,17 @@ export function applyKnown(elements, { place, state, calendar, photo }) {
   return out;
 }
 
-const SAMPLE = {
-  widget_calendar: 'Heute\n10:30 Zahnarzt\n18:00 Elternabend\nMorgen\n15:00 Kuchen backen\nMontag\n07:00 Papiermüll',
-  widget_umbrella: 'Schirm mitnehmen, Regen ab 15 Uhr', widget_weather: '21° sonnig', widget_forecast: 'Sa 12/26° sonnig\nSo 13/25° heiter\nMo 11/18° Regen',
-  widget_news: 'Stadtbücherei öffnet wieder\nNeue Radbrücke fertig\nStorchenpaar zurück im Moor', widget_hass: '21,5 °C',
-  widget_pickups: (p) => (p.layout === 'list' ? 'Di 05.01. Restmüll und Papier\nFr 08.01. Bio\nDi 19.01. Restmüll' : 'Morgen: Restmüll und Papier rausstellen'),
-  widget_birthdays: 'Oma Erna in 2 Tagen\nEmil in 9 Tagen\nHochzeit in 12 Tagen',
-};
+/** Erst beim Gebrauch: Die Sprache des Rahmens steht beim Laden noch nicht fest. */
+const samples = () => ({
+  widget_calendar: tDisplay('Today\n10:30 Dentist\n18:00 Parents’ evening\nTomorrow\n15:00 Bake a cake\nMonday\n07:00 Paper collection'),
+  widget_umbrella: tDisplay('Take an umbrella, rain from 15:00'), widget_weather: tDisplay('21° sunny'), widget_forecast: tDisplay('Sat 12/26° sunny\nSun 13/25° fair\nMon 11/18° rain'),
+  widget_news: tDisplay('Town library reopens\nNew bike bridge finished\nStorks return to the marsh'), widget_hass: tDisplay('21.5 °C'),
+  widget_pickups: (p) => (p.layout === 'list' ? tDisplay('Tue 5 Jan General waste and paper\nFri 8 Jan Organic\nTue 19 Jan General waste') : tDisplay('Tomorrow: put out general waste and paper')),
+  widget_birthdays: tDisplay('Grandma Erna in 2 days\nEmil in 9 days\nWedding in 12 days'),
+});
 const lacks = { widget_calendar: (p) => !p.icalUrl && !p.calendars?.some?.((c) => c?.icalUrl), widget_weather: (p) => p.latitude === undefined, widget_forecast: (p) => p.latitude === undefined, widget_umbrella: (p) => p.latitude === undefined, widget_news: (p) => !p.feedUrl, widget_hass: (p) => !p.entityId, widget_birthdays: () => true, widget_pickups: (p) => !hasPickups(p) };
 /** Nur für die Vorschau: Beispieltext und Beispielcode, wo noch keine Daten da sind. Wird nie gespeichert. */
-export const withSamples = (elements) => (elements.some((el) => el.type === 'widget_qr' && !el.properties.wifi?.ssid) ? drawQr(elements.map((el) => (el.type === 'widget_qr' && !el.properties.wifi?.ssid ? setProps(el, { wifi: { ssid: 'Beispiel', password: 'beispiel' } }) : el))) : elements).map((el) => (lacks[el.type]?.(el.properties) ? setProps(el, { whenEmpty: 'text', emptyText: typeof SAMPLE[el.type] === 'function' ? SAMPLE[el.type](el.properties) : SAMPLE[el.type] }) : el));
+export const withSamples = (elements) => (elements.some((el) => el.type === 'widget_qr' && !el.properties.wifi?.ssid) ? drawQr(elements.map((el) => (el.type === 'widget_qr' && !el.properties.wifi?.ssid ? setProps(el, { wifi: { ssid: tDisplay('Example'), password: 'beispiel' } }) : el))) : elements).map((el) => (lacks[el.type]?.(el.properties) ? setProps(el, { whenEmpty: 'text', emptyText: typeof samples()[el.type] === 'function' ? samples()[el.type](el.properties) : samples()[el.type] }) : el));
 
 export const usesPlaces = (elements) => elements.some(usesPlace);
 /** Hat die Seite Felder aus einer Vorlage oder dem Baukasten? */

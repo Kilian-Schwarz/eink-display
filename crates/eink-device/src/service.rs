@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use eink_core::ports::{
     DevicePort, HotspotConfig, HotspotStatus, PortError, RestoreReport, SetupProgress, UpdateStatus,
 };
-use eink_core::{Credentials, NetEvent, NetMode, NetStatus, Screen, UpdateInfo};
+use eink_core::{say, Credentials, NetEvent, NetMode, NetStatus, Say, Screen, UpdateInfo};
 
 use crate::identity::{digits, good_password, good_ssid, good_times, hostname, Identity};
 use crate::setup::CODE_VALID;
@@ -65,7 +65,7 @@ enum Job {
     Leave,
     Clock,
     Status(mpsc::Sender<NetStatus>),
-    CheckUpdate(mpsc::Sender<Result<(), String>>),
+    CheckUpdate(mpsc::Sender<Result<(), Say>>),
     InstallUpdate(UpdateInfo),
     Reboot,
     PowerOff,
@@ -257,7 +257,7 @@ impl Device {
     pub fn rename(&self, name: &str) -> Result<(), PortError> {
         match hostname(name) {
             Some(name) => self.send(Job::Rename(name)),
-            None => Err(PortError::new(400, "invalid", "Der Name braucht mindestens einen Buchstaben.")),
+            None => Err(PortError::new(400, "invalid", say!(de: "Der Name braucht mindestens einen Buchstaben.", en: "The name needs at least one letter."))),
         }
     }
 
@@ -335,7 +335,7 @@ impl Runner {
     fn offer_code(&mut self) {
         let digits = match digits() {
             Ok(d) => d,
-            Err(e) => return log::error!("Kein Code für ein neues Passwort: {e}"),
+            Err(e) => return log::error!("no code for a new password: {e}"),
         };
         let now = self.now();
         self.machine = self.machine.clone().with_code(Some(digits.clone()), now);
@@ -349,7 +349,7 @@ impl Runner {
             Err(e) => log::warn!("{e}"),
             Ok(()) if !on => {
                 if let Err(e) = self.identity.released() {
-                    log::warn!("Freigabe nicht gemerkt: {e}");
+                    log::warn!("approval not saved: {e}");
                 }
             }
             Ok(()) => {}
@@ -418,7 +418,7 @@ impl Runner {
                 let now = self.now();
                 let (machine, actions) = step(self.machine.clone(), input, now);
                 if machine.state() != self.machine.state() {
-                    log::info!("Netz: {}", label(&machine.state()));
+                    log::info!("network: {}", label(&machine.state()));
                 }
                 self.machine = machine;
                 self.publish();
@@ -480,20 +480,20 @@ impl Runner {
             Action::ResumePlan => self.host.resume_plan(),
             Action::SaveAddress(ip) => {
                 if let Err(e) = self.identity.set_address(ip) {
-                    log::warn!("Adresse nicht gemerkt: {e}");
+                    log::warn!("address not saved: {e}");
                 }
             }
             Action::SaveOwn(c) => {
                 let done = self.identity.set_own(&c);
                 if let Err(e) = &done {
-                    log::warn!("Betriebsart nicht gespeichert: {e}");
+                    log::warn!("mode not saved: {e}");
                 }
                 return Some(Input::Saved(done.is_ok()));
             }
             Action::SaveHome => {
                 let done = self.identity.set_home();
                 if let Err(e) = &done {
-                    log::warn!("Betriebsart nicht gespeichert: {e}");
+                    log::warn!("mode not saved: {e}");
                 }
                 return Some(Input::Saved(done.is_ok()));
             }
@@ -532,7 +532,7 @@ impl Runner {
             };
         }
         if self.machine.hotspot_up() && mode != NetMode::Hotspot {
-            log::warn!("Der Hotspot ist nicht mehr da");
+            log::warn!("the hotspot is gone");
             return Some(Input::HotspotResult(false));
         }
         None
@@ -620,36 +620,36 @@ impl Runner {
             Job::InstallUpdate(info) => {
                 let done = self.system.install_update(&info);
                 lock(&self.shared.view).update.state = if done.is_ok() { "idle" } else { "failed" }.into();
-                Self::report("Update", done);
+                Self::report("update", done.map_err(|e| e.en));
             }
             Job::Reboot => {
                 std::thread::sleep(self.options.grace);
-                Self::report("Neustart", self.system.reboot());
+                Self::report("restart", self.system.reboot());
             }
             Job::PowerOff => {
                 std::thread::sleep(self.options.grace);
-                Self::report("Ausschalten", self.system.power_off());
+                Self::report("power off", self.system.power_off());
             }
             Job::FactoryReset(keep_photos) => {
                 std::thread::sleep(self.options.grace);
                 // Zuerst das WLAN: Bricht der Strom danach ab, bleibt das
                 // Passwort gültig und der Hotspot öffnet sich. Umgekehrt stünde
                 // der Rahmen ohne Passwort gesperrt im Heimnetz.
-                Self::report("WLAN vergessen", self.net.forget_known().map_err(|e| e.0));
-                Self::report("Zurücksetzen", self.system.factory_reset(keep_photos));
+                Self::report("forget Wi-Fi", self.net.forget_known().map_err(|e| e.0));
+                Self::report("factory reset", self.system.factory_reset(keep_photos));
             }
             Job::Powersave(on) => {
-                Self::report("WLAN-Stromsparen", self.net.powersave(on).map_err(|e| e.0));
+                Self::report("Wi-Fi power saving", self.net.powersave(on).map_err(|e| e.0));
                 self.dirty = true;
                 self.feed(Input::HotspotClients(0));
             }
             Job::Rename(name) => {
                 let r = self.net.set_name(&name).map_err(|e| e.0);
                 if r.is_ok() {
-                    Self::report("Name", self.identity.set_name(&name).map_err(|e| e.to_string()));
+                    Self::report("name", self.identity.set_name(&name).map_err(|e| e.to_string()));
                     self.machine.rename(name, self.identity.ssid());
                 }
-                Self::report("Name", r);
+                Self::report("name", r);
             }
             Job::Stop => self.stop = true,
         }
@@ -658,20 +658,20 @@ impl Runner {
 
 fn label(s: &SetupState) -> String {
     match s {
-        SetupState::Boot => "Start".into(),
+        SetupState::Boot => "starting".into(),
         SetupState::Hotspot { why, problem, .. } => format!("Hotspot ({why:?}, {problem:?})"),
-        SetupState::Connecting { ssid } => format!("verbindet mit {ssid:?}"),
-        SetupState::Online => "verbunden".into(),
-        SetupState::Lost { .. } => "WLAN weg".into(),
+        SetupState::Connecting { ssid } => format!("connecting to {ssid:?}"),
+        SetupState::Online => "connected".into(),
+        SetupState::Lost { .. } => "Wi-Fi lost".into(),
     }
 }
 
 fn busy() -> PortError {
-    PortError::new(409, "busy", "Der Rahmen verbindet sich schon. Schau auf das Display.")
+    PortError::new(409, "busy", say!(de: "Der Rahmen verbindet sich schon. Schau auf das Display.", en: "The frame is already connecting. Look at the display."))
 }
 
 fn not_own() -> PortError {
-    PortError::new(409, "not_own", "Der Rahmen läuft gerade nicht mit eigenem Hotspot.")
+    PortError::new(409, "not_own", say!(de: "Der Rahmen läuft gerade nicht mit eigenem Hotspot.", en: "The frame isn’t running its own hotspot right now."))
 }
 
 impl DevicePort for Device {
@@ -736,15 +736,15 @@ impl DevicePort for Device {
     }
 
     fn set_hotspot(&self, wanted: HotspotConfig) -> Result<(), PortError> {
-        let invalid = |m: &str| Err(PortError::new(400, "invalid", m));
+        let invalid = |m: Say| Err(PortError::new(400, "invalid", m));
         if !good_ssid(&wanted.ssid) {
-            return invalid("Der Name des Hotspots braucht 1 bis 32 Zeichen. Umlaute zählen doppelt, Emojis vierfach.");
+            return invalid(say!(de: "Der Name des Hotspots braucht 1 bis 32 Zeichen. Umlaute zählen doppelt, Emojis vierfach.", en: "The hotspot name needs 1 to 32 characters. Accented letters count twice, emojis four times."));
         }
         if !good_password(&wanted.password) {
-            return invalid("Das Passwort braucht 8 bis 63 Zeichen, ohne Umlaute und Emojis.");
+            return invalid(say!(de: "Das Passwort braucht 8 bis 63 Zeichen, ohne Umlaute und Emojis.", en: "The password needs 8 to 63 characters, without accented letters or emojis."));
         }
         if !good_times(&wanted.times) {
-            return invalid("Beginn und Ende müssen verschiedene Uhrzeiten sein.");
+            return invalid(say!(de: "Beginn und Ende müssen verschiedene Uhrzeiten sein.", en: "Start and end need to be different times."));
         }
         self.idle()?;
         self.send(Job::SetOwn(wanted))
@@ -757,7 +757,7 @@ impl DevicePort for Device {
                 return Err(not_own());
             }
             if !view.home_known {
-                return Err(PortError::new(409, "no_home", "Der Rahmen kennt kein früheres WLAN. Bitte eins auswählen."));
+                return Err(PortError::new(409, "no_home", say!(de: "Der Rahmen kennt kein früheres WLAN. Bitte eins auswählen.", en: "The frame doesn’t know an earlier Wi-Fi network. Please choose one.")));
             }
         }
         if self.shared.connecting.swap(true, Ordering::SeqCst) {
@@ -788,7 +788,7 @@ impl DevicePort for Device {
     fn take_reset_code(&self, code: &str) -> Result<(), PortError> {
         let mut slot = lock(&self.shared.code);
         let gone = || {
-            PortError::new(410, "no_code", "Gerade gilt kein Code. Den Stecker dreimal kurz ziehen, dann steht ein neuer auf dem Display.")
+            PortError::new(410, "no_code", say!(de: "Gerade gilt kein Code. Den Stecker dreimal kurz ziehen, dann steht ein neuer auf dem Display.", en: "There’s no valid code right now. Unplug the frame three times in quick succession and a new one appears on the display."))
         };
         let now = (self.mono)();
         let Some(known) = slot.as_mut().filter(|c| now < c.until) else {
@@ -805,8 +805,8 @@ impl DevicePort for Device {
         match (right, left) {
             (true, _) => Ok(()),
             (_, 0) => Err(gone()),
-            (_, 1) => Err(PortError::new(403, "wrong_code", "Der Code stimmt nicht. Noch ein Versuch.")),
-            _ => Err(PortError::new(403, "wrong_code", format!("Der Code stimmt nicht. Noch {left} Versuche."))),
+            (_, 1) => Err(PortError::new(403, "wrong_code", say!(de: "Der Code stimmt nicht. Noch ein Versuch.", en: "That code isn’t right. One more try."))),
+            _ => Err(PortError::new(403, "wrong_code", say!(de: "Der Code stimmt nicht. Noch {left} Versuche.", en: "That code isn’t right. {left} tries left."))),
         }
     }
 
@@ -822,8 +822,8 @@ impl DevicePort for Device {
         self.send(Job::CheckUpdate(tx))?;
         match rx.recv_timeout(Duration::from_secs(20)) {
             Ok(Err(e)) => {
-                log::warn!("Update: {e}");
-                Err(PortError::new(502, "update_check", "Die Suche nach Updates hat nicht geklappt. Bitte später noch einmal."))
+                log::warn!("update: {}", e.en);
+                Err(PortError::new(502, "update_check", say!(de: "Die Suche nach Updates hat nicht geklappt. Bitte später noch einmal.", en: "Checking for updates didn’t work. Please try again later.")))
             }
             // Dauert es länger, meldet `state` weiter "checking".
             _ => Ok(lock(&self.shared.view).update.clone()),
@@ -833,10 +833,10 @@ impl DevicePort for Device {
     fn install_update(&self) -> Result<(), PortError> {
         let mut view = lock(&self.shared.view);
         if view.update.state == "installing" {
-            return Err(PortError::new(409, "busy", "Das Update läuft schon."));
+            return Err(PortError::new(409, "busy", say!(de: "Das Update läuft schon.", en: "The update is already running.")));
         }
         let Some(info) = view.found.clone() else {
-            return Err(PortError::new(409, "no_update", "Es gibt gerade kein Update."));
+            return Err(PortError::new(409, "no_update", say!(de: "Es gibt gerade kein Update.", en: "There’s no update right now.")));
         };
         view.update.state = "installing".into();
         drop(view);

@@ -1,3 +1,4 @@
+import '../../../../dev/sprache/deutsch.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { andList, byDay, endText, hasPickups, lastDay, pickupProps, quietText, shortDay } from '../../core/pickups.js';

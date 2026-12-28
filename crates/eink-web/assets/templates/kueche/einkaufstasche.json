@@ -35,5 +35,10 @@
   {"id":"text-6","type":"text","x":100,"y":210,"width":600,"height":60,"properties":{"text":"Wir brauchen noch","fontSize":46,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"liste-1","type":"text","x":108,"y":274,"width":284,"height":180,"properties":{"text":"☐ Tomaten\n☐ Nudeln\n☐ Kaffee\n☐ Zahnpasta","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"liste-1","ask":"Einkaufsliste, links","askRows":4,"askList":true,"askMax":60}},
   {"id":"liste-2","type":"text","x":416,"y":274,"width":284,"height":180,"properties":{"text":"☐ Bananen\n☐ Hafermilch\n☐ Eier\n☐ Schokolade","fontSize":36,"verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"liste-2","ask":"Einkaufsliste, rechts","askRows":4,"askList":true,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Grocery Bag", "about": "A shopping list on a paper bag", "elements": {
+   "text-6": {"text":"We still need"},
+   "liste-1": {"text":"☐ Tomatoes\n☐ Pasta\n☐ Coffee\n☐ Toothpaste","ask":"Shopping list, left"},
+   "liste-2": {"text":"☐ Bananas\n☐ Oat milk\n☐ Eggs\n☐ Chocolate","ask":"Shopping list, right"}
+ }}
 }

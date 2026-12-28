@@ -74,7 +74,7 @@ pub enum PanelFound {
     /// Wahrscheinlich dieses, ein Mensch soll zustimmen.
     Confirm { suggested: String },
     /// Ein Mensch muss wählen.
-    Choose { reason: String },
+    Choose { reason: crate::Say },
     Unsupported { name: String },
     NoHardware,
 }

@@ -31,7 +31,7 @@ run() { # Ergebnis von partx
     printf '#!/bin/sh\necho "partx $*" >>"%s/ruf"\nexit %s\n' "$t" "$1" >"$t/partx"
     printf '#!/bin/sh\necho "growfs $*" >>"%s/ruf"\n' "$t" >"$t/growfs"
     chmod 755 "$t/partx" "$t/growfs"; : >"$t/ruf"
-    EINK_SYS=$t/sys EINK_DEV=$t/dev EINK_PARTX=$t/partx EINK_GROWFS=$t/growfs EINK_ROOTDEV=179:2 \
+    EINK_SYS=$t/sys EINK_DEV=$t/dev EINK_PARTX=$t/partx EINK_GROWFS=$t/growfs EINK_ROOTDEV='179:2  ' \
         "${TESTSH:-sh}" "$here/root/usr/lib/eink/eink-grow" 2>"$t/log"
 }
 size() { python3 -c "import struct;print(struct.unpack_from('<I',open('$t/dev/mmcblk0','rb').read(),474)[0])"; }

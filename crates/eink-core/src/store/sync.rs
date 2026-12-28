@@ -217,6 +217,13 @@ impl Store {
             add("settings".into(), to_doc(&shared(&self.settings(), &self.prefs())), None, doubt);
         }
 
+        {
+            let _guard = self.0.designs.lock();
+            for (id, t) in self.sync_templates()? {
+                add(format!("template/{id}"), t.map_or(Doc::Null, |t| to_doc(&t)), None, false);
+            }
+        }
+
         // Keine halbe Verschiebung in den Papierkorb sehen.
         let _guard = self.lock_files();
         if let Some(why) = self.0.media.frozen().or(self.0.photos.frozen()) {
@@ -310,9 +317,14 @@ impl Store {
 
     fn apply_one(&self, p: &Put) -> Result<Option<Doc>, StoreError> {
         let (kind, name) = p.key.split_once('/').unwrap_or((&p.key, ""));
+        if let Some(doc) = &p.doc {
+            // Vor der Seite: Reicht der Platz nicht, kommt beides später.
+            self.bring_bundled(doc)?;
+        }
         match (kind, &p.doc) {
             ("design", _) => self.apply_design(name, p),
             ("album", _) => self.apply_album(name, p),
+            ("template", _) => self.apply_template(name, p),
             ("font", _) => self.apply_font(name, p),
             ("active", Some(doc)) => {
                 let id: String = parse(doc)?;
@@ -438,6 +450,40 @@ impl Store {
             self.delete_locked("design_default")?;
         }
         Ok(Some(design_doc(&new)))
+    }
+
+    fn apply_template(&self, id: &str, p: &Put) -> Result<Option<Doc>, StoreError> {
+        let new = p.doc.as_ref().map(parse::<super::OwnTemplate>).transpose()?;
+        let _guard = self.0.designs.lock();
+        let now = self.sync_templates()?.into_iter().find(|(i, _)| i == id).map(|(_, t)| t.map_or(Doc::Null, |t| to_doc(&t)));
+        check(&p.was, now.as_ref())?;
+        self.sync_put_template(id, new.clone())?;
+        Ok(new.map(|t| to_doc(&t)))
+    }
+
+    /// Mitgelieferte Bilder reisen nicht mit. Verweist ein Inhalt des Partners
+    /// auf eins, das hier fehlt, kommt es aus dem Programm.
+    pub fn bring_bundled(&self, doc: &Doc) -> Result<(), StoreError> {
+        fn walk(d: &Doc, out: &mut Vec<String>, all: &mut bool) {
+            match d {
+                Doc::String(s) if s == BUNDLED_ALBUM => *all = true,
+                Doc::String(s) => {
+                    let name = s.rsplit('/').next().unwrap_or(s);
+                    if is_bundled(name) {
+                        out.push(name.into());
+                    }
+                }
+                Doc::Array(a) => a.iter().for_each(|d| walk(d, out, all)),
+                Doc::Object(m) => m.values().for_each(|d| walk(d, out, all)),
+                _ => {}
+            }
+        }
+        let (mut names, mut all) = (Vec::new(), false);
+        walk(doc, &mut names, &mut all);
+        if names.is_empty() && !all {
+            return Ok(());
+        }
+        self.place(Timestamp::now(), true, &|n| all || names.iter().any(|x| x == n)).map(drop)
     }
 
     fn apply_album(&self, id: &str, p: &Put) -> Result<Option<Doc>, StoreError> {

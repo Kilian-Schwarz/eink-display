@@ -27,5 +27,17 @@
   {"id":"text-8","type":"text","x":40,"y":210,"width":640,"height":42,"properties":{"text":"nur bei uns gebräuchlich","fontSize":30,"fontFamily":"Times New Roman","fontStyle":"italic","minFontSize":20,"fit":"shrink"}},
   {"id":"bedeutung","type":"text","x":40,"y":264,"width":640,"height":104,"properties":{"text":"Zustand, in dem man volle Spülmaschinen einfach nicht sieht.","fontSize":40,"fontFamily":"Times New Roman","minFontSize":26,"fit":"shrink","slot":"bedeutung","ask":"Was bedeutet es?","askRows":2,"askMax":84}},
   {"id":"beispiel","type":"text","x":40,"y":380,"width":640,"height":80,"properties":{"text":"„Tut mir leid, ich bin heute völlig tellerblind.“","fontSize":34,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"beispiel","ask":"Wie benutzt man es?","askRows":2,"askMax":70}}
- ]
+ ],
+ "en": {"name": "Our Dictionary", "about": "A word only the two of you get, with its definition", "elements": {
+   "text": {"text":"A"},
+   "text-2": {"text":"F"},
+   "text-3": {"text":"K"},
+   "text-4": {"text":"P"},
+   "text-6": {"text":"Z"},
+   "text-7": {"text":"Dictionary for two"},
+   "wort": {"text":"sinkblind","ask":"Which word do only you two get?"},
+   "text-8": {"text":"used only at our place"},
+   "bedeutung": {"text":"Unable to see a sink full of dishes, even up close.","ask":"What does it mean?"},
+   "beispiel": {"text":"“Sorry, I’m totally sinkblind today.”","ask":"How do you use it?"}
+ }}
 }

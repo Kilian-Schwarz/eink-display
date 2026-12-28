@@ -36,5 +36,10 @@
   {"id":"text-2","type":"text","x":30,"y":390,"width":86,"height":82,"properties":{"text":"🎂","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"text-3","type":"text","x":684,"y":390,"width":86,"height":82,"properties":{"text":"🎁","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"satz","type":"text","x":130,"y":394,"width":540,"height":76,"properties":{"text":"Heute gibt es Kuchen um vier.","fontSize":36,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"satz","ask":"Was soll darunter stehen?","askMax":45}}
- ]
+ ],
+ "en": {"name": "Birthday", "about": "A big name with confetti", "elements": {
+   "name": {"ask":"Who are you congratulating?","text":"Charlotte!"},
+   "text": {"text":"Happy birthday,"},
+   "satz": {"text":"There’s cake at four today.","ask":"What goes below?"}
+ }}
 }

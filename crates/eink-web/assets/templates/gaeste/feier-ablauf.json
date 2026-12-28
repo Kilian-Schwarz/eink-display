@@ -21,5 +21,12 @@
   {"id":"text-4","type":"text","x":657,"y":36,"width":86,"height":82,"properties":{"text":"🎶","fontSize":66,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":66,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
   {"id":"punkt-4","type":"text","x":610,"y":120,"width":180,"height":134,"properties":{"text":"21 Uhr\nTanzen bis zum Schluss","fontSize":32,"fontFamily":"Eink Rund","textAlign":"center","color":"#FFFFFF","minFontSize":22,"fit":"shrink","slot":"punkt-4","ask":"Programmpunkt 4","askRows":3,"askMax":28,"onColor":{"color":"#FFFFFF"}}},
   {"id":"titel","type":"text","x":24,"y":6,"width":350,"height":146,"properties":{"text":"Oma wird achtzig","fontSize":56,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":38,"fit":"shrink","slot":"titel","ask":"Was wird gefeiert?","askMax":24,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Party Schedule", "about": "Four parts of the party, like stairs into the evening", "elements": {
+   "punkt-1": {"text":"15:00\nCoffee and cake","ask":"Part 1"},
+   "punkt-2": {"text":"17:00\nGames in the yard","ask":"Part 2"},
+   "punkt-3": {"text":"19:00\nDinner and stories","ask":"Part 3"},
+   "punkt-4": {"text":"21:00\nDancing till late","ask":"Part 4"},
+   "titel": {"text":"Grandma turns eighty","ask":"What are you celebrating?"}
+ }}
 }

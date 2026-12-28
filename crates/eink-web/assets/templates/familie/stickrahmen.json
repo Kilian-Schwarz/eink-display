@@ -39,5 +39,9 @@
   {"id":"shape-25","type":"shape","x":588.7,"y":393.5,"width":56.5,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":2,"ry":2,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":17.744671625056924},
   {"id":"shape-26","type":"shape","x":633,"y":409.6,"width":137.3,"height":9,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":4.5,"ry":4.5},"rotation":347.3806777065692},
   {"id":"shape-27","type":"shape","x":645.4,"y":407.9,"width":20,"height":5,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":10,"ry":2.5},"rotation":347.4}
- ]
+ ],
+ "en": {"name": "Stitched with Love", "about": "Grandma and Grandpa say hello in cross-stitch", "elements": {
+   "von": {"text":"Love, Grandma and Grandpa","ask":"Who is saying hello?"},
+   "satz": {"text":"The parcel is on its way. Socks on top, cake at the bottom.","ask":"What do they want to say?"}
+ }}
 }

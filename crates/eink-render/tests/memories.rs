@@ -68,7 +68,7 @@ fn draw_with(media: &dyn MediaView, source: &str, every: i64, size: (i32, i32), 
     }))
     .unwrap();
     let panel = PanelProfile::new(mode);
-    eink_render::render(&RenderInput { page: &Page::Design(Arc::new(design)), at, clock_ok, quiet: false, seconds: None, panel: &panel, sources: &MapSources::default(), media })
+    eink_render::render(&RenderInput { lang: eink_core::Lang::De, page: &Page::Design(Arc::new(design)), at, clock_ok, quiet: false, seconds: None, panel: &panel, sources: &MapSources::default(), media })
 }
 
 const OLD: &str = "2026-01-01T00:00:00Z";
@@ -154,7 +154,7 @@ fn the_browser_counts_the_same() {
                     let name = asked.1.borrow()[0].clone();
                     let past: Vec<_> = photos.iter().filter(|k| k.taken_at.is_some()).cloned().collect();
                     let fits = if source == "alle" { Vec::new() } else { memories(&past, &at) };
-                    let line = fits.iter().find(|(i, _)| past[*i].name == name).map_or("", |f| &f.1).to_owned();
+                    let line = fits.iter().find(|(i, _)| past[*i].name == name).map_or_else(String::new, |f| f.1.de.clone());
                     json!([at.timestamp().to_string(), name, line])
                 })
                 .collect();

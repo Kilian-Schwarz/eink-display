@@ -79,9 +79,11 @@ fn index_and_files_match() {
 
 #[test]
 fn status_and_settings() {
-    // `offline` ergänzt erst eink-web.
+    // `offline` und `language` ergänzt erst eink-web.
     let mut status = load("status.json");
-    assert!(status.as_object_mut().unwrap().remove("offline").is_some());
+    for key in ["offline", "language"] {
+        assert!(status.as_object_mut().unwrap().remove(key).is_some());
+    }
     exact::<Status>(&status);
     exact::<ShowAck>(&load("post_show_now.json"));
     exact::<ShowAck>(&load("delete_show_now.json"));

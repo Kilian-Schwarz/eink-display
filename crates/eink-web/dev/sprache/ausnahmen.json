@@ -1,0 +1,41 @@
+{
+ "js/pages/catalog.js": {
+  "Baden-Württemberg": "Name eines Bundeslandes",
+  "Thüringen": "Name eines Bundeslandes"
+ },
+ "js/plan/model.js": {
+  "die $1 ": "German article for theShow(), English has its own branch",
+  "das $1 ": "German article for theShow(), English has its own branch"
+ },
+ "js/plan/now.js": {
+  "karte plan-jetzt": "CSS classes"
+ },
+ "js/pages/baukasten/galerie.js": {
+  "bk-weg bk-weg--hier": "CSS classes"
+ },
+ "js/pages/look.js": {
+  "pages-farbe__probe pages-farbe__probe--keine": "CSS classes"
+ },
+ "js/pages/stage.js": {
+  "pages-rahmen pages-rahmen--alle": "CSS classes"
+ },
+ "portal/recht.js": {
+  "einladung.pruefsumme einladung.haushalt einladung.von einladung.rolle einladung.person einladung.bis einladung_rahmen.einladung einladung_rahmen.rahmen": "column names of the database",
+  "akte.id akte.haushalt akte.rahmen akte.hardware akte.serie akte.display akte.seit akte.beendet akte.vor_voll akte.vor_grau akte.vor_schnell akte.vor_teil akte.vor_stunden akte.vor_starts akte.voll akte.grau akte.schnell akte.teil akte.stunden akte.starts akte.grad akte.gemeldet akte.auffaellig": "column names of the database"
+ },
+ "portal/betreiber.js": {
+  "stapel vor-liste": "CSS classes",
+  "leise vor-liste": "CSS classes"
+ },
+ "js/device/maintenance.js": {
+  "ZURÜCKSETZEN": "Bestätigungswort für die Schnittstelle, wird nicht angezeigt"
+ },
+ "js/device/general.js": {
+  "Baden-Württemberg": "Name eines Bundeslandes",
+  "Thüringen": "Name eines Bundeslandes"
+ },
+ "js/device/index.js": {
+  "stapel device-oben": "CSS classes",
+  "karte zeilenliste": "CSS classes"
+ }
+}

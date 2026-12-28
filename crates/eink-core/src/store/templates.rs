@@ -59,6 +59,55 @@ impl Store {
         Ok(if gone { dir.join("trash") } else { dir }.join(format!("{id}.json")))
     }
 
+    /// Alle Vorlagen samt Papierkorb für den Gleichlauf. Was da ist, sich aber
+    /// nicht lesen lässt, kommt ohne Inhalt: Fehlte es, sähe es gelöscht aus.
+    pub(super) fn sync_templates(&self) -> Result<Vec<(String, Option<OwnTemplate>)>, StoreError> {
+        let mut out: Vec<(String, Option<OwnTemplate>)> = Vec::new();
+        for gone in [false, true] {
+            let mut dir = self.path("templates");
+            if gone {
+                dir.push("trash");
+            }
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e.into()),
+            };
+            for entry in entries {
+                let name = entry?.file_name();
+                let Some(id) = name.to_str().and_then(|n| n.strip_suffix(".json")) else { continue };
+                // Nach einem Stromausfall gibt es sie zweimal, dann gilt die lebende.
+                if self.template_path(id, gone).is_err() || out.iter().any(|(i, _)| i == id) {
+                    continue;
+                }
+                let read = self.read_template(id, gone).ok().filter(|t| t.version <= VERSION);
+                out.push((id.into(), read));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Schreibt genau diese Fassung; `None` löscht endgültig.
+    pub(super) fn sync_put_template(&self, id: &str, new: Option<OwnTemplate>) -> Result<(), StoreError> {
+        let gone = new.as_ref().is_some_and(|t| t.deleted_at.is_some());
+        if let Some(t) = &new {
+            if t.id != id || t.version > VERSION || t.elements.len() > 400 {
+                return Err(StoreError::BadName);
+            }
+            self.put_template(t, gone)?;
+        } else {
+            self.before_write()?;
+        }
+        for place in [false, true].into_iter().filter(|p| new.is_none() || *p != gone) {
+            let path = self.template_path(id, place)?;
+            if path.exists() {
+                fs::remove(&path)?;
+                fs::sync_dir(&path);
+            }
+        }
+        Ok(())
+    }
+
     fn read_template(&self, id: &str, gone: bool) -> Result<OwnTemplate, StoreError> {
         let bytes = match std::fs::read(self.template_path(id, gone)?) {
             Ok(b) => b,
@@ -181,7 +230,8 @@ impl Store {
 
     pub fn duplicate_template(&self, id: &str, now: Timestamp) -> Result<OwnTemplate, StoreError> {
         let t = self.template(id)?;
-        let name: String = format!("Kopie von {}", t.name).chars().take(80).collect();
+        let copy = crate::say!(de: "Kopie von {}", en: "Copy of {}"; t.name);
+        let name: String = copy.get(eink_text::spoken()).chars().take(80).collect();
         self.create_template(&name, &t.about, t.canvas, t.elements, now)
     }
 

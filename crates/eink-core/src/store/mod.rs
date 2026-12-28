@@ -159,7 +159,7 @@ struct Inner {
     /// Bilder, zu denen sich kein Vorschaubild rechnen lässt.
     no_thumb: Mutex<std::collections::HashSet<(String, jiff::Timestamp)>>,
     backed_up: Mutex<bool>,
-    problems: Vec<String>,
+    problems: Vec<crate::Say>,
     /// `photos.json` bzw. `media_meta.json` fehlte beim Öffnen oder war kaputt.
     no_book: bool,
     no_media: bool,
@@ -207,7 +207,7 @@ impl Store {
         };
         let auth = if auth_broken {
             p.push(
-                "auth.json ist beschädigt, Anmelden geht erst wieder, wenn sie gelöscht ist".into(),
+                crate::say!(de: "auth.json ist beschädigt, Anmelden geht erst wieder, wenn sie gelöscht ist", en: "auth.json is damaged. Signing in only works again once it is deleted"),
             );
             Doc::load(
                 dir.join("auth.json.fehlt"),
@@ -295,7 +295,7 @@ impl Store {
     }
 
     /// Was beim Öffnen auffiel, deutsch, für die Statusanzeige.
-    pub fn problems(&self) -> &[String] {
+    pub fn problems(&self) -> &[crate::Say] {
         &self.0.problems
     }
 

@@ -16,6 +16,8 @@ use std::{env, fs};
 
 #[path = "bundle.rs"]
 mod bundle;
+#[path = "texte.rs"]
+mod texte;
 
 fn main() {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets");
@@ -23,6 +25,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=bundle.rs");
+    println!("cargo:rerun-if-changed=texte.rs");
 
     let mut files = Vec::new();
     collect(&root, "", &mut files);
@@ -37,7 +40,10 @@ fn main() {
         }
     }
     check_templates(&all);
-    let version = pack(&mut all);
+    check_english(&all);
+    let table = texte::join(&mut all);
+    texte::check(&all, &table);
+    let version = pack(&mut all, &table);
 
     let mut code = format!("pub static VERSION: &str = {version:?};\n");
     code.push_str("pub static ASSETS: &[Asset] = &[\n");
@@ -85,7 +91,7 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-type Files = BTreeMap<String, Vec<u8>>;
+use texte::Files;
 
 /// Einträge aus `templates/index.json`: Text des Eintrags, Kennung und Pfad
 /// ohne Endung (`dir` ist ein Unterordner).
@@ -149,11 +155,46 @@ fn check_templates(all: &Files) {
     println!("cargo:warning={text}");
 }
 
+/// English is the block `en` of a template with its own two pictures. Without
+/// the block the German version is offered. Half of it is a mistake.
+fn check_english(all: &Files) {
+    let Some(index) = all.get("templates/index.en.json") else { return };
+    let index: Vec<serde_json::Value> = serde_json::from_slice(index).expect("templates/index.en.json");
+    let (mut wrong, mut german) = (Vec::new(), 0);
+    for entry in &index {
+        let dir = entry["dir"].as_str().map_or(String::new(), |d| format!("{d}/"));
+        let path = format!("templates/{dir}{}", entry["id"].as_str().unwrap_or_default());
+        let page: Option<serde_json::Value> =
+            all.get(&format!("{path}.json")).and_then(|d| serde_json::from_slice(d).ok());
+        let en = page.as_ref().map_or(&serde_json::Value::Null, |p| &p["en"]);
+        if entry["lang"] != "en" && en.is_null() {
+            german += 1;
+        } else if entry["lang"] != "en"
+            || entry["name"] != en["name"]
+            || entry["about"] != en["about"]
+            || !all.contains_key(&format!("{path}.en.webp"))
+            || !all.contains_key(&format!("{path}.en-farbe.webp"))
+        {
+            wrong.push(path);
+        }
+    }
+    if !wrong.is_empty() {
+        let text = format!("templates: English text, picture or index does not match: {}", wrong.join(", "));
+        assert!(env::var("PROFILE").as_deref() != Ok("release"), "{text}");
+        println!("cargo:warning={text}");
+    }
+    if german > 0 {
+        println!("cargo:warning=templates: {german} of {} are not in English yet", index.len());
+    }
+}
+
+const WORDS: &str = "js/texte-de.js";
+
 /// Ergänzt die Bündel und liefert ihre Kennung.
-fn pack(all: &mut Files) -> String {
+fn pack(all: &mut Files, table: &texte::Table) -> String {
     let text = |all: &Files, name: &str| String::from_utf8(all[name].clone()).unwrap();
     let modules: Vec<String> =
-        all.keys().filter(|n| n.starts_with("js/") && n.ends_with(".js")).cloned().collect();
+        all.keys().filter(|n| n.starts_with("js/") && n.ends_with(".js") && *n != WORDS).cloned().collect();
     let known: BTreeSet<&str> = modules.iter().map(String::as_str).collect();
     let mut js = String::from(
         "// Beim Bau aus den Dateien unter js/ zusammengesetzt (build.rs).\n\
@@ -183,7 +224,7 @@ fn pack(all: &mut Files) -> String {
         css.push_str(&part);
     }
     // Einzeln ruft sie niemand mehr ab.
-    all.retain(|n, _| n != "css/app.css" && !(n.starts_with("js/") && (n.ends_with(".js") || n.ends_with(".css"))));
+    all.retain(|n, _| n == WORDS || n != "css/app.css" && !(n.starts_with("js/") && (n.ends_with(".js") || n.ends_with(".css"))));
     all.insert("js/alles.js".into(), js.into_bytes());
     all.insert("css/alles.css".into(), css.into_bytes());
 
@@ -207,7 +248,16 @@ fn pack(all: &mut Files) -> String {
             .replace(&entry, "/static/js/alles.js")
             .replace("/static/css/app.css", "/static/css/alles.css")
             .replace("/static/", &format!("/static/v-{version}/"));
-        all.insert(page.into(), html.into_bytes());
+        // The language of the frame only matters where pages are written.
+        let name = page.trim_end_matches(".html");
+        for lang in ["de", "en"] {
+            all.insert(format!("{name}.{lang}.html"), texte::page(&html, table, lang, "de", lang == "de" || name == "index").into_bytes());
+        }
+        if name == "index" {
+            all.insert("index.de-en.html".into(), texte::page(&html, table, "de", "en", true).into_bytes());
+            all.insert("index.en-en.html".into(), texte::page(&html, table, "en", "en", false).into_bytes());
+        }
+        all.remove(page);
     }
     version
 }

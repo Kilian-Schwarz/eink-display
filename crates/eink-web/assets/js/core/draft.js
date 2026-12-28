@@ -3,6 +3,7 @@
 import { isAborted } from './api.js';
 import { key } from './basis.js';
 import { randomId } from './dom.js';
+import { t } from './sprache.js';
 
 const open = new Set();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -18,7 +19,7 @@ const storageKey = (name) => key(`entwurf:${name}`);
  *   scope: 'seiten/abc',         // optional: Wechsel innerhalb dieser Adresse fragt nicht nach
  * })
  */
-export function createDraft({ key = randomId(), label = 'Deine Änderungen', value, save, scope }) {
+export function createDraft({ key = randomId(), label = t('Your changes'), value, save, scope }) {
   const events = new EventTarget();
   let saved = copy(value);
   let current = copy(value);

@@ -1,6 +1,7 @@
 //! Uhr im Sekundentakt: Wunsch, Stand und Folgen für Display und Strom. Der
 //! Wunsch gilt nur, solange das Programm läuft, und wird nirgends gespeichert.
 
+use crate::say;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -39,13 +40,13 @@ pub struct SecondsWish {
 impl SecondsWish {
     pub fn check(&self) -> Result<(), PortError> {
         if !STEPS.contains(&self.step) {
-            return Err(PortError::new(400, "invalid", "Wähle 1, 5, 10 oder 30 Sekunden."));
+            return Err(PortError::new(400, "invalid", say!(de: "Wähle 1, 5, 10 oder 30 Sekunden.", en: "Choose 1, 5, 10, or 30 seconds.")));
         }
         if self.how_long == SecondsFor::Forever && self.confirm.as_deref() != Some("forever") {
             return Err(PortError::new(
                 409,
                 "confirm_forever",
-                "Ohne Ende nutzt der Sekundentakt das Display stark ab. Bestätige das bitte ausdrücklich.",
+                say!(de: "Ohne Ende nutzt der Sekundentakt das Display stark ab. Bestätige das bitte ausdrücklich.", en: "Without an end, updating every few seconds wears out the display quickly. Please confirm that you want this."),
             ));
         }
         Ok(())
@@ -82,7 +83,7 @@ pub struct ClockTicks {
     pub seconds: bool,
     pub possible: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub why: Option<String>,
+    pub why: Option<crate::Say>,
     /// Folgen des Takts, der gerade gilt.
     pub per_day: u64,
     pub days_left: Option<u32>,

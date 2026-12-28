@@ -1,6 +1,7 @@
 //! „Von unterwegs nutzen“, die Seite zu Hause: einrichten, Ja oder Nein, wer
 //! Zugang hat, aus und an.
 
+use eink_core::say;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use eink_tunnel::link::GILT;
@@ -48,10 +49,10 @@ pub async fn patch(State(ctx): State<Ctx>, Json(body): Json<Wanted>) -> ApiResul
     tun(ctx, move |ctx| {
         let vorher = ctx.app.zentrale.status()?.server;
         if (body.sichern == Some(true) || body.diagnose == Some(true)) && (ctx.gaeste.leer() || body.an == Some(false)) {
-            return Err(ApiError::new(StatusCode::CONFLICT, "setup_first", "Richte zuerst den Zugang von unterwegs ein."));
+            return Err(ApiError::new(StatusCode::CONFLICT, "setup_first", say!(de: "Richte zuerst den Zugang von unterwegs ein.", en: "Set up access from away first.")));
         }
         if body.diagnose == Some(true) && !ctx.app.clock.synced() {
-            return Err(ApiError::new(StatusCode::CONFLICT, "no_time", "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal."));
+            return Err(ApiError::new(StatusCode::CONFLICT, "no_time", say!(de: "Der Rahmen kennt die Uhrzeit noch nicht. Versuche es gleich noch einmal.", en: "The frame doesn’t know the time yet. Try again in a moment.")));
         }
         if body.an == Some(true) {
             passwort(ctx)?;
@@ -90,7 +91,7 @@ fn passwort(ctx: &Ctx) -> ApiResult<()> {
     Err(ApiError::new(
         StatusCode::CONFLICT,
         "password_first",
-        "Lege zuerst ein Passwort für den Rahmen fest. Ohne Passwort gibt es keinen Zugriff von unterwegs.",
+        say!(de: "Lege zuerst ein Passwort für den Rahmen fest. Ohne Passwort gibt es keinen Zugriff von unterwegs.", en: "Set a password for the frame first. Without one there is no access from away."),
     ))
 }
 
@@ -108,7 +109,7 @@ pub async fn einrichten(State(ctx): State<Ctx>, Json(body): Json<Einrichten>) ->
             ctx.app.zentrale.neuer_schluessel()?;
         }
         ctx.app.zentrale.einrichten(GILT)?;
-        let schluessel = ctx.app.zentrale.schluessel().ok_or_else(|| ApiError::internal("kein Schlüssel"))?;
+        let schluessel = ctx.app.zentrale.schluessel().ok_or_else(|| ApiError::internal("no key"))?;
         let art = if body.neu || ctx.gaeste.leer() { Art::Neu } else { Art::Dazu };
         ctx.tuer.oeffnen(art, &schluessel, ctx.app.clock.mono()).map_err(ApiError::internal)
     })
@@ -143,7 +144,7 @@ pub async fn antwort(State(ctx): State<Ctx>, Json(body): Json<Antwort>) -> ApiRe
                 ctx.app.zentrale.einrichten(NACHHALL.as_secs() as u32)?;
             }
             Some(false) => nein(ctx),
-            None => return Err(ApiError::new(StatusCode::GONE, "vorbei", "Diese Anfrage gibt es nicht mehr. Erzeuge einen neuen Link.")),
+            None => return Err(ApiError::new(StatusCode::GONE, "vorbei", say!(de: "Diese Anfrage gibt es nicht mehr. Erzeuge einen neuen Link.", en: "This request no longer exists. Create a new link."))),
         }
         Ok(())
     })
@@ -192,7 +193,7 @@ pub struct Mehr {
 pub async fn person_rolle(State(ctx): State<Ctx>, Path(id): Path<String>, Json(m): Json<Mehr>) -> ApiResult {
     tun(ctx, move |ctx| match ctx.gaeste.wunsch(&id, m.rolle, m.ja).map_err(ApiError::internal)? {
         true => Ok(()),
-        false => Err(ApiError::new(StatusCode::GONE, "vorbei", "Diese Anfrage gibt es nicht mehr.")),
+        false => Err(ApiError::new(StatusCode::GONE, "vorbei", say!(de: "Diese Anfrage gibt es nicht mehr.", en: "This request no longer exists."))),
     })
     .await
 }

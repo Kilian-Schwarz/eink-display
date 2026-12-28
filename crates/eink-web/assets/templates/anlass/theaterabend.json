@@ -35,5 +35,10 @@
   {"id":"stueck","type":"text","x":160,"y":156,"width":480,"height":164,"properties":{"text":"Der große Spieleabend","fontSize":72,"fontFamily":"Times New Roman","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"stueck","ask":"Was wird gegeben?","askMax":28,"onColor":{"color":"#FF0000"}}},
   {"id":"shape-23","type":"shape","x":340,"y":330,"width":120,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"akte","type":"text","x":170,"y":342,"width":460,"height":88,"properties":{"text":"In drei Akten:\nPizza, Würfel, Revanche","fontSize":32,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"akte","ask":"Was passiert der Reihe nach?","askRows":2,"askMax":48}}
- ]
+ ],
+ "en": {"name": "Curtain Up", "about": "A night in, announced like a night at the theater", "elements": {
+   "wann": {"text":"Tonight","ask":"When does it start?"},
+   "stueck": {"text":"The Great Game Night","ask":"What’s playing?"},
+   "akte": {"text":"In three acts:\npizza, dice, rematch","ask":"What happens, act by act?"}
+ }}
 }

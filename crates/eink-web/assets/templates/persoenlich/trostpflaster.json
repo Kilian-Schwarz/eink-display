@@ -31,5 +31,9 @@
   {"id":"gruss","type":"text","x":206.8,"y":79.8,"width":368,"height":196,"properties":{"text":"Gute Besserung!","fontSize":72,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"gruss","ask":"Was steht auf dem Pflaster?","askMax":20,"onColor":{"color":"#FF0000"}},"rotation":354},
   {"id":"text","type":"text","x":60,"y":312,"width":153,"height":146,"properties":{"text":"🍵","fontSize":118,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":118,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":236,"y":308,"width":528,"height":150,"properties":{"text":"Suppe steht im Kühlschrank, die Wärmflasche liegt schon im Bett. Um fünf bin ich da.","fontSize":40,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was tröstet?","askRows":3,"askMax":95}}
- ]
+ ],
+ "en": {"name": "Get Well Soon", "about": "A big bandage and a few comforting words", "elements": {
+   "gruss": {"text":"Get well soon!","ask":"What does the bandage say?"},
+   "satz": {"text":"Soup’s in the fridge and the hot-water bottle is in your bed. I’ll be there at five.","ask":"What would comfort them?"}
+ }}
 }

@@ -11,8 +11,9 @@ import { contentPicker } from './pick.js';
 import { whenForm } from './when.js';
 import { thumb } from './thumb.js';
 import { newId, withPlaylist } from './store.js';
+import { t } from '../core/sprache.js';
 
-const STEPS = [['was', 'Was?'], ['wann', 'Wann?'], ['fertig', 'Fertig']];
+const STEPS = [['was', t('What?')], ['wann', t('When?')], ['fertig', t('Done')]];
 const page = (show) => (show.type === 'design' ? { design: show.id } : show.type === 'photo' ? { photo: { name: show.name } } : null);
 
 export function wizard(data, ctx) {
@@ -22,15 +23,15 @@ export function wizard(data, ctx) {
   // Feste Kennung im Entwurf, sonst käme er nach dem Neuladen nicht zurück.
   const empty = { id: 'e-neu', show: null, playlist: null, kind: preset?.kind || null, when: preset?.when || null, name: null, person: '', winner: null };
   const root = h('div', { class: 'plan-seite plan-neu' });
-  const draft = ctx.draft({ key: `plan:neu:${preset?.kind || ''}`, label: 'Neuer Eintrag im Plan', scope: 'plan/neu', value: empty, save: commit });
+  const draft = ctx.draft({ key: `plan:neu:${preset?.kind || ''}`, label: t('New schedule entry'), scope: 'plan/neu', value: empty, save: commit });
   const state = () => draft.value;
   const complete = () => state().show && state().when;
   const go = (schritt, replace) => ctx.navigate(ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt }), { replace });
 
   const autoName = (s) => {
-    if (s.kind === 'geburtstag') return s.person.trim() ? `Geburtstag ${s.person.trim()}` : 'Geburtstag';
+    if (s.kind === 'geburtstag') return s.person.trim() ? t('{x1}’s birthday', { x1: s.person.trim() }) : t('Birthday');
     if (s.kind === 'woche') return weekName(s.when);
-    return suggestion(s.kind, today)?.name || 'Neuer Eintrag';
+    return suggestion(s.kind, today)?.name || t('New entry');
   };
   const entry = (s) => ({ id: s.id, name: (s.name ?? autoName(s)).trim(), enabled: true, show: s.show, when: s.when });
   const placed = (entries, s) => {
@@ -41,7 +42,7 @@ export function wizard(data, ctx) {
     return s.winner === 'new' ? moveBefore(list, s.id, other) : moveBefore(list, other, s.id);
   };
   async function commit() {
-    if (!complete() || !entry(state()).name) throw new ApiError('invalid', 'Wähle zuerst, was zu sehen sein soll und wann.');
+    if (!complete() || !entry(state()).name) throw new ApiError('invalid', t('First choose what should be shown and when.'));
     const s = { ...state(), id: fresh };
     await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, s.playlist), entries: placed(plan.entries, s) }));
     return state();
@@ -49,13 +50,13 @@ export function wizard(data, ctx) {
 
   /** Wer in der Liste steht, wird ausgewählt; Name und Tag stehen dann in den Feldern darunter und lassen sich ändern. */
   const fromList = () => {
-    if (!peopleHere()) return h('p', { class: 'feld__hinweis' }, `${ONLY_HOME} Hier tippst du Name und Tag selbst ein.`);
+    if (!peopleHere()) return h('p', { class: 'feld__hinweis' }, t('{ONLY_HOME} Here you type the name and day yourself.', { ONLY_HOME }));
     const born = byDate(data.people.filter((p) => p.kind !== 'anniversary'), today); const s = state();
     const at = born.findIndex((p) => p.name === s.person && p.day === s.when.dates?.from);
     const again = (what) => { paint('wann'); root.querySelector(`[data-liste] ${what}`)?.focus({ preventScroll: true }); };
-    const pick = selectField({ label: 'Aus deiner Liste', value: at < 0 ? '' : String(at), options: [{ value: '', label: born.length ? 'Selbst eintippen' : 'Noch kein Geburtstag eingetragen' }, ...born.map((p, i) => ({ value: String(i), label: `${p.name}, ${dayText(p.day)}` }))],
+    const pick = selectField({ label: t('From your list'), value: at < 0 ? '' : String(at), options: [{ value: '', label: born.length ? t('Type it in yourself') : t('No birthday entered yet') }, ...born.map((p, i) => ({ value: String(i), label: `${p.name}, ${dayText(p.day)}` }))],
       onChange: (v) => { const p = born[v]; draft.set(p ? { person: p.name, name: null, when: { ...state().when, dates: { from: p.day, to: p.day, yearly: true } } } : { person: '', name: null }); again('select'); } });
-    return h('div', { class: 'stapel', data: { liste: '' } }, pick, buttonRow(button({ label: 'Liste bearbeiten', icon: 'gift', small: true, onClick: async () => { const people = await peopleDialog({ signal: ctx.signal }); if (people) { data.people = people; again('button'); } } })));
+    return h('div', { class: 'stapel', data: { liste: '' } }, pick, buttonRow(button({ label: t('Edit list'), icon: 'gift', small: true, onClick: async () => { const people = await peopleDialog({ signal: ctx.signal }); if (people) { data.people = people; again('button'); } } })));
   };
 
   const after = () => (state().kind && (suggestion(state().kind, today).ready || state().name !== null) ? 'fertig' : 'wann');
@@ -64,30 +65,30 @@ export function wizard(data, ctx) {
   const head = (step, question) => {
     const at = STEPS.findIndex(([k]) => k === step);
     return [
-      h('ol', { class: 'plan-schritte', aria: { label: `Schritt ${at + 1} von 3` } }, STEPS.map(([k, label], i) => h('li', { aria: { current: k === step ? 'step' : undefined }, class: i < at ? 'plan-schritte--da' : '' }, i < at ? icon('check', { size: 18 }) : `${i + 1}`, h('span', null, label)))),
+      h('ol', { class: 'plan-schritte', aria: { label: t('Step {step} of 3', { step: at + 1 }) } }, STEPS.map(([k, label], i) => h('li', { aria: { current: k === step ? 'step' : undefined }, class: i < at ? 'plan-schritte--da' : '' }, i < at ? icon('check', { size: 18 }) : `${i + 1}`, h('span', null, label)))),
       h('h2', { class: 'plan-frage', tabindex: '-1' }, question),
     ];
   };
 
   const steps = {
     was: () => [
-      head('was', 'Was soll zu sehen sein?'),
-      contentPicker(data, { current: state().show, back: { slot: 'neu', label: 'In den Plan übernehmen', park: () => draft.park() }, onPick: chosen }),
+      head('was', t('What should be shown?')),
+      contentPicker(data, { current: state().show, back: { slot: 'neu', label: t('Use in schedule'), park: () => draft.park() }, onPick: chosen }),
     ],
     wann: () => {
       const { kind } = state();
       if (!kind) {
-        return [head('wann', 'Wann?'), h('div', { class: 'plan-arten' }, SUGGESTIONS.map((k) => {
+        return [head('wann', t('When?')), h('div', { class: 'plan-arten' }, SUGGESTIONS.map((k) => {
           const s = suggestion(k, today);
-          const hint = { geburtstag: 'Ein Tag, jedes Jahr', advent: '1. bis 24. Dezember', weihnachten: '24. bis 26. Dezember', ferien: 'Von einem Tag bis zu einem anderen', tage: 'Feier, Besuch, Urlaub', woche: 'Zum Beispiel werktags morgens' }[k];
+          const hint = { geburtstag: t('One day, every year'), advent: t('1 to 24 December'), weihnachten: t('24 to 26 December'), ferien: t('From one day to another'), tage: t('Party, visitors, vacation'), woche: t('For example weekday mornings') }[k];
           return h('button', { class: 'plan-art', type: 'button', on: { click: () => { draft.set({ kind: k, when: s.when, name: null }); if (s.ready) go('fertig'); else paint('wann'); } } }, icon(s.icon), h('span', null, h('strong', null, s.label), h('small', null, hint)));
         }))];
       }
       const s = suggestion(kind, today);
       const form = whenForm(state().when, { onChange: (when) => draft.set({ when }), oneDay: kind === 'geburtstag', repeat: kind === 'tage' });
-      const person = kind === 'geburtstag' && textField({ label: 'Wer hat Geburtstag?', optional: true, value: state().person, onChange: (v) => draft.set({ person: v }) });
-      return [head('wann', kind === 'woche' ? 'An welchen Tagen und zu welcher Zeit?' : `${s.label}: wann?`), h('div', { class: 'karte' }, person && fromList(), person, form),
-        buttonRow(button({ label: 'Weiter', kind: 'main', onClick: () => { if (!form.check()) go('fertig'); } }), button({ label: 'Anderen Anlass wählen', kind: 'quiet', onClick: () => { draft.set({ kind: null, when: null, name: null }); paint('wann'); } }))];
+      const person = kind === 'geburtstag' && textField({ label: t('Whose birthday is it?'), optional: true, value: state().person, onChange: (v) => draft.set({ person: v }) });
+      return [head('wann', kind === 'woche' ? t('On which days and at what time?') : t('{label}: when?', { label: s.label })), h('div', { class: 'karte' }, person && fromList(), person, form),
+        buttonRow(button({ label: t('Next'), kind: 'main', onClick: () => { if (!form.check()) go('fertig'); } }), button({ label: t('Choose a different occasion'), kind: 'quiet', onClick: () => { draft.set({ kind: null, when: null, name: null }); paint('wann'); } }))];
     },
     fertig: () => {
       const s = state();
@@ -95,23 +96,23 @@ export function wizard(data, ctx) {
       const clash = h('div', { class: 'stapel' });
       const say = () => {
         const e = entry(state());
-        fill(summary, `${whenText(e.when)} zeigt der Rahmen ${theShow(showText(e.show, data.catalog, [...data.plan.playlists, ...(state().playlist ? [state().playlist] : [])]))}.`);
+        fill(summary, t('{when}: the frame shows {theShow}.', { when: whenText(e.when), theShow: theShow(showText(e.show, data.catalog, [...data.plan.playlists, ...(state().playlist ? [state().playlist] : [])])) }));
         const list = placed(data.plan.entries, state());
         const hit = conflicts(list, today).find((c) => c.winner.id === e.id || c.loser.id === e.id);
         const wins = hit?.winner.id === e.id;
         fill(clash,
-          hit && notice({ kind: 'info', title: 'Zwei Einträge treffen sich', text: conflictText(hit, today), actions: button({ label: wins ? `Lieber „${hit.loser.name}“ gewinnen lassen` : `„${e.name}“ soll gewinnen`, small: true, onClick: () => { draft.set({ winner: wins ? 'old' : 'new' }); say(); } }) }),
-          isOccasion(e) && data.plan.entries.some((x) => x.enabled && !isOccasion(x)) && h('p', { class: 'plan-leise' }, 'An diesen Tagen hat das Vorrang vor allem unter „Jede Woche“.'));
+          hit && notice({ kind: 'info', title: t('Two entries overlap'), text: conflictText(hit, today), actions: button({ label: wins ? t('Let “{name}” win instead', { name: hit.loser.name }) : t('Let “{name}” win', { name: e.name }), small: true, onClick: () => { draft.set({ winner: wins ? 'old' : 'new' }); say(); } }) }),
+          isOccasion(e) && data.plan.entries.some((x) => x.enabled && !isOccasion(x)) && h('p', { class: 'plan-leise' }, t('On these days this comes before everything under “Every week”.')));
       };
-      const name = textField({ label: 'Name', value: s.name ?? autoName(s), onChange: (v) => { draft.set({ name: v }); name.setError(null); say(); } });
+      const name = textField({ label: t('Name'), value: s.name ?? autoName(s), onChange: (v) => { draft.set({ name: v }); name.setError(null); say(); } });
       say();
-      const image = page(s.show) && thumb(page(s.show), { alt: 'Vorschau', signal: ctx.signal });
-      return [head('fertig', 'Passt das so?'),
+      const image = page(s.show) && thumb(page(s.show), { alt: t('Preview'), signal: ctx.signal });
+      return [head('fertig', t('Does this look right?')),
         h('div', { class: 'karte' }, image, summary,
-          buttonRow(button({ label: 'Was ändern', small: true, onClick: () => go('was') }), button({ label: 'Wann ändern', small: true, onClick: () => go('wann') })),
+          buttonRow(button({ label: t('Change what'), small: true, onClick: () => go('was') }), button({ label: t('Change when'), small: true, onClick: () => go('wann') })),
           name, clash),
-        h('div', { class: 'plan-abschluss' }, button({ label: 'Fertig', icon: 'check', kind: 'main', busy: 'Wird gespeichert', onClick: async () => {
-          if (!name.value.trim()) { name.setError('Gib dem Eintrag einen Namen.'); name.input.focus(); return; }
+        h('div', { class: 'plan-abschluss' }, button({ label: t('Done'), icon: 'check', kind: 'main', busy: t('Saving'), onClick: async () => {
+          if (!name.value.trim()) { name.setError(t('Give the entry a name.')); name.input.focus(); return; }
           if (!(await draft.save())) throw draft.error;
           draft.forget();
           ctx.navigate('#plan');
@@ -124,7 +125,7 @@ export function wizard(data, ctx) {
     fill(root, steps[step]());
     if (painted) { scrollTo(0, 0); root.querySelector('.plan-frage')?.focus({ preventScroll: true }); }
     painted = step;
-    ctx.setHeader({ title: 'Neuer Eintrag', back: step === 'was' ? { label: 'Plan', href: '#plan' } : { label: step === 'wann' ? 'Was?' : 'Wann?', href: ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt: step === 'wann' ? 'was' : 'wann' }) } });
+    ctx.setHeader({ title: t('New entry'), back: step === 'was' ? { label: t('Schedule'), href: '#plan' } : { label: step === 'wann' ? t('What?') : t('When?'), href: ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt: step === 'wann' ? 'was' : 'wann' }) } });
   };
   const show = (route) => {
     let step = STEPS.some(([k]) => k === route.query.schritt) ? route.query.schritt : 'was';

@@ -174,7 +174,7 @@ pub enum Pairing {
     /// dasselbe wie leer: Eine Vorauswahl wäre geraten.
     Choose { mine: Amount, theirs: Option<Amount>, name: String },
     Joining { done: u32, total: u32 },
-    Failed { message: String },
+    Failed { message: crate::Say },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

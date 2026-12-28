@@ -43,5 +43,9 @@
   {"id":"shape-31","type":"shape","x":226,"y":374,"width":118,"height":68,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":5,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"botschaft","type":"text","x":430,"y":50,"width":350,"height":226,"properties":{"text":"Komm her, du alter Kaktus.","fontSize":72,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":38,"fit":"shrink","slot":"botschaft","ask":"Was sagst du?","askRows":3,"askMax":34}},
   {"id":"satz","type":"text","x":432,"y":296,"width":344,"height":130,"properties":{"text":"Wir pieksen beide. Umarmen geht trotzdem.","fontSize":42,"fontFamily":"Eink Handschrift","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Und noch ein Satz","askRows":3,"askMax":60,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Two Cacti", "about": "Both prickly, hugging anyway", "elements": {
+   "botschaft": {"ask":"What do you say?","text":"Come here, you old cactus."},
+   "satz": {"ask":"One more sentence","text":"We’re both prickly. Let’s hug anyway."}
+ }}
 }

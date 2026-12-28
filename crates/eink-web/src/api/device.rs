@@ -1,5 +1,6 @@
 //! Einrichtung über den Hotspot und die Geräteverwaltung.
 
+use eink_core::say;
 use std::io::{self, Read};
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -105,6 +106,9 @@ pub async fn setup_state(State(ctx): State<Ctx>) -> ApiResult {
 /// Körper von `POST /api/setup/finish`.
 #[derive(Deserialize)]
 pub struct Finish {
+    /// `de` or `en` for the display; without it the language of the browser.
+    #[serde(default)]
+    language: String,
     #[serde(default)]
     wifi: Option<Credentials>,
     /// Statt `wifi`: dauerhaft nur mit eigenem Hotspot, ohne Internet.
@@ -137,7 +141,7 @@ fn need_hotspot(on: OnHotspot) -> ApiResult<()> {
         Err(ApiError::new(
             StatusCode::CONFLICT,
             "not_hotspot",
-            "Das geht nur, während der Rahmen sein eigenes WLAN anbietet.",
+            say!(de: "Das geht nur, während der Rahmen sein eigenes WLAN anbietet.", en: "This only works while the frame offers its own Wi-Fi."),
         ))
     }
 }
@@ -156,14 +160,14 @@ pub async fn setup_finish(
         (Some(wifi), None) => {
             let password = wifi.password.as_deref().unwrap_or("");
             if wifi.ssid.is_empty() || wifi.ssid.len() > 32 || wifi.ssid.contains('\0') {
-                return Err(ApiError::invalid("Bitte wähle ein WLAN."));
+                return Err(ApiError::invalid(say!(de: "Bitte wähle ein WLAN.", en: "Please choose a Wi-Fi network.")));
             }
             if !password.is_empty() && !(8..=64).contains(&password.len()) {
-                return Err(ApiError::invalid("Ein WLAN-Passwort hat 8 bis 63 Zeichen."));
+                return Err(ApiError::invalid(say!(de: "Ein WLAN-Passwort hat 8 bis 63 Zeichen.", en: "A Wi-Fi password has 8 to 63 characters.")));
             }
             Target::Home(wifi)
         }
-        (None, None) => return Err(ApiError::invalid("Bitte wähle ein WLAN.")),
+        (None, None) => return Err(ApiError::invalid(say!(de: "Bitte wähle ein WLAN.", en: "Please choose a Wi-Fi network."))),
     };
     let mut prefs = ctx.app.store.prefs();
     if !body.timezone.is_empty() {
@@ -183,15 +187,16 @@ pub async fn setup_finish(
     // Ein vorhandenes Passwort bleibt: Wer nur das WLAN wechselt, ändert es nicht.
     let hash = if ctx.app.store.auth_hash().is_none() {
         let password = body.password.take().filter(|p| !p.is_empty()).ok_or_else(|| {
-            ApiError::invalid("Bitte lege ein Passwort für den Rahmen fest.")
+            ApiError::invalid(say!(de: "Bitte lege ein Passwort für den Rahmen fest.", en: "Please set a password for the frame."))
         })?;
         auth::check_new_password(&password)
-            .map_err(|_| ApiError::invalid("Das Passwort ist zu lang."))?;
+            .map_err(|_| ApiError::invalid(say!(de: "Das Passwort ist zu lang.", en: "The password is too long.")))?;
         Some(ctx.sessions.hash(password, ctx.app.config.bcrypt_cost).await?)
     } else {
         None
     };
     body.password = None;
+    super::adopt_language(&ctx, &body.language).await?;
     ctx.write(move |s| {
         if let Some(hash) = hash {
             s.set_auth_hash(&hash, true)?;
@@ -204,11 +209,11 @@ pub async fn setup_finish(
     match to {
         Target::Home(wifi) => {
             call(&ctx, move |d| d.connect(wifi, body.template)).await?;
-            accepted("Der Rahmen verbindet sich jetzt mit deinem WLAN.")
+            accepted(say!(de: "Der Rahmen verbindet sich jetzt mit deinem WLAN.", en: "The frame is now connecting to your Wi-Fi."))
         }
         Target::Own(own) => {
             call(&ctx, move |d| d.set_hotspot(own)).await?;
-            accepted("Der Rahmen öffnet jetzt seinen eigenen Hotspot.")
+            accepted(say!(de: "Der Rahmen öffnet jetzt seinen eigenen Hotspot.", en: "The frame is now opening its own hotspot."))
         }
     }
 }
@@ -216,7 +221,7 @@ pub async fn setup_finish(
 pub async fn setup_rescan(State(ctx): State<Ctx>, Extension(on): Extension<OnHotspot>) -> ApiResult {
     need_hotspot(on)?;
     call(&ctx, |d| d.rescan()).await?;
-    accepted("Der Rahmen sucht neu. Sein WLAN ist etwa 15 Sekunden weg.")
+    accepted(say!(de: "Der Rahmen sucht neu. Sein WLAN ist etwa 15 Sekunden weg.", en: "The frame is searching again. Its Wi-Fi is gone for about 15 seconds."))
 }
 
 pub(super) fn managed(ctx: &Ctx) -> ApiResult<()> {
@@ -226,7 +231,7 @@ pub(super) fn managed(ctx: &Ctx) -> ApiResult<()> {
         Err(ApiError::new(
             StatusCode::CONFLICT,
             "not_managed",
-            "Diese Funktion gibt es nur auf Rahmen mit dem fertigen Speicherkarten-Abbild.",
+            say!(de: "Diese Funktion gibt es nur auf Rahmen mit dem fertigen Speicherkarten-Abbild.", en: "This feature is only available on frames with the ready-made memory card image."),
         ))
     }
 }
@@ -239,7 +244,7 @@ pub async fn wifi(State(ctx): State<Ctx>) -> ApiResult {
 pub async fn wifi_change(State(ctx): State<Ctx>) -> ApiResult {
     managed(&ctx)?;
     call(&ctx, |d| d.open_hotspot()).await?;
-    accepted("Der Rahmen öffnet jetzt sein eigenes WLAN. Folge der Anleitung auf dem Display.")
+    accepted(say!(de: "Der Rahmen öffnet jetzt sein eigenes WLAN. Folge der Anleitung auf dem Display.", en: "The frame is now opening its own Wi-Fi. Follow the steps on the display."))
 }
 
 /// Updates gehen auch ohne Geräteverwaltung, sobald `eink-launch` startet.
@@ -253,19 +258,19 @@ pub async fn update_check(State(ctx): State<Ctx>) -> ApiResult {
 
 pub async fn update_install(State(ctx): State<Ctx>) -> ApiResult {
     call(&ctx, |d| d.install_update()).await?;
-    accepted("Das Update läuft. Der Rahmen startet danach neu.")
+    accepted(say!(de: "Das Update läuft. Der Rahmen startet danach neu.", en: "The update is running. The frame restarts afterward."))
 }
 
 pub async fn restart(State(ctx): State<Ctx>) -> ApiResult {
     managed(&ctx)?;
     call(&ctx, |d| d.reboot()).await?;
-    accepted("Der Rahmen startet neu.")
+    accepted(say!(de: "Der Rahmen startet neu.", en: "The frame is restarting."))
 }
 
 pub async fn power_off(State(ctx): State<Ctx>) -> ApiResult {
     managed(&ctx)?;
     call(&ctx, |d| d.power_off()).await?;
-    accepted("Der Rahmen schaltet sich aus. Das Bild bleibt stehen.")
+    accepted(say!(de: "Der Rahmen schaltet sich aus. Das Bild bleibt stehen.", en: "The frame is shutting down. The picture stays."))
 }
 
 #[derive(Deserialize)]
@@ -278,13 +283,13 @@ pub struct Reset {
 
 pub async fn reset(State(ctx): State<Ctx>, Json(body): Json<Reset>) -> ApiResult {
     managed(&ctx)?;
-    if body.confirm != "ZURÜCKSETZEN" {
-        return Err(ApiError::invalid("Bitte bestätige mit dem Wort ZURÜCKSETZEN."));
+    if !matches!(body.confirm.as_str(), "ZURÜCKSETZEN" | "RESET") {
+        return Err(ApiError::invalid(say!(de: "Bitte bestätige mit dem Wort ZURÜCKSETZEN.", en: "Please confirm with the word RESET.")));
     }
     let peers = ctx.app.peers.clone();
     crate::http::blocking(move || peers.leave()).await?;
     call(&ctx, move |d| d.factory_reset(body.keep_photos)).await?;
-    accepted("Der Rahmen wird zurückgesetzt.")
+    accepted(say!(de: "Der Rahmen wird zurückgesetzt.", en: "The frame is being reset."))
 }
 
 /// Antwortkörper, den ein blockierender Faden füllt. Geht der Client, endet
@@ -364,7 +369,7 @@ impl Read for Pipe {
 /// Die Sicherung strömt an den Dienst, sie liegt nie ganz im Speicher.
 pub async fn restore(State(ctx): State<Ctx>, request: Request) -> ApiResult {
     let mut form = multipart(request).await?;
-    let missing = || ApiError::invalid("Es kam keine Datei an.");
+    let missing = || ApiError::invalid(say!(de: "Es kam keine Datei an.", en: "No file arrived."));
     let mut field = loop {
         let field = next_field(&mut form).await?.ok_or_else(missing)?;
         if field.name() == Some("file") {

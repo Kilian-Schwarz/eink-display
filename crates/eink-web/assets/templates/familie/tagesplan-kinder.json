@@ -39,5 +39,16 @@
   {"id":"shape-15","type":"shape","x":599,"y":236,"width":2,"height":164,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-16","type":"shape","x":0,"y":414,"width":800,"height":66,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"extra","type":"text","x":24,"y":418,"width":752,"height":58,"properties":{"text":"Freitag kommt Opa zum Spielen!","fontSize":36,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"extra","ask":"Gibt es etwas Besonderes?","askMax":36}}
- ]
+ ],
+ "en": {"name": "Kids’ Daily Plan", "about": "Four pictures from morning to evening", "elements": {
+   "text-4": {"text":"Morning"},
+   "morgens": {"text":"get dressed\nbreakfast\nbrush teeth","ask":"What happens in the morning?"},
+   "text-6": {"text":"Midday"},
+   "mittags": {"text":"preschool\nlunch\nquiet time","ask":"What happens at midday?"},
+   "text-8": {"text":"Afternoon"},
+   "nachmittags": {"text":"playground\nsnack\npainting","ask":"What happens in the afternoon?"},
+   "text-10": {"text":"Evening"},
+   "abends": {"text":"dinner\nbath\nstory time","ask":"What happens in the evening?"},
+   "extra": {"text":"Grandpa is coming to play on Friday!","ask":"Is there anything special?"}
+ }}
 }

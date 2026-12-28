@@ -82,12 +82,13 @@ impl World {
     }
 
     fn key(&mut self) -> String {
-        match self.rng.next(if self.blobs { 9 } else { 6 }) {
+        match self.rng.next(if self.blobs { 10 } else { 7 }) {
             0 => "plan".into(),
             1 => "settings".into(),
             2 => "active".into(),
             3 => format!("album/{}", self.rng.next(2)),
             4 | 5 => format!("design/{}", self.rng.next(3)),
+            6 => format!("template/eigene-{}", self.rng.next(2)),
             _ => format!("photo/{}.jpg", self.rng.next(3)),
         }
     }

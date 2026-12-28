@@ -1,6 +1,6 @@
 //! Nachrichten im Umschlag.
 
-use eink_core::{Amount, BlobRef, Fetched, Item, ItemKey, SourceKey, Stamp};
+use eink_core::{Amount, BlobRef, Fetched, FrameCard, Item, ItemKey, SourceKey, Stamp};
 use serde::{Deserialize, Serialize};
 
 /// So viel Rohdaten je Stück einer Datei.
@@ -16,7 +16,14 @@ pub const MAX_BLOB: u64 = 32 << 20;
 
 #[derive(Serialize, Deserialize)]
 pub struct Envelope {
+    /// In dieser Fassung ist die Nachricht geschrieben, `digest` eingeschlossen.
     pub proto: u32,
+    /// Die höchste Fassung, die der Absender beherrscht. Fehlt bei Fassung 1.
+    #[serde(default)]
+    pub can: u32,
+    /// Name und Display des Absenders, wie sie jetzt sind.
+    #[serde(default)]
+    pub card: Option<FrameCard>,
     pub digest: String,
     #[serde(default)]
     pub showing: Option<String>,
@@ -55,6 +62,10 @@ pub enum PeerMsg {
 #[derive(Serialize, Deserialize)]
 pub struct ReplyEnvelope {
     pub proto: u32,
+    #[serde(default)]
+    pub can: u32,
+    #[serde(default)]
+    pub card: Option<FrameCard>,
     pub digest: String,
     #[serde(default)]
     pub showing: Option<String>,

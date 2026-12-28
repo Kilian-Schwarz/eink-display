@@ -19,7 +19,7 @@ use crate::crypto::{
     base64, hex, open, random, renewed, reply_aad, request_aad, seal, unbase64, unhex, Once, NONCE,
 };
 use crate::model::{Entry, *};
-use crate::pair::{Asking, Guest};
+use crate::pair::{valid_card, Asking, Guest};
 use crate::wire::*;
 
 /// Unter so viel freiem Platz werden keine Dateien mehr geholt.
@@ -45,6 +45,10 @@ pub trait Host: Send + Sync {
     /// Eigene Karte, mit Adresse.
     fn card(&self) -> FrameCard;
     fn showing(&self) -> Option<String>;
+    /// Sprache des Rahmens, für Namen, die als Inhalt gespeichert werden.
+    fn lang(&self) -> eink_core::Lang {
+        eink_core::Lang::De
+    }
     /// Ob gerade Ruhezeit ist: keine Nachricht ohne menschlichen Anlass.
     fn quiet(&self) -> bool;
     /// Takt der Abrufe.
@@ -200,7 +204,7 @@ pub(crate) struct State {
     /// Wann zuletzt Codes gezeigt wurden.
     pub codes: Vec<Duration>,
     pub theirs: Option<Amount>,
-    pub failed: Option<String>,
+    pub failed: Option<eink_core::Say>,
     pub join: (u32, u32),
     pub join_at: Duration,
     pub join_failures: usize,
@@ -457,7 +461,7 @@ impl Node {
 
     fn item(st: &State, key: &str, items: &BTreeMap<ItemKey, Local>) -> Option<Item> {
         let e = st.file.entries.get(key)?;
-        let doc = if e.deleted { None } else { Some(items.get(key)?.doc.clone()) };
+        let doc = if e.deleted { None } else { Some(items.get(key)?.doc.clone()).filter(|d| !d.is_null()).map(Some)? };
         Some(Item { key: key.into(), stamp: e.stamp.clone(), past: e.past.clone(), doc, blob: e.blob.clone() })
     }
 
@@ -614,7 +618,7 @@ impl Node {
         st.file.lost.push(Lost {
             id,
             key: key.into(),
-            label: label(key, doc),
+            label: label(key, doc).de,
             at: self.host.clock().now(),
             won_by: won_by.unwrap_or_else(|| "einem anderen Rahmen".into()),
             doc: Some(doc.clone()),
@@ -773,13 +777,13 @@ impl Node {
             (None, None) => return Err(PeerError::Unknown),
         };
         let nonce = sealed.get(..NONCE).and_then(|n| n.try_into().ok()).ok_or(PeerError::Unknown)?;
-        let (reply, digest) = self.answer(from, &plain, nonce);
+        let (reply, proto) = self.answer(from, &plain, nonce);
         let st = self.lock();
         let blocked = st.links.get(from).is_some_and(|l| l.failures > 0);
-        let digest = digest.unwrap_or_else(|| self::digest(&st.file.entries, crate::PROTO));
+        let digest = digest(&st.file.entries, proto);
         let run = st.run.clone();
         drop(st);
-        let env = ReplyEnvelope { proto: crate::PROTO, digest, showing: self.host.showing(), blocked, run, reply };
+        let env = ReplyEnvelope { proto, can: crate::PROTO, card: Some(self.own_card()), digest, showing: self.host.showing(), blocked, run, reply };
         let bytes = serde_json::to_vec(&env).map_err(|_| PeerError::Io)?;
         Ok(seal(&key, &reply_aad(&self.me, from, sealed), &bytes))
     }
@@ -847,8 +851,32 @@ impl Node {
         self.contact_all(st);
     }
 
-    fn answer(&self, from: &str, plain: &[u8], nonce: [u8; NONCE]) -> (PeerReply, Option<String>) {
-        let no = |code: &str| (PeerReply::Refused { code: code.into() }, None);
+    fn own_card(&self) -> FrameCard {
+        FrameCard { addr: String::new(), ..self.host.card() }
+    }
+
+    /// Was der andere über sich sagt: Name, Display und Protokollfassung. Beides
+    /// ändert sich auch nach dem Koppeln.
+    fn learn(&self, st: &mut State, id: &str, proto: u32, can: u32, card: Option<&FrameCard>) {
+        let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id) else { return };
+        let proto = can.max(proto).clamp(1, crate::PROTO);
+        let mut new = p.proto != proto;
+        p.proto = proto;
+        if let Some(c) = card.filter(|c| c.id == id && valid_card(c) && (p.name != c.name || p.panel != c.panel)) {
+            p.name.clone_from(&c.name);
+            p.panel.clone_from(&c.panel);
+            new = true;
+        }
+        st.dirty |= new;
+    }
+
+    /// Die Antwort und die Fassung, in der sie gilt.
+    fn answer(&self, from: &str, plain: &[u8], nonce: [u8; NONCE]) -> (PeerReply, u32) {
+        let (reply, proto) = self.answer_in(from, plain, nonce);
+        (reply, common_proto(proto).unwrap_or(crate::PROTO))
+    }
+
+    fn answer_in(&self, from: &str, plain: &[u8], nonce: [u8; NONCE]) -> (PeerReply, u32) {
         #[derive(Deserialize)]
         struct Version {
             proto: u32,
@@ -856,6 +884,7 @@ impl Node {
             run: String,
         }
         let (proto, run) = serde_json::from_slice::<Version>(plain).map_or((0, String::new()), |v| (v.proto, v.run));
+        let no = |code: &str| (PeerReply::Refused { code: code.into() }, proto);
         let mono = self.mono();
         let fresh = self.lock().fresh(&run, nonce, mono);
         if common_proto(proto).is_none() {
@@ -877,6 +906,7 @@ impl Node {
             peer.addr.clone_from(&env.addr);
             st.dirty = true;
         }
+        self.learn(&mut st, from, env.proto, env.can, env.card.as_ref());
         let l = st.links.entry(from.into()).or_default();
         l.heard = Some(mono);
         l.last_ok = Some(self.host.clock().now());
@@ -910,31 +940,31 @@ impl Node {
                     self.host.wake();
                 }
                 // Ohne Anlass kein Blick auf die Karte.
-                if items.is_empty() && env.digest == digest(&st.file.entries, crate::PROTO) {
+                if items.is_empty() && env.digest == digest(&st.file.entries, env.proto) {
                     self.save(&mut st);
-                    return (PeerReply::Ok, None);
+                    return (PeerReply::Ok, proto);
                 }
                 let known = env.digest.clone();
                 if let Err(e) = self.take(&mut st, items) {
                     return failed(e);
                 }
-                if known == digest(&st.file.entries, crate::PROTO) {
+                if known == digest(&st.file.entries, env.proto) {
                     self.confirm(&mut st, from);
                 }
                 self.save(&mut st);
-                (PeerReply::Ok, None)
+                (PeerReply::Ok, proto)
             }
             PeerMsg::Index => match self.refresh(&mut st) {
                 Ok((items, _)) => {
-                    let heads = current(&st.file.entries).map(|(k, e)| e.head(k)).collect();
-                    (PeerReply::Index { heads, amount: Self::amount(&items) }, None)
+                    let heads = current(&st.file.entries, env.proto).map(|(k, e)| e.head(k)).collect();
+                    (PeerReply::Index { heads, amount: Self::amount(&items) }, proto)
                 }
                 Err(e) => failed(e),
             },
             PeerMsg::Get { keys } => match self.refresh(&mut st) {
                 Ok((items, _)) => {
                     let found = keys.iter().take(1000).filter_map(|k| Self::item(&st, k, &items));
-                    (PeerReply::Items { items: batch(found) }, None)
+                    (PeerReply::Items { items: batch(found) }, proto)
                 }
                 Err(e) => failed(e),
             },
@@ -951,7 +981,7 @@ impl Node {
                     st.served.insert(sha256);
                 }
                 drop(st);
-                (PeerReply::Blob { data: base64(&data), end }, None)
+                (PeerReply::Blob { data: base64(&data), end }, proto)
             }
             PeerMsg::Push { sha256, size, offset, data } => {
                 drop(st);
@@ -971,7 +1001,7 @@ impl Node {
                     }
                 }
                 match self.blobs.append(&sha256, size, offset, &data) {
-                    Ok(size) => (PeerReply::Have { size }, None),
+                    Ok(size) => (PeerReply::Have { size }, proto),
                     Err(e) => failed(StoreError::Io(e.to_string())),
                 }
             }
@@ -983,7 +1013,7 @@ impl Node {
                     size += serde_json::to_vec(f).map_or(usize::MAX / 4, |b| b.len());
                     size <= BATCH
                 });
-                (PeerReply::Sources { found }, None)
+                (PeerReply::Sources { found }, proto)
             }
             PeerMsg::Adopt => {
                 if ready {
@@ -991,7 +1021,7 @@ impl Node {
                 }
                 if joining {
                     // Der andere hat unser Ja nicht mehr mitbekommen.
-                    return (PeerReply::Ok, None);
+                    return (PeerReply::Ok, proto);
                 }
                 if self.host.free_bytes() < RESERVE + self.host.backup_bytes() {
                     return no("no_space");
@@ -1003,7 +1033,7 @@ impl Node {
                 st.dirty = true;
                 self.save(&mut st);
                 self.host.wake();
-                (PeerReply::Ok, None)
+                (PeerReply::Ok, proto)
             }
             PeerMsg::Rekey { pk } => {
                 let made = Once::new().and_then(|o| {
@@ -1019,11 +1049,11 @@ impl Node {
                 if !self.save(&mut st) {
                     return no("busy");
                 }
-                (PeerReply::Rekeyed { pk: public }, None)
+                (PeerReply::Rekeyed { pk: public }, proto)
             }
             PeerMsg::Bye => {
                 self.drop_peer(&mut st, from);
-                (PeerReply::Ok, None)
+                (PeerReply::Ok, proto)
             }
         }
     }
@@ -1036,6 +1066,11 @@ impl Node {
     fn confirm(&self, st: &mut State, id: &str) {
         for e in st.file.entries.values_mut().filter(|e| e.pending) {
             e.pending = false;
+            st.dirty = true;
+        }
+        let last = st.file.last_ms;
+        if let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id && p.same_ms != Some(last)) {
+            p.same_ms = Some(last);
             st.dirty = true;
         }
         let l = st.links.entry(id.into()).or_default();
@@ -1088,6 +1123,8 @@ impl Node {
         #[derive(Serialize)]
         struct Outgoing<'a> {
             proto: u32,
+            can: u32,
+            card: FrameCard,
             digest: String,
             showing: Option<String>,
             addr: String,
@@ -1100,8 +1137,10 @@ impl Node {
             let st = self.lock();
             let peer = st.file.peers.iter().find(|p| p.id == id).ok_or(Fail::Unknown)?;
             let env = Outgoing {
-                proto: crate::PROTO,
-                digest: digest(&st.file.entries, crate::PROTO),
+                proto: peer.proto,
+                can: crate::PROTO,
+                card: FrameCard { addr: String::new(), ..card.clone() },
+                digest: digest(&st.file.entries, peer.proto),
                 showing: self.host.showing(),
                 addr: card.addr,
                 blocked: st.links.get(id).is_some_and(|l| l.failures > 0),
@@ -1143,6 +1182,7 @@ impl Node {
             return Err(Fail::NeedsUpdate);
         }
         let reply: ReplyEnvelope = serde_json::from_slice(&plain).map_err(|_| Fail::Io)?;
+        self.learn(&mut self.lock(), id, reply.proto, reply.can, reply.card.as_ref());
         let now = self.host.clock().now();
         self.link(id, |l| {
             l.last_ok = Some(now);
@@ -1198,7 +1238,8 @@ impl Node {
         let inline = {
             let mut st = self.lock();
             let (items, _) = self.refresh(&mut st)?;
-            let own = st.file.entries.iter().filter(|(_, e)| e.pending).map(|(k, _)| k.clone());
+            let proto = Self::proto(&st, id);
+            let own = st.file.entries.iter().filter(|(k, e)| e.pending && spoken(k, proto)).map(|(k, _)| k.clone());
             let mut size = 0;
             own.collect::<Vec<_>>()
                 .iter()
@@ -1209,12 +1250,17 @@ impl Node {
                 })
                 .collect()
         };
-        let mut theirs = self.call(id, PeerMsg::Changed { items: inline }, link, CALL)?.digest;
+        let mut reply = self.call(id, PeerMsg::Changed { items: inline }, link, CALL)?;
+        if reply.proto < Self::proto(&self.lock(), id) {
+            // Beide können mehr, als sie voneinander wussten.
+            reply = self.call(id, PeerMsg::Changed { items: Vec::new() }, link, CALL)?;
+        }
+        let (mut theirs, mut proto) = (reply.digest, reply.proto);
         let mut before = None;
         for _ in 0..ROUNDS {
             {
                 let mut st = self.lock();
-                if theirs == digest(&st.file.entries, crate::PROTO) {
+                if theirs == digest(&st.file.entries, proto) {
                     self.confirm(&mut st, id);
                     return Ok(Outcome::Same);
                 }
@@ -1229,9 +1275,9 @@ impl Node {
                 self.refresh(&mut st)?;
             }
             let reply = self.call(id, PeerMsg::Index, link, CALL)?;
-            theirs = reply.digest;
+            (theirs, proto) = (reply.digest, reply.proto);
             let PeerReply::Index { heads, .. } = reply.reply else { return Err(Fail::Io) };
-            let (want, give) = self.compare(&heads);
+            let (want, give) = self.compare(&heads, proto);
             if before.as_ref() == Some(&(want.clone(), give.clone())) {
                 // Was sich nicht übernehmen lässt, stammt von einer neueren Version.
                 let who = if want.is_empty() { id.into() } else { self.me.clone() };
@@ -1245,7 +1291,7 @@ impl Node {
             }
             self.pull(id, &want, link)?;
             if let Some(d) = self.push(id, &give, &heads, link)? {
-                theirs = d;
+                (theirs, proto) = d;
             }
             before = Some((want, give));
         }
@@ -1253,9 +1299,9 @@ impl Node {
     }
 
     /// Schlüssel, bei denen der andere bzw. dieser Rahmen die neuere Fassung hat.
-    fn compare(&self, heads: &[Head]) -> (Vec<Head>, Vec<Head>) {
+    fn compare(&self, heads: &[Head], proto: u32) -> (Vec<Head>, Vec<Head>) {
         let st = self.lock();
-        let mine: BTreeMap<&ItemKey, &Entry> = current(&st.file.entries).collect();
+        let mine: BTreeMap<&ItemKey, &Entry> = current(&st.file.entries, proto).collect();
         let theirs: BTreeMap<&ItemKey, &Head> = heads.iter().map(|h| (&h.key, h)).collect();
         let newer = |h: &&Head| mine.get(&h.key).is_none_or(|e| e.stamp < h.stamp);
         let mut want: Vec<Head> =
@@ -1358,7 +1404,7 @@ impl Node {
         Ok(())
     }
 
-    fn push(&self, id: &str, give: &[Head], heads: &[Head], link: &mut dyn PeerLink) -> Result<Option<String>, Fail> {
+    fn push(&self, id: &str, give: &[Head], heads: &[Head], link: &mut dyn PeerLink) -> Result<Option<(String, u32)>, Fail> {
         let theirs: BTreeSet<&str> = heads.iter().filter_map(|h| Some(h.blob.as_ref()?.sha256.as_str())).collect();
         let lacks = |h: &Head| h.blob.as_ref().is_some_and(|b| !theirs.contains(b.sha256.as_str()));
         if give.iter().any(lacks) {
@@ -1377,7 +1423,8 @@ impl Node {
                     break;
                 }
                 keys.retain(|k| !items.iter().any(|i| &i.key == k));
-                digest = Some(self.call(id, PeerMsg::Changed { items }, link, CALL)?.digest);
+                let r = self.call(id, PeerMsg::Changed { items }, link, CALL)?;
+                digest = Some((r.digest, r.proto));
             }
             Ok(())
         };
@@ -1556,7 +1603,7 @@ impl Node {
             .filter_map(|k| k.strip_prefix("photo/"))
             .collect();
         if !photos.is_empty() {
-            let name = format!("Von {}", self.host.card().name);
+            let name = eink_core::say!(de: "Von {}", en: "From {}"; self.host.card().name).get(self.host.lang()).to_string();
             steps.push(Step {
                 key: format!("album/von-{}", self.me),
                 doc: Some(serde_json::json!({ "name": name, "photos": photos })),
@@ -1630,7 +1677,7 @@ impl Node {
                     Err(e) => log::error!("Gleichlauf: {e}"),
                 }
             }
-            let quiet = self.host.quiet() && !st.file.entries.values().any(|e| e.pending);
+            let quiet = self.host.quiet() && !self.owes(&st);
             let ready: Vec<DeviceId> = st.file.peers.iter().filter(|p| p.ready).map(|p| p.id.clone()).collect();
             let due: Vec<DeviceId> = ready
                 .into_iter()
@@ -1707,7 +1754,7 @@ impl Node {
         if st.file.peers.is_empty() && st.guest.is_none() {
             return None;
         }
-        let quiet = quiet && !st.file.entries.values().any(|e| e.pending);
+        let quiet = quiet && !self.owes(&st);
         let mut at = vec![mono + Duration::from_secs(3600)];
         at.extend(st.change_at);
         at.extend(st.guest.as_ref().map(|g| g.until));
@@ -1749,7 +1796,7 @@ impl Node {
         }
         match self.call(&first, PeerMsg::Sources { keys: keys.clone(), fresh_since }, link, Duration::from_secs(25)) {
             Ok(r) => {
-                let same = r.digest == self.digest();
+                let same = r.digest == digest(&self.lock().file.entries, r.proto);
                 self.link(&first, |l| {
                     l.failures = 0;
                     l.next_at = if same { mono + IDLE } else { Duration::ZERO };
@@ -1764,12 +1811,29 @@ impl Node {
         }
     }
 
+    fn proto(st: &State, id: &str) -> u32 {
+        st.file.peers.iter().find(|p| p.id == id).map_or(1, |p| p.proto)
+    }
+
+    /// Eigene Änderungen, die dieser Partner noch nicht hat.
+    fn waiting(&self, st: &State, p: &Peer) -> u32 {
+        let owed = |e: &Entry| match p.same_ms {
+            Some(ms) => e.stamp.by == self.me && e.stamp.ms > ms,
+            None => e.pending,
+        };
+        st.file.entries.iter().filter(|(k, e)| spoken(k, p.proto) && owed(e)).count() as u32
+    }
+
+    /// Ob irgendein Partner noch auf eine Änderung von hier wartet.
+    fn owes(&self, st: &State) -> bool {
+        st.file.peers.iter().any(|p| p.ready && self.waiting(st, p) > 0)
+    }
+
     // --- Auskunft ---
 
     pub fn frames(&self) -> Frames {
         let me = self.host.card();
         let st = self.lock();
-        let waiting = st.file.entries.values().filter(|e| e.pending).count() as u32;
         let peers = st
             .file
             .peers
@@ -1792,7 +1856,7 @@ impl Node {
                         version: String::new(),
                         paired: true,
                     },
-                    waiting: if state == LinkState::Same { 0 } else { waiting },
+                    waiting: if state == LinkState::Same { 0 } else { self.waiting(&st, p) },
                     state,
                     last_ok: l.and_then(|l| l.last_ok),
                     done: l.map_or(0, |l| l.done),
@@ -1801,7 +1865,15 @@ impl Node {
                 }
             })
             .collect();
-        let lost = st.file.lost.iter().rev().cloned().collect();
+        // Gespeichert ist der deutsche Satz; hier entsteht er neu in der Sprache der Anfrage.
+        let spoken = eink_core::text::spoken();
+        let lost = st.file.lost.iter().rev().cloned().map(|mut l| {
+            if let Some(doc) = &l.doc {
+                l.label = label(&l.key, doc).get(spoken).to_string();
+            }
+            l
+        });
+        let lost = lost.collect();
         let pairing = self.pairing(&st);
         Frames { allowed_s: self.allowed_s(&st), me, peers, lost, pairing }
     }
@@ -1845,20 +1917,21 @@ fn batch(items: impl Iterator<Item = Item>) -> Vec<Item> {
 }
 
 /// Für Menschen, passt vor „wurde auch an ‚Küche‘ geändert“.
-fn label(key: &str, doc: &Doc) -> String {
-    let named = |what: &str, name: &Doc| match name.as_str().filter(|n| !n.is_empty()) {
-        Some(n) => format!("{what} „{n}“"),
-        None => what.to_string(),
+fn label(key: &str, doc: &Doc) -> Say {
+    let named = |what: Say, name: &Doc| match name.as_str().filter(|n| !n.is_empty()) {
+        Some(n) => Say { de: format!("{} „{n}“", what.de), en: format!("{} “{n}”", what.en) },
+        None => what,
     };
     match key.split_once('/').map_or(key, |(k, _)| k) {
-        "design" => named("Die Seite", &doc["name"]),
-        "photo" => named("Das Foto", &doc["meta"]["original_name"]),
-        "album" => named("Das Album", &doc["name"]),
-        "font" => named("Die Schrift", &doc["original_name"]),
-        "active" => "Die Standardseite".into(),
-        "plan" => "Der Plan".into(),
-        "pages" => "Die Ordner der Seiten".into(),
-        "hass" => "Der Zugang zu Home Assistant".into(),
-        _ => "Die Einstellungen".into(),
+        "design" => named(say!(de: "Die Seite", en: "The page"), &doc["name"]),
+        "photo" => named(say!(de: "Das Foto", en: "The photo"), &doc["meta"]["original_name"]),
+        "album" => named(say!(de: "Das Album", en: "The album"), &doc["name"]),
+        "template" => named(say!(de: "Die Vorlage", en: "The template"), &doc["name"]),
+        "font" => named(say!(de: "Die Schrift", en: "The font"), &doc["original_name"]),
+        "active" => say!(de: "Die Standardseite", en: "The default page"),
+        "plan" => say!(de: "Der Plan", en: "The schedule"),
+        "pages" => say!(de: "Die Ordner der Seiten", en: "The page folders"),
+        "hass" => say!(de: "Der Zugang zu Home Assistant", en: "The Home Assistant access"),
+        _ => say!(de: "Die Einstellungen", en: "The settings"),
     }
 }

@@ -1,6 +1,7 @@
 // Bereich "Gerät": #geraet ist die Übersicht, #geraet/<abschnitt> zeigt einen Abschnitt (Schlüssel in NAMES).
 // Alles wird einmal gebaut und nur umgeschaltet: Der Entwurf gilt für alle Abschnitte, ein Wechsel fragt nicht nach.
 // Kommt die Seite über die Zentrale, fehlen die Abschnitte in HOME_ONLY; ihre Links führen zum Satz in der Übersicht.
+import { t } from '../core/sprache.js';
 import { can, remote } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { api, ApiError, isAway } from '../core/api.js';
@@ -10,7 +11,7 @@ import { clockHint } from '../core/seconds.js';
 import { onStatus, setStatus } from '../core/status.js';
 import { problems, statusBlock } from './status.js';
 import { GROUPS, states } from './uebersicht.js';
-import { draftValue, saveDraft, sleepSection, peopleSection, placeSection, wifiSection } from './general.js';
+import { draftValue, saveDraft, languageSection, sleepSection, peopleSection, placeSection, wifiSection } from './general.js';
 import { displaySection } from './display.js';
 import { passwordSection, hassForm } from './access.js';
 import { fontsBody } from '../fonts/fonts.js';
@@ -33,14 +34,14 @@ const optional = (path, signal) => api.get(path, { signal }).catch((error) => {
 
 /** Name und Zeichen je Abschnitt, in der Übersicht und als Seitentitel. */
 const NAMES = {
-  ruhezeit: ['Ruhezeit und Aktualisieren', 'moon'], display: ['Display', 'monitor'], name: ['Name und Ort', 'map-pin'],
-  wlan: ['WLAN', 'wifi'], zentrale: ['Von unterwegs nutzen', 'lock-open'], passwort: ['Passwort', 'key-round'], rahmen: ['Zweiter Rahmen', 'frame'], unterwegs: ['Über ein VPN verbinden', 'lock'],
-  geburtstage: ['Geburtstage und Jahrestage', 'gift'], kalender: ['Kalender verbinden', 'calendar-days'], muell: ['Müllabfuhr verbinden', 'trash-2'], homeassistant: ['Home Assistant', 'house'], schriften: ['Eigene Schriften', 'type'],
-  update: ['Updates', 'refresh-cw'], sicherung: ['Sicherung', 'save'], speicher: ['Speicher', 'folder'], energie: ['Energie', 'battery'], zustand: ['Zustand', 'info'], neustart: ['Neustart und Ausschalten', 'power'], zuruecksetzen: ['Zurücksetzen', 'undo-2'], lizenzen: ['Lizenzen', 'newspaper'],
+  ruhezeit: [t('Quiet hours and refresh'), 'moon'], display: [t('Display|panel'), 'monitor'], name: [t('Name and place'), 'map-pin'], sprache: [t('Language'), 'pencil'],
+  wlan: [t('Wi-Fi'), 'wifi'], zentrale: [t('Use away from home'), 'lock-open'], passwort: [t('Password'), 'key-round'], rahmen: [t('Second frame'), 'frame'], unterwegs: [t('Connect through a VPN'), 'lock'],
+  geburtstage: [t('Birthdays and anniversaries'), 'gift'], kalender: [t('Connect calendar'), 'calendar-days'], muell: [t('Connect trash collection'), 'trash-2'], homeassistant: [t('Home Assistant'), 'house'], schriften: [t('Your own fonts'), 'type'],
+  update: [t('Updates'), 'refresh-cw'], sicherung: [t('Backup'), 'save'], speicher: [t('Storage'), 'folder'], energie: [t('Energy'), 'battery'], zustand: [t('Status'), 'info'], neustart: [t('Restart and turn off'), 'power'], zuruecksetzen: [t('Reset'), 'undo-2'], lizenzen: [t('Licenses'), 'newspaper'],
 };
 
 export async function mount(root, ctx) {
-  ctx.setHeader({ title: 'Gerät' });
+  ctx.setHeader({ title: t('Settings') });
   await ctx.loadCss(import.meta.url, './device.css');
   let wanted = ctx.route.path[0] || '';
   let timer;
@@ -82,8 +83,14 @@ export async function mount(root, ctx) {
       const managed = outside ? update !== null : wifi !== false;
       let before = draftValue(prefs, settings);
       const draft = ctx.draft({
-        key: 'geraet', scope: 'geraet', label: 'Einstellungen des Rahmens', value: before,
-        save: async (value) => { before = await saveDraft(value, draft.saved); return before; },
+        key: 'geraet', scope: 'geraet', label: t('Frame settings'), value: before,
+        save: async (value) => {
+          const spoke = draft.saved.language;
+          before = await saveDraft(value, draft.saved);
+          // New texts on pages follow the display: every module has to learn the new language.
+          if (before.language !== spoke) setTimeout(() => location.reload(), 600);
+          return before;
+        },
       });
       setStatus(status);
       const state = statusBlock(panel);
@@ -100,9 +107,9 @@ export async function mount(root, ctx) {
       const say = (id, text) => { texts[id] = text; if (small[id]) small[id].textContent = text; };
       const paint = () => {
         for (const [id, text] of Object.entries(states({ ...facts, status, panel, saved: draft.saved }))) say(id, text);
-        say('speicher', `${bytes(status.storage.free_mb * 1024 ** 2)} frei`);
+        say('speicher', t('{size} free', { size: bytes(status.storage.free_mb * 1024 ** 2) }));
         const list = problems(status, panel);
-        fill(alerts, list.length ? list : notice({ kind: 'success', text: 'Der Rahmen läuft, alles in Ordnung.' }));
+        fill(alerts, list.length ? list : notice({ kind: 'success', text: t('The frame is running and all is well.') }));
       };
       const part = (id, el, text) => {
         if (!el) return;
@@ -115,7 +122,7 @@ export async function mount(root, ctx) {
       /** Abschnitt, dessen Inhalt erst beim Öffnen fragt: Ein <details> meldet dem Inhalt, ob er zu sehen ist. */
       const fold = (id, text, children) => part(id, h('details', null, h('summary', { hidden: true }, NAMES[id][0]), h('div', { class: 'karte' }, h('h2', { class: 'nur-vorlesen' }, NAMES[id][0]), children)), text);
       const lazy = (id, text, body) => {
-        const inner = body({ signal: ctx.signal, summary: (t) => say(id, t) });
+        const inner = body({ signal: ctx.signal, summary: (text) => say(id, text) });
         fold(id, text, inner);
         parts.get(id).addEventListener('toggle', (e) => { if (e.target === parts.get(id) && e.target.open) inner.start(); });
       };
@@ -136,7 +143,7 @@ export async function mount(root, ctx) {
       const sleep = sleepSection(draft);
       const place = placeSection(draft, ctx.signal);
       const people = peopleSection(ctx.signal, facts.people, (list) => { facts.people = list; paint(); });
-      const notes = [shared(people, (all) => `Die Liste gilt für ${all}.`), shared(sleep, (all) => `Gilt für ${all}.`), shared(place, (all) => `Ort, Bundesland und Zeitzone gelten für ${all}, der Name nur für diesen.`)];
+      const notes = [shared(people, (all) => t('This list applies to {all}.', { all })), shared(sleep, (all) => t('Applies to {all}.', { all })), shared(place, (all) => t('Place, state and time zone apply to {all}, the name only to this one.', { all }))];
       const others = frames && !offline && framesSection({
         first: frames, signal: ctx.signal,
         onPeers: (all, now) => { for (const note of notes) note(all); facts.frames = now; paint(); },
@@ -147,40 +154,41 @@ export async function mount(root, ctx) {
         },
       });
 
-      part('zustand', section({ title: 'Zustand', children: state }), 'Adresse, Version und Laufzeit');
+      part('zustand', section({ title: t('Status'), children: state }), t('Address, version and running time'));
       part('ruhezeit', sleep);
       part('name', place);
+      part('sprache', languageSection(draft));
       part('geburtstage', people);
       if (display) part('display', display);
       part('rahmen', others);
-      if (can('POST /api/media/fonts/upload')) fold('schriften', 'Schriftdateien hochladen, ansehen und löschen', fontsBody(ctx.signal));
+      if (can('POST /api/media/fonts/upload')) fold('schriften', t('Upload, view and delete font files'), fontsBody(ctx.signal));
       fold('speicher', '', storageBody({ signal: ctx.signal }));
-      fold('energie', 'Stromverbrauch, Verlauf und Kosten, geschätzt', energyBody({ signal: ctx.signal, hass: !!hass?.configured }));
-      if (update) fold('update', '', offline ? offlineNote('Neue Versionen kann der Rahmen gerade nicht laden.') : updateBody(update, draft, ctx.signal, (now) => { facts.update = now; paint(); api.get('/api/status').then(setStatus, () => {}); }));
-      if (managed && can('POST /api/device/restart')) fold('neustart', 'Wenn etwas hängt oder der Rahmen umzieht', powerBody({ away, signal: ctx.signal }));
-      fold('lizenzen', 'Fremde Programmteile, Schriften und Symbole', [
-        h('p', null, 'Der Quelltext ist einsehbar. Privat darfst du das Programm nutzen und anpassen, geschäftlich nur nach Absprache (PolyForm Noncommercial 1.0.0). Copyright 2026 Kilian Schwarz.'),
-        h('p', null, 'Die 16 mitgelieferten Landschaftsbilder wurden eigens für diesen Rahmen gezeichnet.'),
-        h('p', null, h('a', { href: remote ? '/static/portal/lizenzen.txt' : '/static/lizenzen.txt', target: '_blank', rel: 'noopener' }, 'Alle Lizenztexte ansehen'))]);
+      fold('energie', t('Power use, history and cost, estimated'), energyBody({ signal: ctx.signal, hass: !!hass?.configured }));
+      if (update) fold('update', '', offline ? offlineNote(t('The frame cannot download new versions right now.')) : updateBody(update, draft, ctx.signal, (now) => { facts.update = now; paint(); api.get('/api/status').then(setStatus, () => {}); }));
+      if (managed && can('POST /api/device/restart')) fold('neustart', t('If something is stuck or the frame is moving'), powerBody({ away, signal: ctx.signal }));
+      fold('lizenzen', t('Third-party software, fonts and icons'), [
+        h('p', null, t('The source code is open to view. You may use and adapt the software privately, for business only by agreement (PolyForm Noncommercial 1.0.0). Copyright 2026 Kilian Schwarz.')),
+        h('p', null, t('The 16 included landscape pictures were drawn specially for this frame.')),
+        h('p', null, h('a', { href: remote ? '/static/portal/lizenzen.txt' : '/static/lizenzen.txt', target: '_blank', rel: 'noopener' }, t('View all license texts')))]);
       if (!outside) {
         part('wlan', hotspot?.own ? hotspotSection({ state: hotspot, away, signal: ctx.signal })
           : h('div', { class: 'stapel' }, wifiSection(draft, { wifi: wifi || null, managed, away }), hotspot && hotspotSection({ state: hotspot, away, signal: ctx.signal })));
         part('passwort', passwordSection(!passwordSet && (() => { facts.passwordSet = true; paint(); })));
-        if (offline) fold('unterwegs', 'Braucht Internet', offlineNote('Von unterwegs kommst du gerade nicht an den Rahmen.'));
+        if (offline) fold('unterwegs', t('Needs internet'), offlineNote(t('You cannot reach the frame away from home right now.')));
         else {
-          lazy('zentrale', 'Den Rahmen auch außer Haus ansehen und ändern', zentraleBody);
+          lazy('zentrale', t('View and change the frame when you are out'), zentraleBody);
           // Wie es steht, sieht man schon in der Übersicht.
           api.get('/api/zentrale', { signal: ctx.signal }).then((s) => { if (!parts.get('zentrale').open) say('zentrale', summaryOf(s)); }, () => {});
-          lazy('unterwegs', 'Für Fortgeschrittene, mit eigener App', remoteBody);
+          lazy('unterwegs', t('For advanced users, with a separate app'), remoteBody);
         }
-        if (hass) fold('homeassistant', offline ? 'Braucht dein WLAN' : hass.configured ? 'Verbunden' : 'Werte aus deinem Smart Home zeigen', offline ? offlineNote('Home Assistant ist über den Hotspot nicht erreichbar.') : hassForm(hass, status.sources));
-        fold('sicherung', 'Alles herunterladen oder wiederherstellen', backupBody({ managed, reload: () => api.get('/api/status').then(setStatus, () => {}) }));
-        if (managed) fold('zuruecksetzen', 'Alles auf Anfang', resetBody({ away }));
+        if (hass) fold('homeassistant', offline ? t('Needs your Wi-Fi') : hass.configured ? t('Connected') : t('Show values from your smart home'), offline ? offlineNote(t('Home Assistant cannot be reached through the hotspot.')) : hassForm(hass, status.sources));
+        fold('sicherung', t('Download or restore everything'), backupBody({ managed, reload: () => api.get('/api/status').then(setStatus, () => {}) }));
+        if (managed) fold('zuruecksetzen', t('Start over from scratch'), resetBody({ away }));
       }
       paint();
 
       const connect = (kind) => async () => { const { connectDialog } = await import('../pages/verbinden.js'); connectDialog(kind); };
-      const actions = { kalender: ['Termine aus Google, Apple oder Outlook', connect('kalender')], muell: ['Zeigt, welche Tonne morgen raus muss', connect('muell')] };
+      const actions = { kalender: [t('Events from Google, Apple or Outlook'), connect('kalender')], muell: [t('Shows which bin goes out tomorrow'), connect('muell')] };
       const rows = {};
       const line = (id) => {
         const [title, icon] = NAMES[id];
@@ -189,7 +197,7 @@ export async function mount(root, ctx) {
         small[id] = rows[id].querySelector('small');
         return rows[id];
       };
-      const atHome = outside && notice({ kind: 'info', title: 'Nur zu Hause', text: 'WLAN, Passwort, Display, eigene Schriften, zweiter Rahmen, Home Assistant, Sicherung, Ausschalten und Zurücksetzen änderst du in deinem WLAN. So sperrst du dich von hier nicht aus.' });
+      const atHome = outside && notice({ kind: 'info', title: t('Only at home'), text: t('You change Wi-Fi, password, display, your own fonts, second frame, Home Assistant, backup, turning off and resetting in your own Wi-Fi. That way you cannot lock yourself out from here.') });
       if (atHome) atHome.tabIndex = -1;
       const all = h('div', { class: 'device-uebersicht' },
         h('div', { class: 'stapel device-oben' }, ticking, alerts, atHome),
@@ -206,7 +214,7 @@ export async function mount(root, ctx) {
         all.hidden = !!el;
         box.classList.toggle('device--alle', !el);
         for (const p of parts.values()) { p.hidden = p !== el; if (p.matches('details')) p.open = p === el; }
-        ctx.setHeader(el ? { title: NAMES[id][0], back: { label: 'Gerät', href: '#geraet' } } : { title: 'Gerät' });
+        ctx.setHeader(el ? { title: NAMES[id][0], back: { label: t('Settings'), href: '#geraet' } } : { title: t('Settings') });
         const blocked = !el && outside && HOME_ONLY.includes(id) && atHome;
         if (blocked) { atHome.classList.remove('device-teil--ziel'); void atHome.offsetWidth; atHome.classList.add('device-teil--ziel'); }
         if (from === null) return;

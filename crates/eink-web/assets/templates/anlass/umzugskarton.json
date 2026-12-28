@@ -28,5 +28,13 @@
   {"id":"foto","type":"image","x":485.8,"y":110.9,"width":270,"height":260,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"},"rotation":4},
   {"id":"bildtext","type":"text","x":467.4,"y":374.3,"width":270,"height":44,"properties":{"text":"Probesitzen am Fenster","fontSize":30,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","slot":"bildtext","ask":"Was steht unter dem Foto?","askMax":20},"rotation":4},
   {"id":"shape-9","type":"shape","x":554.3,"y":85.9,"width":110,"height":30,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000"}},"rotation":357}
- ]
+ ],
+ "en": {"name": "Finally Moved In", "about": "A moving box that made it home, with a photo", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "bildtext": {"ask":"What goes below the photo?","text":"Testing the window seat"},
+   "text": {"text":"Kitchen"},
+   "text-2": {"text":"Attic"},
+   "wort": {"text":"Home!","ask":"What does the box say?"},
+   "satz": {"text":"Lena and Tom, third floor, the doorbell still sticks","ask":"Who lives where now?"}
+ }}
 }

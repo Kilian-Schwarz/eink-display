@@ -22,5 +22,12 @@
   {"id":"hilfe","type":"text","x":560,"y":286,"width":226,"height":178,"properties":{"text":"Etwas fehlt? 0151 0000000","fontSize":34,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":24,"fit":"shrink","slot":"hilfe","ask":"Wen ruft man an?","askRows":3,"askMax":45}},
   {"id":"shape-5","type":"shape","x":230,"y":206,"width":340,"height":68,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":5,"rx":34,"ry":34,"onColor":{"fill":"#FF0000","stroke":"#FFFFFF"}}},
   {"id":"text-5","type":"text","x":246,"y":208,"width":308,"height":64,"properties":{"text":"Gut zu wissen","fontSize":40,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":24,"fit":"shrink","onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Good to Know", "about": "Four tips for guests at your vacation rental", "elements": {
+   "abreise": {"text":"Check out by 10:00, key goes in the box","ask":"How does checkout work?"},
+   "essen": {"text":"Fresh bagels next door from 7:00","ask":"Where can they get breakfast?"},
+   "muell": {"text":"Please sort your trash, bins are out back","ask":"Where does the trash go?"},
+   "hilfe": {"text":"Missing something? 555-0100","ask":"Who can they call?"},
+   "text-5": {"text":"Good to know"}
+ }}
 }

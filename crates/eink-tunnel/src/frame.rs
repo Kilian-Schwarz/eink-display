@@ -3,6 +3,7 @@
 //! Fassung 1: [`Target`], [`run`]. Fassung 2, mit Ausweis des Servers und
 //! Vorraum: [`Ziel`], [`laufen`].
 
+use eink_text::{say, Say};
 use std::future::Future;
 use std::io;
 use std::net::IpAddr;
@@ -91,7 +92,7 @@ pub enum State {
     Connecting,
     Connected { address: String },
     /// Getrennt, der nächste Versuch kommt von selbst.
-    Waiting { why: &'static str },
+    Waiting { why: Say },
     Refused(Refusal),
 }
 
@@ -164,12 +165,12 @@ pub async fn run<F, R, B>(
                     log::info!("Zentrale nicht erreicht: {e}");
                     return State::Waiting { why: reason(&e) };
                 }
-                Err(_) => return State::Waiting { why: "Die Zentrale antwortet nicht." },
+                Err(_) => return State::Waiting { why: say!(de: "Die Zentrale antwortet nicht.", en: "The control server is not responding.") },
             };
             let (io, address) = io;
             let r = attend(io, move |q| accept(q, &address), serve.clone()).await;
             log::info!("Zentrale: getrennt{}", r.err().map(|e| format!(", {e}")).unwrap_or_default());
-            State::Waiting { why: "Die Verbindung zur Zentrale ist abgerissen." }
+            State::Waiting { why: say!(de: "Die Verbindung zur Zentrale ist abgerissen.", en: "The connection to the control server was lost.") }
         };
         let ended = tokio::select! {
             s = session => s,
@@ -210,14 +211,14 @@ fn pause(tries: u32, refused: bool) -> Duration {
     Duration::from_millis(base * 1000 + base * 1000 * r / 65535)
 }
 
-fn reason(e: &io::Error) -> &'static str {
+fn reason(e: &io::Error) -> Say {
     let tls = e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>());
     match tls {
         Some(rustls::Error::InvalidCertificate(_)) => {
-            "Das Zertifikat der Zentrale ist ungültig. Prüfe die Adresse, und ob die Uhr des Rahmens stimmt."
+            say!(de: "Das Zertifikat der Zentrale ist ungültig. Prüfe die Adresse, und ob die Uhr des Rahmens stimmt.", en: "The control server’s certificate is not valid. Check the address and whether the frame’s clock is right.")
         }
-        _ if e.kind() == io::ErrorKind::AddrNotAvailable => "Diese Adresse gibt es nicht, oder der Rahmen hat kein Internet.",
-        _ => "Die Zentrale antwortet nicht.",
+        _ if e.kind() == io::ErrorKind::AddrNotAvailable => say!(de: "Diese Adresse gibt es nicht, oder der Rahmen hat kein Internet.", en: "This address doesn’t exist, or the frame has no internet."),
+        _ => say!(de: "Die Zentrale antwortet nicht.", en: "The control server is not responding."),
     }
 }
 
@@ -342,7 +343,7 @@ pub enum Lage {
     Vorraum,
     Verbunden { kennung: String },
     /// Getrennt, der nächste Versuch kommt von selbst.
-    Wartet { warum: &'static str },
+    Wartet { warum: Say },
     Abgelehnt(Nein),
     /// Der Server hat sich nicht ausgewiesen, es ging nichts an ihn.
     Falsch(AusweisFehler),
@@ -407,10 +408,10 @@ pub async fn laufen<F, R, B>(
                     log::info!("Server nicht erreicht: {e}");
                     return Lage::Wartet { warum: grund(&e) };
                 }
-                Ok(Err(Fehler::Protokoll)) => return Lage::Wartet { warum: "Rahmen und Server verstehen sich nicht. Einer von beiden braucht ein Update." },
+                Ok(Err(Fehler::Protokoll)) => return Lage::Wartet { warum: say!(de: "Rahmen und Server verstehen sich nicht. Einer von beiden braucht ein Update.", en: "The frame and the server don’t understand each other. One of them needs an update.") },
                 Ok(Err(Fehler::Ausweis(f))) => return Lage::Falsch(f),
                 Ok(Err(Fehler::Unterschrift)) => return Lage::Falsch(AusweisFehler::Fremd),
-                Err(_) => return Lage::Wartet { warum: "Der Server antwortet nicht." },
+                Err(_) => return Lage::Wartet { warum: say!(de: "Der Server antwortet nicht.", en: "The server is not responding.") },
             };
             let vorraum = match antwort {
                 Antwort::Nein(n) => return Lage::Abgelehnt(n),
@@ -442,7 +443,7 @@ pub async fn laufen<F, R, B>(
             if vorraum && kopf.einrichten_bis().is_none() {
                 return Lage::Unbekannt;
             }
-            Lage::Wartet { warum: if vorraum { "" } else { "Die Verbindung zum Server ist abgerissen." } }
+            Lage::Wartet { warum: if vorraum { Say::default() } else { say!(de: "Die Verbindung zum Server ist abgerissen.", en: "The connection to the server was lost.") } }
         };
         let ende = tokio::select! {
             l = sitzung => l,
@@ -501,12 +502,12 @@ async fn waehlen(z: &Ziel, host: &str, ich: &Identity, fassung: &str, tls: &impl
     Ok((Pipe::asking(ws, z.beat, PATIENCE), antwort))
 }
 
-fn grund(e: &io::Error) -> &'static str {
+fn grund(e: &io::Error) -> Say {
     let tls = e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>());
     match tls {
-        Some(rustls::Error::InvalidCertificate(_)) => "Die sichere Verbindung klappt nicht. Prüfe, ob die Uhr des Rahmens stimmt.",
-        _ if e.kind() == io::ErrorKind::AddrNotAvailable => "Der Server ist nicht zu finden. Vielleicht hat der Rahmen gerade kein Internet.",
-        _ => "Der Server antwortet nicht.",
+        Some(rustls::Error::InvalidCertificate(_)) => say!(de: "Die sichere Verbindung klappt nicht. Prüfe, ob die Uhr des Rahmens stimmt.", en: "The secure connection doesn’t work. Check whether the frame’s clock is right."),
+        _ if e.kind() == io::ErrorKind::AddrNotAvailable => say!(de: "Der Server ist nicht zu finden. Vielleicht hat der Rahmen gerade kein Internet.", en: "Can’t find the server. The frame may have no internet right now."),
+        _ => say!(de: "Der Server antwortet nicht.", en: "The server is not responding."),
     }
 }
 

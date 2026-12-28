@@ -16,4 +16,5 @@ pub use node::{Finder, Host, LinkError, Node, Outcome, PeerLink};
 pub use wire::{Envelope, Head, PeerMsg, PeerReply, ReplyEnvelope};
 
 /// Protokollversion. Jeder Rahmen spricht die eigene und die vorige.
-pub const PROTO: u32 = 1;
+/// 2: eigene Vorlagen (`template/<id>`).
+pub const PROTO: u32 = 2;

@@ -16,5 +16,8 @@
   {"id":"land","type":"widget_holidays","x":478,"y":190,"width":306,"height":130,"properties":{"layout":"next_countdown","state":"DE","slot":"land","fontSize":30,"minFontSize":22,"fit":"shrink"}},
   {"id":"text","type":"text","x":486,"y":354,"width":290,"height":40,"properties":{"text":"So weit ist das Jahr","fontSize":26,"verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
   {"id":"progress","type":"widget_progress","x":478,"y":396,"width":306,"height":50,"properties":{"period":"year","layout":"bar_percent","fontSize":30,"minFontSize":20,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Calendar Page", "about": "A huge day number and the next holiday", "elements": {
+   "text": {"text":"The year so far"}
+ }}
 }

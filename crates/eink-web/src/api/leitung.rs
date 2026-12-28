@@ -1,6 +1,7 @@
 //! Fragen des Servers an den Rahmen selbst. Der Wächter in `away` lässt sie nur
 //! durch die eigene Verbindung herein.
 
+use eink_core::say;
 use std::time::Duration;
 
 use axum::extract::{Extension, Path, Query, State};
@@ -72,7 +73,7 @@ pub async fn stand(State(ctx): State<Ctx>, Extension(via): Extension<Via>, Query
 
 pub async fn vorstellen(State(ctx): State<Ctx>, Extension(via): Extension<Via>, Json(v): Json<Vorstellen>) -> ApiResult {
     use crate::tuer::Antwort::{Sofort, Warten};
-    let schluessel = ctx.app.zentrale.schluessel().ok_or_else(|| ApiError::missing("Hier richtet niemand etwas ein."))?;
+    let schluessel = ctx.app.zentrale.schluessel().ok_or_else(|| ApiError::missing(say!(de: "Hier richtet niemand etwas ein.", en: "Nobody is setting anything up here.")))?;
     let server = ctx.app.zentrale.status()?.server;
     let mut neu = ctx.tuer.neu.subscribe();
     let vorraum = via.vorraum;
@@ -144,7 +145,7 @@ pub async fn diagnose(State(ctx): State<Ctx>) -> ApiResult {
     blocking(move || {
         let clock = &ctx.app.clock;
         if !ctx.gaeste.diagnose_geholt(clock.now(), clock.synced()).map_err(ApiError::internal)? {
-            return Err(ApiError::new(StatusCode::FORBIDDEN, "nicht_erlaubt", "Die Diagnose ist am Rahmen ausgeschaltet."));
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "nicht_erlaubt", say!(de: "Die Diagnose ist am Rahmen ausgeschaltet.", en: "Diagnostics are switched off on the frame.")));
         }
         ok(&crate::diagnose::liste(&ctx))
     })
@@ -174,7 +175,7 @@ pub async fn abschied(State(ctx): State<Ctx>) -> ApiResult {
         sleep(Duration::from_secs(1)).await;
         let zentrale = ctx.app.zentrale.clone();
         if let Ok(Err(e)) = blocking(move || zentrale.set(Some(false), None)).await {
-            log::error!("Verbindung zum Server nicht ausgeschaltet: {}", e.message);
+            log::error!("Verbindung zum Server nicht ausgeschaltet: {}", e);
         }
     });
     ok(&json!({ "ok": true }))

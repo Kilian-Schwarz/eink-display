@@ -7,7 +7,7 @@
 use std::net::IpAddr;
 
 use eink_core::ports::PortError;
-use eink_core::{RemoteProvider, RemoteRequest, RemoteState, RemoteStatus};
+use eink_core::{say, RemoteProvider, RemoteRequest, RemoteState, RemoteStatus};
 
 use super::{invalid, net::overlap, Fields, Helper, Interface, Provider};
 use crate::HOTSPOT_IP;
@@ -65,7 +65,7 @@ fn list(nets: &[(IpAddr, u8)]) -> String {
 
 /// Bereinigte Datei, oder was daran nicht geht.
 fn sanitize(text: &str, lan: &[Interface]) -> Result<String, PortError> {
-    let broken = || invalid("Das ist keine vollständige WireGuard-Datei. Sie enthält die Abschnitte [Interface] und [Peer] und endet meist auf .conf.");
+    let broken = || invalid(say!(de: "Das ist keine vollständige WireGuard-Datei. Sie enthält die Abschnitte [Interface] und [Peer] und endet meist auf .conf.", en: "That isn’t a complete WireGuard file. It contains the sections [Interface] and [Peer] and usually ends in .conf."));
     if text.len() > 8192 {
         return Err(broken());
     }
@@ -120,7 +120,7 @@ fn sanitize(text: &str, lan: &[Interface]) -> Result<String, PortError> {
         return Err(broken());
     }
     if peers.iter().all(|p| p.endpoint.is_empty()) {
-        return Err(invalid("In der Datei fehlt die Adresse der Gegenstelle (Endpoint). Ohne sie kann der Rahmen sich nicht verbinden."));
+        return Err(invalid(say!(de: "In der Datei fehlt die Adresse der Gegenstelle (Endpoint). Ohne sie kann der Rahmen sich nicht verbinden.", en: "The file is missing the other side’s address (Endpoint). Without it the frame can’t connect.")));
     }
     for p in &mut peers {
         if p.allowed.is_empty() && p.everything {
@@ -128,7 +128,7 @@ fn sanitize(text: &str, lan: &[Interface]) -> Result<String, PortError> {
             p.allowed = address.iter().copied().filter(|(ip, len)| ip.is_ipv4() && *len < 32).collect();
         }
         if p.allowed.is_empty() {
-            return Err(invalid("Die Datei leitet den ganzen Internetverkehr um. Trage beim Erstellen unter „AllowedIPs“ nur das Netz ein, aus dem du den Rahmen erreichen willst."));
+            return Err(invalid(say!(de: "Die Datei leitet den ganzen Internetverkehr um. Trage beim Erstellen unter „AllowedIPs“ nur das Netz ein, aus dem du den Rahmen erreichen willst.", en: "The file redirects all internet traffic. When you create it, enter under “AllowedIPs” only the network you want to reach the frame from.")));
         }
     }
     let hotspot = (IpAddr::V4(HOTSPOT_IP), 24);
@@ -136,7 +136,7 @@ fn sanitize(text: &str, lan: &[Interface]) -> Result<String, PortError> {
     let used: Vec<_> = address.iter().chain(peers.iter().flat_map(|p| &p.allowed)).copied().collect();
     for (ip, len) in home {
         if used.iter().any(|(a, l)| overlap(*a, *l, ip, len)) {
-            return Err(PortError::new(409, "clash", "Das Netz in der Datei hat dieselben Adressen wie das WLAN des Rahmens (oft 192.168.178.x bei zwei FRITZ!Boxen). Damit wäre er zu Hause nicht mehr erreichbar. Ändere in einem der beiden Router den Adressbereich oder nimm NetBird."));
+            return Err(PortError::new(409, "clash", say!(de: "Das Netz in der Datei hat dieselben Adressen wie das WLAN des Rahmens (oft 192.168.178.x bei zwei FRITZ!Boxen). Damit wäre er zu Hause nicht mehr erreichbar. Ändere in einem der beiden Router den Adressbereich oder nimm NetBird.", en: "The network in the file uses the same addresses as the frame’s Wi-Fi (often 192.168.178.x with two FRITZ!Box routers). You could no longer reach the frame at home. Change the address range on one of the two routers, or use NetBird.")));
         }
     }
     let mut out = format!("[Interface]\nPrivateKey = {private}\nAddress = {}\n", list(&address));

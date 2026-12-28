@@ -13,9 +13,12 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 use super::{lock, next_time, Core, Job, Since, CLOCK_QUIET, MAX_SLEEP, RETRY};
 use crate::seconds::{check, fit, next_full, Atlas, Digits, Plan, Progress, GUESS};
 
-const NO_CLOCK: &str = "Auf der gezeigten Seite ist keine Uhr mit Stunden und Minuten.";
-const COLOR: &str =
-    "Auf dem Farbdisplay ist jeder Wechsel ein ganzes Bild: 22 Sekunden mit Flackern. Sekunden gehen dort nicht.";
+fn no_clock() -> Say {
+    say!(de: "Auf der gezeigten Seite ist keine Uhr mit Stunden und Minuten.", en: "The page on display has no clock with hours and minutes.")
+}
+fn color_only() -> Say {
+    say!(de: "Auf dem Farbdisplay ist jeder Wechsel ein ganzes Bild: 22 Sekunden mit Flackern. Sekunden gehen dort nicht.", en: "On the color display every change redraws the whole picture: 22 seconds of flickering. Seconds don’t work there.")
+}
 /// Kürzer lohnt der Anlauf des Panels nicht.
 const SHORTEST: Duration = Duration::from_millis(1500);
 /// Ohne Ruhezeit endet „bis abends“ hier.
@@ -42,7 +45,7 @@ pub(super) struct Clockwork {
     actual: Option<u32>,
     cost: Option<Duration>,
     /// Seite, auf der es nicht geht, und warum.
-    pub refused: Option<(Option<Target>, String)>,
+    pub refused: Option<(Option<Target>, Say)>,
     /// Takt der gezeigten Uhr in Sekunden, 0 ohne Uhr.
     pub tick_s: u32,
     /// Noch nicht im Tagesprotokoll.
@@ -97,14 +100,14 @@ impl Clockwork {
             && self.refused.as_ref().is_none_or(|(t, _)| t.as_ref() != at.map(|r| &r.target))
     }
 
-    pub fn refuse(&mut self, at: Option<&Resolved>, why: &str) {
-        self.refused = Some((at.map(|r| r.target.clone()), why.into()));
+    pub fn refuse(&mut self, at: Option<&Resolved>, why: Say) {
+        self.refused = Some((at.map(|r| r.target.clone()), why));
     }
 
     fn end(&mut self, now: Timestamp, why: &str) -> bool {
         let Some(w) = self.wish.take() else { return false };
         let minutes = now.duration_since(w.since).as_mins();
-        log::info!("Sekundentakt aus ({why}): {} Takte in {minutes} min", w.count);
+        log::info!("seconds off ({why}): {} ticks in {minutes} min", w.count);
         true
     }
 }
@@ -159,7 +162,7 @@ pub(super) fn clock_tick(page: &Page, mode: PanelMode) -> u32 {
     minutes.filter(|t| *t > 0).min().unwrap_or(0) as u32 * 60
 }
 
-fn refuse(why: &str) -> PortError {
+fn refuse(why: Say) -> PortError {
     PortError::new(409, "no_seconds", why)
 }
 
@@ -176,7 +179,7 @@ impl Core {
         }
         let now = self.clock.now();
         if self.clockwork.ends().is_some_and(|u| u <= now) {
-            self.clockwork.end(now, "Zeit abgelaufen");
+            self.clockwork.end(now, "time is up");
             self.dirty = true;
             self.rested = false;
         }
@@ -235,7 +238,7 @@ impl Core {
         self.clockwork.actual = Some(p.actual);
         self.clockwork.cost = Some(p.cost);
         if p.skipped > 0 {
-            log::debug!("Sekundentakt: {} ausgelassen, Takt {} s", p.skipped, p.actual);
+            log::debug!("seconds: {} skipped, interval {} s", p.skipped, p.actual);
         }
         if p.count == 0 {
             return;
@@ -265,34 +268,34 @@ impl Core {
         self.ticked(p);
         let Err(e) = r else { return };
         // Nicht gleich noch einmal: erst wieder ein ganzes Bild, ohne Sekunden.
-        log::error!("Sekundentakt: {e}");
-        self.clockwork.end(self.clock.now(), "Fehler am Display");
-        self.clockwork.refused = Some((self.page.as_ref().map(|p| p.target.clone()), "Das Display hat den Sekundentakt abgebrochen.".into()));
+        log::error!("seconds: {e}");
+        self.clockwork.end(self.clock.now(), "display error");
+        self.clockwork.refused = Some((self.page.as_ref().map(|p| p.target.clone()), say!(de: "Das Display hat den Sekundentakt abgebrochen.", en: "The display stopped the seconds.")));
         self.clockwork.show(None);
         self.shown = None;
         self.known = false;
         self.failures += 1;
-        self.error = Some(e.to_string());
+        self.error = Some(e.say());
         self.wait_until = Some(self.clock.mono() + RETRY[0]);
         self.dirty = true;
     }
 
     /// Warum es jetzt keine Sekunden gibt.
-    fn no_seconds(&self) -> Option<String> {
+    fn no_seconds(&self) -> Option<Say> {
         let color = self.profile(None).mode == PanelMode::Color6;
         let Some((resolved, quiet, paused)) = &self.target else {
-            return Some(if color { COLOR } else { "Der Rahmen startet noch." }.into());
+            return Some(if color { color_only() } else { say!(de: "Der Rahmen startet noch.", en: "The frame is still starting up.") });
         };
         let page = resolved.as_ref().map(|r| self.page_of(&r.target));
         let refused = self.clockwork.refused.as_ref();
         Some(match page {
-            _ if color => COLOR.into(),
-            _ if self.setup.as_ref().is_none_or(|s| !s.real) => "Hier ist kein Display angeschlossen.".into(),
-            _ if !self.clock.synced() => "Die Uhr des Rahmens ist noch nicht gestellt.".into(),
-            None => "Gerade steht eine Meldung auf dem Display.".into(),
-            _ if *paused => "Das Bild ist angehalten.".into(),
-            _ if quiet.clocks => "Gerade ist Ruhezeit, da steht die Uhr.".into(),
-            Some(p) if !has_seconds(&p) => NO_CLOCK.into(),
+            _ if color => color_only(),
+            _ if self.setup.as_ref().is_none_or(|s| !s.real) => say!(de: "Hier ist kein Display angeschlossen.", en: "No display is connected here."),
+            _ if !self.clock.synced() => say!(de: "Die Uhr des Rahmens ist noch nicht gestellt.", en: "The frame’s clock isn’t set yet."),
+            None => say!(de: "Gerade steht eine Meldung auf dem Display.", en: "A message is on the display right now."),
+            _ if *paused => say!(de: "Das Bild ist angehalten.", en: "The picture is on hold."),
+            _ if quiet.clocks => say!(de: "Gerade ist Ruhezeit, da steht die Uhr.", en: "It’s quiet hours, so the clock stands still."),
+            Some(p) if !has_seconds(&p) => no_clock(),
             _ => refused.filter(|(t, _)| t.as_ref() == resolved.as_ref().map(|r| &r.target))?.1.clone(),
         })
     }
@@ -305,7 +308,7 @@ impl Core {
             let refused = self.clockwork.refused.take();
             if let Some(why) = self.no_seconds() {
                 self.clockwork.refused = refused;
-                return Err(refuse(&why));
+                return Err(refuse(why));
             }
             let z = now.to_zoned(self.tz());
             let target = self.target.as_ref().and_then(|t| t.0.as_ref()).map(|r| r.target.clone());
@@ -319,12 +322,12 @@ impl Core {
                 SecondsFor::Evening => Some(self.evening(&z)?),
                 SecondsFor::Forever => None,
             };
-            log::info!("Sekundentakt an: alle {} s, bis {}", wish.step, until.map_or("auf Weiteres".into(), |u| u.to_string()));
-            self.clockwork.end(now, "neu gewählt");
+            log::info!("seconds on: every {} s, until {}", wish.step, until.map_or("further notice".into(), |u| u.to_string()));
+            self.clockwork.end(now, "chosen again");
             // Der alte Takt sagt nichts über den neuen.
             self.clockwork.actual = None;
             self.clockwork.wish = Some(Wish { step: wish.step, until, evening: wish.how_long == SecondsFor::Evening, since: now, count: 0 });
-        } else if !self.clockwork.end(now, "von Hand") {
+        } else if !self.clockwork.end(now, "by hand") {
             return Ok(self.clock_ticks(&self.limits(), now));
         }
         self.manual = true;
@@ -347,7 +350,7 @@ impl Core {
         let left = at.duration_since(z.timestamp()).as_mins();
         // Nach 22 Uhr wäre „abends“ erst morgen.
         if left <= 10 || left > 20 * 60 {
-            return Err(PortError::new(409, "too_late", "Bis zum Abend sind es keine zehn Minuten mehr. Wähle eine andere Dauer."));
+            return Err(PortError::new(409, "too_late", say!(de: "Bis zum Abend sind es keine zehn Minuten mehr. Wähle eine andere Dauer.", en: "There are less than ten minutes left until the evening. Choose a different duration.")));
         }
         Ok(at)
     }

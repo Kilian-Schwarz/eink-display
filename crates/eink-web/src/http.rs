@@ -10,7 +10,9 @@ use axum::extract::{FromRequest, Multipart, Request};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use eink_core::ports::PortError;
-use eink_core::{Store, StoreError, TempUpload};
+use eink_core::text::speaking;
+use eink_core::{say, Lang, Say, Store, StoreError, TempUpload};
+use eink_tunnel::sprache;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -24,21 +26,38 @@ const BODY_STALL: Duration = Duration::from_secs(15);
 #[derive(Debug)]
 pub struct ApiError {
     pub status: StatusCode,
+    message: Say,
     body: Map<String, Value>,
+}
+
+tokio::task_local!(static LANG: Lang);
+
+/// Language of the request being answered; German outside of one.
+pub fn lang() -> Lang {
+    LANG.try_with(|l| *l).unwrap_or_default()
+}
+
+fn asked(headers: &HeaderMap) -> Option<Lang> {
+    let head = |name| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
+    sprache::chosen(head(header::COOKIE)).or_else(|| sprache::wanted(head(header::ACCEPT_LANGUAGE)))
+}
+
+/// Outermost layer: the switch in the browser, then the browser, then the frame.
+pub async fn speak(display: Lang, request: Request, next: axum::middleware::Next) -> Response {
+    let lang = asked(request.headers()).unwrap_or(display);
+    LANG.scope(lang, next.run(request)).await
 }
 
 pub type ApiResult<T = Response> = Result<T, ApiError>;
 
 impl ApiError {
     /// Endpunkte aus der Go-Version: nur `message`.
-    pub fn old(status: StatusCode, message: impl Into<String>) -> Self {
-        let mut body = Map::new();
-        body.insert("message".into(), Value::String(message.into()));
-        ApiError { status, body }
+    pub fn old(status: StatusCode, message: impl Into<Say>) -> Self {
+        ApiError { status, message: message.into(), body: Map::new() }
     }
 
-    /// Neue Endpunkte: deutsche Meldung und `code`.
-    pub fn new(status: StatusCode, code: &str, message: impl Into<String>) -> Self {
+    /// Neue Endpunkte: Meldung und `code`.
+    pub fn new(status: StatusCode, code: &str, message: impl Into<Say>) -> Self {
         Self::old(status, message).with("code", code)
     }
 
@@ -47,16 +66,16 @@ impl ApiError {
         self
     }
 
-    pub fn invalid(message: impl Into<String>) -> Self {
+    pub fn invalid(message: impl Into<Say>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "invalid", message)
     }
 
-    pub fn missing(message: impl Into<String>) -> Self {
+    pub fn missing(message: impl Into<Say>) -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", message)
     }
 
     pub fn too_large() -> Self {
-        Self::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "Die Datei ist zu groß.")
+        Self::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", say!(de: "Die Datei ist zu groß.", en: "The file is too large."))
     }
 
     pub fn internal(what: impl std::fmt::Display) -> Self {
@@ -64,37 +83,39 @@ impl ApiError {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             "internal",
-            "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+            say!(de: "Das hat nicht geklappt. Bitte versuche es noch einmal.", en: "That didn’t work. Please try again."),
         )
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        reply(self.status, &self.body)
+        let mut body = self.body;
+        body.insert("message".into(), Value::String(self.message.get(lang()).into()));
+        reply(self.status, &body)
     }
 }
 
 impl From<StoreError> for ApiError {
     fn from(e: StoreError) -> Self {
         match e {
-            StoreError::NotFound => Self::missing("Das gibt es nicht mehr."),
-            StoreError::BadName => Self::invalid("Dieser Name geht nicht."),
+            StoreError::NotFound => Self::missing(say!(de: "Das gibt es nicht mehr.", en: "That no longer exists.")),
+            StoreError::BadName => Self::invalid(say!(de: "Dieser Name geht nicht.", en: "That name can’t be used.")),
             StoreError::TooLarge => Self::too_large(),
             StoreError::BadImage => Self::new(
                 StatusCode::BAD_REQUEST,
                 "bad_file",
-                "Diese Datei kann der Rahmen nicht lesen.",
+                say!(de: "Diese Datei kann der Rahmen nicht lesen.", en: "The frame can’t read this file."),
             ),
             StoreError::Conflict => Self::new(
                 StatusCode::CONFLICT,
                 "conflict",
-                "Das wurde inzwischen an anderer Stelle geändert.",
+                say!(de: "Das wurde inzwischen an anderer Stelle geändert.", en: "This has been changed somewhere else in the meantime."),
             ),
             StoreError::Full => Self::new(
                 StatusCode::INSUFFICIENT_STORAGE,
                 "no_space",
-                "Die Speicherkarte ist voll. Es hat sich nichts geändert. Unter Gerät, Speicher steht, was Platz schafft.",
+                say!(de: "Die Speicherkarte ist voll. Es hat sich nichts geändert. Unter Gerät, Speicher steht, was Platz schafft.", en: "The memory card is full. Nothing was changed. Settings, Storage shows what frees up space."),
             ),
             StoreError::Io(why) => Self::internal(why),
         }
@@ -109,7 +130,7 @@ impl From<PortError> for ApiError {
 }
 
 pub fn reply<T: Serialize + ?Sized>(status: StatusCode, value: &T) -> Response {
-    let Ok(body) = serde_json::to_vec(value) else {
+    let Ok(body) = speaking(lang(), || serde_json::to_vec(value)) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
@@ -119,12 +140,12 @@ pub fn ok<T: Serialize + ?Sized>(value: &T) -> ApiResult {
     Ok(reply(StatusCode::OK, value))
 }
 
-pub fn message(text: &str) -> ApiResult {
-    ok(&json!({ "message": text }))
+pub fn message(text: impl Into<Say>) -> ApiResult {
+    ok(&json!({ "message": text.into().get(lang()) }))
 }
 
-pub fn accepted(text: &str) -> ApiResult {
-    Ok(reply(StatusCode::ACCEPTED, &json!({ "message": text })))
+pub fn accepted(text: impl Into<Say>) -> ApiResult {
+    Ok(reply(StatusCode::ACCEPTED, &json!({ "message": text.into().get(lang()) })))
 }
 
 pub fn file(content_type: &str, bytes: impl Into<Body>) -> Response {
@@ -160,11 +181,13 @@ pub fn cached(headers: &HeaderMap, etag: &str, make: impl FnOnce() -> Response) 
 pub async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(f).await.map_err(ApiError::internal)
+    // The thread speaks the language of the request, whatever turns to JSON there.
+    let lang = lang();
+    tokio::task::spawn_blocking(move || speaking(lang, f)).await.map_err(ApiError::internal)
 }
 
 fn stalled() -> ApiError {
-    ApiError::new(StatusCode::REQUEST_TIMEOUT, "timeout", "Die Übertragung ist stehen geblieben.")
+    ApiError::new(StatusCode::REQUEST_TIMEOUT, "timeout", say!(de: "Die Übertragung ist stehen geblieben.", en: "The transfer stalled."))
 }
 
 fn broken() -> ApiError {
@@ -264,5 +287,45 @@ fn part_error(e: axum::extract::multipart::MultipartError) -> ApiError {
         ApiError::too_large()
     } else {
         broken()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::middleware::{from_fn, Next};
+    use axum::routing::get;
+    use tower_service::Service;
+
+    use super::*;
+
+    async fn answer(display: Lang, path: &str, header: (&str, &str)) -> String {
+        let mut app = axum::Router::new()
+            .route("/error", get(|| async { Err::<(), _>(ApiError::from(StoreError::NotFound)) }))
+            .route("/thread", get(|| async {
+                // JSON made in another thread still speaks to the reader.
+                let v = blocking(|| json!({ "message": say!(de: "ja", en: "yes") })).await?;
+                ok(&v)
+            }))
+            .layer(from_fn(move |r: Request, next: Next| speak(display, r, next)));
+        let r = Request::builder().uri(path).header(header.0, header.1).body(Body::empty()).unwrap();
+        let r = app.call(r).await.unwrap();
+        let bytes = axum::body::to_bytes(r.into_body(), 1000).await.unwrap();
+        serde_json::from_slice::<Value>(&bytes).unwrap()["message"].as_str().unwrap().into()
+    }
+
+    #[test]
+    fn the_reader_chooses_the_language_of_a_message() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (de, en) = ("Das gibt es nicht mehr.", "That no longer exists.");
+        for (display, header, want, thread) in [
+            (Lang::De, ("x-none", "1"), de, "ja"),
+            (Lang::En, ("x-none", "1"), en, "yes"),
+            (Lang::En, ("accept-language", "de-DE,de;q=0.9"), de, "ja"),
+            (Lang::De, ("accept-language", "fr"), en, "yes"),
+            (Lang::De, ("cookie", "eink_sprache=en"), en, "yes"),
+        ] {
+            assert_eq!(rt.block_on(answer(display, "/error", header)), want, "{header:?}");
+            assert_eq!(rt.block_on(answer(display, "/thread", header)), thread, "{header:?}");
+        }
     }
 }

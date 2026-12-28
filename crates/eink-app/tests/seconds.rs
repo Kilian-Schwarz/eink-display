@@ -461,12 +461,12 @@ fn page_changes_go_on_with_the_clock_of_the_new_page() {
 fn refused_with_a_reason() {
     let mut r = Rig::with("2027-03-01T10:03:00+01:00", vec![clock_at(40)], settings::DISPLAY_7IN3_E);
     let e = r.wish(1, SecondsFor::Hour).unwrap_err();
-    assert!(e.status == 409 && e.message.contains("Farbdisplay"), "{e:?}");
+    assert!(e.status == 409 && e.message.de.contains("Farbdisplay"), "{e:?}");
     assert!(r.status().options.is_empty() && !r.status().possible);
     let mut r = Rig::new("2027-03-01T23:30:00+01:00", vec![clock_at(40)]);
-    assert!(r.wish(1, SecondsFor::Hour).unwrap_err().message.contains("Ruhezeit"));
+    assert!(r.wish(1, SecondsFor::Hour).unwrap_err().message.de.contains("Ruhezeit"));
     let mut r = Rig::new("2027-03-01T10:00:00+01:00", vec![]);
-    assert!(r.wish(1, SecondsFor::Hour).unwrap_err().message.contains("keine Uhr"));
+    assert!(r.wish(1, SecondsFor::Hour).unwrap_err().message.de.contains("keine Uhr"));
     let mut r = Rig::new("2027-03-01T22:51:00+01:00", vec![clock_at(40)]);
     assert_eq!(r.wish(1, SecondsFor::Evening).unwrap_err().code, "too_late");
     let mut r = Rig::new("2027-03-01T21:00:00+01:00", vec![clock_at(40)]);
@@ -474,7 +474,7 @@ fn refused_with_a_reason() {
     let mut tilted = clock_at(40);
     tilted["rotation"] = json!(20);
     let mut r = Rig::new("2027-03-01T10:00:00+01:00", vec![tilted]);
-    assert!(r.wish(1, SecondsFor::Hour).unwrap_err().message.contains("schräg"));
+    assert!(r.wish(1, SecondsFor::Hour).unwrap_err().message.de.contains("schräg"));
     r.run(minutes(2));
     assert!(r.ticks.is_empty() && !r.status().seconds);
     assert!(!r.shown.is_empty());
@@ -562,7 +562,7 @@ fn inserted_digits_look_like_the_drawn_page() {
         let atlas = r.start().atlas;
         let d: Design = serde_json::from_value(json!({"id":"d","name":"x","version":2,"elements":elements})).unwrap();
         for digit in [1, 7] {
-            let whole = eink_render::render(&RenderInput {
+            let whole = eink_render::render(&RenderInput { lang: eink_core::Lang::De,
                 page: &Page::Design(Arc::new(d.clone())),
                 at: &r.clock.now().to_zoned(berlin()),
                 clock_ok: true,

@@ -42,5 +42,10 @@
   {"id":"ziel","type":"text","x":436,"y":246,"width":318,"height":58,"properties":{"text":"Rauf zur Hütte","fontSize":42,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"ziel","ask":"Wohin wandert ihr?","askMax":20}},
   {"id":"anlass","type":"widget_timer","x":436,"y":304,"width":318,"height":92,"properties":{"target":{"kind":"date"},"targetDate":"2027-09-11T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Unterwegs!","slot":"anlass","ask":"Wann geht es los?","fontSize":84,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":44,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":436,"y":398,"width":318,"height":44,"properties":{"text":"Stiefel einlaufen!","fontSize":32,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was ist noch zu tun?","askMax":26}}
- ]
+ ],
+ "en": {"name": "Trail Map", "about": "The way up to the cabin and the days until your hike", "elements": {
+   "anlass": {"ask":"When does it start?","finishedText":"On our way!"},
+   "ziel": {"text":"Up to the cabin","ask":"Where are you hiking?"},
+   "satz": {"text":"Break in those boots!","ask":"What’s left to do?"}
+ }}
 }

@@ -1,3 +1,4 @@
+import '../../../../dev/sprache/deutsch.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.document ??= { addEventListener() {}, querySelectorAll: () => [] };
@@ -14,7 +15,7 @@ const base = {
 test('jeder Abschnitt steht genau einmal in der Übersicht', () => {
   const all = GROUPS.flatMap(([, ids]) => ids);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 21);
+  assert.equal(all.length, 22);
 });
 
 test('die Übersicht nennt, was gerade gilt', () => {
@@ -27,6 +28,11 @@ test('die Übersicht nennt, was gerade gilt', () => {
   const other = states({ ...base, saved: { ...base.saved, sleep: null }, passwordSet: false, panel: { state: 'no_hardware' }, update: null });
   assert.deepEqual([other.ruhezeit, other.passwort, other.display, 'update' in other], ['Ohne Nachtruhe', 'Noch keins festgelegt', 'Noch nicht eingerichtet', false]);
   assert.equal(states({ ...base, status: { ...base.status, panel: { state: 'error' } } }).display, 'Antwortet nicht');
+});
+
+test('Sprache: eine Angabe, solange Oberfläche und Display gleich sind', () => {
+  const said = (language) => states({ ...base, saved: { ...base.saved, language } }).sprache;
+  assert.deepEqual([said(undefined), said('de'), said('en')], ['Deutsch', 'Deutsch', 'Hier Deutsch, auf dem Display English']);
 });
 
 test('Update: bereit, läuft, gescheitert und ohne Internet', () => {

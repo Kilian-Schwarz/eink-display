@@ -1,5 +1,7 @@
 // Mehrere Kalender in einem Element. Der erste steht wie früher in `icalUrl`, sein Name und Kürzel im ersten Eintrag
 // von `calendars`, die weiteren Kalender danach. Mit nur einem Kalender gibt es `calendars` nicht.
+import { tDisplay } from '../core/sprache.js';
+
 export const MOST = 5;
 
 const text = (v) => (typeof v === 'string' ? v : '');
@@ -43,8 +45,8 @@ export function addCalendar(list, icalUrl) {
   all.forEach((c, i) => {
     if (c.name || c.mark) return;
     let nr = i + 1;
-    while (all.some((x) => x.name === `Kalender ${nr}`)) nr += 1;
-    all = renameCalendar(all, i, `Kalender ${nr}`);
+    while (all.some((x) => x.name === tDisplay('Calendar {nr}', { nr }))) nr += 1;
+    all = renameCalendar(all, i, tDisplay('Calendar {nr}', { nr }));
   });
   return all;
 }

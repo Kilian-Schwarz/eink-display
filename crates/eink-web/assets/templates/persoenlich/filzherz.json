@@ -23,5 +23,10 @@
   {"id":"gruss","type":"text","x":74.3,"y":131.8,"width":330,"height":200,"properties":{"text":"Ich hab dich lieb","fontSize":78,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink","slot":"gruss","ask":"Was steht auf dem Herzen?","askMax":24},"rotation":351},
   {"id":"name","type":"text","x":540,"y":150,"width":236,"height":70,"properties":{"text":"Für Jule","fontSize":52,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"name","ask":"Für wen ist es?","askMax":12,"onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":540,"y":226,"width":236,"height":150,"properties":{"text":"Einfach so, weil Dienstag ist.","fontSize":38,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und warum?","askRows":3,"askMax":40}}
- ]
+ ],
+ "en": {"name": "Giant Heart", "about": "Your words on one big, crooked heart", "elements": {
+   "gruss": {"text":"Love you lots","ask":"What does the heart say?"},
+   "name": {"text":"For Julie","ask":"Who is it for?"},
+   "satz": {"text":"Just because it’s Tuesday.","ask":"And why?"}
+ }}
 }

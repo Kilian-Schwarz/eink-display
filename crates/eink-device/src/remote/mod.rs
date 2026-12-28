@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eink_core::ports::PortError;
-use eink_core::{RemotePort, RemoteProblem, RemoteProvider, RemoteRequest, RemoteState, RemoteStatus};
+use eink_core::{say, RemotePort, RemoteProblem, RemoteProvider, RemoteRequest, RemoteState, RemoteStatus, Say};
 
 pub use net::Interface;
 pub use systemd::Systemd;
@@ -114,12 +114,12 @@ impl Fields {
     }
 }
 
-pub(crate) fn invalid(message: &str) -> PortError {
+pub(crate) fn invalid(message: Say) -> PortError {
     PortError::new(400, "invalid", message)
 }
 
 fn busy() -> PortError {
-    PortError::new(409, "busy", "Es läuft noch ein Auftrag. Warte, bis er fertig ist.")
+    PortError::new(409, "busy", say!(de: "Es läuft noch ein Auftrag. Warte, bis er fertig ist.", en: "Another task is still running. Wait until it’s done."))
 }
 
 /// Eigener Server: nur https, nur harmlose Zeichen.
@@ -128,7 +128,7 @@ fn check_server(server: &str) -> Result<&str, PortError> {
     if server.is_empty() {
         return Ok("");
     }
-    let bad = || invalid("Die Adresse des Servers beginnt mit https:// und enthält nur Buchstaben, Ziffern, Punkte und Striche.");
+    let bad = || invalid(say!(de: "Die Adresse des Servers beginnt mit https:// und enthält nur Buchstaben, Ziffern, Punkte und Striche.", en: "The server address starts with https:// and contains only letters, numbers, dots and hyphens."));
     let rest = server.strip_prefix("https://").ok_or_else(bad)?;
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let (host, port) = host.split_once(':').map_or((host, None), |(h, p)| (h, Some(p)));
@@ -148,7 +148,7 @@ fn check_key(key: &str) -> Result<&str, PortError> {
         || ((8..=256).contains(&key.len())
             && key.as_bytes()[0].is_ascii_alphanumeric()
             && key.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)));
-    if ok { Ok(key) } else { Err(invalid("Das ist kein Schlüssel. Kopiere ihn vollständig und ohne Leerzeichen.")) }
+    if ok { Ok(key) } else { Err(invalid(say!(de: "Das ist kein Schlüssel. Kopiere ihn vollständig und ohne Leerzeichen.", en: "That isn’t a key. Copy all of it, without spaces."))) }
 }
 
 fn request_text(r: &RemoteRequest) -> Result<String, PortError> {
@@ -161,26 +161,26 @@ fn request_text(r: &RemoteRequest) -> Result<String, PortError> {
     Ok(text)
 }
 
-fn explain(code: &str) -> &'static str {
+fn explain(code: &str) -> Say {
     match code {
-        "no_internet" => "Der Anbieter war nicht erreichbar. Prüfe, ob dein Internet geht, und versuche es noch einmal.",
-        "signature" => "Das Programm des Anbieters ließ sich nicht als echt bestätigen und wurde nicht installiert. Versuche es in ein paar Tagen wieder.",
-        "clock" => "Der Rahmen kennt die Uhrzeit noch nicht. Warte ein paar Minuten und versuche es noch einmal.",
-        "space" => "Auf der Speicherkarte ist zu wenig Platz. Lösche Fotos, leere den Papierkorb und versuche es noch einmal.",
-        "install_failed" => "Die Installation wurde nicht fertig und ist zurückgenommen. Versuche es noch einmal.",
-        "unsupported" => "Das System dieses Rahmens wird vom Anbieter nicht unterstützt.",
-        "bad_key" => "Der Schlüssel stimmt nicht. Erstelle beim Anbieter einen neuen und kopiere ihn vollständig.",
-        "key_expired" => "Der Schlüssel ist abgelaufen oder schon verbraucht. Erstelle beim Anbieter einen neuen.",
-        "no_answer" => "Der Anbieter hat nicht geantwortet. Prüfe dein Internet und, falls angegeben, die Adresse deines Servers.",
-        "login_timeout" => "Die Anmeldung wurde nicht abgeschlossen. Starte sie noch einmal, der Link gilt 10 Minuten.",
-        "clash" => "Dein Heimnetz benutzt dieselben Adressen wie dieses VPN. Nimm WireGuard oder ändere den Adressbereich im Router.",
-        "network" => "Mit der Verbindung war der Rahmen im Heimnetz gestört. Sie wurde wieder getrennt, zu Hause geht alles wie vorher.",
-        "interrupted" => "Beim Verbinden fiel der Strom aus. Zur Sicherheit ist der Fernzugriff aus. Verbinde ihn noch einmal.",
-        "bad_config" => "Mit dieser WireGuard-Datei klappt es nicht. Erstelle sie neu und wähle sie noch einmal aus.",
-        "foreign" => "Dieser Zugang wurde von Hand eingerichtet. Der Rahmen ändert ihn nicht.",
-        "other" => "Auf dem Rahmen ist schon ein anderer Fernzugriff eingerichtet.",
-        "remove_failed" => "Das Entfernen wurde nicht fertig. Versuche es noch einmal.",
-        _ => "Das hat nicht geklappt. Starte den Rahmen neu und versuche es noch einmal.",
+        "no_internet" => say!(de: "Der Anbieter war nicht erreichbar. Prüfe, ob dein Internet geht, und versuche es noch einmal.", en: "The provider couldn’t be reached. Check that your internet works and try again."),
+        "signature" => say!(de: "Das Programm des Anbieters ließ sich nicht als echt bestätigen und wurde nicht installiert. Versuche es in ein paar Tagen wieder.", en: "The provider’s program couldn’t be confirmed as genuine and wasn’t installed. Try again in a few days."),
+        "clock" => say!(de: "Der Rahmen kennt die Uhrzeit noch nicht. Warte ein paar Minuten und versuche es noch einmal.", en: "The frame doesn’t know the time yet. Wait a few minutes and try again."),
+        "space" => say!(de: "Auf der Speicherkarte ist zu wenig Platz. Lösche Fotos, leere den Papierkorb und versuche es noch einmal.", en: "There isn’t enough space on the memory card. Delete some photos, empty the trash and try again."),
+        "install_failed" => say!(de: "Die Installation wurde nicht fertig und ist zurückgenommen. Versuche es noch einmal.", en: "The installation didn’t finish and has been undone. Try again."),
+        "unsupported" => say!(de: "Das System dieses Rahmens wird vom Anbieter nicht unterstützt.", en: "The provider doesn’t support this frame’s system."),
+        "bad_key" => say!(de: "Der Schlüssel stimmt nicht. Erstelle beim Anbieter einen neuen und kopiere ihn vollständig.", en: "That key doesn’t work. Create a new one with the provider and copy all of it."),
+        "key_expired" => say!(de: "Der Schlüssel ist abgelaufen oder schon verbraucht. Erstelle beim Anbieter einen neuen.", en: "The key has expired or was already used. Create a new one with the provider."),
+        "no_answer" => say!(de: "Der Anbieter hat nicht geantwortet. Prüfe dein Internet und, falls angegeben, die Adresse deines Servers.", en: "The provider didn’t answer. Check your internet and, if you entered one, your server address."),
+        "login_timeout" => say!(de: "Die Anmeldung wurde nicht abgeschlossen. Starte sie noch einmal, der Link gilt 10 Minuten.", en: "The sign-in wasn’t finished. Start it again; the link works for 10 minutes."),
+        "clash" => say!(de: "Dein Heimnetz benutzt dieselben Adressen wie dieses VPN. Nimm WireGuard oder ändere den Adressbereich im Router.", en: "Your home network uses the same addresses as this VPN. Use WireGuard, or change the address range on your router."),
+        "network" => say!(de: "Mit der Verbindung war der Rahmen im Heimnetz gestört. Sie wurde wieder getrennt, zu Hause geht alles wie vorher.", en: "The connection disrupted the frame on your home network. It was disconnected again, and everything at home works as before."),
+        "interrupted" => say!(de: "Beim Verbinden fiel der Strom aus. Zur Sicherheit ist der Fernzugriff aus. Verbinde ihn noch einmal.", en: "The power went out while connecting. To be safe, remote access is off. Connect it again."),
+        "bad_config" => say!(de: "Mit dieser WireGuard-Datei klappt es nicht. Erstelle sie neu und wähle sie noch einmal aus.", en: "This WireGuard file doesn’t work. Create it again and choose it once more."),
+        "foreign" => say!(de: "Dieser Zugang wurde von Hand eingerichtet. Der Rahmen ändert ihn nicht.", en: "This access was set up by hand. The frame won’t change it."),
+        "other" => say!(de: "Auf dem Rahmen ist schon ein anderer Fernzugriff eingerichtet.", en: "Another kind of remote access is already set up on the frame."),
+        "remove_failed" => say!(de: "Das Entfernen wurde nicht fertig. Versuche es noch einmal.", en: "Removing it didn’t finish. Try again."),
+        _ => say!(de: "Das hat nicht geklappt. Starte den Rahmen neu und versuche es noch einmal.", en: "That didn’t work. Restart the frame and try again."),
     }
 }
 
@@ -252,7 +252,7 @@ impl Remote {
         let helper = &*self.0.helper;
         let mut out = RemoteStatus { available: helper.available(), ..RemoteStatus::default() };
         if let Err(e) = helper.run(Job::Status) {
-            log::warn!("Fernzugriff: Zustand nicht lesbar: {e}");
+            log::warn!("remote access: state unreadable: {e}");
         }
         let status = Fields::parse(&helper.read("status").unwrap_or_default());
         for p in PROVIDERS {
@@ -284,11 +284,11 @@ impl Remote {
         }
         let job = Fields::parse(&helper.read("job").unwrap_or_default());
         if lock(&self.0.inner).refused {
-            out.problem = Some(RemoteProblem { code: "refused".into(), message: explain("refused").into() });
+            out.problem = Some(RemoteProblem { code: "refused".into(), message: explain("refused") });
         } else if job.get("ergebnis") == "fehler" && out.state != RemoteState::Connected {
             let code = job.get("code");
             if code != "cancelled" {
-                out.problem = Some(RemoteProblem { code: code.into(), message: explain(code).into() });
+                out.problem = Some(RemoteProblem { code: code.into(), message: explain(code) });
             }
         }
         out
@@ -339,7 +339,7 @@ impl Remote {
                 let given = if i == last { request.as_deref() } else { None };
                 let ran = helper.request(given).and_then(|()| helper.run(job));
                 if let Err(e) = &ran {
-                    log::error!("Fernzugriff: {} lief nicht: {e}", job.name());
+                    log::error!("remote access: {} did not run: {e}", job.name());
                     lock(&me.0.inner).refused = true;
                 }
                 let result = Fields::parse(&helper.read("job").unwrap_or_default());
@@ -354,7 +354,7 @@ impl Remote {
             inner.done = inner.done.wrapping_add(1);
         };
         std::thread::Builder::new().name("remote".into()).spawn(work).map_err(|e| {
-            log::error!("Fernzugriff: {e}");
+            log::error!("remote access: {e}");
             lock(&self.0.inner).running = None;
             PortError::unavailable()
         })?;
@@ -363,7 +363,7 @@ impl Remote {
 
     fn managed(&self) -> Result<RemoteStatus, PortError> {
         if !self.0.helper.available() {
-            return Err(PortError::new(409, "not_available", "Dieser Rahmen kann den Fernzugriff nicht selbst einrichten."));
+            return Err(PortError::new(409, "not_available", say!(de: "Dieser Rahmen kann den Fernzugriff nicht selbst einrichten.", en: "This frame can’t set up remote access by itself.")));
         }
         // Der gemerkte Zustand stammt noch von vor dem laufenden Auftrag.
         if lock(&self.0.inner).running.is_some() {

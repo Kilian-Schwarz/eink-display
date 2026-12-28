@@ -24,5 +24,9 @@
   {"id":"text-4","type":"text","x":456,"y":160,"width":146,"height":139,"properties":{"text":"♥","fontSize":112,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":112,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"shape-10","type":"shape","x":78,"y":320,"width":534,"height":122,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":14,"ry":14,"onColor":{"fill":"#FFFFFF","stroke":"#FFFFFF"}}},
   {"id":"vorschlag","type":"text","x":94,"y":326,"width":502,"height":110,"properties":{"text":"Picknick auf dem Teppich","fontSize":48,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Picknick auf dem Teppich","Spaziergang mit Pommes","Tanzen in der Küche","Erst Pizza, dann Karten","Handys aus, Kerze an"]}],"askDay":true,"slot":"vorschlag","ask":"Was könnte herauskommen?","askHint":"Je Zeile ein Vorschlag, jeden Tag kommt der nächste","askMax":40}}
- ]
+ ],
+ "en": {"name": "Date Machine", "about": "A new idea for date night every day", "elements": {
+   "text": {"text":"Date Night"},
+   "vorschlag": {"text":"Picnic on the carpet","ask":"What could come up?","askHint":"One idea per line, a new one every day","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Picnic on the carpet","A walk with french fries","Dancing in the kitchen","Pizza first, then cards","Phones off, candles on"]}]}
+ }}
 }

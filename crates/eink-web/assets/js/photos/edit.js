@@ -11,26 +11,27 @@ import { stamp } from '../pages/versions.js';
 import { albumsOfPhoto } from './albums.js';
 import { allPhotos, original, showControl, titleOf } from './common.js';
 import { cropRect } from './crop.js';
+import { t } from '../core/sprache.js';
 
 const PLAIN = { auto: true, brightness: 0, contrast: 0, sharpness: 0, lift: 50 };
-const SHAPES = [['Ganzer Bildschirm', 800, 480], ['Hochkant-Feld', 400, 480]];
+const SHAPES = [[t('Full screen'), 800, 480], [t('Portrait box'), 400, 480]];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
 /** Was sich hier einstellen lässt, mit den Vorgaben für alles, was fehlt. */
 const settings = (p) => ({ rotate: p.rotate || 0, focus: p.focus ?? null, fit: p.fit || 'cover', adjust: { ...PLAIN, ...p.adjust }, title: p.title || '', caption: p.caption || '' });
-const NAMES = { brightness: 'Helligkeit', contrast: 'Kontrast', sharpness: 'Schärfe' };
-const describe = (v) => [v.fit === 'contain' ? 'Ganzes Foto' : v.focus ? 'Eigener Ausschnitt' : 'Ausschnitt aus der Mitte', v.rotate && `gedreht um ${v.rotate}°`, !v.adjust.auto && 'nicht automatisch verbessert', ...Object.entries(NAMES).map(([k, n]) => v.adjust[k] && `${n} ${signed(v.adjust[k])}`), v.adjust.auto && v.adjust.lift !== PLAIN.lift && `Aufhellen ${v.adjust.lift}`, v.title && `Titel „${shorten(v.title, 30)}“`, v.caption && `Text im Bild „${shorten(v.caption, 30)}“`].filter(Boolean).join(', ');
+const NAMES = { brightness: t('Brightness'), contrast: t('Contrast'), sharpness: t('Sharpness') };
+const describe = (v) => [v.fit === 'contain' ? t('Whole photo') : v.focus ? t('Custom crop') : t('Crop from the center'), v.rotate && t('rotated by {rotate}°', { rotate: v.rotate }), !v.adjust.auto && t('not enhanced automatically'), ...Object.entries(NAMES).map(([k, n]) => v.adjust[k] && `${n} ${signed(v.adjust[k])}`), v.adjust.auto && v.adjust.lift !== PLAIN.lift && t('Brighten {lift}', { lift: v.adjust.lift }), v.title && t('Title “{title}”', { title: shorten(v.title, 30) }), v.caption && t('Text on the picture “{caption}”', { caption: shorten(v.caption, 30) })].filter(Boolean).join(', ');
 
 export async function editView(root, ctx, name) {
-  const back = ctx.route.query.album ? { label: 'Zum Album', href: ctx.link('fotos', 'album', ctx.route.query.album) } : { label: 'Alle Fotos', href: '#fotos' };
+  const back = ctx.route.query.album ? { label: t('Go to album'), href: ctx.link('fotos', 'album', ctx.route.query.album) } : { label: t('All photos'), href: '#fotos' };
   const change = can('PATCH /api/photos/{f}');
-  ctx.setHeader({ title: change ? 'Foto bearbeiten' : 'Foto ansehen', back });
+  ctx.setHeader({ title: change ? t('Edit photo') : t('View photo'), back });
   const area = h('div');
   fill(root, area);
   await load(area, async (signal) => (await allPhotos(signal, `&${new URLSearchParams({ search: name })}`)).find((p) => p.filename === name) || null, {
     signal: ctx.signal, placeholder: () => skeleton('bild', 1),
-    render: (photo) => (photo ? (change ? editor(ctx, photo, back) : onlyLook(ctx, photo)) : emptyState({ icon: 'image', title: 'Dieses Foto gibt es nicht mehr', action: button({ label: 'Alle Fotos', kind: 'main', href: '#fotos' }) })),
+    render: (photo) => (photo ? (change ? editor(ctx, photo, back) : onlyLook(ctx, photo)) : emptyState({ icon: 'image', title: t('This photo doesn’t exist anymore'), action: button({ label: t('All photos'), kind: 'main', href: '#fotos' }) })),
   });
 }
 
@@ -39,27 +40,27 @@ const saved = (name, signal) => api.blob(url`/api/photos/${name}/panel.png`, { s
 
 /** Für Gäste: ansehen ohne Regler. */
 function onlyLook(ctx, photo) {
-  const view = panelView({ alt: `So zeigt der Rahmen das Foto „${titleOf(photo)}“` });
+  const view = panelView({ alt: t('How the frame shows the photo “{photo}”', { photo: titleOf(photo) }) });
   const failed = h('div');
   hint(view, { photo: photo.filename }, { signal: ctx.signal });
   const draw = () => saved(photo.filename, ctx.signal).then((b) => { fill(failed); return view.show(b); }).catch((error) => { if (!isAborted(error)) fill(failed, problem(error, { retry: draw })); });
   draw();
   return h('div', { class: 'photos-vorschau' }, view, failed, h('h2', null, titleOf(photo)),
-    photo.taken_at && h('p', { class: 'feld__hinweis' }, `Aufgenommen ${dayTime(photo.taken_at)}`));
+    photo.taken_at && h('p', { class: 'feld__hinweis' }, t('Taken {taken_at}', { taken_at: dayTime(photo.taken_at) })));
 }
 
 function editor(ctx, photo, back) {
   const name = photo.filename;
   const patch = (body) => api.patch(url`/api/photos/${name}`, body);
   const draft = ctx.draft({
-    key: `foto:${name}`, label: `Foto „${shorten(titleOf(photo), 28)}“`,
+    key: `foto:${name}`, label: t('Photo “{shorten}”', { shorten: shorten(titleOf(photo), 28) }),
     value: settings(photo),
     save: async (v) => { await patch({ ...v, adjust: same(v.adjust, PLAIN) ? null : v.adjust }); },
   });
   const extra = () => ({ ...draft.value, adjust: same(draft.value.adjust, PLAIN) ? null : draft.value.adjust, hidden: photo.hidden, taken_at: photo.taken_at, no_memory: photo.no_memory });
 
   // --- echtes Panelbild vom Rahmen ---
-  const view = panelView({ alt: `So zeigt der Rahmen das Foto „${titleOf(photo)}“` });
+  const view = panelView({ alt: t('How the frame shows the photo “{photo}”', { photo: titleOf(photo) }) });
   const state = h('p', { class: 'photos-stand', role: 'status' });
   const failed = h('div');
   let timer;
@@ -67,24 +68,24 @@ function editor(ctx, photo, back) {
   hint(view, { photo: name }, { signal: ctx.signal });
   const draws = can('POST /api/render');
   const preview = (wait = 300) => {
-    if (!draws && draft.dirty) { asked = ''; state.textContent = 'Das Bild oben zeigt den gespeicherten Stand. Nach dem Speichern siehst du deine Änderung.'; return; }
+    if (!draws && draft.dirty) { asked = ''; state.textContent = t('The picture above shows the saved version. After saving you’ll see your change.'); return; }
     const key = JSON.stringify(extra());
     if (key === asked) return;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       asked = key;
-      const slow = setTimeout(() => { state.textContent = 'Wird gezeichnet'; }, 400);
+      const slow = setTimeout(() => { state.textContent = t('Drawing'); }, 400);
       try {
         const answer = draws ? await renderPage({ photo: { name, extra: extra() } }, { clientId: 'fotos-bearbeiten', signal: ctx.signal }) : await saved(name, ctx.signal);
         if (key !== asked) return;
         await view.show(answer);
-        state.textContent = 'So sieht es auf dem Rahmen aus';
+        state.textContent = t('How it looks on the frame');
         fill(failed);
       } catch (error) {
         // 409: eine neuere Anfrage war schneller.
         if (isAborted(error) || error.kind === 'conflict' || key !== asked) return;
         asked = '';
-        state.textContent = 'Die Vorschau ist gerade nicht aktuell';
+        state.textContent = t('The preview isn’t up to date right now');
         fill(failed, problem(error, { retry: () => preview(0) }));
       } finally { clearTimeout(slow); }
     }, wait);
@@ -112,9 +113,9 @@ function editor(ctx, photo, back) {
   };
   const marker = h('span', { class: 'photos-stelle__punkt', aria: { hidden: 'true' } });
   const frame = h('span', { class: 'photos-stelle__rahmen', aria: { hidden: 'true' } });
-  const spot = h('div', { class: 'photos-stelle', tabindex: '0', role: 'group', aria: { label: 'Wichtige Stelle wählen: antippen oder mit den Pfeiltasten verschieben' } }, image, frame, marker);
+  const spot = h('div', { class: 'photos-stelle', tabindex: '0', role: 'group', aria: { label: t('Choose the important spot: tap or move with the arrow keys') } }, image, frame, marker);
   const crops = SHAPES.map(([label, w, hgt]) => {
-    const canvas = h('canvas', { width: w / 2, height: hgt / 2, role: 'img', aria: { label: `Ausschnitt ${label}` } });
+    const canvas = h('canvas', { width: w / 2, height: hgt / 2, role: 'img', aria: { label: t('Crop {label}', { label }) } });
     return { canvas, aspect: w / hgt, el: h('figure', { class: 'photos-ausschnitt', style: { '--anteil': String(w / 800) } }, canvas, h('figcaption', null, label)) };
   });
   const paint = () => {
@@ -161,26 +162,26 @@ function editor(ctx, photo, back) {
     point(now.x + move[0] * 0.05, now.y + move[1] * 0.05);
   });
 
-  const fit = choiceField({ label: 'Wie soll das Foto den Platz füllen?', options: [{ value: 'cover', label: 'Ganz ausfüllen', text: 'Ränder werden abgeschnitten' }, { value: 'contain', label: 'Ganzes Foto zeigen', text: 'mit weißem Rand' }], value: draft.value.fit, onChange: (v) => draft.set({ fit: v }) });
+  const fit = choiceField({ label: t('How should the photo fill the space?'), options: [{ value: 'cover', label: t('Fill completely'), text: t('Edges are cut off') }, { value: 'contain', label: t('Show the whole photo'), text: t('with a white border') }], value: draft.value.fit, onChange: (v) => draft.set({ fit: v }) });
   const cropHint = h('p', { class: 'feld__hinweis' });
-  const center = button({ label: 'Stelle zurück zur Mitte', kind: 'quiet', small: true, onClick: () => draft.set({ focus: null }) });
+  const center = button({ label: t('Spot back to center'), kind: 'quiet', small: true, onClick: () => draft.set({ focus: null }) });
 
   const adjust = (key, v) => draft.set((old) => ({ ...old, adjust: { ...old.adjust, [key]: v } }));
-  const auto = switchField({ label: 'Automatisch verbessern', hint: 'Passt Helligkeit und Schärfe an das Display an.', value: draft.value.adjust.auto, onChange: (v) => adjust('auto', v) });
+  const auto = switchField({ label: t('Enhance automatically'), hint: t('Adjusts brightness and sharpness to the display.'), value: draft.value.adjust.auto, onChange: (v) => adjust('auto', v) });
   const sliders = [
-    ['brightness', sliderField({ label: 'Helligkeit', ends: ['Dunkler', 'Heller'], reset: 0, format: signed, value: draft.value.adjust.brightness, onInput: (v) => adjust('brightness', v) })],
-    ['contrast', sliderField({ label: 'Kontrast', ends: ['Weicher', 'Kräftiger'], reset: 0, format: signed, value: draft.value.adjust.contrast, onInput: (v) => adjust('contrast', v) })],
-    ['sharpness', sliderField({ label: 'Schärfe', ends: ['Weich', 'Scharf'], reset: 0, format: signed, value: draft.value.adjust.sharpness, onInput: (v) => adjust('sharpness', v) })],
-    ['lift', sliderField({ label: 'Dunkle Fotos aufhellen', min: 0, ends: ['Gar nicht', 'Stark'], reset: 50, value: draft.value.adjust.lift, onInput: (v) => adjust('lift', v) })],
+    ['brightness', sliderField({ label: t('Brightness'), ends: [t('Darker'), t('Lighter')], reset: 0, format: signed, value: draft.value.adjust.brightness, onInput: (v) => adjust('brightness', v) })],
+    ['contrast', sliderField({ label: t('Contrast'), ends: [t('Softer'), t('Stronger')], reset: 0, format: signed, value: draft.value.adjust.contrast, onInput: (v) => adjust('contrast', v) })],
+    ['sharpness', sliderField({ label: t('Sharpness'), ends: [t('Soft'), t('Sharp')], reset: 0, format: signed, value: draft.value.adjust.sharpness, onInput: (v) => adjust('sharpness', v) })],
+    ['lift', sliderField({ label: t('Brighten dark photos'), min: 0, ends: [t('Not at all'), t('Strongly')], reset: 50, value: draft.value.adjust.lift, onInput: (v) => adjust('lift', v) })],
   ];
   const lift = sliders[3][1];
-  const title = textField({ label: 'Titel', optional: true, maxlength: 120, hint: 'Hilft dir beim Wiederfinden. Erscheint nicht auf dem Display.', value: draft.value.title, onChange: (v) => draft.set({ title: v }) });
-  const caption = textField({ label: 'Text im Bild', optional: true, maxlength: 120, hint: 'Steht auf dem Display unten links im Foto.', value: draft.value.caption, onChange: (v) => draft.set({ caption: v }) });
+  const title = textField({ label: t('Title'), optional: true, maxlength: 120, hint: t('Helps you find it again. Doesn’t appear on the display.'), value: draft.value.title, onChange: (v) => draft.set({ title: v }) });
+  const caption = textField({ label: t('Text on the picture'), optional: true, maxlength: 120, hint: t('Shown on the display at the bottom left of the photo.'), value: draft.value.caption, onChange: (v) => draft.set({ caption: v }) });
 
   const sync = () => {
     paint();
     const contain = draft.value.fit === 'contain';
-    cropHint.textContent = contain ? 'Es wird nichts abgeschnitten.' : 'Tippe auf das Wichtigste im Foto. Der Ausschnitt richtet sich danach.';
+    cropHint.textContent = contain ? t('Nothing is cut off.') : t('Tap the most important part of the photo. The crop follows it.');
     center.hidden = contain || !draft.value.focus;
     lift.hidden = !draft.value.adjust.auto;
     preview();
@@ -198,32 +199,32 @@ function editor(ctx, photo, back) {
 
   // --- Aktionen ---
   const hide = button({
-    label: photo.hidden ? 'Wieder einblenden' : 'Ausblenden', icon: photo.hidden ? 'eye' : 'eye-off', busy: 'Einen Moment',
+    label: photo.hidden ? t('Show again') : t('Hide|plan'), icon: photo.hidden ? 'eye' : 'eye-off', busy: t('One moment'),
     onClick: async () => {
       const set = async (hidden) => {
         await patch({ hidden });
         photo.hidden = hidden;
-        hide.setLabel(hidden ? 'Wieder einblenden' : 'Ausblenden');
+        hide.setLabel(hidden ? t('Show again') : t('Hide|plan'));
         note.hidden = !hidden;
       };
       const before = photo.hidden;
       await set(!before);
-      undoBar({ text: before ? 'Foto eingeblendet' : 'Foto ausgeblendet. Der Rahmen zeigt es nicht mehr von selbst.', undo: () => set(before) });
+      undoBar({ text: before ? t('Photo shown again') : t('Photo hidden. The frame no longer shows it on its own.'), undo: () => set(before) });
     },
   });
-  const note = h('p', { class: 'marke', hidden: !photo.hidden }, 'Ausgeblendet: Der Rahmen zeigt dieses Foto nicht von selbst.');
+  const note = h('p', { class: 'marke', hidden: !photo.hidden }, t('Hidden: the frame doesn’t show this photo on its own.'));
   const noMemory = photo.taken_at && switchField({
-    label: 'Nicht als Erinnerung zeigen', hint: 'Dann kommt es nicht bei „Heute vor 3 Jahren“.', value: photo.no_memory,
+    label: t('Don’t show as a memory'), hint: t('Then it won’t appear under “3 years ago today”.'), value: photo.no_memory,
     onChange: async (v) => {
       try { await patch({ no_memory: v }); photo.no_memory = v; } catch (error) {
         if (isAborted(error)) return;
         noMemory.value = photo.no_memory;
-        noMemory.setError('Das wurde nicht gespeichert. Versuch es noch einmal.');
+        noMemory.setError(t('That wasn’t saved. Please try again.'));
       }
     },
   });
   const turn = button({
-    label: 'Nach rechts drehen', icon: 'refresh-cw', busy: 'Wird gedreht',
+    label: t('Rotate right'), icon: 'refresh-cw', busy: t('Rotating'),
     onClick: async () => {
       const before = { rotate: draft.value.rotate, focus: draft.value.focus };
       const set = async (next) => {
@@ -234,30 +235,30 @@ function editor(ctx, photo, back) {
       // Die wichtige Stelle dreht sich mit.
       const spot = before.focus;
       await set({ rotate: (before.rotate + 90) % 360, focus: spot && { x: Math.round((1 - spot.y) * 1000) / 1000, y: spot.x } });
-      undoBar({ text: 'Foto gedreht', undo: () => set(before) });
+      undoBar({ text: t('Photo rotated'), undo: () => set(before) });
     },
   });
   const earlier = can('GET /api/photos/{f}/history') && button({
-    label: 'Frühere Einstellungen', icon: 'history', busy: 'Einen Moment',
+    label: t('Earlier settings'), icon: 'history', busy: t('One moment'),
     onClick: async () => {
       const list = (await api.get(url`/api/photos/${name}/history`, { signal: ctx.signal })).map((x) => ({ at: stamp(x.timestamp), value: settings(x.extra) }))
         .filter((x, i, all) => !same(x.value, draft.value) && (!i || !same(x.value, all[i - 1].value)));
-      const chosen = await openDialog({ title: 'Frühere Einstellungen', body: (d) => (list.length
-        ? h('div', { class: 'zeilenliste' }, list.map((x) => row({ title: `Galt bis ${dayTime(x.at)}`, text: describe(x.value), icon: 'history', onClick: () => d.close(x.value) })))
-        : h('p', null, 'Für dieses Foto gibt es noch keine anderen Einstellungen.')) }).result;
+      const chosen = await openDialog({ title: t('Earlier settings'), body: (d) => (list.length
+        ? h('div', { class: 'zeilenliste' }, list.map((x) => row({ title: t('In use until {at}', { at: dayTime(x.at) }), text: describe(x.value), icon: 'history', onClick: () => d.close(x.value) })))
+        : h('p', null, t('There are no other settings for this photo yet.'))) }).result;
       if (!chosen) return;
       draft.set(chosen);
       refill();
     },
   });
   const trash = button({
-    label: 'In den Papierkorb', icon: 'trash-2', kind: 'danger', busy: 'Einen Moment',
+    label: t('Move to trash'), icon: 'trash-2', kind: 'danger', busy: t('One moment'),
     onClick: async () => {
       const answer = await api.post('/api/photos/bulk', { names: [name], action: 'trash' });
       if (answer.failed.length) throw new ApiError('rejected', answer.failed[0].message);
       draft.discard();
       ctx.navigate(back.href, { replace: true });
-      undoBar({ text: 'Foto in den Papierkorb gelegt', undo: async () => { await api.post(url`/api/trash/${name}/restore`); ctx.navigate(ctx.link('fotos', 'bild', name)); } });
+      undoBar({ text: t('Photo moved to trash'), undo: async () => { await api.post(url`/api/trash/${name}/restore`); ctx.navigate(ctx.link('fotos', 'bild', name)); } });
     },
   });
 
@@ -269,15 +270,15 @@ function editor(ctx, photo, back) {
 
   const el = h('div', { class: 'photos-editor' },
     show,
-    h('div', { class: 'photos-editor__ausschnitt' }, section({ title: 'Ausschnitt', children: h('div', { class: 'stapel' }, note, cropHint, h('div', { class: 'photos-ausschnitte' }, crops.map((c) => c.el)), spot, center, fit) })),
+    h('div', { class: 'photos-editor__ausschnitt' }, section({ title: t('Crop'), children: h('div', { class: 'stapel' }, note, cropHint, h('div', { class: 'photos-ausschnitte' }, crops.map((c) => c.el)), spot, center, fit) })),
     h('div', { class: 'photos-wirkung' },
       h('div', { class: 'photos-vorschau' }, view, state),
-      h('div', { class: 'photos-editor__regler' }, failed, section({ title: 'Wirkung', children: h('div', { class: 'stapel' }, auto, sliders.map(([, f]) => f)) }))),
+      h('div', { class: 'photos-editor__regler' }, failed, section({ title: t('Look'), children: h('div', { class: 'stapel' }, auto, sliders.map(([, f]) => f)) }))),
     h('div', { class: 'photos-editor__rest' },
-      section({ title: 'Mehr', children: h('div', { class: 'stapel' }, title, caption,
-        photo.taken_at && h('p', { class: 'feld__hinweis' }, `Aufgenommen ${dayTime(photo.taken_at)}`),
+      section({ title: t('More'), children: h('div', { class: 'stapel' }, title, caption,
+        photo.taken_at && h('p', { class: 'feld__hinweis' }, t('Taken {taken_at}', { taken_at: dayTime(photo.taken_at) })),
         noMemory,
-        buttonRow(button({ label: 'Alben wählen', icon: 'folder', onClick: async () => { await albumsOfPhoto(name); } }), hide, turn, earlier, trash)) })),
+        buttonRow(button({ label: t('Choose albums'), icon: 'folder', onClick: async () => { await albumsOfPhoto(name); } }), hide, turn, earlier, trash)) })),
     saveBar(draft));
   sync();
   return el;

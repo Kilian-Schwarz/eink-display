@@ -1,8 +1,9 @@
 // Geheime Werte bleiben zu Hause. Unterwegs steht an ihrer Stelle eine Marke, die der Rahmen beim Speichern zurücktauscht.
 // Eine Marke gilt nur in ihrem Feld desselben Elements. Sie wird nie angezeigt und nie in eine Kopie übernommen.
+import { t } from './sprache.js';
 const MARK = /^eink-marke-[0-9a-f]{72}$/;
 export const isMark = (v) => typeof v === 'string' && MARK.test(v);
-export const AT_HOME = 'Zu Hause eingetragen';
+export const AT_HOME = t('Entered at home');
 
 /** Kommt irgendwo darin eine Marke vor? */
 export const hasMark = (v) => (v && typeof v === 'object' ? Object.values(v).some(hasMark) : isMark(v));
@@ -20,7 +21,7 @@ export function withoutMarks(elements) {
   let emptied = 0;
   return { elements: elements.map((el) => { if (!hasMark(el.properties)) return el; emptied += 1; return { ...el, properties: drop(el.properties) }; }), get emptied() { return emptied; } };
 }
-export const EMPTIED = 'Kalender, Ort und Home Assistant sind in der Kopie leer. Trag sie dort neu ein oder kopiere zu Hause.';
+export const EMPTIED = t('Calendar, place and Home Assistant are empty in the copy. Enter them again there or make the copy at home.');
 /**
  * Die Seite wurde woanders geändert, alte Marken gelten nicht mehr: Jede wird durch die jetzige an derselben Stelle ersetzt,
  * sonst geleert. { elements, lost } nennt die Zahl der geleerten Stellen.

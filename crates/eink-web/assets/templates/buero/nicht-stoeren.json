@@ -13,5 +13,10 @@
   {"id":"was","type":"text","x":24,"y":176,"width":386,"height":128,"properties":{"text":"Im Gespräch","fontSize":62,"fontWeight":"bold","verticalAlign":"middle","minFontSize":34,"fit":"shrink","slot":"was","ask":"Was machst du gerade?","askMax":22}},
   {"id":"bis","type":"text","x":516,"y":112,"width":264,"height":116,"properties":{"text":"bis 12 Uhr","fontSize":48,"fontWeight":"bold","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"bis","ask":"Bis wann?","askMax":12,"onColor":{"color":"#FF0000"}}},
   {"id":"danach","type":"text","x":516,"y":250,"width":264,"height":200,"properties":{"text":"Danach gern wieder, am liebsten mit Kaffee.","fontSize":36,"minFontSize":26,"fit":"shrink","slot":"danach","ask":"Und danach?","askRows":3,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Do Not Disturb", "about": "Shows on the door that you are working", "elements": {
+   "was": {"text":"In a meeting","ask":"What are you doing right now?"},
+   "bis": {"text":"until 12:00","ask":"Until when?"},
+   "danach": {"text":"Come by afterwards, ideally with coffee.","ask":"And afterwards?"}
+ }}
 }

@@ -61,5 +61,10 @@
   {"id":"text-4","type":"text","x":126,"y":338,"width":70,"height":68,"properties":{"text":"1","fontSize":52,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":31,"fit":"shrink","onColor":{"color":"#0000FF"}}},
   {"id":"text-5","type":"text","x":24,"y":246,"width":160,"height":70,"properties":{"text":"z z z","fontSize":46,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink"}},
   {"id":"satz","type":"text","x":60,"y":418,"width":680,"height":54,"properties":{"text":"Nummer eins schläft schon.","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und noch ein Satz","askMax":40,"onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Counting Sheep", "about": "Three sheep, a fence and a wish for the night", "elements": {
+   "gruss": {"text":"Good night","ask":"Your greeting"},
+   "satz": {"ask":"One more sentence","text":"Number one is already asleep."},
+   "text-5": {"text":"z z z"}
+ }}
 }

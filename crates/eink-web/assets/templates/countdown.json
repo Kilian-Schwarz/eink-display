@@ -13,5 +13,10 @@
   {"id":"feld","type":"shape","x":0,"y":0,"width":390,"height":480,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"titel","type":"text","x":24,"y":24,"width":342,"height":112,"properties":{"text":"Bald ist Weihnachten","fontSize":44,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"titel","ask":"Worauf freut ihr euch?","askMax":30}},
   {"id":"anlass","type":"widget_timer","x":16,"y":144,"width":358,"height":312,"properties":{"target":{"kind":"yearly","date":"12-24"},"layout":"custom","customTemplate":"%days% Tage","slot":"anlass","ask":"Wann ist es so weit?","fontSize":140,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Countdown with Photo", "about": "How many days until the trip or party", "elements": {
+   "ohne-foto": {"text":"Your photos go here.\nOpen the app and tap “Add photos”."},
+   "titel": {"ask":"What are you looking forward to?","text":"Christmas is coming"},
+   "anlass": {"ask":"When is the big day?","customTemplate":"%days% days"}
+ }}
 }

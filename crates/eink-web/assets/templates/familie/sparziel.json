@@ -27,5 +27,10 @@
   {"id":"text-3","type":"text","x":664,"y":212,"width":99,"height":94,"properties":{"text":"🌴","fontSize":76,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":76,"fit":"shrink","onColor":{"color":"#000000"}}},
   {"id":"text-4","type":"text","x":318,"y":322,"width":135,"height":129,"properties":{"text":"🧭","fontSize":104,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":104,"fit":"shrink"}},
   {"id":"etappen","type":"text","x":44,"y":182,"width":260,"height":266,"properties":{"text":"☑ 100 €\n☑ 200 €\n☐ 300 €\n☐ 400 €\n☐ 500 €","fontSize":44,"fontWeight":"bold","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"etappen","ask":"Welche Etappen sind geschafft?","askRows":5,"askList":true,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Treasure Map for Saving", "about": "What you’re saving for, one stage at a time", "elements": {
+   "text": {"text":"Our treasure:"},
+   "ziel": {"text":"Three days by the sea","ask":"What are you saving for?"},
+   "etappen": {"ask":"Which stages have you reached?"}
+ }}
 }

@@ -28,5 +28,11 @@
   {"id":"clock","type":"widget_clock","x":632,"y":258,"width":134,"height":42,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":26,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"}},
   {"id":"clock-2","type":"widget_clock","x":632,"y":306,"width":134,"height":88,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":80,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":48,"fit":"shrink"}},
   {"id":"clock-3","type":"widget_clock","x":632,"y":396,"width":134,"height":38,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":24,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Our Pinboard", "about": "Photo, notes and a tear-off calendar on cork", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "bildtext": {"ask":"What goes below the photo?","text":"Our best day"},
+   "zettel": {"text":"Saturday at Grandma’s! Who’s baking the cake?","ask":"What does the big note say?"},
+   "liste": {"text":"☐ Gym bag\n☐ Library books\n☐ Water plants","ask":"What do you want to remember?"}
+ }}
 }

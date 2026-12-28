@@ -3,19 +3,20 @@
 import { wallNow } from '../core/format.js';
 import { isVisible, paintOrder, setProps } from '../pages/model.js';
 import { memories, memoriesOf, memoryDays } from './erinnerungen.js';
+import { t } from '../core/sprache.js';
 
 export const ALL = 'alle';
-export const EVERY = [[1440, 'Jeden Tag'], [180, 'Alle 3 Stunden'], [60, 'Jede Stunde'], [10080, 'Jede Woche']];
-export const ORDERS = [['shuffle', 'Gemischt'], ['date', 'Älteste zuerst'], ['name', 'Nach Dateiname']];
+export const EVERY = [[1440, t('Every day')], [180, t('Every 3 hours')], [60, t('Every hour')], [10080, t('Every week')]];
+export const ORDERS = [['shuffle', t('Shuffled')], ['date', t('Oldest first')], ['name', t('By file name')]];
 export const DEFAULTS = { album: ALL, every: 1440, order: 'shuffle' };
 
 /** "Jeden Tag", "Alle 45 Minuten" */
 export function everyText(m) {
   const known = EVERY.find(([n]) => n === m);
   if (known) return known[1];
-  if (m % 1440 === 0) return `Alle ${m / 1440} Tage`;
-  if (m === 720) return 'Zweimal am Tag';
-  return m % 60 === 0 ? `Alle ${m / 60} Stunden` : `Alle ${m} Minuten`;
+  if (m % 1440 === 0) return t('Every {n} days', { n: m / 1440 });
+  if (m === 720) return t('Twice a day');
+  return m % 60 === 0 ? t('Every {n} hours', { n: m / 60 }) : t('Every {m} minutes', { m });
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -125,13 +126,13 @@ export function slideState(el, elements, context, zone, now = new Date()) {
 
 /** Warum die Diashow gerade nicht wechselt oder doppelt zeigt; null = alles in Ordnung. */
 export function slideNote(state) {
-  if (state.gone) return { kind: 'warning', text: 'Diese Fotosammlung wurde gelöscht. Bis du andere Fotos wählst, bleibt ein Foto stehen.' };
-  if (!state.photos.length) return { kind: 'warning', text: 'Hier ist kein sichtbares Foto dabei. Wähle andere Fotos oder füge welche hinzu.' };
-  if (state.memory && !state.memory.fits) return { kind: 'info', text: state.memory.days ? 'Heute gibt es kein passendes Foto. Bis dahin zeigt der Rahmen deine Ersatzfotos.' : 'Noch passt keines deiner Fotos zu einem Tag. Der Rahmen zeigt darum deine Ersatzfotos.' };
-  if (state.photos.length === 1 && !state.memory) return { kind: 'info', text: 'Es ist nur ein Foto dabei, darum wechselt nichts. Nimm weitere dazu.' };
+  if (state.gone) return { kind: 'warning', text: t('This photo collection was deleted. One photo stays up until you choose other photos.') };
+  if (!state.photos.length) return { kind: 'warning', text: t('There’s no visible photo here. Choose other photos or add some.') };
+  if (state.memory && !state.memory.fits) return { kind: 'info', text: state.memory.days ? t('There’s no matching photo today. Until then the frame shows your backup photos.') : t('None of your photos match a day yet, so the frame shows your backup photos.') };
+  if (state.photos.length === 1 && !state.memory) return { kind: 'info', text: t('There’s only one photo, so nothing changes. Add more.') };
   const timing = (x) => `${x.properties.source.everyMinutes ?? 180}|${x.properties.source.order ?? 'shuffle'}`;
-  if (state.fields.length > state.photos.length) return { kind: 'info', text: `${state.fields.length} Felder teilen sich ${state.photos.length} Fotos. Einige zeigen darum dasselbe.` };
-  if (new Set(state.fields.map(timing)).size > 1) return { kind: 'info', text: 'Mehrere Felder nutzen dieselben Fotos, wechseln aber verschieden. Mit gleichem Wechsel und gleicher Reihenfolge zeigen sie verschiedene Fotos.' };
+  if (state.fields.length > state.photos.length) return { kind: 'info', text: t('{fields} spots share {photos} photos, so some show the same one.', { fields: state.fields.length, photos: state.photos.length }) };
+  if (new Set(state.fields.map(timing)).size > 1) return { kind: 'info', text: t('Several spots use the same photos but change differently. With the same timing and order they show different photos.') };
   return null;
 }
 
@@ -158,8 +159,10 @@ export const withPeek = (elements, peek) => (peek.size ? elements.map((el) => (p
 export function costText(every, { color = false, perDay = null } = {}) {
   if (every >= 1440) return null;
   const n = Math.round(1440 / every);
-  const now = perDay >= 1 ? ` Bisher sind es im Schnitt ${Math.round(perDay)} ganze Bilder am Tag.` : '';
-  return `Das sind bis zu ${n} neue Bilder am Tag. ${color ? 'Dein Farbdisplay flackert bei jedem rund 22 Sekunden. ' : 'Bei jedem flackert das Display kurz. '}Jedes neue Bild nutzt es ein wenig ab.${now}`;
+  const flicker = color ? t('Your color display flickers for about 22 seconds each time.') : t('The display flickers briefly each time.');
+  const parts = [t('That’s up to {n} new pictures a day.', { n }), flicker, t('Each new picture wears it a little.')];
+  if (perDay >= 1) parts.push(t('So far it’s {n} full pictures a day on average.', { n: Math.round(perDay) }));
+  return parts.join(' ');
 }
 
 /** "Diashow", "Diashow 2" … */

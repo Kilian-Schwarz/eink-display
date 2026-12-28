@@ -1,16 +1,16 @@
 //! Feste Seiten: einzelnes Foto, großes Datum, Einrichtung und Hinweise.
 
-use eink_core::{BoxState, RenderInput, Screen, SourceData, SourceKey};
+use eink_core::{say, BoxState, Lang, RenderInput, Say, Screen, SourceData, SourceKey};
 
 use crate::canvas::{Area, Canvas, Rgb, BLACK, WHITE};
 use crate::font::Fonts;
-use crate::german as de;
 use crate::holidays;
 use crate::icon::Icon;
 use crate::layout::{bold, icon, text, Align, Block, Fit, Kind, Row, Setter, Style, Trial, VAlign};
 use crate::page::{day_change, spec, Result};
 use crate::paint::{qr, Pen, Pivot, Tints};
 use crate::photo::Pictures;
+use crate::words;
 
 /// Fläche mit Maßen wie auf 800x480, umgerechnet auf das Panel.
 struct Sheet<'c, 'f, 'm> {
@@ -90,7 +90,7 @@ pub fn photo(name: &str, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Can
     if !found {
         let mut s = sheet(&mut canvas, fonts);
         let rows = vec![
-            Row::line(vec![bold("Foto nicht gefunden")]),
+            Row::line(vec![bold(input.lang.pick("Foto nicht gefunden", "Photo not found"))]),
             Row::line(vec![text(name).scaled(0.6)]).gap(0.3).max_lines(1),
         ];
         s.put(rows, (60, 60, 680, 360), 44, Align::Center, VAlign::Middle, BLACK);
@@ -146,15 +146,15 @@ pub fn builtin(input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Resul
     let mut canvas = Canvas::new(input.panel, WHITE);
     let mut out = Result::default();
     let mut s = sheet(&mut canvas, fonts);
-    let mid = (Align::Center, VAlign::Middle);
+    let (l, mid) = (input.lang, (Align::Center, VAlign::Middle));
     if !input.clock_ok {
         out.used.push(SourceKey::System);
         let host = match input.sources.get(&SourceKey::System).map(|f| f.data.clone()) {
             Some(SourceData::System(i)) if !i.hostname.is_empty() => Some(i.hostname),
             _ => None,
         };
-        let mut rows = vec![Row::line(vec![bold("Einen Moment bitte")])];
-        rows.push(Row::line(vec![text("Der Rahmen wartet auf die Uhrzeit.").scaled(0.5)]).gap(0.2));
+        let mut rows = vec![Row::line(vec![bold(l.pick("Einen Moment bitte", "One moment please"))])];
+        rows.push(Row::line(vec![text(l.pick("Der Rahmen wartet auf die Uhrzeit.", "The frame is waiting for the time.")).scaled(0.5)]).gap(0.2));
         if let Some(h) = host {
             let at = format!("http://{}.local", h.trim_end_matches(".local"));
             rows.push(Row::line(vec![bold(at).scaled(0.5)]).gap(0.5));
@@ -164,12 +164,12 @@ pub fn builtin(input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Resul
     }
     let day = input.at.date();
     let line = |t: &str| vec![Row::line(vec![text(t)])];
-    s.put(line(de::weekday(day)), (40, 34, 720, 70), 56, mid.0, mid.1, BLACK);
+    s.put(line(words::weekday(l, day)), (40, 34, 720, 70), 56, mid.0, mid.1, BLACK);
     let number = vec![Row::line(vec![bold(day.day().to_string())])];
     s.put(number, (40, 112, 720, 230), 290, mid.0, mid.1, BLACK);
-    let below = format!("{} {}", de::month(day), day.year());
+    let below = format!("{} {}", words::month(l, day), day.year());
     s.put(line(&below), (40, 358, 720, 60), 48, mid.0, mid.1, BLACK);
-    if let Some((d, name)) = holidays::upcoming(day, "DE", 1).first() {
+    if let Some((d, name)) = holidays::upcoming(l, day, "DE", 1).first() {
         if *d == day {
             let name = vec![Row::line(vec![bold(*name)])];
             s.put(name, (40, 424, 720, 36), 26, mid.0, mid.1, BLACK);
@@ -184,17 +184,18 @@ pub fn builtin(input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Resul
 pub fn screen(which: &Screen, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> Canvas {
     let mut canvas = Canvas::new(input.panel, WHITE);
     let mut s = sheet(&mut canvas, fonts);
+    let l = input.lang;
     match which {
-        Screen::Hotspot { ssid, password, url, problem, own, code } => {
+        Screen::Hotspot { ssid, password, url, problem, own, code, both } => {
             let words = match (code, own) {
                 (Some(c), _) => Words::Code(c),
                 (None, true) => Words::Own,
                 (None, false) => Words::Setup,
             };
-            hotspot(&mut s, ssid, password, url, problem.as_deref(), words);
+            hotspot(&mut s, l, *both, ssid, password, url, problem.as_ref(), words);
         }
-        Screen::Connected { url_ip, url_name } => connected(&mut s, url_ip, url_name),
-        Screen::Notice { title, lines, qr } => notice(&mut s, title, lines, qr.as_deref()),
+        Screen::Connected { url_ip, url_name } => connected(&mut s, l, url_ip, url_name),
+        Screen::Notice { title, lines, qr } => notice(&mut s, l, title, lines, qr.as_deref()),
     }
     canvas
 }
@@ -208,24 +209,62 @@ enum Words<'a> {
     Code(&'a str),
 }
 
-fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, problem: Option<&str>, words: Words<'_>) {
+#[allow(clippy::too_many_arguments)]
+fn hotspot(
+    s: &mut Sheet<'_, '_, '_>,
+    l: Lang,
+    both: bool,
+    ssid: &str,
+    password: &str,
+    url: &str,
+    problem: Option<&Say>,
+    words: Words<'_>,
+) {
+    // Before the choice German comes first, English smaller or behind a slash.
+    let one = |t: &Say| if both && !t.same() { format!("{} / {}", t.de, t.en) } else { t.get(l).to_string() };
     let (left, mid) = (Align::Left, VAlign::Middle);
     let mut top = 0;
     if let Some(p) = problem {
         let band = s.area((0, 0, 800, 72));
         let band = Area { x: 0, w: s.canvas.size().0, ..band };
         s.canvas.fill_pure(band, BLACK);
-        let row = Row::line(vec![icon(Icon::Warning, 1.3), text("\u{a0} "), bold(p)]);
-        s.put(vec![row.max_lines(2)], (32, 6, 736, 60), 26, left, mid, WHITE);
+        let row = Row::line(vec![icon(Icon::Warning, 1.3), text("\u{a0} "), bold(if both { &p.de } else { p.get(l) })]);
+        if both && !p.same() {
+            let rows = vec![row.max_lines(1), Row::line(vec![text(p.en.as_str())]).max_lines(1)];
+            s.put(rows, (32, 4, 736, 64), 24, left, mid, WHITE);
+        } else {
+            s.put(vec![row.max_lines(2)], (32, 6, 736, 60), 26, left, mid, WHITE);
+        }
         top = 52;
     }
     let (title, second, hint) = match words {
-        Words::Setup => ("Rahmen mit dem WLAN verbinden", "Einrichtung öffnen", "Öffnet sich meist von selbst, sonst:"),
-        Words::Own => ("Rahmen ohne Internet nutzen", "Seite öffnen", "Oder im Browser eingeben:"),
-        Words::Code(_) => ("Passwort vergessen?", "Seite öffnen", "Oder im Browser eingeben:"),
+        Words::Setup => (
+            say!(de: "Rahmen mit dem WLAN verbinden", en: "Connect the frame to Wi-Fi"),
+            say!(de: "Einrichtung öffnen", en: "Open setup"),
+            say!(de: "Öffnet sich meist von selbst, sonst:", en: "Usually opens by itself. If not:"),
+        ),
+        Words::Own => (
+            say!(de: "Rahmen ohne Internet nutzen", en: "Use the frame without internet"),
+            say!(de: "Seite öffnen", en: "Open the page"),
+            say!(de: "Oder im Browser eingeben:", en: "Or type this in your browser:"),
+        ),
+        Words::Code(_) => (
+            say!(de: "Passwort vergessen?", en: "Forgot your password?"),
+            say!(de: "Seite öffnen", en: "Open the page"),
+            say!(de: "Oder im Browser eingeben:", en: "Or type this in your browser:"),
+        ),
     };
-    let title = vec![Row::line(vec![bold(title)])];
-    s.put(title, (32, top + 24, 736, 48), 36, left, mid, BLACK);
+    let title = if both {
+        vec![Row::line(vec![bold(title.de)]), Row::line(vec![text(title.en).scaled(0.73)])]
+    } else {
+        vec![Row::line(vec![bold(title.get(l))])]
+    };
+    if both {
+        s.put(title, if top > 0 { (32, 77, 736, 62) } else { (32, 14, 736, 68) }, 30, left, mid, BLACK);
+    } else {
+        s.put(title, (32, top + 24, 736, 48), 36, left, mid, BLACK);
+    }
+    let connect = say!(de: "Handy verbinden", en: "Connect your phone");
     let join = wifi_code(ssid, password);
     // Der Code braucht unten eine eigene Zeile: Dann steht der Text neben den
     // QR-Codes statt darunter.
@@ -234,7 +273,7 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
     let long = password.chars().count() > 24 || ssid.chars().count() > 22;
     let side = if beside { 162 } else if long || problem.is_some() { 176 } else { 206 };
     let steps = [
-        (32, "1", "Handy verbinden", join.as_str()),
+        (32, "1", connect, join.as_str()),
         (424, "2", second, url),
     ];
     for (x, number, head, code) in steps {
@@ -242,8 +281,12 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
         s.canvas.fill_pure(badge, BLACK);
         let row = vec![Row::line(vec![bold(number)])];
         s.put(row, (x, top + 90, 40, 40), 28, Align::Center, mid, WHITE);
-        let row = vec![Row::line(vec![bold(head)])];
-        s.put(row, (x + 54, top + 90, 290, 40), 27, left, mid, BLACK);
+        let row = if both {
+            vec![Row::line(vec![bold(head.de)]), Row::line(vec![text(head.en).scaled(0.85)])]
+        } else {
+            vec![Row::line(vec![bold(head.get(l))])]
+        };
+        s.put(row, (x + 54, top + 90, 290, if both { 52 } else { 40 }), if both { 22 } else { 27 }, left, mid, BLACK);
         s.qr(code, (x, top + 158, side));
     }
     let under = top + 158 + side + 20;
@@ -254,16 +297,19 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
             (x, under, w, 472 - under)
         }
     };
-    let (one, many) = if beside { (2, 6) } else if long { (1, 3) } else { (1, 1) };
-    let mut rows = vec![Row::line(vec![text("WLAN: "), bold(ssid)]).max_lines(if beside { 4 } else if long { 2 } else { 1 })];
+    let (few, many) = if beside { (2, 6) } else if long { (1, 3) } else { (1, 1) };
+    let mut rows = vec![Row::line(vec![text(format!("{}: ", one(&say!(de: "WLAN", en: "Wi-Fi")))), bold(ssid)]).max_lines(if beside { 4 } else if long { 2 } else { 1 })];
     if !password.is_empty() {
-        rows.push(Row::line(vec![text("Passwort: "), bold(password)]).max_lines(many));
+        rows.push(Row::line(vec![text(format!("{}: ", one(&say!(de: "Passwort", en: "Password")))), bold(password)]).max_lines(many));
     }
     s.put(rows, place(32, if beside { 366 } else { 360 }), 24, left, VAlign::Top, BLACK);
-    let rows = vec![
-        Row::line(vec![text(hint)]).max_lines(one),
-        Row::line(vec![bold(url)]).max_lines(2),
-    ];
+    let mut rows = vec![Row::line(vec![bold(url)]).max_lines(2)];
+    if both {
+        rows.insert(0, Row::line(vec![text(hint.en)]).max_lines(1));
+        rows.insert(0, Row::line(vec![text(hint.de)]).max_lines(1));
+    } else {
+        rows.insert(0, Row::line(vec![text(hint.get(l))]).max_lines(few));
+    }
     s.put(rows, place(424, 352), 22, left, VAlign::Top, BLACK);
     if let Words::Code(code) = words {
         let line = s.area((32, 382, 736, 2));
@@ -271,7 +317,10 @@ fn hotspot(s: &mut Sheet<'_, '_, '_>, ssid: &str, password: &str, url: &str, pro
         let code = vec![Row::line(vec![bold(code)])];
         s.put(code, (32, 388, 220, 86), 60, left, mid, BLACK);
         let rows = vec![Row::line(vec![
-            text("Rahmen-Passwort vergessen? Auf der Anmeldeseite „Passwort vergessen?“ antippen und diesen Code eingeben. Er gilt 15 Minuten."),
+            text(l.pick(
+                "Rahmen-Passwort vergessen? Auf der Anmeldeseite „Passwort vergessen?“ antippen und diesen Code eingeben. Er gilt 15 Minuten.",
+                "Forgot the frame password? Tap “Forgot your password?” on the sign-in page and enter this code. It is valid for 15 minutes.",
+            )),
         ])];
         s.put(rows, (268, 388, 500, 86), 21, left, mid, BLACK);
     }
@@ -296,20 +345,21 @@ pub fn wifi_code(ssid: &str, password: &str) -> String {
     }
 }
 
-fn connected(s: &mut Sheet<'_, '_, '_>, url_ip: &str, url_name: &str) {
+fn connected(s: &mut Sheet<'_, '_, '_>, l: Lang, url_ip: &str, url_name: &str) {
     let rows = vec![
-        Row::line(vec![icon(Icon::Check, 1.0), text("\u{a0}"), bold("Verbunden")]),
-        Row::line(vec![text("Jetzt am Handy oder Computer Fotos hinzufügen:").scaled(0.44)])
+        Row::line(vec![icon(Icon::Check, 1.0), text("\u{a0}"), bold(l.pick("Verbunden", "Connected"))]),
+        Row::line(vec![text(l.pick("Jetzt am Handy oder Computer Fotos hinzufügen:", "Now add photos on your phone or computer:")).scaled(0.44)])
             .gap(0.4),
         Row::line(vec![bold(url_name).scaled(0.5)]).gap(0.35),
-        Row::line(vec![text("oder ").scaled(0.44), bold(url_ip).scaled(0.44)]).gap(0.1),
+        Row::line(vec![text(l.pick("oder ", "or ")).scaled(0.44), bold(url_ip).scaled(0.44)]).gap(0.1),
     ];
     s.put(rows, (40, 60, 400, 360), 58, Align::Left, VAlign::Middle, BLACK);
     // Die Adresse mit IP geht auch auf Geräten, die .local nicht auflösen.
     s.qr(url_ip, (500, 110, 260));
 }
 
-fn notice(s: &mut Sheet<'_, '_, '_>, title: &str, lines: &[String], code: Option<&str>) {
+fn notice(s: &mut Sheet<'_, '_, '_>, l: Lang, title: &Say, lines: &[Say], code: Option<&str>) {
+    let title = title.get(l);
     let width = if code.is_some() { 410 } else { 720 };
     let align = if code.is_some() { Align::Left } else { Align::Center };
     // Kurze Titel wie ein Kopplungscode füllen die Breite, lange bleiben Titel.
@@ -325,7 +375,7 @@ fn notice(s: &mut Sheet<'_, '_, '_>, title: &str, lines: &[String], code: Option
         if code.is_none() {
             rows.push(Row::of(Kind::Rule));
         }
-        rows.extend(lines.iter().map(|l| Row::line(vec![text(l.as_str())]).gap(0.3)));
+        rows.extend(lines.iter().map(|t| Row::line(vec![text(t.get(l))]).gap(0.3)));
         let y = 40 + head + 22;
         s.put(rows, (40, y, width, 450 - y), 30, align, VAlign::Top, BLACK);
     }

@@ -27,5 +27,12 @@
   {"id":"umstieg","type":"text","x":330,"y":34,"width":440,"height":150,"properties":{"text":"Am Bootssteg, im Regen","fontSize":66,"fontWeight":"bold","verticalAlign":"bottom","minFontSize":40,"fit":"shrink","slot":"umstieg","ask":"Wo habt ihr euch getroffen?","askMax":30}},
   {"id":"text","type":"text","x":480,"y":288,"width":290,"height":38,"properties":{"text":"Nächster Halt","fontSize":28,"minFontSize":20,"fit":"shrink"}},
   {"id":"halt","type":"text","x":480,"y":330,"width":290,"height":110,"properties":{"text":"Gemeinsame Küche","fontSize":42,"minFontSize":28,"fit":"shrink","slot":"halt","ask":"Was kommt als Nächstes?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Our Subway Map", "about": "Two lines, one transfer, then onward together", "elements": {
+   "eins": {"text":"Mia","ask":"What is the first line called?"},
+   "zwei": {"text":"Ben","ask":"What is the second line called?"},
+   "umstieg": {"text":"On the dock, in the rain","ask":"Where did you meet?"},
+   "text": {"text":"Next stop"},
+   "halt": {"text":"One kitchen for two","ask":"What comes next?"}
+ }}
 }

@@ -45,6 +45,17 @@ fn a_new_frame_gets_all_sixteen_when_first_needed() {
 }
 
 #[test]
+fn an_english_frame_gets_english_titles() {
+    let tmp = TempDir::new("b-english");
+    let store = open(&tmp);
+    store.edit_settings(|s| s.language = "en".into()).unwrap();
+    store.add_bundled(now()).unwrap();
+    let book = store.photos();
+    assert_eq!(book.albums[0].name, "Included pictures");
+    assert_eq!(book.photos["bundled-poppy-field.jpg"].title, "Poppy field");
+}
+
+#[test]
 fn own_photos_push_them_out_of_all_photos() {
     let tmp = TempDir::new("b-own");
     let store = open(&tmp);
@@ -141,4 +152,48 @@ fn a_full_card_refuses_and_tries_again_later() {
     assert_eq!(all(&store).len(), 16);
     assert_eq!(Catalog::album(&store, BUNDLED_ALBUM).len(), 16);
     assert!(Store::open(tmp.path()).unwrap().problems().is_empty());
+}
+
+/// Eine Seite vom Partner zeigt ein mitgeliefertes Bild, das hier fehlt.
+#[test]
+fn a_page_from_a_partner_brings_its_shipped_picture() {
+    let dir = std::env::temp_dir().join(format!("eink-p1-bild-{}", std::process::id()));
+    let s = eink_core::Store::open(&dir).unwrap();
+    s.add_bundled(jiff::Timestamp::now()).unwrap();
+    let names: Vec<String> = s.images().into_iter().map(|m| m.filename).collect();
+    for n in &names {
+        s.trash_image(n, jiff::Timestamp::now()).unwrap();
+    }
+    assert!(s.images().is_empty());
+    let put = |key: &str, doc| eink_core::Put { key: key.into(), doc: Some(doc), blob: None, was: None, keep: false };
+    let page = |p: serde_json::Value| serde_json::json!({ "name": "x", "elements": [{ "id": "b", "type": "image",
+        "x": 0, "y": 0, "width": 9, "height": 9, "zIndex": 1, "properties": p }] });
+    let doc = page(serde_json::json!({ "src": format!("/uploaded_images/{}", names[0]) }));
+    assert!(s.sync_apply(&[put("design/a", doc)])[0].is_ok());
+    let now: Vec<String> = s.images().into_iter().map(|m| m.filename).collect();
+    assert_eq!(now, [names[0].clone()], "genau dieses eine");
+    assert!(s.sync_apply(&[put("design/b", page(serde_json::json!({ "album": "bundled" })))])[0].is_ok());
+    assert_eq!(s.images().len(), names.len(), "das Album braucht alle");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn templates_travel_with_their_trash_and_a_broken_one_is_not_deleted() {
+    let dir = std::env::temp_dir().join(format!("eink-p1-vorlage-{}", std::process::id()));
+    let s = eink_core::Store::open(&dir).unwrap();
+    let now = jiff::Timestamp::now();
+    let t = s.create_template("Eins", "", Default::default(), Vec::new(), now).unwrap();
+    let key = format!("template/{}", t.id);
+    let live = s.sync_items().unwrap()[&key].doc.clone();
+    s.delete_template(&t.id, now).unwrap();
+    let gone = s.sync_items().unwrap()[&key].doc.clone();
+    assert!(live["deleted_at"].is_null() && !gone["deleted_at"].is_null());
+    let put = |doc| [eink_core::Put { key: key.clone(), doc, blob: None, was: None, keep: false }];
+    assert_eq!(s.sync_apply(&put(Some(live.clone())))[0].as_ref().unwrap().as_ref(), Some(&live));
+    assert_eq!((s.templates().unwrap().len(), s.gone_templates().unwrap().len()), (1, 0));
+    std::fs::write(dir.join("templates").join(format!("{}.json", t.id)), "{kaputt").unwrap();
+    assert!(s.sync_items().unwrap()[&key].doc.is_null(), "da, aber ohne Inhalt");
+    assert!(s.sync_apply(&put(None))[0].is_ok());
+    assert!(!s.sync_items().unwrap().contains_key(&key));
+    let _ = std::fs::remove_dir_all(dir);
 }

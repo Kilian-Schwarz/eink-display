@@ -31,5 +31,11 @@
   {"id":"befund","type":"text","x":428,"y":134,"width":350,"height":196,"properties":{"text":"Licht: brennt noch\nBremse: unnötig\nTon: schnarcht\nAntrieb: Kaffee","fontSize":32,"fontFamily":"Courier New","verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"befund","ask":"Was steht im Prüfbericht?","askRows":4,"askMax":90}},
   {"id":"shape-5","type":"shape","x":428,"y":344,"width":344,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"anlass","type":"widget_timer","x":428,"y":356,"width":344,"height":104,"properties":{"label":"Nächste Prüfung","target":{"kind":"yearly","date":"06-14"},"layout":"days_only","slot":"anlass","ask":"Wann ist euer Jahrestag?","fontSize":52,"fontWeight":"bold","verticalAlign":"middle","minFontSize":31,"fit":"shrink","onColor":{"color":"#0000FF"}}}
- ]
+ ],
+ "en": {"name": "Annual Inspection", "about": "Once a year you check that it all still holds", "elements": {
+   "anlass": {"ask":"When is your anniversary?","label":"Next inspection"},
+   "text-14": {"text":"passed"},
+   "urteil": {"text":"Still solid.","ask":"What’s the verdict?"},
+   "befund": {"text":"Lights: still on\nBrakes: no need\nSound: snores\nEngine: coffee","ask":"What does the report say?"}
+ }}
 }

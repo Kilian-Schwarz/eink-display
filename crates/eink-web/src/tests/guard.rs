@@ -344,8 +344,9 @@ fn the_built_page_loads_one_bundle_that_is_kept_until_the_next_version() {
     let s = Server::signed_in();
     let html = s.get("/designer").text();
     let v = html.split("/static/v-").nth(1).unwrap().split('/').next().unwrap().to_string();
-    // Nur ein Skript und ein Stil, alles unter der Kennung.
-    assert_eq!(html.matches("<script").count(), 1, "{html}");
+    // Ein Skript, davor die deutschen Texte, und ein Stil, alles unter der Kennung.
+    assert_eq!(html.matches("<script").count(), 2, "{html}");
+    assert!(html.find("js/texte-de.js\" defer") < html.find("js/alles.js"), "{html}");
     assert!(html.contains(&format!("src=\"/static/v-{v}/js/alles.js\"")));
     assert!(html.contains(&format!("href=\"/static/v-{v}/css/alles.css\"")));
     assert_eq!(html.matches("/static/").count(), html.matches("/static/v-").count());

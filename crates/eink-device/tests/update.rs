@@ -130,7 +130,7 @@ impl Read for Broken {
 }
 
 impl Fetch for Web {
-    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, String> {
+    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, eink_core::Say> {
         let bytes = self.0.lock().unwrap().get(url).cloned().ok_or("404")?;
         Ok(match *self.1.lock().unwrap() {
             Some(kind) => Box::new(Broken(Cursor::new(bytes[..bytes.len() / 2].to_vec()), kind)),
@@ -352,7 +352,7 @@ fn power_cut_after_every_step_leaves_a_bootable_frame() {
 
         // Danach geht es normal weiter.
         if current(&t.0) == OLD {
-            updater(&t.0, &web).0.install(&info).unwrap_or_else(|e| panic!("{step:?}: {e}"));
+            updater(&t.0, &web).0.install(&info).unwrap_or_else(|e| panic!("{step:?}: {e:?}"));
         }
         assert_eq!(launch(&t.0, 30), [NEW], "{step:?}");
     }
@@ -497,7 +497,7 @@ fn channel_and_notes_are_signed_and_checked_before_anything_is_shown() {
     let refuse = |u: &mut SignedUpdater, info: &UpdateInfo| {
         announce(&web, info);
         for e in [u.check().unwrap_err(), u.install(info).unwrap_err()] {
-            assert!(e.contains("Unterschrift"), "{e}");
+            assert!(e.de.contains("Unterschrift"), "{e:?}");
         }
         assert!(!t.0.join("checked").exists() && !t.0.join("pending").exists());
     };
@@ -525,7 +525,7 @@ fn channel_and_notes_are_signed_and_checked_before_anything_is_shown() {
     let last = other.len() - 1;
     other[last] ^= 1;
     web.0.lock().unwrap().insert(good.url.clone(), other);
-    assert!(u.install(&good).unwrap_err().contains("angekündigte"));
+    assert!(u.install(&good).unwrap_err().de.contains("angekündigte"));
     assert_eq!(current(&t.0), OLD);
     assert!(!t.0.join("pending").exists());
 }

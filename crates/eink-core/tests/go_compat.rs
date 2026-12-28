@@ -112,7 +112,7 @@ fn store_keeps_foreign_designs_and_settings() {
 fn exercise(dir: &Path) {
     let before = tree(dir);
     let store = Store::open(dir).unwrap();
-    assert_eq!(store.problems(), &[] as &[String]);
+    assert_eq!(store.problems(), &[] as &[eink_core::Say]);
     assert_eq!(tree(dir), before, "Öffnen allein darf nichts ändern");
 
     let shown = store.active_id().unwrap();

@@ -46,5 +46,11 @@
   {"id":"text","type":"text","x":510,"y":255,"width":267,"height":41,"properties":{"text":"– – – – – – – –","fontSize":34,"fontFamily":"Eink Rund","fontWeight":"bold","minFontSize":34,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"text-2","type":"text","x":508,"y":296,"width":270,"height":44,"properties":{"text":"Unser Jahrestag","fontSize":34,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
   {"id":"anlass","type":"widget_timer","x":504,"y":342,"width":276,"height":130,"properties":{"target":{"kind":"yearly","date":"06-12"},"layout":"custom","customTemplate":"noch\n%days% Tage","slot":"anlass","ask":"Wann ist euer Jahrestag?","fontSize":54,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":30,"fit":"shrink","onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Carved in the Tree", "about": "Your initials and your anniversary", "elements": {
+   "anlass": {"ask":"When is your anniversary?","customTemplate":"in\n%days% days"},
+   "buchstaben": {"text":"J + M","ask":"Your initials"},
+   "seit": {"text":"since one very rainy June","ask":"Since when have you been together?"},
+   "text-2": {"text":"Our anniversary"}
+ }}
 }

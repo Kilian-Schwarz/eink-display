@@ -25,5 +25,11 @@
   {"id":"clock","type":"widget_clock","x":588,"y":140,"width":172,"height":48,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":32,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink"}},
   {"id":"ort","type":"widget_weather","x":588,"y":190,"width":172,"height":110,"properties":{"layout":"custom","customTemplate":"%icon%","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":84,"textAlign":"center","verticalAlign":"middle","minFontSize":50,"fit":"shrink"}},
   {"id":"ort-2","type":"widget_weather","x":588,"y":306,"width":172,"height":110,"properties":{"layout":"custom","customTemplate":"%temperature%°","whenEmpty":"text","emptyText":"–°","slot":"ort","fontSize":88,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":53,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Day Ticket", "about": "Next event and weather as a train ticket", "elements": {
+   "text": {"text":"DAY TICKET"},
+   "wer": {"text":"The Summers","ask":"Who is the ticket for?"},
+   "kalender": {"emptyText":"Free"},
+   "kalender-2": {"emptyText":"No more stops until tonight."}
+ }}
 }

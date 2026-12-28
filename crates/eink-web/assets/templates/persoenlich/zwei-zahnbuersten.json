@@ -25,5 +25,10 @@
   {"id":"anlass","type":"widget_timer","x":56,"y":268,"width":288,"height":164,"properties":{"target":{"kind":"date"},"targetDate":"2027-06-05T00:00:00","layout":"days_only","afterEnd":"text","finishedText":"Endlich!","slot":"anlass","ask":"Wann seht ihr euch?","fontSize":78,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink"}},
   {"id":"botschaft","type":"text","x":432,"y":40,"width":346,"height":240,"properties":{"text":"Deine Zahnbürste steht noch hier.","fontSize":60,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"botschaft","ask":"Was sagst du?","askRows":3,"askMax":40}},
   {"id":"satz","type":"text","x":434,"y":306,"width":340,"height":130,"properties":{"text":"Meine langweilt sich ohne sie.","fontSize":42,"fontFamily":"Eink Handschrift","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Und noch ein Satz","askRows":2,"askMax":46,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Your Toothbrush", "about": "It’s still here. Count the days until you are, too", "elements": {
+   "anlass": {"ask":"When will you see each other?","finishedText":"At last!"},
+   "botschaft": {"ask":"What do you say?","text":"Your toothbrush is still here."},
+   "satz": {"ask":"One more sentence","text":"Mine is bored without it."}
+ }}
 }

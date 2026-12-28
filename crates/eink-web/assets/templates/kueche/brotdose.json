@@ -23,5 +23,9 @@
   {"id":"shape-8","type":"shape","x":545.2,"y":320,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355},
   {"id":"shape-9","type":"shape","x":569.2,"y":358,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355},
   {"id":"shape-10","type":"shape","x":551.2,"y":396,"width":160,"height":26,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":2,"rx":12,"ry":12,"onColor":{"fill":"#FF8000","stroke":"#000000"}},"rotation":355}
- ]
+ ],
+ "en": {"name": "Lunch Box Note", "about": "A hello for the lunch break, neatly packed", "elements": {
+   "gruss": {"ask":"Your greeting","text":"Lunch break!"},
+   "satz": {"ask":"What does the note say?","text":"The sandwich has the good cheese. You can trade the apple."}
+ }}
 }

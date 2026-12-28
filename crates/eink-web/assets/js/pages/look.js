@@ -1,19 +1,20 @@
 // Bedienelemente, die es nur im Editor gibt: Farbwahl und Verschieben per Knopf.
 import { fill, h, icon, uid } from '../core/dom.js';
 import { COLORS } from './catalog.js';
+import { t } from '../core/sprache.js';
 
 const norm = (c) => { const v = String(c || '').trim().toUpperCase(); return /^#[0-9A-F]{3}$/.test(v) ? `#${[...v.slice(1)].map((x) => x + x).join('')}` : { BLACK: '#000000', WHITE: '#FFFFFF' }[v] || v; };
 /** none: true bietet zusätzlich "Keine" (durchsichtig). Eine unbekannte alte Farbe bleibt als eigene Wahl stehen. */
 export function colorField({ label, value, none = false, onChange }) {
   const name = uid('farbe');
   const now = value === 'transparent' ? 'transparent' : norm(value);
-  const list = [...(none ? [{ value: 'transparent', label: 'Keine' }] : []), ...COLORS];
-  if (now && !list.some((c) => c.value === now)) list.push({ value, label: 'Bisherige Farbe' });
+  const list = [...(none ? [{ value: 'transparent', label: t('None') }] : []), ...COLORS];
+  if (now && !list.some((c) => c.value === now)) list.push({ value, label: t('Current color'), old: true });
   return h('fieldset', { class: 'feld' }, h('legend', { class: 'feld__name' }, label),
     h('div', { class: 'pages-farben' }, list.map((c) => h('label', { class: 'pages-farbe', title: c.label },
-      h('input', { type: 'radio', name, value: c.value, checked: (c.value === value ? value : c.value) === (c.label === 'Bisherige Farbe' ? value : now), aria: { label: c.label }, on: { change: () => onChange(c.value) } }),
+      h('input', { type: 'radio', name, value: c.value, checked: (c.value === value ? value : c.value) === (c.old ? value : now), aria: { label: c.label }, on: { change: () => onChange(c.value) } }),
       h('span', { class: c.value === 'transparent' ? 'pages-farbe__probe pages-farbe__probe--keine' : 'pages-farbe__probe', style: c.value === 'transparent' ? undefined : { '--probe': c.value } })))),
-    h('p', { class: 'feld__hinweis' }, 'Bunte Farben zeigt nur ein Farbdisplay. Auf Schwarz-Weiß werden sie zu Grau.'));
+    h('p', { class: 'feld__hinweis' }, t('Only a color display shows colors. In black and white they turn gray.')));
 }
 
 /* Skizzen 48 x 32: k = Kreis (x, y, r), sonst Balken (x, y, Breite, Höhe). Feste Zahlen, keine Eingaben. */
@@ -44,7 +45,7 @@ export function arrangeField({ names, onChange }) {
   const name = uid('anordnung');
   const list = h('div', { class: 'pages-anordnungen' });
   const note = h('p', { class: 'feld__hinweis' });
-  const el = h('fieldset', { class: 'feld', hidden: true }, h('legend', { class: 'feld__name' }, 'Anordnung'), list, note);
+  const el = h('fieldset', { class: 'feld', hidden: true }, h('legend', { class: 'feld__name' }, t('Layout|look')), list, note);
   const label = (id) => names[id]?.[0] || id;
   let drawn = '';
   el.update = (fitted, wanted) => {
@@ -56,10 +57,10 @@ export function arrangeField({ names, onChange }) {
       drawn = options.join();
       fill(list, options.map((id) => h('label', { class: 'pages-anordnung' },
         h('input', { type: 'radio', name, value: id, on: { change: () => onChange(id) } }),
-        h('span', null, sketch(id === 'auto' ? 'auto' : names[id][1] || id), h('small', null, id === 'auto' ? 'Automatisch' : label(id))))));
+        h('span', null, sketch(id === 'auto' ? 'auto' : names[id][1] || id), h('small', null, id === 'auto' ? t('Automatic') : label(id))))));
     }
     for (const input of list.querySelectorAll('input')) input.checked = input.value === wanted;
-    note.textContent = wanted === 'auto' ? `Der Rahmen wählt nach dem Platz, gerade: ${label(fitted?.arrange)}.` : known.includes(wanted) ? '' : `„${label(wanted)}“ passt gerade nicht ins Feld. Bis dahin wählt der Rahmen selbst.`;
+    note.textContent = wanted === 'auto' ? t('The frame picks what fits, right now: {label}.', { label: label(fitted?.arrange) }) : known.includes(wanted) ? '' : t('“{wanted}” does not fit right now. Until it does, the frame picks for you.', { wanted: label(wanted) });
     note.hidden = !note.textContent;
   };
   return el;
@@ -67,7 +68,7 @@ export function arrangeField({ names, onChange }) {
 
 /** Verschieben ohne Ziehen: Pfeile mit wählbarer Schrittweite. onMove(dx, dy) */
 export function movePad({ onMove }) {
-  const step = h('button', { class: 'knopf knopf--klein', type: 'button', aria: { pressed: false }, on: { click: () => { const big = step.getAttribute('aria-pressed') !== 'true'; step.setAttribute('aria-pressed', String(big)); } } }, 'Große Schritte');
+  const step = h('button', { class: 'knopf knopf--klein', type: 'button', aria: { pressed: false }, on: { click: () => { const big = step.getAttribute('aria-pressed') !== 'true'; step.setAttribute('aria-pressed', String(big)); } } }, t('Big steps'));
   const arrow = (symbol, label, x, y) => h('button', { class: `knopf knopf--symbol pages-kreuz__${symbol.slice(6)}`, type: 'button', aria: { label }, on: { click: () => { const n = step.getAttribute('aria-pressed') === 'true' ? 10 : 1; onMove(x * n, y * n); } } }, icon(symbol, { size: 20 }));
-  return h('div', { class: 'pages-schieben' }, h('div', { class: 'pages-kreuz', role: 'group', aria: { label: 'Verschieben' } }, arrow('arrow-left', 'Nach links', -1, 0), arrow('arrow-up', 'Nach oben', 0, -1), arrow('arrow-down', 'Nach unten', 0, 1), arrow('arrow-right', 'Nach rechts', 1, 0)), step);
+  return h('div', { class: 'pages-schieben' }, h('div', { class: 'pages-kreuz', role: 'group', aria: { label: t('Move') } }, arrow('arrow-left', t('Move left'), -1, 0), arrow('arrow-up', t('Move up'), 0, -1), arrow('arrow-down', t('Move down'), 0, 1), arrow('arrow-right', t('Move right'), 1, 0)), step);
 }

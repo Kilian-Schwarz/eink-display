@@ -23,5 +23,11 @@
   {"id":"shape-9","type":"shape","x":291,"y":346.3,"width":26,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":202.61986494804043},
   {"id":"shape-10","type":"shape","x":293.9,"y":345.7,"width":26.9,"height":5,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":131.98721249581666},
   {"id":"wann","type":"text","x":28,"y":384,"width":262,"height":80,"properties":{"text":"Juli, kurz vor dem Gewitter","fontSize":32,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"wann","ask":"Wann war das?","askMax":28}}
- ]
+ ],
+ "en": {"name": "Remember This?", "about": "A photo, circled and captioned with a thick marker", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "text": {"text":"Remember this?"},
+   "wann": {"ask":"When was that?","text":"July, just before the storm"},
+   "erinnerung": {"text":"Lost for two hours, and ended up exactly where we should.","ask":"What do you remember?"}
+ }}
 }

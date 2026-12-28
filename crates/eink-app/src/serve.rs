@@ -15,6 +15,8 @@ use eink_sources::{HassDirectory, HttpFetcher, PlaceSearch};
 use eink_web::{AppState, Config};
 use serde_json::Value;
 
+use eink_panel::Unknown;
+
 use crate::backup::{Backups, Unmanaged};
 use crate::engine::{lock, Core, Job, Msg, Shared};
 use crate::line::{self, Answer, Ask, PanelJob};
@@ -46,8 +48,9 @@ const DEVICE_BUSY: Duration = Duration::from_secs(180);
 pub enum Output {
     Hardware,
     Png(PathBuf),
-    /// PNG, aber das Display gibt sich nicht zu erkennen: ein Mensch wählt.
-    PngAsk(PathBuf),
+    /// PNG, aber das Display gibt sich nicht zu erkennen: `png-wahl:` fragt
+    /// einen Menschen, `png-stumm:` verhält sich wie das Farbdisplay.
+    PngAsk(PathBuf, Unknown),
     None,
 }
 
@@ -59,8 +62,9 @@ impl Output {
             "" | "none" => Ok(Output::None),
             _ => match s.strip_prefix("png:") {
                 Some(dir) if !dir.is_empty() => Ok(Output::Png(dir.into())),
-                None if s.starts_with("png-wahl:") => Ok(Output::PngAsk(s["png-wahl:".len()..].into())),
-                _ => Err(format!("EINK_PANEL: \"{s}\" ist unbekannt (auto, none, png:ORDNER)")),
+                None if s.starts_with("png-wahl:") => Ok(Output::PngAsk(s["png-wahl:".len()..].into(), Unknown::Incomplete)),
+                None if s.starts_with("png-stumm:") => Ok(Output::PngAsk(s["png-stumm:".len()..].into(), Unknown::NoAnswer)),
+                _ => Err(format!("EINK_PANEL: \"{s}\" is unknown (auto, none, png:FOLDER)")),
             },
         }
     }
@@ -118,7 +122,7 @@ impl Handle {
         let (tx, rx) = mpsc::channel();
         let _ = self.panel.send(PanelJob::Ask(ask, Some(tx)));
         let found = rx.recv_timeout(ASK_WAIT).map_err(|_| {
-            PortError::new(503, "busy", "Das Display ist noch beschäftigt. Versuch es gleich noch einmal.")
+            PortError::new(503, "busy", say!(de: "Das Display ist noch beschäftigt. Versuch es gleich noch einmal.", en: "The display is still busy. Try again in a moment."))
         })??;
         // Die Engine erfährt es auch, aber wer jetzt nachsieht, soll es schon wissen.
         lock(&self.shared.view).found = found.clone();
@@ -137,7 +141,7 @@ impl DisplayPort for Handle {
 
     fn choose(&self, display_type: &str) -> Answer {
         let model = panel::model(display_type)
-            .ok_or_else(|| PortError::new(400, "invalid", "Dieses Display kennt der Rahmen nicht."))?;
+            .ok_or_else(|| PortError::new(400, "invalid", say!(de: "Dieses Display kennt der Rahmen nicht.", en: "The frame doesn’t know this display.")))?;
         self.ask(Ask::Choose(panel::display_type(model)))
     }
 
@@ -199,6 +203,12 @@ impl Engine for Handle {
             }
         }
         // Sofort, sonst hielte die Liste ein altes Bild für das neue.
+        if what == Change::Templates {
+            if let Some(s) = self.sync.get() {
+                s.changed();
+            }
+            return;
+        }
         lock(&self.shared.thumbs).doubt_change(&what);
         // Zeitzone oder Uhrzeit können neu sein, danach richten sich die Hotspot-Zeiten.
         if let (Change::Settings | Change::All, Some(d)) = (&what, self.device.get()) {
@@ -274,18 +284,18 @@ impl LookupPort for Handle {
     }
 
     fn read_pickups(&self, file: &[u8]) -> Result<Vec<Pickup>, PortError> {
-        let bad = |code, message: &str| PortError::new(400, code, message);
+        let bad = |code, message: Say| PortError::new(400, code, message);
         if !self.clock.synced() {
-            return Err(PortError::new(409, "no_clock", "Der Rahmen kennt die Uhrzeit noch nicht. Versuch es gleich noch einmal."));
+            return Err(PortError::new(409, "no_clock", say!(de: "Der Rahmen kennt die Uhrzeit noch nicht. Versuch es gleich noch einmal.", en: "The frame doesn’t know the time yet. Try again in a moment.")));
         }
         let tz = crate::timezone(&self.store.prefs().timezone);
         match eink_sources::read_pickups(file, self.clock.now(), &tz) {
             Ok(all) if all.is_empty() => {
-                Err(bad("no_dates", "In dieser Datei steht kein Termin, der noch kommt. Lade beim Entsorger den neuen Kalender."))
+                Err(bad("no_dates", say!(de: "In dieser Datei steht kein Termin, der noch kommt. Lade beim Entsorger den neuen Kalender.", en: "This file has no upcoming dates. Download the new calendar from your waste collection service.")))
             }
             Ok(all) => Ok(all),
-            Err(FetchError::TooLarge) => Err(PortError::new(413, "too_large", "Die Datei ist zu groß für einen Müllkalender.")),
-            Err(_) => Err(bad("no_calendar", "Das ist keine Kalenderdatei. Sie endet auf .ics. Lade sie beim Entsorger noch einmal herunter.")),
+            Err(FetchError::TooLarge) => Err(PortError::new(413, "too_large", say!(de: "Die Datei ist zu groß für einen Müllkalender.", en: "The file is too large for a trash calendar."))),
+            Err(_) => Err(bad("no_calendar", say!(de: "Das ist keine Kalenderdatei. Sie endet auf .ics. Lade sie beim Entsorger noch einmal herunter.", en: "That isn’t a calendar file. It ends in .ics. Download it again from your waste collection service."))),
         }
     }
 
@@ -331,7 +341,7 @@ impl eink_device::Host for Host {
     fn use_template(&self, name: &str) {
         let h = &self.0;
         if let Err(e) = crate::templates::activate(&h.store, name, h.clock.now()) {
-            log::error!("Vorlage {name}: {e}");
+            log::error!("template {name}: {e}");
         }
         Engine::changed(&**h, Change::All);
     }
@@ -436,7 +446,7 @@ fn engine_loop(mut core: Core, rx: Receiver<Msg>, fetch: Sender<Vec<SourceKey>>,
             core.handle(m);
         }
         wakes += 1;
-        log::debug!("Engine wach, {wakes}. Mal");
+        log::debug!("engine awake, wake-up {wakes}");
     }
     core.shutdown();
 }
@@ -511,16 +521,16 @@ pub fn run(mut o: Options) -> Result<(), String> {
     if config.manage_device {
         eink_device::apply_pending_reset(&o.data).map_err(|e| e.to_string())?;
     }
-    if crate::backup::apply_pending_restore(&o.data).map_err(|e| format!("Sicherung einspielen: {e}"))? {
-        log::info!("Sicherung eingespielt");
+    if crate::backup::apply_pending_restore(&o.data).map_err(|e| format!("restoring the backup: {e}"))? {
+        log::info!("backup restored");
     }
     let store = Store::open(&o.data).map_err(|e| format!("{}: {e:?}", o.data.display()))?;
     crate::logbook::attach(&store);
     if let Err(e) = store.mark_new_frame() {
-        log::warn!("Mitgelieferte Bilder nicht vorgemerkt: {e:?}");
+        log::warn!("included pictures not scheduled: {e:?}");
     }
     for p in store.problems() {
-        log::warn!("{p}");
+        log::warn!("{}", p.en);
     }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let hostname = hostname();
@@ -530,7 +540,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
     let listener = match bind(o.port) {
         // Port 80 belegt oder verboten: lieber mit Portangabe als gar nicht.
         Err(e) if o.port == 80 => {
-            log::error!("{e}, weiter auf Port {OLD_PORT}");
+            log::error!("{e}, staying on port {OLD_PORT}");
             o.port = OLD_PORT;
             bind(OLD_PORT)?
         }
@@ -557,20 +567,20 @@ pub fn run(mut o: Options) -> Result<(), String> {
             spawn("panel", Box::new(move || line::run(line::Hardware, s, c, panel_rx, t, b)))?;
         }
         #[cfg(not(target_os = "linux"))]
-        Output::Hardware => return Err("Ein echtes Display geht nur unter Linux.".into()),
-        Output::PngAsk(dir) => {
-            let bench = line::PngBench(dir.clone());
+        Output::Hardware => return Err("A real display only works on Linux.".into()),
+        Output::PngAsk(dir, why) => {
+            let bench = line::PngBench(dir.clone(), *why);
             spawn("panel", Box::new(move || line::run(bench, s, c, panel_rx, t, b)))?;
         }
         Output::Png(dir) => {
             let r = virtual_record(&s, &*c);
-            let model = panel::model(&r.display_type).ok_or("unbekanntes Display")?;
+            let model = panel::model(&r.display_type).ok_or("unknown display")?;
             let port = PngFile::new(dir, model).map_err(|e| format!("{}: {e}", dir.display()))?;
             spawn("panel", Box::new(move || virtual_loop(port, r, panel_rx, t, b)))?;
         }
         Output::None => {
             let r = virtual_record(&s, &*c);
-            let model = panel::model(&r.display_type).ok_or("unbekanntes Display")?;
+            let model = panel::model(&r.display_type).ok_or("unknown display")?;
             spawn("panel", Box::new(move || virtual_loop(NoPanel(model), r, panel_rx, t, b)))?;
         }
     }
@@ -645,16 +655,16 @@ pub fn run(mut o: Options) -> Result<(), String> {
             })
         });
         if let Err(e) = served {
-            log::error!("Weboberfläche: {e}");
+            log::error!("web interface: {e}");
             std::process::exit(1);
         }
     }))?;
-    log::info!("eink {} auf Port {}, Daten in {}", env!("CARGO_PKG_VERSION"), o.port, o.data.display());
+    log::info!("eink {} on port {}, data in {}", env!("CARGO_PKG_VERSION"), o.port, o.data.display());
 
     if o.port == 80 && oldport::enabled(&std::env::var("EINK_OLD_PORT").unwrap_or_default()) {
         match bind(OLD_PORT) {
             Ok(l) => drop(spawn("umleitung", Box::new(move || oldport::run(l)))?),
-            Err(e) => log::warn!("alte Adresse nicht erreichbar, {e}"),
+            Err(e) => log::warn!("old address not available, {e}"),
         }
     }
     if crate::update::root().join("pending").exists() {
@@ -664,7 +674,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
     let port = o.port;
     spawn("leben", Box::new(move || watchdog::run(vec![beat_engine, beat_panel, beat_device], || health(port))))?;
     wait_for_stop(&signals);
-    log::info!("beende, ein laufendes Bild wird noch fertig");
+    log::info!("stopping, a picture in progress will be finished");
     let _ = stop_tx.send(());
     handle.send(Msg::Stop);
     let end = Instant::now() + STOP_WAIT;
@@ -698,7 +708,7 @@ pub fn health(port: u16) -> Result<(), String> {
     };
     match go() {
         Ok(r) if r.starts_with("HTTP/1.1 200") => Ok(()),
-        Ok(r) => Err(r.lines().next().unwrap_or("keine Antwort").into()),
+        Ok(r) => Err(r.lines().next().unwrap_or("no answer").into()),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -711,11 +721,11 @@ fn confirm_later(handle: &Handle, port: u16, beats: &[Beat], had_display: bool) 
     thread::sleep(Duration::from_secs(60));
     loop {
         match works(handle, port, beats, had_display).and_then(|()| crate::update::confirm_healthy().map_err(|e| e.to_string())) {
-            Ok(()) => return log::info!("neue Version bestätigt"),
-            Err(e) => log::warn!("neue Version noch nicht bestätigt: {e}"),
+            Ok(()) => return log::info!("new version confirmed"),
+            Err(e) => log::warn!("new version not confirmed yet: {e}"),
         }
         if begin.elapsed() > Duration::from_secs(220) {
-            return log::error!("neue Version arbeitet nicht");
+            return log::error!("new version is not working");
         }
         thread::sleep(Duration::from_secs(10));
     }
@@ -725,13 +735,13 @@ fn works(handle: &Handle, port: u16, beats: &[Beat], had_display: bool) -> Resul
     health(port)?;
     handle.frame(None).map_err(|e| e.to_string())?;
     if let Some(b) = beats.iter().find(|b| !b.proven()) {
-        return Err(format!("{} hat noch nichts geschafft oder hängt", b.name()));
+        return Err(format!("{} has not done anything yet or is stuck", b.name()));
     }
     // Das Display darf nicht schlechter erkannt werden als vorher.
     let found = lock(&handle.shared.view).found.clone();
     match found {
         PanelFound::NoHardware | PanelFound::Unsupported { .. } | PanelFound::Checking if had_display => {
-            Err("das Display wird nicht mehr erkannt".into())
+            Err("the display is no longer detected".into())
         }
         _ => Ok(()),
     }
@@ -750,7 +760,7 @@ fn device(o: &Options, config: &Config, store: &Store, handle: &Arc<Handle>, hos
     if !config.manage_device {
         return Ok(Arc::new(Unmanaged(backups(o))));
     }
-    let text = |e: std::io::Error| format!("Geräteverwaltung: {e}");
+    let text = |e: std::io::Error| format!("device management: {e}");
     let mut identity = Identity::load(&o.data, eink_device::identity::serial().as_deref()).map_err(text)?;
     let rescue = identity.note_start(&eink_device::identity::boot_id());
     let runtime = std::env::var_os("RUNTIME_DIRECTORY").map_or_else(|| "/run/eink".into(), PathBuf::from);

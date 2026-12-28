@@ -25,5 +25,12 @@
   {"id":"shape-9","type":"shape","x":32,"y":358,"width":64,"height":14,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-10","type":"shape","x":32,"y":388,"width":64,"height":14,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"wir","type":"text","x":124,"y":302,"width":650,"height":166,"properties":{"text":"Bergsee mit Sonnenschirm","fontSize":72,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink","slot":"wir","ask":"Worauf habt ihr euch geeinigt?","askMax":34}}
- ]
+ ],
+ "en": {"name": "Mountains or Beach?", "about": "Two vacation wishes and what came of them", "elements": {
+   "text": {"text":"You want"},
+   "text-2": {"text":"I want"},
+   "du": {"ask":"What does one of you want?"},
+   "ich": {"ask":"What does the other one want?"},
+   "wir": {"text":"A mountain lake with a beach umbrella","ask":"What did you agree on?"}
+ }}
 }

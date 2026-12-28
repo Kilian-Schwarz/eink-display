@@ -71,8 +71,8 @@ pub trait NetControl: Send {
 pub trait System: Send {
     fn reboot(&mut self) -> Result<(), String>;
     fn power_off(&mut self) -> Result<(), String>;
-    fn check_update(&mut self) -> Result<Option<UpdateInfo>, String>;
-    fn install_update(&mut self, v: &UpdateInfo) -> Result<(), String>;
+    fn check_update(&mut self) -> Result<Option<UpdateInfo>, eink_core::Say>;
+    fn install_update(&mut self, v: &UpdateInfo) -> Result<(), eink_core::Say>;
     /// Merkt das Zurücksetzen vor und startet neu; gelöscht wird beim nächsten
     /// Start durch [`apply_pending_reset`], bevor jemand die Dateien öffnet.
     fn factory_reset(&mut self, keep_photos: bool) -> Result<(), String>;

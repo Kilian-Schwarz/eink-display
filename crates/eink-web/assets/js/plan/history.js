@@ -7,13 +7,14 @@ import { day, dayTime, plural, time } from '../core/format.js';
 import { autoLoad, button, emptyState, load, notice, row, section, skeleton, undoBar } from '../core/ui.js';
 import { isOccasion, periodText, showText, skipReason, whenText } from './model.js';
 import { loadData } from './store.js';
+import { t, tn } from '../core/sprache.js';
 
 const PART = 50;
 /** "2027-02-27T18-20-00" ist UTC. */
 export const instantOf = (ts) => `${ts.slice(0, 11)}${ts.slice(11, 19).replaceAll('-', ':')}Z`;
 export const countText = (description) => {
   const n = Number(/^(\d+) /.exec(description || '')?.[1] || 0);
-  return n ? plural(n, 'Eintrag', 'Einträge') : 'Ohne Einträge';
+  return n ? tn(n, '{n} entry', '{n} entries') : t('No entries');
 };
 
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
@@ -35,7 +36,7 @@ export function compare(old, now) {
   const order = !same(ids(old), ids(now)) && !leaving.length && ![...state.values()].includes('neu');
   return { same: equal && !order, state, leaving, order };
 }
-const NOTES = { neu: 'Steht heute nicht mehr im Plan', anders: 'Ist heute anders eingestellt' };
+const NOTES = { neu: t('No longer in the schedule today'), anders: t('Set up differently today') };
 
 export async function historyView(root, ctx, ts) {
   if (ts) await onePlan(root, ctx, ts); else await list(root, ctx);
@@ -43,11 +44,11 @@ export async function historyView(root, ctx, ts) {
 
 async function list(root, ctx) {
   const { signal } = ctx;
-  ctx.setHeader({ title: 'Frühere Pläne', back: { label: 'Zum Plan', href: '#plan' } });
+  ctx.setHeader({ title: t('Earlier schedules'), back: { label: t('Go to schedule'), href: '#plan' } });
   const get = (s, before) => api.get(`/api/plan/history?limit=${PART}${before ? `&before=${encodeURIComponent(before)}` : ''}`, { signal: s });
   await load(root, (s) => get(s), {
     signal, placeholder: () => skeleton('zeilen', 6),
-    empty: (page) => !page.items.length && !page.damaged && emptyState({ icon: 'history', title: 'Noch keine früheren Pläne', text: 'Bei jeder Änderung hebt der Rahmen den alten Plan auf. Davon wird nichts gelöscht.', action: button({ label: 'Zum Plan', href: '#plan' }) }),
+    empty: (page) => !page.items.length && !page.damaged && emptyState({ icon: 'history', title: t('No earlier schedules yet'), text: t('With every change the frame keeps the old schedule. None of them are deleted.'), action: button({ label: t('Go to schedule'), href: '#plan' }) }),
     render: (page) => {
       const box = h('div', { class: 'stapel' });
       const rest = h('div');
@@ -61,11 +62,11 @@ async function list(root, ctx) {
           group = h('div', { class: 'zeilenliste' });
           box.append(h('h2', { class: 'plan-tag' }, shownDay), group);
         }
-        const el = row({ title: `Galt bis ${time(at)} Uhr`, text: countText(item.description), icon: 'history', href: url`#plan/verlauf/${item.timestamp}` });
+        const el = row({ title: t('In use until {at}|clock', { at: time(at) }), text: countText(item.description), icon: 'history', href: url`#plan/verlauf/${item.timestamp}` });
         group.append(el);
         return el;
       });
-      const warn = () => fill(rest, damaged > 0 && notice({ kind: 'warning', text: 'Einige alte Pläne lassen sich nicht mehr lesen. Die übrigen sind vollständig.' }));
+      const warn = () => fill(rest, damaged > 0 && notice({ kind: 'warning', text: t('Some old schedules can’t be read anymore. The others are complete.') }));
       add(page.items);
       warn();
       const older = next && autoLoad({ signal, more: async () => {
@@ -76,46 +77,46 @@ async function list(root, ctx) {
         warn();
         return !!next;
       } });
-      return h('div', { class: 'plan-verlauf' }, h('p', null, 'Öffne einen Plan, um ihn anzusehen. Dabei ändert sich noch nichts.'), box, older, rest);
+      return h('div', { class: 'plan-verlauf' }, h('p', null, t('Open a schedule to have a look. Nothing changes yet.')), box, older, rest);
     },
   });
 }
 
 async function onePlan(root, ctx, ts) {
   const { signal } = ctx;
-  const back = { label: 'Alle früheren Pläne', href: '#plan/verlauf' };
-  ctx.setHeader({ title: 'Früherer Plan', back });
+  const back = { label: t('All earlier schedules'), href: '#plan/verlauf' };
+  ctx.setHeader({ title: t('Earlier schedule'), back });
   await load(root, async (s) => { const [data, old] = await Promise.all([loadData(s), api.get(url`/api/plan/history/${ts}`, { signal: s })]); return { data, old: old.plan }; }, {
     signal, placeholder: () => skeleton('zeilen', 6),
     render: ({ data, old }) => {
-      ctx.setHeader({ title: `Plan bis ${dayTime(instantOf(ts))}`, back });
+      ctx.setHeader({ title: t('Schedule until {dayTime}', { dayTime: dayTime(instantOf(ts)) }), back });
       const diff = compare(old, data.plan);
       const line = (id, title, text, show) => {
         const skip = show && skipReason(show, data.catalog, old.playlists);
         return h('li', { class: 'plan-eintrag' }, h('div', { class: 'plan-alt' }, h('strong', null, title), text.map((t) => h('span', null, t)), diff.state.has(id) && h('span', { class: 'plan-alt__marke' }, NOTES[diff.state.get(id)])),
-          skip && h('p', { class: 'plan-hinweis plan-hinweis--warnung' }, icon('triangle-alert', { size: 18 }), h('span', null, `Würde übersprungen. ${skip}`)));
+          skip && h('p', { class: 'plan-hinweis plan-hinweis--warnung' }, icon('triangle-alert', { size: 18 }), h('span', null, t('Would be skipped. {skip}', { skip }))));
       };
-      const entry = (e) => line(e.id, e.name, [whenText(e.when), `Zeigt: ${showText(e.show, data.catalog, old.playlists)}`, ...(e.enabled ? [] : ['Ausgeschaltet'])], e.enabled && e.show);
+      const entry = (e) => line(e.id, e.name, [whenText(e.when), t('Shows: {show}', { show: showText(e.show, data.catalog, old.playlists) }), ...(e.enabled ? [] : [t('Off')])], e.enabled && e.show);
       const group = (title, items, draw) => items.length > 0 && section({ title, children: h('ol', { class: 'plan-liste' }, items.map(draw)) });
       const occasions = old.entries.filter(isOccasion);
       const weekly = old.entries.filter((e) => !isOccasion(e));
-      const restore = button({ label: 'Diesen Plan zurückholen', icon: 'undo-2', kind: 'main', busy: 'Wird zurückgeholt', onClick: async () => {
+      const restore = button({ label: t('Restore this schedule'), icon: 'undo-2', kind: 'main', busy: t('Restoring'), onClick: async () => {
         const before = data.plan;
         await data.save(() => old);
-        undoBar({ text: 'Früherer Plan zurückgeholt', undo: () => data.save(() => before) });
+        undoBar({ text: t('Earlier schedule restored'), undo: () => data.save(() => before) });
         ctx.navigate('#plan');
       } });
       return h('div', { class: 'plan-seite' },
-        diff.same ? notice({ kind: 'info', text: 'Dieser Plan gleicht dem jetzigen.' }) : h('div', { class: 'stapel' },
-          diff.leaving.length > 0 && h('p', null, `Nach dem Zurückholen fehlt: ${diff.leaving.map((n) => `„${n}“`).join(', ')}.`),
-          diff.order && h('p', null, 'Die Reihenfolge ist anders als heute.'),
+        diff.same ? notice({ kind: 'info', text: t('This schedule is the same as the current one.') }) : h('div', { class: 'stapel' },
+          diff.leaving.length > 0 && h('p', null, t('Restoring it removes: {x1}.', { x1: diff.leaving.map((name) => t('“{name}”', { name })).join(', ') })),
+          diff.order && h('p', null, t('The order is different from today.')),
           h('div', null, restore),
-          h('p', { class: 'feld__hinweis' }, 'Der jetzige Plan bleibt bei den früheren Plänen erhalten.')),
-        group('An besonderen Tagen', occasions, entry),
-        group('Jede Woche', weekly, entry),
-        !old.entries.length && h('p', { class: 'plan-leise' }, 'In diesem Plan stand kein Eintrag.'),
-        section({ title: 'Sonst immer', children: h('p', null, old.default ? showText(old.default, data.catalog, old.playlists) : 'Die Standardseite') }),
-        group('Abfolgen', old.playlists, (p) => line(p.id, p.name, [`${periodText(p.every_minutes)}: ${p.items.map((i) => showText(i, data.catalog, old.playlists)).join(', ')}`])));
+          h('p', { class: 'feld__hinweis' }, t('The current schedule is kept with the earlier schedules.'))),
+        group(t('On special days'), occasions, entry),
+        group(t('Every week'), weekly, entry),
+        !old.entries.length && h('p', { class: 'plan-leise' }, t('This schedule had no entries.')),
+        section({ title: t('The rest of the time'), children: h('p', null, old.default ? showText(old.default, data.catalog, old.playlists) : t('The default page')) }),
+        group(t('Sequences'), old.playlists, (p) => line(p.id, p.name, [`${periodText(p.every_minutes)}: ${p.items.map((i) => showText(i, data.catalog, old.playlists)).join(', ')}`])));
     },
   });
 }

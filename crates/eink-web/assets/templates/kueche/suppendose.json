@@ -25,5 +25,11 @@
   {"id":"ruf","type":"text","x":484,"y":30,"width":300,"height":190,"properties":{"text":"Heute im Topf!","fontSize":70,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":40,"fit":"shrink","slot":"ruf","ask":"Was ruft das Plakat?","askMax":20,"onColor":{"color":"#FF0000"}}},
   {"id":"shape-11","type":"shape","x":486,"y":236,"width":280,"height":8,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"hinweis","type":"text","x":484,"y":256,"width":296,"height":196,"properties":{"text":"Reicht für vier. Nachschlag nur mit leerem Teller.","fontSize":34,"fontFamily":"Eink Rund","minFontSize":24,"fit":"shrink","slot":"hinweis","ask":"Was sollen alle wissen?","askRows":4,"askMax":60}}
- ]
+ ],
+ "en": {"name": "Out of the Can", "about": "Today’s meal as the label on a big can", "elements": {
+   "essen": {"text":"Lentil soup","ask":"What’s for dinner today?"},
+   "von": {"text":"Nana’s","ask":"Whose recipe is it?"},
+   "ruf": {"text":"Hot today!","ask":"What does the poster shout?"},
+   "hinweis": {"text":"Serves four. Seconds only with an empty plate.","ask":"What should everyone know?"}
+ }}
 }

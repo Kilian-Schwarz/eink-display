@@ -224,7 +224,7 @@ fn no_way_carries_wifi_or_home_assistant() {
                 assert!(!text.contains("geheim-") && !text.contains("/var/") && !text.contains(&*s.dir.to_string_lossy()), "{} {p}: {text}", r.methode);
                 if a.status >= 400 {
                     let j = a.json();
-                    assert_eq!(j["message"], eink_tunnel::fehler::satz_vom_rahmen(j["code"].as_str().unwrap()), "{} {p}", r.methode);
+                    assert_eq!(j["message"], eink_tunnel::fehler::satz_vom_rahmen(j["code"].as_str().unwrap()).de, "{} {p}", r.methode);
                 }
                 wege += 1;
             }

@@ -32,5 +32,9 @@
   {"id":"titel","type":"text","x":28,"y":16,"width":540,"height":136,"properties":{"text":"Bald hat Emil Geburtstag!","fontSize":60,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":34,"fit":"shrink","slot":"titel","ask":"Worauf wartet ihr?","askMax":30,"onColor":{"color":"#FF0000"}}},
   {"id":"shape-21","type":"shape","x":0,"y":444,"width":800,"height":36,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"text","type":"text","x":646,"y":296,"width":159,"height":151,"properties":{"text":"🌴","fontSize":122,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":122,"fit":"shrink","onColor":{"color":"#00FF00"}}}
- ]
+ ],
+ "en": {"name": "Dino Countdown", "about": "Days until the birthday, right on the dino’s belly", "elements": {
+   "titel": {"ask":"What are you waiting for?","text":"Owen’s birthday is coming!"},
+   "anlass": {"ask":"When is the big day?","finishedText":"Hooray!"}
+ }}
 }

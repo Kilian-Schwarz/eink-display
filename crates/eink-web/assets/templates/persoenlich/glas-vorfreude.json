@@ -33,5 +33,10 @@
   {"id":"anlass","type":"widget_timer","x":390,"y":16,"width":390,"height":230,"properties":{"target":{"kind":"date"},"targetDate":"2027-06-25T00:00:00","layout":"custom","customTemplate":"Noch\n%days% Tage,","afterEnd":"text","finishedText":"Endlich!","slot":"anlass","ask":"Worauf freut ihr euch?","fontSize":96,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"text","type":"text","x":410,"y":246,"width":377,"height":41,"properties":{"text":"– – – – – – – – – – – –","fontSize":34,"fontFamily":"Eink Rund","fontWeight":"bold","minFontSize":34,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":400,"y":294,"width":372,"height":160,"properties":{"text":"und wir fahren mit viel zu vielen Taschen ans Meer.","fontSize":42,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Was macht ihr dann?","askRows":3,"askMax":70}}
- ]
+ ],
+ "en": {"name": "A Jar of Can’t Wait", "about": "Count the days to something good", "elements": {
+   "anlass": {"ask":"What are you looking forward to?","finishedText":"At last!","customTemplate":"%days% days\nto go,"},
+   "etikett": {"text":"Can’t wait","ask":"What does the label say?"},
+   "satz": {"text":"and we’re off to the beach with way too many bags.","ask":"What will you do then?"}
+ }}
 }

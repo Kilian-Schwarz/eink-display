@@ -37,7 +37,7 @@ fn draw(s: &Scene, b: [f64; 4], p: Value) -> Rendered {
 
 fn says(s: &Scene, p: Value) -> String {
     let e = el("widget_umbrella", FIELDS[0], p);
-    let input = RenderInput {
+    let input = RenderInput { lang: eink_core::Lang::De,
         page: &Page::Builtin,
         at: &s.at,
         clock_ok: s.clock_ok,

@@ -32,5 +32,9 @@
   {"id":"shape-19","type":"shape","x":640,"y":418,"width":130,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3}},
   {"id":"shape-20","type":"shape","x":340,"y":450,"width":180,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3}},
   {"id":"shape-21","type":"shape","x":560,"y":456,"width":200,"height":6,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":3,"ry":3}}
- ]
+ ],
+ "en": {"name": "Lighthouse", "about": "Your vacation home greeting in a beam of light", "elements": {
+   "gruss": {"ask":"How do you greet your guests?","text":"Ahoy!"},
+   "satz": {"ask":"What should they know?","text":"So glad you’re here. Bikes are in the shed, tea is in the cupboard."}
+ }}
 }

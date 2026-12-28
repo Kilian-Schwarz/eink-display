@@ -27,6 +27,7 @@ tower-service.workspace = true
 
 [build-dependencies]
 flate2.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 eink-core = { workspace = true, features = ["testing"] }

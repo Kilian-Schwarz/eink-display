@@ -11,6 +11,7 @@ testing = []
 
 [dependencies]
 eink-image.workspace = true
+eink-text.workspace = true
 flate2.workspace = true
 jpeg-encoder.workspace = true
 libc.workspace = true

@@ -111,6 +111,8 @@ pub enum Change {
     Photos,
     Settings,
     Hass,
+    /// Eigene Vorlagen: für das Bild ohne Belang, für den Partner nicht.
+    Templates,
     All,
 }
 
@@ -160,7 +162,7 @@ pub struct PanelStatus {
     pub state: PanelState,
     pub last_full: Option<jiff::Timestamp>,
     pub last_partial: Option<jiff::Timestamp>,
-    pub error: Option<String>,
+    pub error: Option<crate::Say>,
     pub next_full_allowed_s: u32,
 }
 

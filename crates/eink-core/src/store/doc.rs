@@ -15,7 +15,7 @@ pub struct Doc<T> {
     write: Mutex<()>,
     value: RwLock<T>,
     /// Gesetzt = Datei nicht verstanden, also nie überschreiben.
-    frozen: Option<String>,
+    frozen: Option<crate::Say>,
 }
 
 impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
@@ -27,7 +27,7 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
         mode: u32,
         newest: Option<u64>,
         default: T,
-        problems: &mut Vec<String>,
+        problems: &mut Vec<crate::Say>,
     ) -> Self {
         let name = path
             .file_name()
@@ -38,7 +38,7 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
         let value = match std::fs::read(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => default,
             Err(e) => {
-                frozen = Some(format!("{name} ließ sich nicht lesen: {e}"));
+                frozen = Some(crate::say!(de: "{name} ließ sich nicht lesen: {e}", en: "Couldn’t read {name}: {e}"));
                 default
             }
             Ok(bytes) => {
@@ -46,20 +46,16 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
                 let version = raw.as_ref().ok().and_then(|v| v.get("version")?.as_u64());
                 let parsed = raw.and_then(serde_json::from_value::<T>);
                 if newest.is_some_and(|n| version.is_some_and(|v| v > n)) {
-                    frozen = Some(format!(
-                        "{name} stammt von einer neueren Programmversion und wird nicht geändert"
-                    ));
+                    frozen = Some(crate::say!(de: "{name} stammt von einer neueren Programmversion und wird nicht geändert", en: "{name} comes from a newer version of the program and is left unchanged"));
                     parsed.unwrap_or(default)
                 } else {
                     parsed.unwrap_or_else(|e| {
                         log::error!("{name}: {e}");
                         match fs::set_aside(&path) {
                             Ok(()) => problems
-                                .push(format!("{name} war beschädigt und wurde zur Seite gelegt")),
+                                .push(crate::say!(de: "{name} war beschädigt und wurde zur Seite gelegt", en: "{name} was damaged and was set aside")),
                             Err(e) => {
-                                frozen = Some(format!(
-                                    "{name} ist beschädigt und ließ sich nicht verschieben: {e}"
-                                ));
+                                frozen = Some(crate::say!(de: "{name} ist beschädigt und ließ sich nicht verschieben: {e}", en: "{name} is damaged and couldn’t be moved: {e}"));
                             }
                         }
                         default
@@ -79,7 +75,7 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
 
     /// Von einer neueren Version oder unlesbar: wird nie überschrieben.
     pub fn frozen(&self) -> Option<&str> {
-        self.frozen.as_deref()
+        self.frozen.as_ref().map(|s| s.en.as_str())
     }
 
     /// Gibt es die Datei? Fehlte sie beim Start oder war sie beschädigt, gilt
@@ -112,7 +108,7 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Doc<T> {
         let result = f(&mut new)?;
         if new != old || !self.path.exists() {
             if let Some(why) = &self.frozen {
-                return Err(StoreError::Io(why.clone()));
+                return Err(StoreError::Io(why.en.clone()));
             }
             fs::write_json(&self.path, &new, self.mode)?;
             *self.value.write().unwrap_or_else(PoisonError::into_inner) = new.clone();

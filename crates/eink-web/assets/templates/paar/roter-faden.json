@@ -63,5 +63,11 @@
   {"id":"shape-45","type":"shape","x":0,"y":330,"width":800,"height":150,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"weit","type":"text","x":30,"y":340,"width":350,"height":130,"properties":{"text":"412 km","fontSize":104,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":50,"fit":"shrink","slot":"weit","ask":"Wie weit ist es?","askMax":9}},
   {"id":"satz","type":"text","x":404,"y":346,"width":372,"height":118,"properties":{"text":"Luftlinie. Mit Umweg über den Bäcker etwas mehr.","fontSize":40,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Dein Satz dazu","askMax":60}}
- ]
+ ],
+ "en": {"name": "The Red Thread", "about": "A map, two pins and a lot of yarn", "elements": {
+   "eins": {"text":"Mia","ask":"Who is the left pin?"},
+   "zwei": {"text":"Ben","ask":"Who is the right pin?"},
+   "weit": {"text":"412 km","ask":"How far is it?"},
+   "satz": {"text":"As the crow flies. A bit more if you stop for donuts.","ask":"Add your own line"}
+ }}
 }

@@ -15,5 +15,10 @@
   {"id":"text-2","type":"text","x":336,"y":36,"width":440,"height":66,"properties":{"text":"Heute nur das hier:","fontSize":48,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":29,"fit":"shrink"}},
   {"id":"aufgabe","type":"text","x":336,"y":112,"width":444,"height":256,"properties":{"text":"Steuer fertig machen","fontSize":88,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":44,"fit":"shrink","slot":"aufgabe","ask":"Was ist heute wirklich dran?","askMax":34}},
   {"id":"satz","type":"text","x":336,"y":392,"width":444,"height":60,"properties":{"text":"Der Rest darf bis morgen warten.","fontSize":36,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und alles andere?","askMax":38}}
- ]
+ ],
+ "en": {"name": "Just One Thing", "about": "One task for today and a box to tick", "elements": {
+   "text-2": {"text":"Just this today:"},
+   "aufgabe": {"text":"Finish the taxes","ask":"What really matters today?"},
+   "satz": {"text":"The rest can wait until tomorrow.","ask":"And everything else?"}
+ }}
 }

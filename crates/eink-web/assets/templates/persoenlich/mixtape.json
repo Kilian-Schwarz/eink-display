@@ -42,5 +42,11 @@
   {"id":"shape-27","type":"shape","x":560,"y":416,"width":28,"height":28,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":14,"ry":14}},
   {"id":"shape-28","type":"shape","x":291,"y":424,"width":18,"height":18,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"shape-29","type":"shape","x":491,"y":424,"width":18,"height":18,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}}
- ]
+ ],
+ "en": {"name": "Mixtape", "about": "A cassette with your songs, recorded just for them", "elements": {
+   "text": {"text":"A"},
+   "titel": {"text":"For long drives","ask":"What is the tape called?"},
+   "lieder": {"text":"Windows down, loud\nThe trumpet one","ask":"The first two songs"},
+   "lieder-zwei": {"text":"Our song, of course\nOnce more from the top","ask":"And the next two"}
+ }}
 }

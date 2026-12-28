@@ -46,5 +46,10 @@
   {"id":"clock","type":"widget_clock","x":90,"y":248,"width":120,"height":40,"properties":{"layout":"custom","customTemplate":"%WEEKDAY_SHORT%","fontSize":32,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","onColor":{"color":"#0000FF"}}},
   {"id":"clock-2","type":"widget_clock","x":60,"y":289,"width":180,"height":100,"properties":{"layout":"custom","customTemplate":"%dd%","fontSize":80,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":60,"fit":"shrink","onColor":{"color":"#0000FF"}}},
   {"id":"clock-3","type":"widget_clock","x":70,"y":390,"width":160,"height":36,"properties":{"layout":"custom","customTemplate":"%MONTH_NAME%","fontSize":28,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","onColor":{"color":"#0000FF"}}}
- ]
+ ],
+ "en": {"name": "Postage Stamp", "about": "Your photo as a big stamp, the postmark shows the day", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "land": {"text":"Sunday Mail","ask":"What does the stamp say?"},
+   "wert": {"ask":"What value?"}
+ }}
 }

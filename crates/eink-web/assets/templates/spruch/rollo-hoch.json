@@ -19,5 +19,9 @@
   {"id":"shape-7","type":"shape","x":697,"y":335,"width":42,"height":42,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":7,"rx":21,"ry":21,"onColor":{"stroke":"#0000FF"}}},
   {"id":"gruss","type":"text","x":40,"y":222,"width":650,"height":140,"properties":{"text":"Guten Morgen","fontSize":110,"fontFamily":"Times New Roman","verticalAlign":"middle","minFontSize":48,"fit":"shrink","slot":"gruss","askPart":"morgens","ask":"Dein Gruß","askMax":24}},
   {"id":"satz","type":"text","x":44,"y":378,"width":640,"height":60,"properties":{"text":"Der Kaffee läuft, das Bad ist frei.","fontSize":38,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Was sagst du dazu?","askMax":44}}
- ]
+ ],
+ "en": {"name": "Blinds Up", "about": "First light in the window and your morning greeting", "elements": {
+   "gruss": {"text":"Good morning","ask":"Your greeting"},
+   "satz": {"text":"Coffee’s on and the bathroom is free.","ask":"What would you like to add?"}
+ }}
 }

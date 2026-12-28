@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -21,19 +21,20 @@
 <link rel="modulepreload" href="/static/js/core/fields.js">
 <link rel="modulepreload" href="/static/js/core/panel.js">
 <link rel="modulepreload" href="/static/js/core/start.js">
+<script src="/static/js/texte-de.js" defer></script>
 <script type="module" src="/static/js/core/app.js"></script>
 </head>
 <body>
-<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+<a class="sprung" href="#inhalt">[[Skip to content]]</a>
 <div class="huelle">
-  <nav class="haupt" aria-label="Bereiche">
+  <nav class="haupt" aria-label="[[Sections]]">
     <p class="haupt__name"><span class="haupt__zeichen" aria-hidden="true"></span><span id="rahmenname">E-Ink Display</span></p>
     <ul>
-      <li><a href="#start" data-area="start" data-icon="house"><span>Start</span></a></li>
-      <li><a href="#fotos" data-area="fotos" data-icon="images"><span>Fotos</span></a></li>
-      <li><a href="#seiten" data-area="seiten" data-icon="layout-dashboard"><span>Seiten</span></a></li>
-      <li><a href="#plan" data-area="plan" data-icon="calendar-days"><span>Plan</span></a></li>
-      <li><a href="#geraet" data-area="geraet" data-icon="sliders-horizontal"><span>Gerät</span></a></li>
+      <li><a href="#start" data-area="start" data-icon="house"><span>[[Home]]</span></a></li>
+      <li><a href="#fotos" data-area="fotos" data-icon="images"><span>[[Photos]]</span></a></li>
+      <li><a href="#seiten" data-area="seiten" data-icon="layout-dashboard"><span>[[Pages]]</span></a></li>
+      <li><a href="#plan" data-area="plan" data-icon="calendar-days"><span>[[Schedule]]</span></a></li>
+      <li><a href="#geraet" data-area="geraet" data-icon="sliders-horizontal"><span>[[Settings]]</span></a></li>
     </ul>
   </nav>
   <div class="seite">
@@ -46,6 +47,6 @@
     <main id="inhalt" tabindex="-1"></main>
   </div>
 </div>
-<noscript><p class="ohne-js">Damit du den Rahmen einstellen kannst, muss JavaScript in deinem Browser eingeschaltet sein.</p></noscript>
+<noscript><p class="ohne-js">[[Turn on JavaScript in your browser to set up the frame.]]</p></noscript>
 </body>
 </html>

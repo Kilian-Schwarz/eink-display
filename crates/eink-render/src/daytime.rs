@@ -9,7 +9,7 @@
 //! `text`      bleibt der Satz, wenn nichts passt
 //! `shown`     `{from, to, days?}`: Element nur dann zeigen
 
-use eink_core::{Props, PropsExt, Weekday};
+use eink_core::{Lang, Props, PropsExt, Weekday};
 use jiff::civil::{Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ToSpan, Zoned};
@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use eink_core::people::{Person, PersonKind};
 
-use crate::{german as de, holidays};
+use crate::{words, holidays};
 
 /// So viele Tage voraus wird nach dem nächsten anderen Satz gesucht.
 const AHEAD: i64 = 8;
@@ -77,7 +77,7 @@ impl Span {
     /// gilt. So wechselt auch ein Satz nur für sonntags jede Woche.
     fn count(&self, d: Date) -> i64 {
         // Der 01.01.1970 war ein Donnerstag; Wochen beginnen am Montag.
-        let day = de::days_between(EPOCH, d) + 3;
+        let day = words::days_between(EPOCH, d) + 3;
         if self.days == 0 {
             return day;
         }
@@ -132,6 +132,7 @@ struct Section {
 }
 
 pub struct Greeting {
+    lang: Lang,
     sections: Vec<Section>,
     occasions: Vec<(String, Vec<String>)>,
     people: Vec<Person>,
@@ -157,7 +158,7 @@ fn texts(p: &Props) -> Vec<String> {
 
 impl Greeting {
     /// `None`: gewöhnlicher Text.
-    pub fn parse(p: &Props, fallback: String) -> Option<Greeting> {
+    pub fn parse(lang: Lang, p: &Props, fallback: String) -> Option<Greeting> {
         let sections: Vec<_> = entries(p, "variants")
             .filter_map(|v| Some(Section { span: Span::parse(v)?, texts: texts(v) }))
             .collect();
@@ -171,7 +172,7 @@ impl Greeting {
         let name = p.str_or("name", "").split_whitespace().collect::<Vec<_>>().join(" ");
         let on = p.bool_or("useBirthdays", false);
         let people = if on { crate::widgets::people(p) } else { Vec::new() };
-        Some(Greeting { sections, occasions, people, name, fallback })
+        Some(Greeting { lang, sections, occasions, people, name, fallback })
     }
 
     /// Satz ohne gestellte Uhr.
@@ -185,7 +186,7 @@ impl Greeting {
         let running = self.sections.iter().filter_map(|s| Some((s, s.span.running(now)?)));
         let Some((section, (_, day))) = running.max_by_key(|(s, (at, _))| (s.span.days != 0, *at))
         else {
-            return self.fill(&self.fallback, de::weekday(now.date()));
+            return self.fill(&self.fallback, words::weekday(self.lang, now.date()));
         };
         let special = self
             .occasions
@@ -201,23 +202,25 @@ impl Greeting {
             0 => &self.fallback,
             n => &list[section.span.count(day).rem_euclid(n as i64) as usize],
         };
-        self.fill(text, de::weekday(day))
+        self.fill(text, words::weekday(self.lang, day))
     }
 
     /// Wer heute feiert. Den eigenen Namen spricht der Gruß direkt an.
     fn birthday(&self, day: Date) -> Option<String> {
+        let l = self.lang;
         let today = |k| self.people.iter().filter(move |x| x.kind == k && x.in_year(day.year()) == Some(day));
         let born: Vec<_> = today(PersonKind::Birthday).collect();
         if born.iter().any(|x| x.name.trim().to_lowercase() == self.name.to_lowercase()) {
-            return Some(format!("Alles Gute zum Geburtstag, {}!", self.name));
+            return Some(format!("{}, {}!", l.pick("Alles Gute zum Geburtstag", "Happy birthday"), self.name));
         }
         let names: Vec<_> = born.iter().map(|x| x.name.trim()).collect();
         match (&names[..], born.first().and_then(|x| x.years(day))) {
-            ([], _) => today(PersonKind::Anniversary).next().map(|x| format!("Heute: {}", x.name.trim())),
-            ([one], Some(n)) => Some(format!("{one} wird heute {n}")),
-            ([one], None) => Some(format!("{one} hat heute Geburtstag")),
-            ([rest @ .., last], _) => {
-                Some(format!("{} und {last} haben heute Geburtstag", rest.join(", ")))
+            ([], _) => today(PersonKind::Anniversary).next().map(|x| format!("{}: {}", l.pick("Heute", "Today"), x.name.trim())),
+            ([one], Some(n)) => Some(l.pick(format!("{one} wird heute {n}"), format!("{one} turns {n} today"))),
+            ([one], None) => Some(l.pick(format!("{one} hat heute Geburtstag"), format!("It’s {one}’s birthday today"))),
+            (all, _) => {
+                let all = words::and(l, all);
+                Some(l.pick(format!("{all} haben heute Geburtstag"), format!("It’s {all}’s birthday today")))
             }
         }
     }
@@ -231,7 +234,7 @@ impl Greeting {
     /// Schriftgröße, damit sie nicht mit jedem Gruß springt.
     pub fn longest(&self) -> Vec<String> {
         let all = self.sections.iter().flat_map(|s| &s.texts).chain([&self.fallback]);
-        let mut all: Vec<_> = all.map(|t| self.fill(t, "Donnerstag")).collect();
+        let mut all: Vec<_> = all.map(|t| self.fill(t, self.lang.pick("Donnerstag", "Wednesday"))).collect();
         all.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
         all.dedup();
         all.truncate(MAX_PEERS);
@@ -239,7 +242,8 @@ impl Greeting {
     }
 
     fn fill(&self, text: &str, weekday: &str) -> String {
-        put(&put(text, "{name}", &self.name), "{wochentag}", weekday)
+        let text = put(&put(text, "{name}", &self.name), "{wochentag}", weekday);
+        put(&text, "{weekday}", weekday)
     }
 }
 
@@ -309,7 +313,7 @@ mod tests {
             { "from": "22:00", "to": "05:00", "texts": ["Gute Nacht", "Schlaf gut", "Träum schön"] },
         ] }));
         p.extend(props(extra));
-        Greeting::parse(&p, "Hallo".into()).unwrap()
+        Greeting::parse(Lang::De, &p, "Hallo".into()).unwrap()
     }
 
     fn at(s: &str) -> Zoned {
@@ -344,14 +348,14 @@ mod tests {
     fn empty_sentences_fall_back() {
         let g = day(json!({}));
         assert_eq!(g.sentence(&at("2027-05-14T15:00")), "Hallo");
-        let none = Greeting::parse(
+        let none = Greeting::parse(Lang::De, 
             &props(json!({ "variants": [{ "from": "05:00", "to": "11:00", "texts": [] }] })),
             String::new(),
         );
         assert_eq!(none.unwrap().sentence(&at("2027-05-14T06:00")), "");
-        assert!(Greeting::parse(&props(json!({ "variants": [] })), "x".into()).is_none());
-        assert!(Greeting::parse(&props(json!({ "variants": [{ "from": "5", "to": "" }] })), "x".into()).is_none());
-        assert!(Greeting::parse(&props(json!({ "variants": "kaputt" })), "x".into()).is_none());
+        assert!(Greeting::parse(Lang::De, &props(json!({ "variants": [] })), "x".into()).is_none());
+        assert!(Greeting::parse(Lang::De, &props(json!({ "variants": [{ "from": "5", "to": "" }] })), "x".into()).is_none());
+        assert!(Greeting::parse(Lang::De, &props(json!({ "variants": "kaputt" })), "x".into()).is_none());
     }
 
     #[test]
@@ -367,7 +371,7 @@ mod tests {
 
     #[test]
     fn clock_changes_neither_repeat_nor_lose_a_section() {
-        let g = Greeting::parse(
+        let g = Greeting::parse(Lang::De, 
             &props(json!({ "variants": [
                 { "from": "02:30", "to": "12:00", "texts": ["früh"] },
                 { "from": "12:00", "to": "02:30", "texts": ["spät"] },
@@ -389,7 +393,7 @@ mod tests {
 
     #[test]
     fn every_day_another_sentence_even_once_a_week() {
-        let g = Greeting::parse(
+        let g = Greeting::parse(Lang::De, 
             &props(json!({ "variants": [
                 { "from": "06:00", "to": "06:00", "texts": ["a", "b", "c"] },
                 { "from": "08:00", "to": "12:00", "days": ["su"], "texts": ["1", "2", "3", "4", "5", "6", "7"] },
@@ -453,7 +457,7 @@ mod tests {
 
     #[test]
     fn a_text_that_never_changes_is_looked_at_rarely() {
-        let g = Greeting::parse(
+        let g = Greeting::parse(Lang::De, 
             &props(json!({ "variants": [
                 { "from": "06:00", "to": "18:00", "texts": ["Hallo"] },
                 { "from": "18:00", "to": "06:00", "texts": ["Hallo"] },

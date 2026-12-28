@@ -49,5 +49,9 @@
   {"id":"shape-37","type":"shape","x":0,"y":332,"width":800,"height":148,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00"}}},
   {"id":"gruss","type":"text","x":24,"y":338,"width":752,"height":80,"properties":{"text":"Auf ein gutes neues Jahr!","fontSize":60,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"gruss","ask":"Was wünschst du?","askMax":28}},
   {"id":"satz","type":"text","x":24,"y":420,"width":752,"height":50,"properties":{"text":"Um Mitternacht alle auf den Balkon","fontSize":36,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"satz","ask":"Und was ist geplant?","askMax":44}}
- ]
+ ],
+ "en": {"name": "New Year’s Eve", "about": "Fireworks and wishes for the new year", "elements": {
+   "gruss": {"text":"Here’s to a happy new year!","ask":"What do you wish everyone?"},
+   "satz": {"text":"Everyone on the balcony at midnight","ask":"And what’s the plan?"}
+ }}
 }

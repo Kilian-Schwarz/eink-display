@@ -30,5 +30,9 @@
   {"id":"text","type":"text","x":176,"y":8,"width":91,"height":87,"properties":{"text":"🌟","fontSize":70,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":70,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"gruss","type":"text","x":418,"y":76,"width":362,"height":210,"properties":{"text":"Frohe Weihnachten","fontSize":64,"fontFamily":"Eink Schmuck","verticalAlign":"middle","color":"#FFFFFF","minFontSize":40,"fit":"shrink","slot":"gruss","ask":"Dein Gruß","askMax":24,"onColor":{"color":"#FFFF00"}}},
   {"id":"von","type":"text","x":422,"y":312,"width":340,"height":120,"properties":{"text":"wünschen Jana, Tobi und der Hund","fontSize":40,"fontFamily":"Eink Handschrift","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"von","ask":"Von wem kommt er?","askRows":2,"askMax":50}}
- ]
+ ],
+ "en": {"name": "Christmas Tree", "about": "A tree made of stripes with your greeting beside it", "elements": {
+   "gruss": {"ask":"Your greeting","text":"Merry Christmas"},
+   "von": {"text":"from Jenna, Toby and the dog","ask":"Who is it from?"}
+ }}
 }

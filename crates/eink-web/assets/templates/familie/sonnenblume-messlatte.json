@@ -54,5 +54,12 @@
   {"id":"shape-40","type":"shape","x":340,"y":456,"width":436,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}}},
   {"id":"shape-41","type":"shape","x":329,"y":447,"width":22,"height":22,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":11,"ry":11,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"kind-4","type":"text","x":384,"y":400,"width":392,"height":54,"properties":{"text":"Kater Karlo, 31 cm","fontSize":42,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"kind-4","ask":"Wer ist der Kleinste?","askMax":22}}
- ]
+ ],
+ "en": {"name": "Sunflower Height Chart", "about": "How tall the kids are, next to a sunflower", "elements": {
+   "titel": {"ask":"Heading","text":"Look how tall we are!"},
+   "kind-3": {"ask":"And then?","text":"Max, 87 cm"},
+   "kind-1": {"text":"Lily, 128 cm","ask":"Who is the tallest, and how tall?"},
+   "kind-2": {"text":"James, 109 cm","ask":"Who comes next?"},
+   "kind-4": {"text":"Socks the cat, 31 cm","ask":"Who is the smallest?"}
+ }}
 }

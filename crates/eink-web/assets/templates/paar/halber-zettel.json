@@ -40,5 +40,13 @@
   {"id":"rechts","type":"text","x":457.8,"y":126.4,"width":300,"height":54,"properties":{"text":"Jonte holt","fontSize":44,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"rechts","ask":"Wer holt die rechte Hälfte?","askMax":14},"rotation":3},
   {"id":"shape-25","type":"shape","x":454.8,"y":182.3,"width":300,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":3},
   {"id":"liste-rechts","type":"text","x":454.1,"y":196.3,"width":306,"height":232,"properties":{"text":"☐ Tomaten\n☐ Waschmittel\n☐ Etwas Süßes\n☐ Mehr Süßes","fontSize":38,"minFontSize":24,"fit":"shrink","slot":"liste-rechts","ask":"Was steht rechts?","askRows":5,"askList":true,"askMax":70},"rotation":3}
- ]
+ ],
+ "en": {"name": "Half a Shopping List", "about": "Torn right down the middle, each of you gets one half", "elements": {
+   "liste-links": {"ask":"What goes on the left?","text":"☐ Oat milk\n☐ Lemons\n☐ Good bread\n☐ Basil"},
+   "liste-rechts": {"ask":"What goes on the right?","text":"☐ Tomatoes\n☐ Detergent\n☐ Dessert\n☐ More dessert"},
+   "text": {"text":"SHOP"},
+   "links": {"text":"Mia gets","ask":"Who gets the left half?"},
+   "text-2": {"text":"PING"},
+   "rechts": {"text":"Ben gets","ask":"Who gets the right half?"}
+ }}
 }

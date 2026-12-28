@@ -4,7 +4,7 @@ use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use eink_core::ports::{HotspotConfig, HotspotTimes};
-use eink_core::{Change, ClockRefused, ConnectError};
+use eink_core::{say, Change, ClockRefused, ConnectError, Say};
 use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::json;
@@ -19,16 +19,16 @@ use crate::http::{accepted, ok, ApiError, ApiResult, Json};
 const EARLIEST: &str = "2026-12-01T00:00:00Z";
 const LATEST: &str = "2100-01-01T00:00:00Z";
 
-pub fn valid(c: &HotspotConfig) -> Result<(), &'static str> {
+pub fn valid(c: &HotspotConfig) -> Result<(), Say> {
     if c.ssid.trim().is_empty() || c.ssid.len() > 32 || c.ssid.chars().any(char::is_control) {
-        return Err("Der Name des Hotspots braucht 1 bis 32 Zeichen, Umlaute zählen doppelt.");
+        return Err(say!(de: "Der Name des Hotspots braucht 1 bis 32 Zeichen, Umlaute zählen doppelt.", en: "The hotspot name needs 1 to 32 characters; accented letters count twice."));
     }
     if !(8..=63).contains(&c.password.len()) || !c.password.bytes().all(|b| (0x20..0x7f).contains(&b)) {
-        return Err("Das WLAN-Passwort braucht 8 bis 63 Zeichen, ohne Umlaute und Emojis.");
+        return Err(say!(de: "Das WLAN-Passwort braucht 8 bis 63 Zeichen, ohne Umlaute und Emojis.", en: "The Wi-Fi password needs 8 to 63 characters, without accented letters or emoji."));
     }
     if let HotspotTimes::Daily { from, to } = c.times {
         if from >= 1440 || to >= 1440 || from == to {
-            return Err("Bitte wähle zwei verschiedene Uhrzeiten.");
+            return Err(say!(de: "Bitte wähle zwei verschiedene Uhrzeiten.", en: "Please choose two different times."));
         }
     }
     Ok(())
@@ -51,22 +51,22 @@ pub async fn set(State(ctx): State<Ctx>, Json(body): Json<HotspotConfig>) -> Api
     valid(&body).map_err(ApiError::invalid)?;
     // Ohne Rahmen-Passwort ließe sich die Probe nie bestätigen.
     if ctx.app.store.auth_hash().is_none() {
-        return Err(ApiError::invalid("Lege zuerst ein Passwort für den Rahmen fest."));
+        return Err(ApiError::invalid(say!(de: "Lege zuerst ein Passwort für den Rahmen fest.", en: "Set a password for the frame first.")));
     }
     call(&ctx, move |d| d.set_hotspot(body)).await?;
-    accepted("Der Rahmen stellt seinen Hotspot um. Schau auf das Display.")
+    accepted(say!(de: "Der Rahmen stellt seinen Hotspot um. Schau auf das Display.", en: "The frame is changing its hotspot. Look at the display."))
 }
 
 pub async fn show(State(ctx): State<Ctx>) -> ApiResult {
     managed(&ctx)?;
     call(&ctx, |d| d.show_hotspot()).await?;
-    accepted("Name, Passwort und QR-Code erscheinen gleich auf dem Display.")
+    accepted(say!(de: "Name, Passwort und QR-Code erscheinen gleich auf dem Display.", en: "The name, password and QR code will appear on the display in a moment."))
 }
 
 pub async fn leave(State(ctx): State<Ctx>) -> ApiResult {
     managed(&ctx)?;
     call(&ctx, |d| d.leave_hotspot()).await?;
-    accepted("Der Rahmen verbindet sich mit deinem WLAN. Schau auf das Display.")
+    accepted(say!(de: "Der Rahmen verbindet sich mit deinem WLAN. Schau auf das Display.", en: "The frame is connecting to your Wi-Fi. Look at the display."))
 }
 
 #[derive(Deserialize)]
@@ -87,7 +87,7 @@ pub async fn reset(
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "not_hotspot",
-            "Das geht nur, wenn dein Handy mit dem WLAN des Rahmens verbunden ist.",
+            say!(de: "Das geht nur, wenn dein Handy mit dem WLAN des Rahmens verbunden ist.", en: "This only works while your phone is connected to the frame’s Wi-Fi."),
         ));
     }
     if let Err(wait) = ctx.sessions.attempt(from, ctx.app.clock.mono()) {
@@ -95,13 +95,13 @@ pub async fn reset(
     }
     let code: String = body.code.chars().filter(|c| !c.is_whitespace()).collect();
     if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(ApiError::invalid("Der Code hat sechs Ziffern. Er steht auf dem Display."));
+        return Err(ApiError::invalid(say!(de: "Der Code hat sechs Ziffern. Er steht auf dem Display.", en: "The code has six digits. It is on the display.")));
     }
     // Erst alles prüfen und rechnen, dann den Code verbrauchen.
     auth::check_new_password(&body.password)
-        .map_err(|_| ApiError::invalid("Bitte wähle ein Passwort mit 8 bis 72 Zeichen."))?;
+        .map_err(|_| ApiError::invalid(say!(de: "Bitte wähle ein Passwort mit 8 bis 72 Zeichen.", en: "Please choose a password with 8 to 72 characters.")))?;
     if body.password.chars().count() < 8 {
-        return Err(ApiError::invalid("Das Passwort braucht mindestens 8 Zeichen."));
+        return Err(ApiError::invalid(say!(de: "Das Passwort braucht mindestens 8 Zeichen.", en: "The password needs at least 8 characters.")));
     }
     let hash = ctx.sessions.hash(body.password, ctx.app.config.bcrypt_cost).await?;
     if !ctx.sessions.code_paid(&code, ctx.app.clock.mono()) {
@@ -115,7 +115,7 @@ pub async fn reset(
         return Err(ApiError::new(
             StatusCode::INSUFFICIENT_STORAGE,
             "not_saved",
-            "Der Rahmen konnte das neue Passwort nicht speichern, das alte gilt weiter. Versuche es mit demselben Code noch einmal.",
+            say!(de: "Der Rahmen konnte das neue Passwort nicht speichern, das alte gilt weiter. Versuche es mit demselben Code noch einmal.", en: "The frame could not save the new password, so the old one still works. Try again with the same code."),
         ));
     }
     crate::frames::renew(&ctx).await;
@@ -134,7 +134,7 @@ pub struct PhoneTime {
 }
 
 pub async fn clock(State(ctx): State<Ctx>, Json(body): Json<PhoneTime>) -> ApiResult {
-    let odd = || ApiError::invalid("Die Uhrzeit deines Handys kann nicht stimmen.");
+    let odd = || ApiError::invalid(say!(de: "Die Uhrzeit deines Handys kann nicht stimmen.", en: "The time on your phone cannot be right."));
     let time = Timestamp::from_millisecond(body.now_ms).map_err(|_| odd())?;
     let limit = |t: &str| t.parse::<Timestamp>().map_err(ApiError::internal);
     if time < limit(EARLIEST)? || time >= limit(LATEST)? {
@@ -144,7 +144,7 @@ pub async fn clock(State(ctx): State<Ctx>, Json(body): Json<PhoneTime>) -> ApiRe
         ClockRefused::Synced => ApiError::new(
             StatusCode::CONFLICT,
             "clock_set",
-            "Der Rahmen kennt die Uhrzeit schon aus dem Internet.",
+            say!(de: "Der Rahmen kennt die Uhrzeit schon aus dem Internet.", en: "The frame already has the time from the internet."),
         ),
         ClockRefused::Implausible => odd(),
     })?;

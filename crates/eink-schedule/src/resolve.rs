@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use eink_core::{
+    Say,
     fresh_first, memories, Catalog, Memories, Order, Override, OverrideShow, PhotoKey, Plan, Playlist, Reason, Resolved, Show,
     Target, ALBUM_ALL,
 };
@@ -31,7 +32,7 @@ type Added = HashMap<(String, i64, usize), Rc<Vec<(i64, i64)>>>;
 /// Playlist, Zahl ihrer verfügbaren Einträge und Stelle dieses Eintrags darin.
 type Slot<'a> = (&'a Playlist, usize, usize);
 /// Was ein Eintrag zeigt, und der Zusatz im Foto.
-type Shown = (Target, String);
+type Shown = (Target, Say);
 type Albums = HashMap<(String, bool), Rc<Vec<PhotoKey>>>;
 /// Gemischte Reihenfolge je Kennung, Durchgang und Länge.
 type Shuffles = HashMap<(String, i64, usize), Rc<Vec<usize>>>;
@@ -124,7 +125,7 @@ impl<'a> Resolver<'a> {
                 let id = self.active?;
                 self.cat
                     .design_exists(id)
-                    .then(|| (Target::Design(id.to_owned()), String::new()))
+                    .then(|| (Target::Design(id.to_owned()), Say::default()))
             });
         match default {
             Some((target, line)) => Resolved {
@@ -134,7 +135,7 @@ impl<'a> Resolver<'a> {
             },
             None => Resolved {
                 target: Target::Builtin,
-                line: String::new(),
+                line: Say::default(),
                 reason: Reason::Fallback,
             },
         }
@@ -145,7 +146,7 @@ impl<'a> Resolver<'a> {
     fn chosen(&self, show: &Show, ts: Timestamp, wall: DateTime) -> Option<Shown> {
         match show {
             Show::Photo { name } if self.cat.photo_exists(name) => {
-                Some((Target::Photo(name.clone()), String::new()))
+                Some((Target::Photo(name.clone()), Say::default()))
             }
             _ => self.target(show, ts, wall),
         }
@@ -191,7 +192,7 @@ impl<'a> Resolver<'a> {
 
     /// `draw` zählt die Wechsel dieses Eintrags, `slot` ist sein Platz in der Playlist.
     fn single(&self, show: &Show, ts: Timestamp, draw: i64, slot: Option<Slot<'_>>, order: Order) -> Option<Shown> {
-        let plain = |t: Target| Some((t, String::new()));
+        let plain = |t: Target| Some((t, Say::default()));
         if let Show::Album { id } = show {
             if let Some(m) = Memories::of(id) {
                 let photos = self.album(id, false);
@@ -210,7 +211,7 @@ impl<'a> Resolver<'a> {
                     None => self.index(id, draw, fit.len(), Order::Shuffle),
                 };
                 let (i, line) = &fit[i];
-                let line = if m.line { line.clone() } else { String::new() };
+                let line = if m.line { line.clone() } else { Say::default() };
                 return Some((Target::Photo(photos[*i].name.clone()), line));
             }
             let photos = self.album(id, order == Order::Date);

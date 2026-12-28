@@ -7,6 +7,7 @@ use eink_app::engine::Msg;
 use eink_app::line::{self, Answer, Ask, PanelJob, PngBench};
 use eink_core::testing::FakeClock;
 use eink_core::*;
+use eink_panel::Unknown;
 
 const WAIT: Duration = Duration::from_secs(60);
 
@@ -21,7 +22,7 @@ fn a_human_chooses_with_test_images_and_the_choice_survives() {
     let start = || {
         let (jobs, rx) = mpsc::channel();
         let (tx, messages) = mpsc::channel();
-        let (b, s, c) = (PngBench(pngs.clone()), store.clone(), clock.clone());
+        let (b, s, c) = (PngBench(pngs.clone(), Unknown::Incomplete), store.clone(), clock.clone());
         std::thread::spawn(move || line::run(b, s, c, rx, tx, eink_app::watchdog::Beat::new("panel")));
         let first = match messages.recv_timeout(WAIT).unwrap() {
             Msg::Found { found, real: true } => found,
@@ -54,4 +55,26 @@ fn a_human_chooses_with_test_images_and_the_choice_survives() {
     let (_jobs, _messages, first) = start();
     assert!(matches!(&first, PanelFound::Ready(n) if n.display_type == r.display_type), "{first:?}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Neuer Rahmen mit Farbdisplay: Es nennt seinen Typ nicht und muss trotzdem
+/// von selbst angehen, sonst fehlt der QR-Code für die Einrichtung.
+#[test]
+fn a_new_frame_with_a_silent_panel_starts_in_color() {
+    for (n, u) in [Unknown::NoAnswer, Unknown::Unrecognised, Unknown::Unstable].into_iter().enumerate() {
+        let dir = std::env::temp_dir().join(format!("eink-stumm-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).unwrap();
+        let clock = Arc::new(FakeClock::at("2027-03-01T08:00:00Z"));
+        let (jobs, rx) = mpsc::channel();
+        let (tx, messages) = mpsc::channel();
+        let bench = PngBench(dir.join("bilder"), u);
+        std::thread::spawn(move || line::run(bench, store, clock, rx, tx, eink_app::watchdog::Beat::new("panel")));
+        let Msg::Found { found: PanelFound::Ready(r), real: true } = messages.recv_timeout(WAIT).unwrap() else {
+            panic!("{u:?}: nicht bereit")
+        };
+        assert_eq!((r.display_type.as_str(), r.source), (settings::DISPLAY_7IN3_E, PanelSource::Detected), "{u:?}");
+        drop(jobs);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

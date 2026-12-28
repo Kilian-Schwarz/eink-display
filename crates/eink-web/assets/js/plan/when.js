@@ -3,6 +3,7 @@ import { h, fill } from '../core/dom.js';
 import { dateField, switchField, weekdayField, timeRangeField } from '../core/fields.js';
 import { disclosure } from '../core/ui.js';
 import { dayMonthField } from './fields.js';
+import { t } from '../core/sprache.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -27,25 +28,25 @@ export function whenForm(start, { onChange, oneDay = false, repeat = true }) {
       const change = (v) => set({ dates: oneDay ? { ...when.dates, from: v, to: v } : { ...when.dates, [key]: v } });
       return yearly ? dayMonthField({ label, value: when.dates[key], onChange: change }) : dateField({ label, value: when.dates[key], onChange: change });
     };
-    const again = repeat && switchField({ label: 'Jedes Jahr wiederholen', value: yearly, onChange: (on) => {
+    const again = repeat && switchField({ label: t('Repeat every year'), value: yearly, onChange: (on) => {
       const year = new Date().getFullYear();
       const convert = (v) => (on ? v.slice(5) : `${year}-${v}`);
       set({ dates: { from: convert(when.dates.from), to: convert(when.dates.to), yearly: on } });
       build();
     } });
-    days = weekdayField({ label: 'Nur an diesen Wochentagen', value: when.weekdays, onChange: (v) => set({ weekdays: v }) });
+    days = weekdayField({ label: t('Only on these weekdays'), value: when.weekdays, onChange: (v) => set({ weekdays: v }) });
     range = timeRangeField({ value: when.time, onChange: (v) => set({ time: v }) });
     const limited = !!(when.time || when.weekdays.length);
-    const more = disclosure({ title: 'Nur zu bestimmten Zeiten', summary: 'Sonst gilt der Tag von früh bis spät', children: [days, range] });
+    const more = disclosure({ title: t('Only at certain times'), summary: t('Otherwise the day counts from morning to night'), children: [days, range] });
     more.open = limited;
-    fill(el, oneDay ? make('Welcher Tag?', 'from') : h('div', { class: 'plan-zeitraum' }, make('Erster Tag', 'from'), make('Letzter Tag', 'to')), again, more, problem);
+    fill(el, oneDay ? make(t('Which day?'), 'from') : h('div', { class: 'plan-zeitraum' }, make(t('First day'), 'from'), make(t('Last day'), 'to')), again, more, problem);
   };
   build();
   el.check = () => {
     const d = when.dates;
     let text = days?.problem() || range?.problem() || null;
-    if (d && (!d.from || !d.to)) text = 'Bitte beide Tage angeben.';
-    else if (d && !d.yearly && d.to < d.from) text = 'Das Ende liegt vor dem Anfang.';
+    if (d && (!d.from || !d.to)) text = t('Please enter both days.');
+    else if (d && !d.yearly && d.to < d.from) text = t('The end is before the start.');
     problem.textContent = text || '';
     problem.hidden = !text;
     return text;

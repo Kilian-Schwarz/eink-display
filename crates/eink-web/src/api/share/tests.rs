@@ -586,7 +586,7 @@ fn builtin_templates_pass_unchanged() {
             }
             if p.is_dir() {
                 files(&p, out);
-            } else if p.extension().is_some_and(|x| x == "json") && !p.ends_with("index.json") {
+            } else if p.extension().is_some_and(|x| x == "json") && !p.ends_with("index.json") && !p.ends_with("index.en.json") {
                 out.push(p);
             }
         }

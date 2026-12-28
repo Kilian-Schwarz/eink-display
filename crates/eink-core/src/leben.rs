@@ -2,6 +2,7 @@
 //! Was dieser Rahmen selbst zählt, steht in `wear.json` und hat immer recht.
 //! Was frühere Karten gezählt haben, liegt getrennt daneben und kommt vom Server.
 
+use crate::say;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -132,16 +133,16 @@ impl Leben {
 
     /// Antwort des Servers. Sie ändert nie, was hier gezählt wurde, und senkt
     /// auch nichts, was er früher gesagt hat. `Err`: warum sie nicht stimmen kann.
-    pub fn uebernehmen(&mut self, neu: &Frueher, w: &Wear, now: i64) -> Result<(), &'static str> {
+    pub fn uebernehmen(&mut self, neu: &Frueher, w: &Wear, now: i64) -> Result<(), crate::Say> {
         if (neu.zaehler, neu.stunden, neu.starts) == (Counts::default(), 0, 0) {
             return Ok(());
         }
         if self.beginn == Beginn::Display {
-            return Err("Dieses Display hat hier angefangen, davor gab es nichts.");
+            return Err(say!(de: "Dieses Display hat hier angefangen, davor gab es nichts.", en: "This display started here, there was nothing before."));
         }
         let eigen = if w.since == Timestamp::UNIX_EPOCH { now } else { w.since.as_second().min(now) };
         if !(FRUEHESTENS..=eigen).contains(&neu.seit) {
-            return Err("Der Beginn der früheren Zählung passt nicht.");
+            return Err(say!(de: "Der Beginn der früheren Zählung passt nicht.", en: "The start of the earlier count doesn’t fit."));
         }
         // Angefangene Tage und Stunden zählen ganz.
         let spanne = (now - neu.seit).unsigned_abs();
@@ -149,13 +150,13 @@ impl Leben {
         let z = &neu.zaehler;
         let ganze = z.full.saturating_add(z.gray).saturating_add(z.fast);
         if ganze > tage.saturating_mul(GANZE_JE_TAG) || z.partial > tage.saturating_mul(TEILE_JE_TAG) {
-            return Err("So oft kann das Display seitdem nicht gewechselt haben.");
+            return Err(say!(de: "So oft kann das Display seitdem nicht gewechselt haben.", en: "The display can’t have changed that often since then."));
         }
         if neu.stunden > spanne.div_ceil(3600) {
-            return Err("So viele Stunden sind seitdem nicht vergangen.");
+            return Err(say!(de: "So viele Stunden sind seitdem nicht vergangen.", en: "That many hours haven’t passed since then."));
         }
         if neu.starts > tage.saturating_mul(STARTS_JE_TAG) {
-            return Err("So oft kann der Rahmen seitdem nicht gestartet sein.");
+            return Err(say!(de: "So oft kann der Rahmen seitdem nicht gestartet sein.", en: "The frame can’t have started that often since then."));
         }
         let f = &mut self.frueher;
         f.zaehler = Counts {

@@ -18,7 +18,7 @@ fn first_run() -> Rig {
 #[test]
 fn first_start_to_first_picture() {
     let mut r = first_run();
-    let Seen::Show(Screen::Hotspot { ssid, password, url, problem: None, own: false, code: None }) = r.last() else {
+    let Seen::Show(Screen::Hotspot { ssid, password, url, problem: None, own: false, code: None, .. }) = r.last() else {
         panic!("{:?}", r.last())
     };
     assert!(ssid.starts_with("E-Ink-Display-") && password.len() == 10);
@@ -206,7 +206,7 @@ fn failed_change_returns_to_the_old_wifi() {
     r.work();
     assert_eq!(r.net.world().joined(), Some(HOME));
     let Seen::Show(Screen::Notice { title, lines, qr }) = r.last() else { panic!("{:?}", r.last()) };
-    assert!(title.contains("nicht geklappt") && lines[0].contains("„Neu“"));
+    assert!(title.de.contains("nicht geklappt") && lines[0].de.contains("„Neu“"));
     assert_eq!(qr.as_deref(), Some("http://192.0.2.10"));
     r.drive_for(min(11));
     assert_eq!(r.last(), Seen::Resume);
@@ -313,7 +313,7 @@ fn broken_radio_says_so_and_recovers() {
     let mut r = Rig::new(net, false, false);
     r.drive(min(3));
     let Seen::Show(Screen::Notice { lines, .. }) = r.last() else { panic!("{:?}", r.seen()) };
-    assert!(lines[0].contains("Stecker"));
+    assert!(lines[0].de.contains("Stecker"));
     r.drive(min(30));
     assert_eq!(r.shows(), 1);
     r.net.world().hotspot_works = true;

@@ -1,4 +1,5 @@
 // node --test crates/eink-web/dev/times.test.mjs
+import './sprache/deutsch.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { describeCron, fromCron, inQuiet, toCron } from '../assets/js/device/times.js';

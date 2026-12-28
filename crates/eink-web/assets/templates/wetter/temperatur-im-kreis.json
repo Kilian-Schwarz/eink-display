@@ -15,5 +15,9 @@
   {"id":"ort-2","type":"widget_weather","x":376,"y":344,"width":370,"height":60,"properties":{"layout":"custom","customTemplate":"%temp_min%° bis %temp_max%°","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":42,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":25,"fit":"shrink","onColor":{"color":"#000000"}}},
   {"id":"clock","type":"widget_clock","x":28,"y":24,"width":230,"height":52,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":36,"fontWeight":"bold","minFontSize":26,"fit":"shrink","onColor":{"color":"#FFFFFF"}}},
   {"id":"ort-3","type":"widget_weather","x":28,"y":330,"width":216,"height":126,"properties":{"layout":"custom","customTemplate":"%description%","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":36,"verticalAlign":"bottom","minFontSize":26,"fit":"shrink","onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "Temperature in a Circle", "about": "A big sun with the temperature inside", "elements": {
+   "ort": {"emptyText":"Weather\nto follow"},
+   "ort-2": {"customTemplate":"%temp_min%° to %temp_max%°"}
+ }}
 }

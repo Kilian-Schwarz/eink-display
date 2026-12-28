@@ -36,5 +36,12 @@
   {"id":"zusatz","type":"text","x":72,"y":292,"width":656,"height":58,"properties":{"text":"MIT POPCORN","fontSize":38,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"zusatz","ask":"Was gibt es dazu?","askMax":28}},
   {"id":"shape-19","type":"shape","x":0,"y":404,"width":800,"height":76,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"einlass","type":"text","x":30,"y":408,"width":740,"height":68,"properties":{"text":"Einlass 19:30 Uhr, Eintritt: eine Umarmung","fontSize":34,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":26,"fit":"shrink","slot":"einlass","ask":"Wann geht es los?","askMax":44}}
- ]
+ ],
+ "en": {"name": "Movie Night", "about": "A cinema sign with tonight’s movie in lights", "elements": {
+   "einlass": {"ask":"When does it start?","text":"Doors open 19:30, admission: one hug"},
+   "kino": {"text":"The Sofa Cinema","ask":"What is your cinema called?"},
+   "kopf": {"text":"NOW SHOWING"},
+   "film": {"text":"THE LONG EVENING","ask":"Which movie is on?"},
+   "zusatz": {"text":"WITH POPCORN","ask":"What goes with it?"}
+ }}
 }

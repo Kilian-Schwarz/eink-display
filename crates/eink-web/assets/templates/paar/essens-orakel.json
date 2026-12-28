@@ -18,5 +18,10 @@
   {"id":"antwort","type":"text","x":84,"y":104,"width":320,"height":204,"properties":{"text":"Nudeln. Gehen immer.","fontSize":62,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Nudeln. Gehen immer.","Reste, aber mit Ei drauf","Pizza. Frag nicht.","Suppe und viel Brot","Heute Pfannkuchen"]}],"askDay":true,"slot":"antwort","ask":"Was könnte die Kugel sagen?","askHint":"Je Zeile eine Antwort, jeden Tag kommt die nächste","askMax":36}},
   {"id":"text-3","type":"text","x":486,"y":50,"width":298,"height":260,"properties":{"text":"Was essen wir heute?","fontSize":70,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":50,"fit":"shrink"}},
   {"id":"satz","type":"text","x":490,"y":330,"width":290,"height":120,"properties":{"text":"„Mir egal“ gilt nicht als Antwort.","fontSize":42,"fontFamily":"Eink Handschrift","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Welche Regel gilt bei euch?","askRows":3,"askMax":46,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Dinner Oracle", "about": "What’s for dinner? The crystal ball has a daily answer", "elements": {
+   "antwort": {"text":"Pasta. Always works.","ask":"What could the ball say?","askHint":"One answer per line, a new one every day","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Pasta. Always works.","Leftovers, with an egg on top","Pizza. Don’t ask.","Soup and lots of bread","Pancakes tonight"]}]},
+   "text-3": {"text":"What’s for dinner?"},
+   "satz": {"text":"“I don’t care” is not an answer.","ask":"What’s the rule at your place?"}
+ }}
 }

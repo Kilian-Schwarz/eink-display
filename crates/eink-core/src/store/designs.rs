@@ -78,7 +78,7 @@ pub(super) struct Designs {
 }
 
 impl Designs {
-    pub fn load(dir: &Path, problems: &mut Vec<String>) -> Result<Self, StoreError> {
+    pub fn load(dir: &Path, problems: &mut Vec<crate::Say>) -> Result<Self, StoreError> {
         let dir = dir.join("designs");
         let mut items = BTreeMap::new();
         let mut ids = HashSet::new();
@@ -87,7 +87,7 @@ impl Designs {
             let bytes = match std::fs::read(&path) {
                 Ok(b) => b,
                 Err(e) => {
-                    problems.push(format!("Seite {name} ließ sich nicht lesen: {e}"));
+                    problems.push(crate::say!(de: "Seite {name} ließ sich nicht lesen: {e}", en: "Couldn’t read page {name}: {e}"));
                     continue;
                 }
             };
@@ -107,14 +107,11 @@ impl Designs {
                 Err(e) => {
                     log::error!("Design {name}: {e}");
                     let moved = fs::set_aside(&path).is_ok();
-                    problems.push(format!(
-                        "Seite {name} ist beschädigt{}",
-                        if moved {
-                            " und wurde zur Seite gelegt"
-                        } else {
-                            ""
-                        }
-                    ));
+                    problems.push(if moved {
+                        crate::say!(de: "Seite {name} ist beschädigt und wurde zur Seite gelegt", en: "Page {name} is damaged and was set aside")
+                    } else {
+                        crate::say!(de: "Seite {name} ist beschädigt", en: "Page {name} is damaged")
+                    });
                 }
             }
         }
@@ -403,7 +400,7 @@ impl Store {
         history_empty
             && items.len() <= 1
             && items.values().all(|i| i.design.elements.is_empty())
-            && !self.0.problems.iter().any(|p| p.starts_with("Seite "))
+            && !self.0.problems.iter().any(|p| p.de.starts_with("Seite "))
     }
 
     // --- intern; Aufrufer halten die Schreibsperre ---

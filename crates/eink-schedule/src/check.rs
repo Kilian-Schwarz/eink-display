@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use eink_core::{Plan, PlanProblem, Show};
+use eink_core::{say, Plan, PlanProblem, Say, Show};
 use jiff::civil::{date, Date};
 
 use crate::time::{hhmm, Dates, Window};
@@ -13,25 +13,25 @@ const PERIODS: [u32; 10] = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
 struct Problems(Vec<PlanProblem>);
 
 impl Problems {
-    fn add(&mut self, path: impl Into<String>, message: impl Into<String>) {
+    fn add(&mut self, path: impl Into<String>, message: Say) {
         self.0.push(PlanProblem {
             path: path.into(),
-            message: message.into(),
+            message,
         });
     }
 
     fn show(&mut self, plan: &Plan, path: String, show: &Show) {
-        let (value, what) = match show {
-            Show::Design { id } => (id, "eine Seite"),
-            Show::Album { id } => (id, "ein Album"),
-            Show::Photo { name } => (name, "ein Foto"),
-            Show::Playlist { id } => (id, "eine Abfolge"),
+        let (value, de, en) = match show {
+            Show::Design { id } => (id, "eine Seite", "a page"),
+            Show::Album { id } => (id, "ein Album", "an album"),
+            Show::Photo { name } => (name, "ein Foto", "a photo"),
+            Show::Playlist { id } => (id, "eine Abfolge", "a sequence"),
         };
         if value.is_empty() {
-            self.add(path, format!("Bitte {what} auswählen."));
+            self.add(path, say!(de: "Bitte {de} auswählen.", en: "Please choose {en}."));
         } else if matches!(show, Show::Playlist { id } if !plan.playlists.iter().any(|p| &p.id == id))
         {
-            self.add(path, "Diese Abfolge gibt es nicht mehr.");
+            self.add(path, say!(de: "Diese Abfolge gibt es nicht mehr.", en: "This sequence no longer exists."));
         }
     }
 }
@@ -43,7 +43,7 @@ pub fn validate(plan: &Plan) -> Result<(), Vec<PlanProblem>> {
     if plan.version != 1 {
         p.add(
             "version",
-            "Dieser Plan stammt aus einer anderen Programmversion.",
+            say!(de: "Dieser Plan stammt aus einer anderen Programmversion.", en: "This schedule comes from a different program version."),
         );
     }
     if let Some(show) = &plan.default {
@@ -56,23 +56,23 @@ pub fn validate(plan: &Plan) -> Result<(), Vec<PlanProblem>> {
         if list.id.is_empty() || !ids.insert(list.id.as_str()) {
             p.add(
                 format!("{at}.id"),
-                "Jede Abfolge braucht eine eigene Kennung.",
+                say!(de: "Jede Abfolge braucht eine eigene Kennung.", en: "Each sequence needs its own ID."),
             );
         }
         let m = list.every_minutes;
         if !(PERIODS.contains(&m) || m > 0 && m % 1440 == 0) {
             p.add(
                 format!("{at}.every_minutes"),
-                "Wechsel nur alle 5, 10, 15 oder 30 Minuten, alle 1, 2, 3, 6 oder 12 Stunden oder alle ganzen Tage.",
+                say!(de: "Wechsel nur alle 5, 10, 15 oder 30 Minuten, alle 1, 2, 3, 6 oder 12 Stunden oder alle ganzen Tage.", en: "Changes only every 5, 10, 15 or 30 minutes, every 1, 2, 3, 6 or 12 hours, or every whole number of days."),
             );
         }
         if list.items.is_empty() {
-            p.add(format!("{at}.items"), "Die Abfolge ist leer.");
+            p.add(format!("{at}.items"), say!(de: "Die Abfolge ist leer.", en: "The sequence is empty."));
         }
         for (k, item) in list.items.iter().enumerate() {
             let path = format!("{at}.items[{k}]");
             if matches!(item, Show::Playlist { .. }) {
-                p.add(path, "Eine Abfolge kann keine andere Abfolge enthalten.");
+                p.add(path, say!(de: "Eine Abfolge kann keine andere Abfolge enthalten.", en: "A sequence can’t contain another sequence."));
             } else {
                 p.show(plan, path, item);
             }
@@ -85,7 +85,7 @@ pub fn validate(plan: &Plan) -> Result<(), Vec<PlanProblem>> {
         if entry.id.is_empty() || !ids.insert(entry.id.as_str()) {
             p.add(
                 format!("{at}.id"),
-                "Jeder Eintrag braucht eine eigene Kennung.",
+                say!(de: "Jeder Eintrag braucht eine eigene Kennung.", en: "Each entry needs its own ID."),
             );
         }
         p.show(plan, format!("{at}.show"), &entry.show);
@@ -96,9 +96,9 @@ pub fn validate(plan: &Plan) -> Result<(), Vec<PlanProblem>> {
                 p.add(
                     format!("{at}.when.dates"),
                     if backwards {
-                        "Das Ende liegt vor dem Anfang."
+                        say!(de: "Das Ende liegt vor dem Anfang.", en: "The end is before the start.")
                     } else {
-                        "Dieses Datum gibt es nicht."
+                        say!(de: "Dieses Datum gibt es nicht.", en: "That date doesn’t exist.")
                     },
                 );
             }
@@ -107,10 +107,10 @@ pub fn validate(plan: &Plan) -> Result<(), Vec<PlanProblem>> {
             let path = format!("{at}.when.time");
             match (hhmm(&t.from), hhmm(&t.to)) {
                 (Some(a), Some(b)) if a == b => {
-                    p.add(path, "Beginn und Ende dürfen nicht gleich sein.")
+                    p.add(path, say!(de: "Beginn und Ende dürfen nicht gleich sein.", en: "Start and end can’t be the same."))
                 }
                 (Some(_), Some(_)) => {}
-                _ => p.add(path, "Bitte Uhrzeiten wie 06:30 angeben."),
+                _ => p.add(path, say!(de: "Bitte Uhrzeiten wie 06:30 angeben.", en: "Please enter times like 06:30.")),
             }
         }
     }

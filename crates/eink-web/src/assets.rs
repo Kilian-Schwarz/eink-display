@@ -8,6 +8,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::Path;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use eink_tunnel::sprache::{self, Lang};
 use flate2::bufread::GzDecoder;
 use http_body::{Body as HttpBody, Frame, SizeHint};
 
@@ -160,6 +161,22 @@ pub fn page(headers: &HeaderMap, path: &str) -> ApiResult {
     find(path)
         .map(|a| serve(headers, a))
         .ok_or_else(|| ApiError::old(StatusCode::NOT_FOUND, "not found"))
+}
+
+/// `index` or `login` in the language of the browser. `display` is the language
+/// of the frame: it decides which one brings the German texts.
+pub fn start(headers: &HeaderMap, name: &str, display: Lang) -> ApiResult {
+    let value = |n| headers.get(n).and_then(|v: &HeaderValue| v.to_str().ok()).unwrap_or("");
+    let cookies = value(header::COOKIE);
+    let lang = sprache::choose(cookies, value(header::ACCEPT_LANGUAGE)).code();
+    let frame = if name == "index" && display == Lang::En { "-en" } else { "" };
+    let mut response = page(headers, &format!("{name}.{lang}{frame}.html"))?;
+    let h = response.headers_mut();
+    h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding, Accept-Language, Cookie"));
+    if let Some(value) = sprache::chosen(cookies).and_then(|l| sprache::cookie(l, false).parse().ok()) {
+        h.append(header::SET_COOKIE, value);
+    }
+    Ok(response)
 }
 
 pub async fn static_file(Path(path): Path<String>, headers: HeaderMap) -> Response {

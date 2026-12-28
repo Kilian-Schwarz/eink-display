@@ -33,5 +33,11 @@
   {"id":"shape-19","type":"shape","x":602.1,"y":382,"width":156,"height":10,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":5,"ry":5},"rotation":7},
   {"id":"shape-20","type":"shape","x":622.6,"y":263.6,"width":144,"height":100,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":7},
   {"id":"du","type":"text","x":629.8,"y":270.5,"width":128,"height":88,"properties":{"text":"Oma","fontSize":50,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"du","ask":"Und an der anderen?","askMax":8},"rotation":7}
- ]
+ ],
+ "en": {"name": "Tin Can Phone", "about": "Your regular call, same time every week", "elements": {
+   "wann": {"text":"Sunday at five","ask":"When do you call each other?"},
+   "satz": {"text":"I’ll make tea, you tell me about the garden.","ask":"What will you talk about?"},
+   "ich": {"text":"Me","ask":"Who is at one end?"},
+   "du": {"text":"Nana","ask":"And at the other?"}
+ }}
 }

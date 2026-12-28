@@ -6,6 +6,7 @@ import { panelView } from '../core/panel.js';
 import { bounds, guidesFor, move, overlaps, pointerAngle, resize, rotateTo, snapEdge, snapMove, union } from './geometry.js';
 import { kindOf } from './catalog.js';
 import { isVisible, paintOrder } from './model.js';
+import { t } from '../core/sprache.js';
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const place = (node, el, scale) => { for (const [k, v] of [['left', el.x], ['top', el.y], ['width', el.width], ['height', el.height]]) node.style.setProperty(k, `${v * scale}px`); node.style.setProperty('transform', el.rotation ? `rotate(${el.rotation}deg)` : 'none'); };
@@ -16,8 +17,8 @@ const boxStyle = (node, b, scale) => { for (const [k, v] of [['left', b.x], ['to
  *   select(ids, { add }), commit(elements), editText(id)
  */
 export function createStage(ed) {
-  const view = panelView({ alt: 'Seite', mode: 'bare' });
-  const scroller = h('div', { class: 'pages-flaeche__rolle', role: 'group', aria: { label: 'Seite bearbeiten. Mit Tab zu einem Element, mit Enter auswählen, mit den Pfeiltasten verschieben.' } }, view);
+  const view = panelView({ alt: t('Page'), mode: 'bare' });
+  const scroller = h('div', { class: 'pages-flaeche__rolle', role: 'group', aria: { label: t('Edit page. Press Tab to reach an element, Enter to select it and the arrow keys to move it.') } }, view);
   const hits = h('div', { class: 'pages-lage' });
   const ghosts = h('div', { class: 'pages-lage pages-lage--still' });
   const frame = h('div', { class: 'pages-lage pages-lage--still' });
@@ -50,7 +51,7 @@ export function createStage(ed) {
     const focused = document.activeElement?.closest?.('.pages-treffer-feld')?.dataset.id;
     fill(hits, list.map((el) => {
       const on = ed.selection.has(el.id);
-      const node = h('div', { class: `pages-treffer-feld${on ? ' pages-treffer-feld--an' : ''}${ed.problem(el.id) ? ' pages-treffer-feld--hinweis' : ''}`, tabindex: '0', role: 'button', aria: { label: `${ed.name(el)}${el.locked ? ', gesperrt' : ''}`, pressed: on }, data: { id: el.id, gesperrt: el.locked ? 'ja' : 'nein' } });
+      const node = h('div', { class: `pages-treffer-feld${on ? ' pages-treffer-feld--an' : ''}${ed.problem(el.id) ? ' pages-treffer-feld--hinweis' : ''}`, tabindex: '0', role: 'button', aria: { label: `${ed.name(el)}${el.locked ? t(', locked') : ''}`, pressed: on }, data: { id: el.id, gesperrt: el.locked ? 'ja' : 'nein' } });
       place(node, shown(el), s);
       return node;
     }));
@@ -69,7 +70,7 @@ export function createStage(ed) {
     const w = single.width * s; const hgt = single.height * s;
     const small = Math.min(w, hgt) < 72;
     const ratio = keepsRatio(single);
-    const grips = h('div', { class: 'pages-griffe', data: { klein: small ? 'ja' : 'nein' } }, HANDLES.filter((x) => x.length === 2 || (!ratio && (x === 'n' || x === 's' ? w > 110 : hgt > 110))).map((x) => h('span', { class: `pages-griff pages-griff--${x}`, data: { griff: x } })), h('span', { class: 'pages-griff pages-griff--drehen', data: { griff: 'drehen' }, title: 'Drehen' }));
+    const grips = h('div', { class: 'pages-griffe', data: { klein: small ? 'ja' : 'nein' } }, HANDLES.filter((x) => x.length === 2 || (!ratio && (x === 'n' || x === 's' ? w > 110 : hgt > 110))).map((x) => h('span', { class: `pages-griff pages-griff--${x}`, data: { griff: x } })), h('span', { class: 'pages-griff pages-griff--drehen', data: { griff: 'drehen' }, title: t('Rotate') }));
     place(grips, single, s);
     // Am oberen Rand der Seite säße der Drehgriff im Aus.
     grips.classList.toggle('pages-griffe--unten', bounds(single).y * s < 44 && !single.rotation);

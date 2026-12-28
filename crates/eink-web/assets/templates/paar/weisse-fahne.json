@@ -56,5 +56,9 @@
   {"id":"shape-45","type":"shape","x":110,"y":78,"width":560,"height":190,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"angebot","type":"text","x":100,"y":80,"width":540,"height":186,"properties":{"text":"Frieden?","fontSize":136,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":70,"fit":"shrink","slot":"angebot","ask":"Was steht auf der Fahne?","askMax":14,"onColor":{"color":"#FF0000"}}},
   {"id":"satz","type":"text","x":124,"y":346,"width":648,"height":118,"properties":{"text":"Du hattest recht. Nicht mit allem, aber mit dem Wichtigen.","fontSize":46,"fontFamily":"Eink Handschrift","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Was gibst du zu?","askRows":2,"askMax":76}}
- ]
+ ],
+ "en": {"name": "White Flag", "about": "A peace offering after a fight", "elements": {
+   "angebot": {"text":"Truce?","ask":"What does the flag say?"},
+   "satz": {"text":"You were right. Not about everything, but about what matters.","ask":"What do you admit?"}
+ }}
 }

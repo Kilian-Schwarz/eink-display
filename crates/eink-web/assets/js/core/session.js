@@ -4,16 +4,17 @@ import { api, ApiError, onSessionExpired } from './api.js';
 import { h } from './dom.js';
 import { passwordField, textField, form } from './fields.js';
 import { disclosure, openDialog } from './ui.js';
+import { t } from './sprache.js';
 
 export function loginForm(onDone) {
-  const password = passwordField({ label: 'Passwort' });
+  const password = passwordField({ label: t('Password') });
   return form({
-    fields: [password], submit: 'Anmelden', busy: 'Einen Moment',
-    check: () => [!password.value && [password, 'Bitte gib das Passwort ein.']],
+    fields: [password], submit: t('Sign in'), busy: t('One moment'),
+    check: () => [!password.value && [password, t('Please enter the password.')]],
     onSubmit: async () => {
       try { await api.post('/api/auth/login', { password: password.value }, { session: false }); } catch (error) {
         if (error.kind !== 'session') throw error; // 401 heißt hier: Passwort falsch
-        password.setError('Das Passwort stimmt nicht. Prüfe Groß- und Kleinschreibung.');
+        password.setError(t('That password is not right. Check upper and lower case.'));
         password.input.select();
         return;
       }
@@ -23,10 +24,10 @@ export function loginForm(onDone) {
 }
 
 export function setupForm(onDone) {
-  const password = passwordField({ label: 'Neues Passwort', hint: 'Mindestens 8 Zeichen', autocomplete: 'new-password' });
+  const password = passwordField({ label: t('New password'), hint: t('At least 8 characters'), autocomplete: 'new-password' });
   return form({
-    fields: [password], submit: 'Passwort festlegen', busy: 'Wird festgelegt',
-    check: () => [password.value.length < 8 && [password, 'Das Passwort braucht mindestens 8 Zeichen.']],
+    fields: [password], submit: t('Set password'), busy: t('Setting password'),
+    check: () => [password.value.length < 8 && [password, t('The password needs at least 8 characters.')]],
     onSubmit: async () => {
       await api.post('/api/auth/setup', { password: password.value }, { session: false });
       await api.post('/api/auth/login', { password: password.value }, { session: false });
@@ -37,29 +38,29 @@ export function setupForm(onDone) {
 
 /** Neues Passwort mit dem Code vom Display. Geht nur über den Hotspot des Rahmens. */
 function resetForm(onDone) {
-  const code = textField({ label: 'Code vom Display', inputmode: 'numeric', hint: 'Sechs Ziffern' });
+  const code = textField({ label: t('Code on the display'), inputmode: 'numeric', hint: t('Six digits') });
   code.input.setAttribute('autocomplete', 'one-time-code');
-  const password = passwordField({ label: 'Neues Passwort', hint: 'Mindestens 8 Zeichen', autocomplete: 'new-password' });
+  const password = passwordField({ label: t('New password'), hint: t('At least 8 characters'), autocomplete: 'new-password' });
   return form({
-    fields: [code, password], submit: 'Neues Passwort speichern', busy: 'Wird gespeichert',
-    check: () => [!/^\d{6}$/.test(code.value.replace(/\s/g, '')) && [code, 'Der Code hat sechs Ziffern.'], password.value.length < 8 && [password, 'Das Passwort braucht mindestens 8 Zeichen.']],
+    fields: [code, password], submit: t('Save new password'), busy: t('Saving'),
+    check: () => [!/^\d{6}$/.test(code.value.replace(/\s/g, '')) && [code, t('The code has six digits.')], password.value.length < 8 && [password, t('The password needs at least 8 characters.')]],
     onSubmit: async () => { await api.post('/api/auth/reset', { code: code.value, password: password.value }, { session: false }); onDone(); },
   });
 }
 
 /** Der Weg ohne WLAN. Zeiten: gemessen am Zero W, siehe SETTLED in eink-device/src/service.rs. */
-export const plugTrick = 'Zieh den Stecker, steck ihn wieder ein und warte 2 Minuten. Mach das dreimal hintereinander.';
+export const plugTrick = t('Unplug the frame, plug it back in and wait 2 minutes. Do this three times in a row.');
 
 /** „Passwort vergessen?“: zwei verschiedene Passwörter, zwei Wege. hotspot: Diese Seite läuft über den Hotspot. */
 export function forgotten({ hotspot, onDone }) {
-  const el = disclosure({ title: 'Passwort vergessen?', children: h('div', { class: 'stapel' },
-    h('p', null, `${plugTrick} Danach zeigt das Display 15 Minuten lang alles, was du brauchst. Deine Fotos und Seiten bleiben.`),
-    h('h2', null, 'WLAN-Passwort des Hotspots'),
-    h('p', null, 'Es steht dann auf dem Display, mit QR-Code zum Verbinden.'),
-    h('h2', null, 'Passwort zum Anmelden'),
+  const el = disclosure({ title: t('Forgot your password?'), children: h('div', { class: 'stapel' },
+    h('p', null, t('{plugTrick} The display then shows everything you need for 15 minutes. Your photos and pages stay.', { plugTrick })),
+    h('h2', null, t('Wi-Fi password of the hotspot')),
+    h('p', null, t('The display shows it, with a QR code to connect.')),
+    h('h2', null, t('Password for signing in')),
     hotspot
-      ? [h('p', null, 'Auf dem Display steht ein Code. Gib ihn hier ein und wähle ein neues Passwort. Alle anderen Geräte müssen sich danach neu anmelden.'), resetForm(onDone)]
-      : h('p', null, 'Verbinde dein Handy mit dem WLAN, das auf dem Display steht, und öffne http://10.42.0.1/login im Browser. Unter „Passwort vergessen?“ gibst du dort den Code vom Display ein.')) });
+      ? [h('p', null, t('The display shows a code. Enter it here and choose a new password. All other devices then have to sign in again.')), resetForm(onDone)]
+      : h('p', null, t('Connect your phone to the Wi-Fi shown on the display and open http://10.42.0.1/login in the browser. Enter the code from the display there under “Forgot your password?”.'))) });
   if (location.hash === '#vergessen') el.open = true;
   return el;
 }
@@ -73,8 +74,8 @@ export async function logout() {
 export function watchSession() {
   onSessionExpired(async () => {
     const dialog = openDialog({
-      title: 'Bitte melde dich wieder an',
-      body: (d) => h('div', { class: 'stapel' }, h('p', null, 'Du warst länger nicht hier. Danach geht es an derselben Stelle weiter.'), loginForm(() => d.close(true))),
+      title: t('Please sign in again'),
+      body: (d) => h('div', { class: 'stapel' }, h('p', null, t('You have been away for a while. After this you carry on where you left off.')), loginForm(() => d.close(true))),
     });
     return (await dialog.result) === true;
   });

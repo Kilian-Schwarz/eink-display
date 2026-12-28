@@ -21,5 +21,10 @@
   {"id":"wer","type":"text","x":70,"y":328,"width":332,"height":108,"properties":{"text":"Mira","fontSize":92,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":40,"fit":"shrink","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Mira","Jonte"]}],"askDay":true,"slot":"wer","ask":"Wer kocht im Wechsel?","askHint":"Je Zeile ein Name, jeden Tag ist der nächste dran","askMax":10,"onColor":{"color":"#FF0000"}}},
   {"id":"text","type":"text","x":470,"y":40,"width":310,"height":200,"properties":{"text":"kocht heute.","fontSize":84,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"satz","type":"text","x":474,"y":256,"width":300,"height":186,"properties":{"text":"Wer nicht kocht, deckt den Tisch, spült ab und lobt.","fontSize":42,"fontFamily":"Eink Handschrift","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Und was macht der andere?","askRows":4,"askMax":66}}
- ]
+ ],
+ "en": {"name": "Who’s Cooking?", "about": "The chef’s hat changes heads every day by itself", "elements": {
+   "wer": {"askHint":"One name per line, a new one every day","text":"Mia","ask":"Who takes turns cooking?","variants":[{"part":"taeglich","from":"05:00","to":"05:00","texts":["Mia","Ben"]}]},
+   "text": {"text":"is cooking."},
+   "satz": {"text":"If you’re not cooking, set the table, do the dishes and say yum.","ask":"And what does the other one do?"}
+ }}
 }

@@ -11,7 +11,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::Router;
-use eink_core::{Keep, PairRequest, Pairing, PeerError};
+use eink_core::{say, Keep, PairRequest, Pairing, PeerError};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -93,7 +93,7 @@ impl Gate {
 }
 
 fn slow_down() -> ApiError {
-    ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Zu viele Anfragen. Bitte warte kurz.")
+    ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too_many", say!(de: "Zu viele Anfragen. Bitte warte kurz.", en: "Too many requests. Please wait a moment."))
 }
 
 /// Zählt laufende Übertragungen je Adresse, auch bei Abbruch.
@@ -131,61 +131,61 @@ pub fn admit(hotspot: bool, headers: &HeaderMap) -> Result<(), Response> {
 fn refused(e: PeerError) -> ApiError {
     let new = ApiError::new;
     match e {
-        PeerError::NotFound => new(StatusCode::NOT_FOUND, "not_found", "Dort wurde kein Rahmen gefunden."),
+        PeerError::NotFound => new(StatusCode::NOT_FOUND, "not_found", say!(de: "Dort wurde kein Rahmen gefunden.", en: "No frame was found there.")),
         PeerError::Unreachable => new(
             StatusCode::BAD_GATEWAY,
             "unreachable",
-            "Der andere Rahmen antwortet nicht. Ist er eingeschaltet und im selben WLAN?",
+            say!(de: "Der andere Rahmen antwortet nicht. Ist er eingeschaltet und im selben WLAN?", en: "The other frame isn’t responding. Is it switched on and on the same Wi-Fi?"),
         ),
         PeerError::WrongCode { left: 0 } => new(
             StatusCode::BAD_REQUEST,
             "wrong_code",
-            "Der Code war dreimal falsch. Bitte beginne noch einmal von vorn.",
+            say!(de: "Der Code war dreimal falsch. Bitte beginne noch einmal von vorn.", en: "The code was wrong three times. Please start again."),
         )
         .with("left", 0),
         PeerError::WrongCode { left } => new(
             StatusCode::BAD_REQUEST,
             "wrong_code",
-            "Der Code stimmt nicht. Schau noch einmal auf das andere Display.",
+            say!(de: "Der Code stimmt nicht. Schau noch einmal auf das andere Display.", en: "That code isn’t right. Please look at the other display again."),
         )
         .with("left", left),
         PeerError::Expired => {
-            new(StatusCode::GONE, "expired", "Der Code gilt nicht mehr. Bitte beginne noch einmal von vorn.")
+            new(StatusCode::GONE, "expired", say!(de: "Der Code gilt nicht mehr. Bitte beginne noch einmal von vorn.", en: "The code is no longer valid. Please start again."))
         }
         PeerError::TooMany => new(
             StatusCode::TOO_MANY_REQUESTS,
             "too_many",
-            "Der andere Rahmen zeigt gerade keinen weiteren Code. Starte ihn neu oder probiere es später noch einmal.",
+            say!(de: "Der andere Rahmen zeigt gerade keinen weiteren Code. Starte ihn neu oder probiere es später noch einmal.", en: "The other frame won’t show another code right now. Restart it or try again later."),
         ),
         PeerError::Full => new(
             StatusCode::LOCKED,
             "full",
-            "Einer der Rahmen ist schon mit vier anderen verbunden. Trenne dort erst einen.",
+            say!(de: "Einer der Rahmen ist schon mit vier anderen verbunden. Trenne dort erst einen.", en: "One of the frames is already connected to four others. Disconnect one there first."),
         ),
         PeerError::NeedsUpdate => new(
             StatusCode::CONFLICT,
             "needs_update",
-            "Die beiden Rahmen haben verschiedene Programmversionen. Bitte aktualisiere erst beide.",
+            say!(de: "Die beiden Rahmen haben verschiedene Programmversionen. Bitte aktualisiere erst beide.", en: "The two frames have different software versions. Please update both first."),
         ),
         PeerError::NoSpace => new(
             StatusCode::INSUFFICIENT_STORAGE,
             "no_space",
-            "Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.",
+            say!(de: "Auf der Speicherkarte ist zu wenig Platz. Es wurde nichts geändert.", en: "There isn’t enough space on the memory card. Nothing was changed."),
         ),
         PeerError::Unknown => new(
             StatusCode::BAD_GATEWAY,
             "not_trusted",
-            "Der andere Rahmen konnte sich nicht ausweisen. Es wurde nichts geändert.",
+            say!(de: "Der andere Rahmen konnte sich nicht ausweisen. Es wurde nichts geändert.", en: "The other frame couldn’t prove who it is. Nothing was changed."),
         ),
         PeerError::Busy => new(
             StatusCode::SERVICE_UNAVAILABLE,
             "busy",
-            "Einer der Rahmen wird gerade schon verbunden. Bitte warte kurz.",
+            say!(de: "Einer der Rahmen wird gerade schon verbunden. Bitte warte kurz.", en: "One of the frames is already being connected. Please wait a moment."),
         ),
         PeerError::NotAllowed => new(
             StatusCode::FORBIDDEN,
             "not_allowed",
-            "Am anderen Rahmen ist das Verbinden noch nicht erlaubt. Öffne ihn, geh zu Gerät, Zweiter Rahmen, und tippe auf „Verbinden erlauben“.",
+            say!(de: "Am anderen Rahmen ist das Verbinden noch nicht erlaubt. Öffne ihn, geh zu Gerät, Zweiter Rahmen, und tippe auf „Verbinden erlauben“.", en: "The other frame doesn’t allow connecting yet. Open it, go to Settings, Second frame, and tap “Allow connecting”."),
         ),
         PeerError::Io => ApiError::internal("Gleichlauf"),
     }
@@ -245,7 +245,7 @@ pub async fn renew(ctx: &Ctx) {
 
 async fn cancel(State(ctx): State<Ctx>) -> ApiResult {
     peers(&ctx, |p| p.pair_cancel()).await?;
-    message("Das Verbinden wurde abgebrochen.")
+    message(say!(de: "Das Verbinden wurde abgebrochen.", en: "Connecting was cancelled."))
 }
 
 #[derive(Deserialize)]
@@ -269,24 +269,24 @@ async fn keep(State(ctx): State<Ctx>, Json(body): Json<Choice>) -> ApiResult {
 
 async fn unpair(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
     peers(&ctx, move |p| p.unpair(&id)).await?.map_err(refused)?;
-    message("Die Rahmen sind getrennt. Beide behalten alle Inhalte.")
+    message(say!(de: "Die Rahmen sind getrennt. Beide behalten alle Inhalte.", en: "The frames are disconnected. Both keep all their content."))
 }
 
 fn no_version(e: PeerError) -> ApiError {
     match e {
-        PeerError::NotFound => ApiError::missing("Diese Fassung gibt es nicht mehr."),
+        PeerError::NotFound => ApiError::missing(say!(de: "Diese Fassung gibt es nicht mehr.", en: "That version no longer exists.")),
         e => refused(e),
     }
 }
 
 async fn restore(State(ctx): State<Ctx>, Path(id): Path<u32>) -> ApiResult {
     peers(&ctx, move |p| p.restore_lost(id)).await?.map_err(no_version)?;
-    message("Deine Fassung gilt jetzt auf allen Rahmen.")
+    message(say!(de: "Deine Fassung gilt jetzt auf allen Rahmen.", en: "Your version now applies on all frames."))
 }
 
 async fn dismiss(State(ctx): State<Ctx>, Path(id): Path<u32>) -> ApiResult {
     peers(&ctx, move |p| p.dismiss_lost(id)).await?.map_err(no_version)?;
-    message("Erledigt.")
+    message(say!(de: "Erledigt.", en: "Done."))
 }
 
 // --- Andere Rahmen ---

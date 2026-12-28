@@ -16,5 +16,8 @@
   {"id":"shape-4","type":"shape","x":758,"y":166,"width":14,"height":40,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"clock-2","type":"widget_clock","x":32,"y":366,"width":370,"height":90,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%","fontSize":60,"fontWeight":"bold","verticalAlign":"middle","minFontSize":40,"fit":"shrink"}},
   {"id":"ort","type":"widget_weather","x":410,"y":366,"width":358,"height":90,"properties":{"layout":"custom","customTemplate":"%icon% %temperature%°","whenEmpty":"text","emptyText":" ","slot":"ort","fontSize":60,"textAlign":"right","verticalAlign":"middle","minFontSize":36,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Flip Clock", "about": "A big station-style clock with day and weather", "elements": {
+
+ }}
 }

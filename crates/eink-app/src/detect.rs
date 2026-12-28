@@ -1,7 +1,10 @@
 //! Welcher Treiber gilt: Erkennung, gespeicherte Wahl und Einstellung
-//! zusammen. Es wird nie ein Treiber auf Verdacht ausprobiert.
+//! zusammen. Das S/W-Display weist sich sicher aus. Das farbige nennt seinen
+//! Typ nicht; auf einem neuen Rahmen gilt ein bereites Display ohne Ausweis
+//! darum als das farbige. Sonst bliebe es leer, und ohne den QR-Code darauf
+//! käme niemand zur Auswahl.
 
-use eink_core::{Gray4Source, PanelFound, PanelRecord, PanelSource, PanelType, Settings};
+use eink_core::{say, Gray4Source, PanelFound, PanelRecord, PanelSource, PanelType, Settings};
 use eink_panel::{Confidence, Gray4, Unknown, Verdict};
 use jiff::Timestamp;
 
@@ -66,7 +69,7 @@ pub fn judge(
         }
         Verdict::Unsupported(name) => PanelFound::Unsupported { name: name.into() },
         Verdict::Unknown(Unknown::NotReady | Unknown::Unstable) => PanelFound::NoHardware,
-        Verdict::Unknown(_) => {
+        Verdict::Unknown(why) => {
             if let Some(want) = fixed {
                 return record(want, PanelSource::Fixed, None);
             }
@@ -78,7 +81,12 @@ pub fn judge(
             if known.record.is_none() && crate::panel::model(&known.raw.display_type).is_some() {
                 return record(&known.raw.display_type, PanelSource::Confirmed, None);
             }
-            PanelFound::Choose { reason: "Das Display nennt seinen Typ nicht.".into() }
+            // War hier zuletzt ein S/W-Display, sitzt eher das Kabel locker.
+            let color = eink_core::settings::DISPLAY_7IN3_E;
+            if why != Unknown::Incomplete && known.record.is_none_or(|r| r.display_type == color) {
+                return record(color, PanelSource::Detected, None);
+            }
+            PanelFound::Choose { reason: say!(de: "Das Display nennt seinen Typ nicht.", en: "The display doesn’t report its type.") }
         }
     }
 }
@@ -168,7 +176,19 @@ mod tests {
             run(v, "ff", PanelType::Auto, Some(&r), DISPLAY_7IN3_E),
             PanelFound::Choose { .. }
         ));
-        assert!(matches!(run(v, "ff", PanelType::Auto, None, ""), PanelFound::Choose { .. }));
+    }
+
+    #[test]
+    fn a_silent_panel_on_a_new_frame_is_the_color_one() {
+        for u in [Unknown::NoAnswer, Unknown::Unrecognised] {
+            let v = Verdict::Unknown(u);
+            let PanelFound::Ready(r) = run(v, "ff", PanelType::Auto, None, "") else { panic!("{u:?}") };
+            assert_eq!((r.display_type.as_str(), r.source), (DISPLAY_7IN3_E, PanelSource::Detected));
+            // Beim nächsten Start ebenso, auch wenn die Antwort anders rauscht.
+            assert_eq!(ready(run(v, "00", PanelType::Auto, Some(&r), DISPLAY_7IN3_E)).0, DISPLAY_7IN3_E);
+        }
+        let v = Verdict::Unknown(Unknown::Incomplete);
+        assert!(matches!(run(v, "c", PanelType::Auto, None, ""), PanelFound::Choose { .. }));
     }
 
     #[test]

@@ -23,5 +23,11 @@
   {"id":"shape-9","type":"shape","x":376,"y":134,"width":408,"height":330,"properties":{"fill":"#FFFFFF","stroke":"#000000","strokeWidth":4,"rx":0,"ry":0}},
   {"id":"text-3","type":"text","x":394,"y":142,"width":372,"height":54,"properties":{"text":"Tourdaten","fontSize":40,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":24,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"kalender","type":"widget_calendar","x":394,"y":200,"width":374,"height":256,"properties":{"layout":"agenda","icalUrl":"","title":"","maxEvents":4,"daysAhead":14,"showTime":true,"whenEmpty":"text","emptyText":"Alle Auftritte sind gespielt. Zugabe auf dem Sofa.","slot":"kalender","fontSize":28,"fontFamily":"Eink Rund","minFontSize":22,"fit":"shrink","onColor":{"headerColor":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "On Tour", "about": "A concert poster with your events as tour dates", "elements": {
+   "band": {"text":"THE MILLERS","ask":"Who is going on tour?"},
+   "text-2": {"text":"LIVE!"},
+   "text-3": {"text":"Tour dates"},
+   "kalender": {"emptyText":"That was the last show. Encore on the sofa."}
+ }}
 }

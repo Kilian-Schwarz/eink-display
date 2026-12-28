@@ -42,5 +42,10 @@
   {"id":"shape-30","type":"shape","x":60,"y":126,"width":680,"height":176,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":16,"ry":16}},
   {"id":"seit","type":"widget_timer","x":76,"y":130,"width":648,"height":168,"properties":{"target":{"kind":"since","date":"2027-04-02","unit":"days"},"layout":"days_only","finishedText":"","slot":"seit","ask":"Wann war der letzte Streit?","fontSize":140,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":60,"fit":"shrink","onColor":{"color":"#FFFF00"}}},
   {"id":"worueber","type":"text","x":40,"y":310,"width":720,"height":104,"properties":{"text":"ohne Streit über die Spülmaschine","fontSize":44,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"worueber","ask":"Ohne was?","askMax":46}}
- ]
+ ],
+ "en": {"name": "Days Without a Fight", "about": "The safety sign for your household", "elements": {
+   "text": {"text":"In this household:"},
+   "seit": {"ask":"When was your last fight?"},
+   "worueber": {"text":"without a fight about the dishwasher","ask":"Without what?"}
+ }}
 }

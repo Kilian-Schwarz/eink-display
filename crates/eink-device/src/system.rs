@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use eink_core::UpdateInfo;
+use eink_core::{say, Say, UpdateInfo};
 
 use crate::identity::write_private;
 use crate::System;
@@ -17,8 +17,8 @@ const PHOTOS: [&str; 3] = ["uploaded_images", "photos.json", "media_meta.json"];
 
 /// Sucht und installiert neue Versionen (`update.rs`).
 pub trait Updater: Send {
-    fn check(&mut self) -> Result<Option<UpdateInfo>, String>;
-    fn install(&mut self, v: &UpdateInfo) -> Result<(), String>;
+    fn check(&mut self) -> Result<Option<UpdateInfo>, Say>;
+    fn install(&mut self, v: &UpdateInfo) -> Result<(), Say>;
 }
 
 type Run = Box<dyn FnMut(&[&str]) -> Result<(), String> + Send>;
@@ -39,8 +39,8 @@ impl LinuxSystem {
         LinuxSystem { data: data.into(), updater, run }
     }
 
-    fn updater(&mut self) -> Result<&mut Box<dyn Updater>, String> {
-        self.updater.as_mut().ok_or_else(|| "Dieser Rahmen kann sich nicht selbst aktualisieren.".into())
+    fn updater(&mut self) -> Result<&mut Box<dyn Updater>, Say> {
+        self.updater.as_mut().ok_or_else(|| say!(de: "Dieser Rahmen kann sich nicht selbst aktualisieren.", en: "This frame can’t update itself."))
     }
 }
 
@@ -65,11 +65,11 @@ impl System for LinuxSystem {
         (self.run)(&["systemctl", "--no-ask-password", "poweroff"])
     }
 
-    fn check_update(&mut self) -> Result<Option<UpdateInfo>, String> {
+    fn check_update(&mut self) -> Result<Option<UpdateInfo>, Say> {
         self.updater()?.check()
     }
 
-    fn install_update(&mut self, v: &UpdateInfo) -> Result<(), String> {
+    fn install_update(&mut self, v: &UpdateInfo) -> Result<(), Say> {
         self.updater()?.install(v)
     }
 
@@ -108,7 +108,7 @@ pub fn apply_pending_reset(data: &Path) -> io::Result<bool> {
             fs::remove_file(entry.path())
         };
         if let Err(e) = gone {
-            log::error!("Zurücksetzen: {} bleibt: {e}", name.to_string_lossy());
+            log::error!("factory reset: {} stays: {e}", name.to_string_lossy());
             failed = Some(e);
         }
     }

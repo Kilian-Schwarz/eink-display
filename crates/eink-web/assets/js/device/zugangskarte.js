@@ -1,4 +1,5 @@
 // Zugangskarte zum Ausdrucken: Wer das Passwort vergisst, kommt auf keine Seite mehr. Dann hilft nur Papier oder das Display.
+import { t } from '../core/sprache.js';
 import { h, fill } from '../core/dom.js';
 import { checkField } from '../core/fields.js';
 import { button, openDialog } from '../core/ui.js';
@@ -6,33 +7,33 @@ import { wifiText } from '../pages/baukasten/qr.js';
 import { ADDRESS, qrImage } from './qr.js';
 
 const steps = [
-  'Stecker ziehen, wieder einstecken, 2 Minuten warten.',
-  'Noch einmal genauso. Das Display zeigt jetzt „Passwort vergessen?“.',
-  'Ein drittes Mal. Nach etwa 2 Minuten stehen WLAN-Name, Passwort und ein Code auf dem Display.',
+  t('Unplug the frame, plug it back in, wait 2 minutes.'),
+  t('Do the same again. The display now shows “Forgot your password?”.'),
+  t('And a third time. After about 2 minutes the display shows the Wi-Fi name, the password and a code.'),
 ];
 
 /** config: { ssid, password }. secret: Passwort mit aufdrucken. */
 function accessCard(config, secret) {
   const line = (name, value) => h('div', null, h('dt', null, name), h('dd', null, value));
   return h('div', { class: 'zugangskarte' },
-    h('h3', null, 'So kommst du an den Rahmen'),
+    h('h3', null, t('How to reach the frame')),
     h('div', { class: 'zugangskarte__oben' },
-      secret ? qrImage(wifiText(config), `QR-Code für das WLAN ${config.ssid}`) : qrImage(ADDRESS, `QR-Code für die Adresse ${ADDRESS}`),
-      h('p', null, secret ? 'Mit der Handykamera scannen, verbindet mit dem WLAN. Danach die Adresse im Browser öffnen.' : 'Erst das Handy mit dem WLAN verbinden, dann diesen Code scannen. Er öffnet die Seite des Rahmens.')),
-    h('dl', null, line('WLAN', config.ssid), line('Passwort', secret ? config.password : h('span', { class: 'zugangskarte__linie', role: 'img', aria: { label: 'zum Eintragen' } })), line('Adresse', ADDRESS)),
-    h('h4', null, 'WLAN nicht zu sehen?'),
-    h('p', null, 'Stecker einmal ziehen und wieder einstecken. Dann ist es 30 Minuten lang an.'),
-    h('h4', null, 'Passwort vergessen?'),
+      secret ? qrImage(wifiText(config), t('QR code for the Wi-Fi {ssid}', { ssid: config.ssid })) : qrImage(ADDRESS, t('QR code for the address {ADDRESS}', { ADDRESS })),
+      h('p', null, secret ? t('Scan it with your phone camera to join the Wi-Fi. Then open the address in your browser.') : t('First connect your phone to the Wi-Fi, then scan this code. It opens the frame’s page.'))),
+    h('dl', null, line(t('Wi-Fi'), config.ssid), line(t('Password'), secret ? config.password : h('span', { class: 'zugangskarte__linie', role: 'img', aria: { label: t('to fill in') } })), line(t('Address'), ADDRESS)),
+    h('h4', null, t('Can’t see the Wi-Fi?')),
+    h('p', null, t('Unplug the frame once and plug it back in. The Wi-Fi is then on for 30 minutes.')),
+    h('h4', null, t('Forgot your password?')),
     h('ol', null, steps.map((s) => h('li', null, s))),
-    h('p', null, 'Fotos und Seiten bleiben. Der Code ist für die Anmeldeseite, falls du auch das Passwort des Rahmens nicht mehr weißt.'),
-    h('h4', null, 'Display kaputt?'),
-    h('p', null, 'Rahmen ausstecken, Speicherkarte in einen Computer stecken. Im Laufwerk „bootfs“ eine leere Datei zuruecksetzen.txt anlegen. Karte zurück in den Rahmen, 5 Minuten einstecken. Danach steht der Zugang auf der Karte in der Datei zugang.txt.'));
+    h('p', null, t('Photos and pages stay. The code is for the sign-in page, in case you have forgotten the frame’s password too.')),
+    h('h4', null, t('Display broken?')),
+    h('p', null, t('Unplug the frame and put its memory card into a computer. On the drive “bootfs”, create an empty file named zuruecksetzen.txt. Put the card back and plug the frame in for 5 minutes. The access details are then on the card, in the file zugang.txt.')));
 }
 
 /** Vorschau und Druck. intro: Satz darüber. */
-export function openAccessCard(config, { title = 'Zugangskarte', intro = 'Leg sie hinter den Rahmen oder zu deinen Unterlagen. Ohne Drucker: Mach ein Bildschirmfoto.' } = {}) {
+export function openAccessCard(config, { title = t('Access card'), intro = t('Keep it behind the frame or with your papers. No printer? Take a screenshot.') } = {}) {
   const place = h('div');
-  const secret = checkField({ label: 'WLAN-Passwort mit aufdrucken', value: false, hint: 'Praktisch, aber wer die Karte findet, kommt ins WLAN des Rahmens. Zum Ändern braucht er trotzdem das Passwort des Rahmens.', onChange: () => draw() });
+  const secret = checkField({ label: t('Print the Wi-Fi password too'), value: false, hint: t('Handy, but anyone who finds the card can join the frame’s Wi-Fi. To change anything, they still need the frame’s password.'), onChange: () => draw() });
   const draw = () => fill(place, accessCard(config, secret.value));
   draw();
   const print = () => {
@@ -45,5 +46,5 @@ export function openAccessCard(config, { title = 'Zugangskarte', intro = 'Leg si
     // Manche Handys melden das Ende nicht. Das Blatt ist am Bildschirm unsichtbar.
     setTimeout(done, 120000);
   };
-  return openDialog({ title, body: (d) => h('div', { class: 'stapel' }, h('p', null, intro), secret, place, h('div', { class: 'knopfreihe' }, button({ label: 'Drucken', kind: 'main', icon: 'qr-code', onClick: print }), button({ label: 'Schließen', onClick: () => d.close() }))) });
+  return openDialog({ title, body: (d) => h('div', { class: 'stapel' }, h('p', null, intro), secret, place, h('div', { class: 'knopfreihe' }, button({ label: t('Print'), kind: 'main', icon: 'qr-code', onClick: print }), button({ label: t('Close'), onClick: () => d.close() }))) });
 }

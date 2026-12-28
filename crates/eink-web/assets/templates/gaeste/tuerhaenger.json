@@ -17,5 +17,11 @@
   {"id":"brief","type":"text","x":394,"y":146,"width":376,"height":230,"properties":{"text":"Frühstück gibt es, wenn du wach bist. Handtücher liegen auf dem Bett, und nachts knarrt nur die Treppe.","fontSize":38,"fontFamily":"Eink Handschrift","minFontSize":28,"fit":"shrink","slot":"brief","ask":"Deine Nachricht","askRows":5,"askMax":115}},
   {"id":"von","type":"text","x":394,"y":392,"width":300,"height":60,"properties":{"text":"Deine Mäuse","fontSize":40,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"von","ask":"Von wem?","askMax":18}},
   {"id":"text-2","type":"text","x":700,"y":394,"width":62,"height":60,"rotation":8,"properties":{"text":"♥","fontSize":48,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":48,"fit":"shrink","onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "For the Guest Room", "about": "A door hanger and a few kind words", "elements": {
+   "von": {"ask":"From whom?","text":"Your little monkeys"},
+   "schild": {"text":"Do not disturb","ask":"What does the door hanger say?"},
+   "anrede": {"text":"Dear Nana,","ask":"Who is sleeping here?"},
+   "brief": {"text":"Breakfast is whenever you wake up. Towels are on the bed, and that creak at night is only the stairs.","ask":"Your message"}
+ }}
 }

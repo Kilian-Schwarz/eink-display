@@ -16,5 +16,9 @@
   {"id":"trenner","type":"shape","x":600,"y":296,"width":168,"height":3,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"titel-feiertag","type":"text","x":580,"y":312,"width":208,"height":36,"properties":{"text":"Nächster Feiertag","fontSize":24,"textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":22,"fit":"shrink"}},
   {"id":"land","type":"widget_holidays","x":576,"y":350,"width":216,"height":118,"properties":{"layout":"next_countdown","state":"DE","slot":"land","fontSize":30,"fontWeight":"bold","textAlign":"center","color":"#FFFFFF","minFontSize":24,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Weekly Calendar", "about": "All events for the next seven days", "elements": {
+   "kalender": {"emptyText":"Your events will show here soon."},
+   "titel-feiertag": {"text":"Next holiday"}
+ }}
 }

@@ -19,5 +19,12 @@
   {"id":"kapitel","type":"text","x":486,"y":62,"width":290,"height":46,"properties":{"text":"Erstes Kapitel","fontSize":34,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"kapitel","ask":"Welches Kapitel?","askMax":18,"onColor":{"color":"#0000FF"}}},
   {"id":"shape-5","type":"shape","x":486,"y":118,"width":90,"height":3,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"anfang","type":"text","x":486,"y":140,"width":292,"height":280,"properties":{"text":"in dem das Zelt davonfliegt und trotzdem keiner nach Hause will.","fontSize":42,"fontFamily":"Times New Roman","minFontSize":28,"fit":"shrink","slot":"anfang","ask":"Was passiert darin?","askRows":4,"askMax":76}}
- ]
+ ],
+ "en": {"name": "Family Novel", "about": "Your photo on the cover of a novel", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "titel": {"text":"Four Days of Rain","ask":"What is your novel called?"},
+   "autor": {"text":"The Sanders","ask":"Who wrote it?"},
+   "kapitel": {"text":"Chapter One","ask":"Which chapter?"},
+   "anfang": {"text":"in which the tent flies away, and still nobody wants to go home.","ask":"What happens in it?"}
+ }}
 }

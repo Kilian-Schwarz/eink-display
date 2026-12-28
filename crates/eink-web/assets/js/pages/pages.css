@@ -73,7 +73,7 @@
 .pages-unter { display: grid; gap: var(--a16); align-content: start; min-width: 0; }
 .pages-ansicht, .pages-modus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a8); }
 .pages-modus__name { font-weight: 600; }
-.pages-ansicht { gap: var(--a8) var(--a24); } .pages-ansicht > .knopf + .knopf { margin-left: calc(var(--a16) * -1); }
+.pages-ansicht { gap: var(--a8); } .pages-ansicht > :not(.knopf) { margin-right: var(--a16); }
 .pages-hinweise { padding: var(--a12) var(--a16); border-radius: var(--rund); background: var(--warnung-flaeche); }
 .pages-hinweise h2 { font-size: var(--t); }
 .pages-hinweis { display: flex; align-items: center; gap: var(--a12); width: 100%; min-height: var(--ziel); padding: var(--a4) 0; border: 0; background: none; text-align: left; cursor: pointer; }

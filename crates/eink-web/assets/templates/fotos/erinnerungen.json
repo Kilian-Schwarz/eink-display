@@ -12,5 +12,10 @@
   {"id":"foto","type":"image","x":0,"y":0,"width":800,"height":396,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"erinnerungen","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
   {"id":"titel","type":"text","x":24,"y":404,"width":372,"height":68,"properties":{"text":"Weißt du noch?","fontFamily":"Eink Handschrift","fontSize":52,"verticalAlign":"middle","minFontSize":30,"fit":"shrink","onColor":{"color":"#0000FF"}}},
   {"id":"tag","type":"widget_clock","x":408,"y":404,"width":368,"height":68,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%, %dd%. %MONTH_NAME%","fontSize":32,"textAlign":"right","verticalAlign":"middle","minFontSize":24,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Memories", "about": "Photos from the same day in past years", "elements": {
+   "titel": {"text":"Remember this?"},
+   "tag": {"customTemplate":"%WEEKDAY%, %dd% %MONTH_NAME%"},
+   "ohne-foto": {"text":"Photos from this day in past years show up here.\nOpen the app and tap “Add photos”."}
+ }}
 }

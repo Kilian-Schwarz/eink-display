@@ -52,5 +52,10 @@
   {"id":"shape-40","type":"shape","x":90.7,"y":208.8,"width":616,"height":152,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":6,"ry":6},"rotation":358},
   {"id":"wofuer","type":"text","x":106.9,"y":214.2,"width":584,"height":140,"properties":{"text":"für einen Abend, an dem ich koche und du sitzen bleibst","fontSize":46,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"wofuer","ask":"Wofür gilt der Gutschein?","askRows":2,"askMax":70},"rotation":358},
   {"id":"einloesen","type":"text","x":96.4,"y":372.7,"width":616,"height":58,"properties":{"text":"Einlösen: einfach anrufen","fontSize":38,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink","slot":"einloesen","ask":"Wie löst man ihn ein?","askMax":38},"rotation":358}
- ]
+ ],
+ "en": {"name": "A Coupon from You", "about": "Cut out by hand and good at any time", "elements": {
+   "text": {"text":"Coupon"},
+   "wofuer": {"text":"Good for one evening when I cook and you stay seated","ask":"What is the coupon good for?"},
+   "einloesen": {"text":"To redeem: just call me","ask":"How do they redeem it?"}
+ }}
 }

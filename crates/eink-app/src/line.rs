@@ -71,7 +71,7 @@ impl Bench for Hardware {
 
     fn open(&mut self, r: &PanelRecord, last_full: Option<jiff::Timestamp>, now: jiff::Timestamp) -> Result<Self::Port, String> {
         use eink_panel::{LinuxTransport, Panel, Source};
-        let model = panel::model(&r.display_type).ok_or("unbekanntes Display")?;
+        let model = panel::model(&r.display_type).ok_or("unknown display")?;
         let mut p = Panel::with_transport(model, LinuxTransport::open().map_err(|e| e.to_string())?);
         match r.gray4 {
             Some(Gray4Source::Registers) => p.set_source(Source::Registers),
@@ -85,17 +85,17 @@ impl Bench for Hardware {
 }
 
 /// Spielt ein Display, das sich nicht zu erkennen gibt; Bilder als PNG.
-pub struct PngBench(pub PathBuf);
+pub struct PngBench(pub PathBuf, pub Unknown);
 
 impl Bench for PngBench {
     type Port = PngFile;
 
     fn detect(&mut self) -> Result<(Verdict, Option<String>), String> {
-        Ok((Verdict::Unknown(Unknown::NoAnswer), Some("png".into())))
+        Ok((Verdict::Unknown(self.1), Some("png".into())))
     }
 
     fn open(&mut self, r: &PanelRecord, _: Option<jiff::Timestamp>, _: jiff::Timestamp) -> Result<PngFile, String> {
-        let model = panel::model(&r.display_type).ok_or("unbekanntes Display")?;
+        let model = panel::model(&r.display_type).ok_or("unknown display")?;
         PngFile::new(&self.0, model).map_err(|e| format!("{}: {e}", self.0.display()))
     }
 }
@@ -155,7 +155,7 @@ impl<B: Bench> Line<B> {
     }
 
     fn show(&mut self, f: &Frame, how: How, manual: bool) -> Result<Refreshed, PanelError> {
-        let port = self.port.as_mut().ok_or_else(|| PanelError::Hardware("kein Display gefunden".into()))?;
+        let port = self.port.as_mut().ok_or_else(|| PanelError::Hardware("no display found".into()))?;
         let r = port.show(f, how, manual);
         if matches!(r, Ok(Refreshed::Full)) {
             self.last_full = Some(self.clock.now());
@@ -174,7 +174,7 @@ impl<B: Bench> Line<B> {
                     verdict
                 }
                 Err(e) => {
-                    log::warn!("Displayerkennung: {e}");
+                    log::warn!("display detection: {e}");
                     Verdict::Unknown(Unknown::NotReady)
                 }
             };
@@ -184,7 +184,16 @@ impl<B: Bench> Line<B> {
                 record: record.as_ref(),
                 raw: &raw,
             };
-            found = judge(&verdict, self.fingerprint.clone(), &known, self.clock.now());
+            let judge = |v| judge(v, self.fingerprint.clone(), &known, self.clock.now());
+            found = judge(&verdict);
+            // Es ist bereit, antwortet aber jedes Mal anders: So kann auch das
+            // Farbdisplay aussehen, dessen Leseleitung niemand treibt.
+            if pause.is_none() && verdict == Verdict::Unknown(Unknown::Unstable) {
+                match judge(&Verdict::Unknown(Unknown::NoAnswer)) {
+                    PanelFound::Ready(r) if r.display_type == settings::DISPLAY_7IN3_E => found = PanelFound::Ready(r),
+                    _ => {}
+                }
+            }
             match (&found, pause) {
                 (PanelFound::NoHardware, Some(p)) => thread::sleep(*p),
                 _ => break,
@@ -203,11 +212,12 @@ impl<B: Bench> Line<B> {
     fn test_image(&mut self, kind: &'static str) -> Result<(), String> {
         self.open(&self.record(kind))?;
         let screen = Screen::Notice {
-            title: "Testbild".into(),
-            lines: vec!["Ist dieser Text gut zu lesen?".into()],
+            title: eink_core::say!(de: "Testbild", en: "Test picture"),
+            lines: vec![eink_core::say!(de: "Ist dieser Text gut zu lesen?", en: "Is this text easy to read?")],
             qr: None,
         };
         let out = eink_render::render(&RenderInput {
+            lang: self.store.settings().lang(),
             page: &Page::Screen(screen),
             at: &self.clock.now().to_zoned(jiff::tz::TimeZone::UTC),
             clock_ok: false,
@@ -246,16 +256,16 @@ impl<B: Bench> Line<B> {
                     PanelFound::Confirm { suggested: kind.into() }
                 }
                 Err(e) => {
-                    log::error!("Testbild: {e}");
+                    log::error!("test picture: {e}");
                     (self.port, self.chosen) = (None, None);
-                    let reason = "Das Testbild ließ sich nicht zeigen. Prüfe das Kabel.";
-                    let error = PortError::new(502, "panel_failed", reason);
-                    return (PanelFound::Choose { reason: reason.into() }, Err(error));
+                    let reason = say!(de: "Das Testbild ließ sich nicht zeigen. Prüfe das Kabel.", en: "The test picture couldn’t be shown. Check the cable.");
+                    let error = PortError::new(502, "panel_failed", reason.clone());
+                    return (PanelFound::Choose { reason }, Err(error));
                 }
             },
             Ask::Confirm(ok) => match (self.chosen.take(), ok) {
                 (None, _) => {
-                    let error = PortError::new(409, "not_chosen", "Zeige zuerst ein Testbild.");
+                    let error = PortError::new(409, "not_chosen", say!(de: "Zeige zuerst ein Testbild.", en: "Show a test picture first."));
                     return (before.clone(), Err(error));
                 }
                 (Some(kind), true) => {
@@ -271,7 +281,7 @@ impl<B: Bench> Line<B> {
                 }
                 (Some(_), false) => {
                     self.port = None;
-                    PanelFound::Choose { reason: "Das Testbild war nicht zu sehen.".into() }
+                    PanelFound::Choose { reason: say!(de: "Das Testbild war nicht zu sehen.", en: "The test picture wasn’t visible.") }
                 }
             },
         };
@@ -306,7 +316,7 @@ pub fn run<B: Bench>(bench: B, store: Store, clock: Arc<dyn Clock>, rx: Receiver
             PanelJob::Show(f, how, manual) => {
                 let begin = Instant::now();
                 let r = line.show(&f, how, manual);
-                log::info!("Panel: {r:?} nach {:.1} s", begin.elapsed().as_secs_f32());
+                log::info!("panel: {r:?} after {:.1} s", begin.elapsed().as_secs_f32());
                 Msg::PanelDone(r)
             }
             PanelJob::Halt => continue,
@@ -316,7 +326,7 @@ pub fn run<B: Bench>(bench: B, store: Store, clock: Arc<dyn Clock>, rx: Receiver
                 let mut run = Run::new(plan, pace);
                 let r = match line.port.as_mut() {
                     Some(port) => port.ticks(&mut run),
-                    None => Err(PanelError::Hardware("kein Display gefunden".into())),
+                    None => Err(PanelError::Hardware("no display found".into())),
                 };
                 Msg::TicksDone(run.progress(), r)
             }

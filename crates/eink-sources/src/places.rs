@@ -121,13 +121,14 @@ impl PlaceSearch {
             })
             .collect();
         let url = format!(
-            "{}?accept-language=de&addressdetails=1&format=json&limit={MAX_RESULTS}&q={encoded}",
-            self.url
+            "{}?accept-language={}&addressdetails=1&format=json&limit={MAX_RESULTS}&q={encoded}",
+            self.url,
+            eink_core::text::spoken().code()
         );
         let body = self
             .http
             .get(&Request {
-                what: "Ortssuche",
+                what: "place search",
                 url: &url,
                 limit: LIMIT,
                 limits: self.timeouts.web(),
@@ -137,7 +138,7 @@ impl PlaceSearch {
             })
             .ok()?;
         let raw: Vec<Value> = serde_json::from_slice(&body.bytes)
-            .map_err(|_| log::warn!("Ortssuche: Antwort ist unlesbar"))
+            .map_err(|_| log::warn!("place search: unreadable answer"))
             .ok()?;
         Some(raw.iter().take(MAX_RESULTS).map(enrich).collect())
     }

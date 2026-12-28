@@ -24,12 +24,12 @@ struct Server {
 struct Fake(Arc<Mutex<Server>>, PathBuf);
 
 impl Updater for Fake {
-    fn check(&mut self) -> Result<Option<UpdateInfo>, String> {
+    fn check(&mut self) -> Result<Option<UpdateInfo>, eink_core::Say> {
         let mut s = self.0.lock().unwrap();
         s.checks += 1;
         if s.offline { Err("nicht erreichbar".into()) } else { Ok(s.offer.clone()) }
     }
-    fn install(&mut self, v: &UpdateInfo) -> Result<(), String> {
+    fn install(&mut self, v: &UpdateInfo) -> Result<(), eink_core::Say> {
         let mut s = self.0.lock().unwrap();
         s.installed.push(v.version.clone());
         if s.broken {
@@ -157,7 +157,7 @@ fn by_hand_skips_the_wait_but_not_the_lock() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let s = r.updates.status();
-    assert_eq!((s.state.as_str(), s.error.as_deref()), ("failed", Some("kaputt")));
+    assert_eq!((s.state.as_str(), s.error.as_ref().map(|e| e.de.as_str())), ("failed", Some("kaputt")));
     std::fs::write(r.dir.join("opt/failed"), "99.0.0\n0.0.1\nunsinn\n").unwrap();
     let s = r.updates.status();
     assert_eq!((s.available, s.failed), (None, vec!["99.0.0".to_string()]));

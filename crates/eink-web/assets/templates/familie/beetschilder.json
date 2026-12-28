@@ -44,5 +44,12 @@
   {"id":"shape-27","type":"shape","x":666,"y":442.1,"width":38,"height":13,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":19,"ry":6.5,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":335},
   {"id":"shape-28","type":"shape","x":701.5,"y":416.1,"width":38,"height":13,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":19,"ry":6.5,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":25},
   {"id":"shape-29","type":"shape","x":726,"y":442.1,"width":38,"height":13,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":19,"ry":6.5,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}},"rotation":335}
- ]
+ ],
+ "en": {"name": "Garden Signs", "about": "What to plant and when, on four wooden signs", "elements": {
+   "titel": {"ask":"Heading","text":"Time to plant"},
+   "saat-3": {"ask":"And then?","text":"Zucchini\nfrom mid-May"},
+   "saat-1": {"text":"Radishes\nfrom March","ask":"What do you sow first, and when?"},
+   "saat-2": {"text":"Carrots\nin April","ask":"What comes next?"},
+   "saat-4": {"text":"Spinach\nin August","ask":"What comes last?"}
+ }}
 }

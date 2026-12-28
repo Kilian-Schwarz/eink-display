@@ -14,5 +14,10 @@
   {"id":"shape-2","type":"shape","x":-67.2,"y":352.8,"width":940,"height":330,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#00FF00","stroke":"#00FF00"}},"rotation":352},
   {"id":"zuruf","type":"text","x":23,"y":348.2,"width":740,"height":140,"properties":{"text":"Ab ins Grüne!","fontSize":112,"fontFamily":"Eink Rund","verticalAlign":"middle","color":"#FFFFFF","minFontSize":50,"fit":"shrink","slot":"zuruf","ask":"Was rufst du?","askMax":18},"rotation":352},
   {"id":"clock","type":"widget_clock","x":260.4,"y":456.3,"width":510,"height":44,"properties":{"layout":"custom","customTemplate":"%WEEKDAY%, %dd%. %MONTH_NAME%","fontSize":30,"fontFamily":"Eink Rund","textAlign":"right","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink"},"rotation":352}
- ]
+ ],
+ "en": {"name": "Tilted Shout", "about": "Full-bleed photo with a big shout in front", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "clock": {"customTemplate":"%WEEKDAY%, %dd% %MONTH_NAME%"},
+   "zuruf": {"text":"Let’s go outside!","ask":"What do you shout?"}
+ }}
 }

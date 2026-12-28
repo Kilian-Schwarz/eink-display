@@ -30,5 +30,10 @@
   {"id":"shape-11","type":"shape","x":372,"y":334,"width":56,"height":14,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":3,"rx":7,"ry":7,"onColor":{"fill":"#FFFFFF","stroke":"#000000"}}},
   {"id":"shape-12","type":"shape","x":372,"y":384,"width":56,"height":14,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":3,"rx":7,"ry":7,"onColor":{"fill":"#FFFFFF","stroke":"#000000"}}},
   {"id":"shape-13","type":"shape","x":372,"y":434,"width":56,"height":14,"properties":{"fill":"#AAAAAA","stroke":"#000000","strokeWidth":3,"rx":7,"ry":7,"onColor":{"fill":"#FFFFFF","stroke":"#000000"}}}
- ]
+ ],
+ "en": {"name": "Travel Journal", "about": "An open notebook with your photo and notes", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "tag": {"text":"Day 3","ask":"Which day is it?"},
+   "notiz": {"text":"Two more hills to the sea. Our shoes are full of sand, the bread too. Tomorrow we sleep in.","ask":"What happened on your trip?"}
+ }}
 }

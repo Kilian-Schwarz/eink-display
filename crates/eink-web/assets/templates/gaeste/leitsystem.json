@@ -30,5 +30,11 @@
   {"id":"shape-16","type":"shape","x":600.4,"y":335.6,"width":34,"height":11,"rotation":135,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"shape-17","type":"shape","x":559.4,"y":327.8,"width":34,"height":11,"rotation":45,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"unten","type":"text","x":542,"y":372,"width":226,"height":80,"properties":{"text":"Jacken","fontSize":46,"fontWeight":"bold","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"unten","ask":"Was ist unten oder hinter euch?","askMax":16,"onColor":{"color":"#FFFFFF"}}}
- ]
+ ],
+ "en": {"name": "This Way", "about": "Signs for your guests, just like at the airport", "elements": {
+   "ziel": {"text":"Cake","ask":"What’s on the right and matters most?"},
+   "geradeaus": {"text":"Yard","ask":"What’s straight ahead?"},
+   "links": {"text":"Bathroom","ask":"What’s on the left?"},
+   "unten": {"text":"Coats","ask":"What’s downstairs or behind them?"}
+ }}
 }

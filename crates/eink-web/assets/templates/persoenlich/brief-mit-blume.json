@@ -27,5 +27,10 @@
   {"id":"anrede","type":"text","x":296,"y":24,"width":480,"height":92,"properties":{"text":"Liebe Oma,","fontSize":60,"fontFamily":"Eink Schmuck","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"anrede","ask":"An wen schreibst du?","askMax":18,"onColor":{"color":"#FF0000"}}},
   {"id":"brief","type":"text","x":298,"y":122,"width":474,"height":240,"properties":{"text":"die Blume ist vom Weg hinter eurem Garten. Ich habe sie in dem dicken Kochbuch gepresst und dabei an deinen Pflaumenkuchen gedacht.","fontSize":38,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"brief","ask":"Dein Brief","askRows":6,"askMax":160}},
   {"id":"von","type":"text","x":380,"y":376,"width":392,"height":80,"properties":{"text":"Deine Frieda","fontSize":48,"fontFamily":"Eink Schmuck","textAlign":"right","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"von","ask":"Von wem?","askMax":18,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Letter with a Flower", "about": "A letter from you next to a pressed flower", "elements": {
+   "von": {"ask":"From whom?","text":"Love, Ellie"},
+   "anrede": {"text":"Dear Grandma,","ask":"Who are you writing to?"},
+   "brief": {"text":"This flower grew by the path behind your garden. I pressed it in the big cookbook and thought of your plum cake.","ask":"Your letter"}
+ }}
 }

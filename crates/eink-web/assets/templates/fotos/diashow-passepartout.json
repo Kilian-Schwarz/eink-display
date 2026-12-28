@@ -15,5 +15,10 @@
   {"id":"foto","type":"image","x":62,"y":58,"width":676,"height":312,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}},
   {"id":"titel","type":"text","x":62,"y":382,"width":420,"height":54,"properties":{"text":"Unsere schönsten Tage","fontSize":32,"fontFamily":"Times New Roman","fontStyle":"italic","verticalAlign":"middle","minFontSize":24,"fit":"shrink","slot":"titel","ask":"Wie heißt die Sammlung?","askMax":30,"onColor":{"color":"#0000FF"}}},
   {"id":"clock","type":"widget_clock","x":500,"y":382,"width":246,"height":54,"properties":{"layout":"custom","customTemplate":"%dd%. %MONTH_NAME%","fontSize":28,"fontFamily":"Times New Roman","textAlign":"right","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Framed Slideshow", "about": "A different photo every day in the same frame", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "clock": {"customTemplate":"%dd% %MONTH_NAME%"},
+   "titel": {"text":"Our best days","ask":"What is the collection called?"}
+ }}
 }

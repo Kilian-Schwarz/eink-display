@@ -25,5 +25,12 @@
   {"id":"shape-8","type":"shape","x":597.4,"y":330.8,"width":168,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4},
   {"id":"strasse","type":"text","x":596.8,"y":338.8,"width":172,"height":44,"properties":{"text":"Birkenweg 3","fontSize":32,"fontFamily":"Eink Handschrift","verticalAlign":"bottom","minFontSize":28,"fit":"shrink","slot":"strasse","ask":"Zweite Zeile der Anschrift","askMax":14,"onColor":{"color":"#0000FF"}},"rotation":4},
   {"id":"shape-9","type":"shape","x":593.6,"y":384.7,"width":168,"height":2,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0},"rotation":4}
- ]
+ ],
+ "en": {"name": "Postcard", "about": "Your photo in front, a note with stamp and postmark behind", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "gruss": {"text":"Water’s cold, ice cream’s great. We’re staying a while.","ask":"What do you write?"},
+   "clock": {"customTemplate":"%WEEKDAY_SHORT% %dd%"},
+   "an": {"text":"Nana and Pop","ask":"Who is the card for?"},
+   "strasse": {"text":"3 Birch Lane","ask":"Second line of the address"}
+ }}
 }

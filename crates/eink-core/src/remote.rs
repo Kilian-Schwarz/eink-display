@@ -37,7 +37,7 @@ pub enum RemoteState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RemoteProblem {
     pub code: String,
-    pub message: String,
+    pub message: crate::Say,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

@@ -24,5 +24,13 @@
   {"id":"groesse","type":"text","x":408,"y":366,"width":166,"height":92,"properties":{"text":"52 cm","fontSize":36,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"groesse","ask":"Wie groß?","askMax":10,"onColor":{"color":"#0000FF"}}},
   {"id":"shape-9","type":"shape","x":580,"y":370,"width":3,"height":84,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#0000FF","stroke":"#0000FF"}}},
   {"id":"gewicht","type":"text","x":598,"y":366,"width":166,"height":92,"properties":{"text":"3450 g","fontSize":36,"fontWeight":"bold","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"gewicht","ask":"Wie schwer?","askMax":10,"onColor":{"color":"#0000FF"}}}
- ]
+ ],
+ "en": {"name": "Welcome, Baby", "about": "A huge name, plus day, time, length and weight", "elements": {
+   "zeit": {"ask":"At what time?","text":"6:12"},
+   "text": {"text":"Hello,"},
+   "name": {"text":"Mila","ask":"What is the baby’s name?"},
+   "tag": {"text":"14 May","ask":"On which day?"},
+   "groesse": {"text":"52 cm","ask":"How long?"},
+   "gewicht": {"text":"3450 g","ask":"How heavy?"}
+ }}
 }

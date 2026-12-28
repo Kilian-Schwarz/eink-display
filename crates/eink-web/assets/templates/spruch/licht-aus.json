@@ -17,5 +17,9 @@
   {"id":"shape-5","type":"shape","x":177,"y":323,"width":18,"height":18,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":9,"ry":9,"onColor":{"fill":"#FF0000","stroke":"#FF0000"}}},
   {"id":"gruss","type":"text","x":368,"y":58,"width":410,"height":262,"properties":{"text":"Gute Nacht","fontSize":112,"fontFamily":"Times New Roman","verticalAlign":"middle","color":"#FFFFFF","minFontSize":48,"fit":"shrink","slot":"gruss","askPart":"nachts","ask":"Dein Gruß","askMax":24}},
   {"id":"satz","type":"text","x":372,"y":336,"width":396,"height":100,"properties":{"text":"Im Flur bleibt die kleine Lampe an.","fontSize":38,"fontFamily":"Times New Roman","fontStyle":"italic","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Und noch ein Satz","askRows":2,"askMax":46,"onColor":{"color":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Lights Out", "about": "A light switch and a good night wish", "elements": {
+   "gruss": {"text":"Good night","ask":"Your greeting"},
+   "satz": {"ask":"One more sentence","text":"The little lamp in the hall stays on."}
+ }}
 }

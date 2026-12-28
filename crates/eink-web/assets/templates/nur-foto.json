@@ -10,5 +10,8 @@
  "elements": [
   {"id":"ohne-foto","type":"text","x":100,"y":120,"width":600,"height":240,"rotation":0,"zIndex":0,"locked":false,"visible":true,"groupId":null,"properties":{"text":"Hier erscheinen deine Fotos.\nÖffne die Oberfläche und tippe auf „Fotos hinzufügen“.","fontSize":28,"color":"#000000","textAlign":"center","verticalAlign":"middle","fit":"shrink","minFontSize":18,"onColor":{"color":"#0000FF"}}},
   {"id":"foto","type":"image","x":0,"y":0,"width":800,"height":480,"rotation":0,"zIndex":1,"locked":false,"visible":true,"groupId":null,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}}
- ]
+ ],
+ "en": {"name": "Photo Only", "about": "The whole display is one photo", "elements": {
+   "ohne-foto": {"text":"Your photos go here.\nOpen the app and tap “Add photos”."}
+ }}
 }

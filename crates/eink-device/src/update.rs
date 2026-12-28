@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use ed25519_compact::{PublicKey, Signature};
 use ring::digest::{Context, SHA256};
-use eink_core::UpdateInfo;
+use eink_core::{say, Say, UpdateInfo};
 use flate2::read::GzDecoder;
 
 use crate::system::Updater;
@@ -66,11 +66,25 @@ pub fn signed_message(info: &UpdateInfo, target: &str, channel: &str) -> Vec<u8>
 pub mod tar {
     use std::io::{self, Read, Write};
 
+    use eink_core::{say, Say};
+
     const BLOCK: usize = 512;
     const MAX_NAME: u64 = 1024;
 
-    fn bad(why: &str) -> io::Error {
-        io::Error::new(io::ErrorKind::InvalidData, why.to_string())
+    /// Why an archive is refused; the log gets the English sentence.
+    #[derive(Debug)]
+    pub struct Why(pub Say);
+
+    impl std::fmt::Display for Why {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(&self.0.en)
+        }
+    }
+
+    impl std::error::Error for Why {}
+
+    fn bad(why: Say) -> io::Error {
+        io::Error::new(io::ErrorKind::InvalidData, Why(why))
     }
 
     /// Relativer Pfad ohne `..`, ohne versteckte Teile und Steuerzeichen.
@@ -178,7 +192,7 @@ pub mod tar {
                 let h = self.block()?;
                 if h.iter().all(|&b| b == 0) {
                     if long.is_some() || !self.block()?.iter().all(|&b| b == 0) {
-                        return Err(bad("Ende beschädigt"));
+                        return Err(bad(say!(de: "Ende beschädigt", en: "the end is damaged")));
                     }
                     return Ok(None);
                 }
@@ -186,20 +200,20 @@ pub mod tar {
                 blank[148..156].fill(b' ');
                 let sum: u64 = blank.iter().map(|&b| u64::from(b)).sum();
                 if octal(&h[148..156]) != Some(sum) {
-                    return Err(bad("Prüfsumme falsch"));
+                    return Err(bad(say!(de: "Prüfsumme falsch", en: "wrong checksum")));
                 }
-                let size = octal(&h[124..136]).ok_or_else(|| bad("Größe unlesbar"))?;
+                let size = octal(&h[124..136]).ok_or_else(|| bad(say!(de: "Größe unlesbar", en: "unreadable size")))?;
                 self.left = size;
                 self.pad = padding(size);
                 let kind = h[156];
                 if kind == b'L' {
                     if size > MAX_NAME + 1 || long.is_some() {
-                        return Err(bad("Name zu lang"));
+                        return Err(bad(say!(de: "Name zu lang", en: "name too long")));
                     }
                     let mut name = Vec::new();
                     self.read_to_end(&mut name)?;
                     name.truncate(name.iter().position(|&b| b == 0).unwrap_or(name.len()));
-                    long = Some(String::from_utf8(name).map_err(|_| bad("Name unlesbar"))?);
+                    long = Some(String::from_utf8(name).map_err(|_| bad(say!(de: "Name unlesbar", en: "unreadable name")))?);
                     continue;
                 }
                 let name = match long.take() {
@@ -219,12 +233,12 @@ pub mod tar {
                 let dir = kind == b'5';
                 let checked = if dir { name.strip_suffix('/').unwrap_or(&name) } else { &name };
                 if !safe_path(checked) {
-                    return Err(bad("unerlaubter Pfad"));
+                    return Err(bad(say!(de: "unerlaubter Pfad", en: "path not allowed")));
                 }
                 match kind {
                     b'0' | 0 => return Ok(Some(Entry { name, size })),
                     b'5' if size == 0 => continue,
-                    _ => return Err(bad("unerlaubter Eintrag (Link oder Sonderdatei)")),
+                    _ => return Err(bad(say!(de: "unerlaubter Eintrag (Link oder Sonderdatei)", en: "entry not allowed (link or special file)"))),
                 }
             }
         }
@@ -247,7 +261,7 @@ pub mod tar {
 
     fn text(field: &[u8]) -> io::Result<String> {
         let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
-        String::from_utf8(field[..end].to_vec()).map_err(|_| bad("Name unlesbar"))
+        String::from_utf8(field[..end].to_vec()).map_err(|_| bad(say!(de: "Name unlesbar", en: "unreadable name")))
     }
 
     fn octal(field: &[u8]) -> Option<u64> {
@@ -336,7 +350,7 @@ fn link(root: &Path, name: &str, version: &str) -> io::Result<()> {
 
 /// Netzabruf; die Umsetzung mit TLS liegt in `eink-app`.
 pub trait Fetch: Send {
-    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, String>;
+    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, Say>;
 }
 
 /// Schritte der Installation in ihrer Reihenfolge.
@@ -365,7 +379,7 @@ pub const STEPS: [Step; 9] = [
     Step::Switched,
 ];
 
-type Probe = Box<dyn FnMut(&Path, &str) -> Result<(), String> + Send>;
+type Probe = Box<dyn FnMut(&Path, &str) -> Result<(), Say> + Send>;
 
 pub struct Config {
     /// Programmordner, `/opt/eink`.
@@ -415,14 +429,20 @@ pub struct SignedUpdater {
     pub cut: Box<dyn FnMut(Step) -> bool + Send>,
 }
 
-const FAILED: &str = "Das Update hat nicht geklappt. Der Rahmen läuft mit der bisherigen Version weiter.";
+fn no_space() -> Say {
+    say!(de: "Für das Update ist nicht genug Platz auf der Speicherkarte.", en: "There isn’t enough space on the memory card for the update.")
+}
 
-fn io_text(e: io::Error) -> String {
+fn io_text(e: io::Error) -> Say {
     if e.raw_os_error() == Some(libc::ENOSPC) {
-        "Für das Update ist nicht genug Platz auf der Speicherkarte.".into()
-    } else {
-        format!("{FAILED} ({e})")
+        return no_space();
     }
+    let why = e.get_ref().and_then(|w| w.downcast_ref::<tar::Why>()).map_or_else(|| Say::name(e.to_string()), |w| w.0.clone());
+    say!(
+        de: "Das Update hat nicht geklappt. Der Rahmen läuft mit der bisherigen Version weiter. ({})",
+        en: "The update didn’t work. The frame keeps running the previous version. ({})";
+        why.de
+    )
 }
 
 impl SignedUpdater {
@@ -430,9 +450,9 @@ impl SignedUpdater {
         SignedUpdater { config, fetch, probe: Box::new(run_version), restart, cut: Box::new(|_| false) }
     }
 
-    fn at(&mut self, step: Step) -> Result<(), String> {
+    fn at(&mut self, step: Step) -> Result<(), Say> {
         if (self.cut)(step) {
-            Err(format!("Abbruch nach {step:?}"))
+            Err(say!(de: "Abbruch nach {step:?}", en: "Stopped after {step:?}"))
         } else {
             Ok(())
         }
@@ -481,28 +501,28 @@ impl SignedUpdater {
         Ok(())
     }
 
-    fn download(&mut self, info: &UpdateInfo, to: &Path) -> Result<(), String> {
+    fn download(&mut self, info: &UpdateInfo, to: &Path) -> Result<(), Say> {
         let mut from = self.fetch.open(&info.url)?;
         let mut file = File::create(to).map_err(io_text)?;
         let n = io::copy(&mut (&mut from).take(info.size + 1), &mut file).map_err(io_text)?;
         if n != info.size {
-            return Err("Die Datei kam nicht vollständig an.".into());
+            return Err(say!(de: "Die Datei kam nicht vollständig an.", en: "The file didn’t arrive completely."));
         }
         file.sync_all().map_err(io_text)
     }
 
     /// Gilt die Unterschrift eines der beiden Schlüssel für genau diese
     /// Angaben, dieses Bauziel und den eingestellten Kanal?
-    fn verify(&self, info: &UpdateInfo, key: [u8; 32]) -> Result<(), String> {
+    fn verify(&self, info: &UpdateInfo, key: [u8; 32]) -> Result<(), Say> {
         let message = signed_message(info, &self.config.target, self.config.channel);
         let signature = unhex(&info.signature).and_then(|b| Signature::from_slice(&b).ok());
         let good = signature.is_some_and(|s| {
             [Some(key), self.config.next_key].into_iter().flatten().any(|k| PublicKey::new(k).verify(&message, &s).is_ok())
         });
-        good.then_some(()).ok_or_else(|| "Die Unterschrift des Updates stimmt nicht.".into())
+        good.then_some(()).ok_or_else(|| say!(de: "Die Unterschrift des Updates stimmt nicht.", en: "The update’s signature doesn’t match."))
     }
 
-    fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
+    fn unpack(archive: &Path, into: &Path) -> Result<(), Say> {
         fs::create_dir(into).map_err(io_text)?;
         let gz = GzDecoder::new(File::open(archive).map_err(io_text)?);
         let mut tar = tar::Reader::new(gz);
@@ -510,7 +530,7 @@ impl SignedUpdater {
         while let Some(entry) = tar.next().map_err(io_text)? {
             total += entry.size;
             if total > MAX_UNPACKED {
-                return Err("Das Update ist zu groß.".into());
+                return Err(say!(de: "Das Update ist zu groß.", en: "The update is too large."));
             }
             let path = into.join(&entry.name);
             if let Some(dir) = path.parent() {
@@ -527,18 +547,18 @@ impl SignedUpdater {
             }
         }
         if !into.join("eink").is_file() {
-            return Err("Im Update fehlt das Programm.".into());
+            return Err(say!(de: "Im Update fehlt das Programm.", en: "The program is missing from the update."));
         }
         sync_dir(into).map_err(io_text)
     }
 
-    fn steps(&mut self, info: &UpdateInfo) -> Result<(), String> {
+    fn steps(&mut self, info: &UpdateInfo) -> Result<(), Say> {
         let root = self.config.root.clone();
         // Fehlt sie (Karte beschädigt), läuft gerade die Grundversion und
         // richtet die Ordner mit diesem Update wieder ein.
         let current = self.installed();
         if current.is_some() && line(&root.join("pending")) == current {
-            return Err("Die letzte Version wird noch geprüft. Bitte in ein paar Minuten noch einmal.".into());
+            return Err(say!(de: "Die letzte Version wird noch geprüft. Bitte in ein paar Minuten noch einmal.", en: "The last version is still being checked. Please try again in a few minutes."));
         }
         fs::create_dir_all(self.versions()).map_err(io_text)?;
         self.clean().map_err(io_text)?;
@@ -550,7 +570,7 @@ impl SignedUpdater {
             }
         }
         if free_bytes(&root).map_err(io_text)? < info.size.saturating_mul(4) + RESERVE {
-            return Err("Für das Update ist nicht genug Platz auf der Speicherkarte.".into());
+            return Err(no_space());
         }
         self.at(Step::Cleaned)?;
 
@@ -586,7 +606,7 @@ impl SignedUpdater {
     }
 
     /// Laden, prüfen, auspacken, ausprobieren.
-    fn fill(&mut self, info: &UpdateInfo, archive: &Path, staging: &Path) -> Result<(), String> {
+    fn fill(&mut self, info: &UpdateInfo, archive: &Path, staging: &Path) -> Result<(), Say> {
         self.download(info, archive)?;
         self.at(Step::Downloaded)?;
         same_hash(info, archive)?;
@@ -597,26 +617,26 @@ impl SignedUpdater {
         self.at(Step::Probed)
     }
 
-    fn valid(&self, info: &UpdateInfo) -> Result<(), String> {
+    fn valid(&self, info: &UpdateInfo) -> Result<(), Say> {
         if !valid_version(&info.version)
             || !info.url.starts_with("https://")
             || info.size == 0
             || info.size > MAX_ARCHIVE
             || info.sha256.len() != 64
         {
-            return Err("Die Angaben zum Update sind unbrauchbar.".into());
+            return Err(say!(de: "Die Angaben zum Update sind unbrauchbar.", en: "The details about the update can’t be used."));
         }
         Ok(())
     }
 }
 
 impl Updater for SignedUpdater {
-    fn check(&mut self) -> Result<Option<UpdateInfo>, String> {
+    fn check(&mut self) -> Result<Option<UpdateInfo>, Say> {
         let Some(key) = self.config.key else { return Ok(None) };
         let from = self.fetch.open(&self.config.manifest_url)?;
         let mut text = Vec::new();
-        from.take(MAX_MANIFEST).read_to_end(&mut text).map_err(|e| e.to_string())?;
-        let info: UpdateInfo = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
+        from.take(MAX_MANIFEST).read_to_end(&mut text).map_err(|e| Say::name(e.to_string()))?;
+        let info: UpdateInfo = serde_json::from_slice(&text).map_err(|e| Say::name(e.to_string()))?;
         self.valid(&info)?;
         // Schon hier: Version und Hinweistext erscheinen in der Oberfläche.
         self.verify(&info, key)?;
@@ -625,12 +645,12 @@ impl Updater for SignedUpdater {
         Ok(self.wanted(&info.version).then_some(info))
     }
 
-    fn install(&mut self, info: &UpdateInfo) -> Result<(), String> {
-        let key = self.config.key.ok_or("Updates sind auf diesem Rahmen abgeschaltet.")?;
+    fn install(&mut self, info: &UpdateInfo) -> Result<(), Say> {
+        let key = self.config.key.ok_or_else(|| say!(de: "Updates sind auf diesem Rahmen abgeschaltet.", en: "Updates are turned off on this frame."))?;
         self.valid(info)?;
         self.verify(info, key)?;
         if !self.wanted(&info.version) {
-            return Err("Diese Version wird nicht installiert.".into());
+            return Err(say!(de: "Diese Version wird nicht installiert.", en: "This version won’t be installed."));
         }
         let done = self.steps(info);
         if done.is_ok() {
@@ -642,8 +662,8 @@ impl Updater for SignedUpdater {
 
 /// `eink --version` muss laufen und die Version nennen. So fällt ein falsches
 /// Bauziel oder eine falsch beschriftete Datei vor dem Umschalten auf.
-fn run_version(program: &Path, version: &str) -> Result<(), String> {
-    let broken = || "Das neue Programm startet auf diesem Rahmen nicht.".to_string();
+fn run_version(program: &Path, version: &str) -> Result<(), Say> {
+    let broken = || say!(de: "Das neue Programm startet auf diesem Rahmen nicht.", en: "The new program doesn’t start on this frame.");
     let begin = Instant::now();
     // Startet nebenan gerade ein anderes Programm, hält es die frisch
     // geschriebene Datei noch kurz offen (ETXTBSY). Das ist kein Fehler.
@@ -686,7 +706,7 @@ fn run_version(program: &Path, version: &str) -> Result<(), String> {
 }
 
 /// Ist das geladene Archiv das unterschriebene?
-fn same_hash(info: &UpdateInfo, file: &Path) -> Result<(), String> {
+fn same_hash(info: &UpdateInfo, file: &Path) -> Result<(), Say> {
     let mut file = File::open(file).map_err(io_text)?;
     let mut sum = Context::new(&SHA256);
     let mut buf = vec![0u8; 64 << 10];
@@ -699,7 +719,7 @@ fn same_hash(info: &UpdateInfo, file: &Path) -> Result<(), String> {
     if unhex(&info.sha256).as_deref() == Some(sum.finish().as_ref()) {
         Ok(())
     } else {
-        Err("Die geladene Datei ist nicht das angekündigte Update.".into())
+        Err(say!(de: "Die geladene Datei ist nicht das angekündigte Update.", en: "The downloaded file isn’t the announced update."))
     }
 }
 

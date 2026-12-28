@@ -18,5 +18,12 @@
   {"id":"text-6","type":"text","x":366,"y":362,"width":68,"height":64,"properties":{"text":"♥","fontSize":52,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":52,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"ort-1","type":"text","x":30,"y":428,"width":218,"height":44,"properties":{"text":"Hamburg","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"ort-1","ask":"Wo bist du?","askMax":14}},
   {"id":"ort-2","type":"text","x":552,"y":428,"width":218,"height":44,"properties":{"text":"Freiburg","fontSize":34,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"ort-2","ask":"Und wo der Mensch, der dir fehlt?","askMax":14}}
- ]
+ ],
+ "en": {"name": "Until We Meet Again", "about": "Count the days when you’re far apart", "elements": {
+   "anlass": {"ask":"When will you see each other?","finishedText":"At last!"},
+   "ort-1": {"ask":"Where are you?","text":"Boston"},
+   "text": {"text":"Together again:"},
+   "satz": {"text":"Then I’ll hug you for a very long time.","ask":"What happens first?"},
+   "ort-2": {"text":"Denver","ask":"And where is the one you miss?"}
+ }}
 }

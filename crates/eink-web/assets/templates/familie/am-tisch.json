@@ -21,5 +21,9 @@
   {"id":"gruss","type":"text","x":170,"y":176,"width":460,"height":184,"properties":{"text":"Hast du schon gegessen?","fontSize":70,"fontFamily":"Times New Roman","textAlign":"center","verticalAlign":"middle","minFontSize":36,"fit":"shrink","slot":"gruss","askPart":"abends","ask":"Dein Gruß","askMax":26}},
   {"id":"shape-9","type":"shape","x":0,"y":388,"width":800,"height":10,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"satz","type":"text","x":40,"y":408,"width":720,"height":58,"properties":{"text":"Auflauf steht im Ofen. Ich setz mich dazu.","fontSize":38,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":26,"fit":"shrink","slot":"satz","ask":"Was steht bereit?","askMax":48}}
- ]
+ ],
+ "en": {"name": "Light over the Table", "about": "For everyone who gets home late", "elements": {
+   "gruss": {"ask":"Your greeting","text":"Have you eaten yet?"},
+   "satz": {"text":"Dinner’s in the oven. I’ll come sit with you.","ask":"What’s ready for them?"}
+ }}
 }

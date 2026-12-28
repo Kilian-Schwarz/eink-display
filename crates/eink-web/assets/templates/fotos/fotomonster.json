@@ -48,5 +48,9 @@
   {"id":"shape-35","type":"shape","x":8,"y":310,"width":40,"height":40,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":20,"ry":20,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"shape-36","type":"shape","x":760,"y":326,"width":28,"height":28,"properties":{"fill":"#AAAAAA","stroke":"#AAAAAA","strokeWidth":0,"rx":14,"ry":14,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"satz","type":"text","x":60,"y":410,"width":680,"height":64,"properties":{"text":"Mmh, schmeckt nach Sommer!","fontSize":46,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Was sagt das Monster?","askMax":32,"onColor":{"color":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Photo Monster", "about": "A monster has your photo between its teeth", "elements": {
+   "ohne-foto": {"text":"Your photo goes here."},
+   "satz": {"text":"Mmm, tastes like summer!","ask":"What does the monster say?"}
+ }}
 }

@@ -30,5 +30,16 @@
   {"id":"text-4","type":"text","x":635.5,"y":137.9,"width":100,"height":36,"properties":{"text":"EILT","fontSize":28,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":14},
   {"id":"clock-2","type":"widget_clock","x":611.7,"y":233,"width":100,"height":34,"properties":{"layout":"custom","customTemplate":"%yyyy%","fontSize":26,"fontFamily":"Courier New","fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink","onColor":{"color":"#FF0000"}},"rotation":14},
   {"id":"text-5","type":"text","x":420,"y":438,"width":356,"height":36,"properties":{"text":"Bitte sofort öffnen","fontSize":26,"fontFamily":"Times New Roman","fontStyle":"italic","textAlign":"right","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}}
- ]
+ ],
+ "en": {"name": "Telegram", "about": "An urgent message on pasted strips", "elements": {
+   "text": {"text":"TELEGRAM"},
+   "text-3": {"text":"To"},
+   "an": {"text":"my favorite person","ask":"Who is the telegram for?"},
+   "eins": {"text":"ARRIVE FRIDAY STOP","ask":"First strip"},
+   "zwei": {"text":"BRINGING CAKE STOP","ask":"Second strip"},
+   "drei": {"text":"CAN HARDLY WAIT","ask":"Third strip"},
+   "clock": {"customTemplate":"%dd%\n%MONTH_NAME%","fontSize":25,"minFontSize":20},
+   "text-4": {"text":"RUSH"},
+   "text-5": {"text":"Please open right away"}
+ }}
 }

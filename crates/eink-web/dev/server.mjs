@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { fotos, turned, reset as resetFotos } from './fotos.mjs';
 import * as geraet from './geraet.mjs';
 import * as rahmen from './frames.mjs';
+import { langOf, page, script } from './sprache/seite.mjs';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
 const ASSETS = join(DEV, '../assets');
@@ -226,8 +227,9 @@ createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
     if (pathname === '/') { res.writeHead(302, { Location: '/designer' }); return res.end(); }
-    if (pathname === '/designer') { if (!signedIn) { res.writeHead(302, { Location: '/login' }); return res.end(); } return await file(res, join(ASSETS, 'index.html')); }
-    if (pathname === '/login') return await file(res, join(ASSETS, 'login.html'));
+    if (pathname === '/designer') { if (!signedIn) { res.writeHead(302, { Location: '/login' }); return res.end(); } return send(res, 200, TYPES['.html'], (await page(join(ASSETS, 'index.html'), langOf(req))).replace('data-display="de"', `data-display="${geraet.language()}"`), langOf(req).keep); }
+    if (pathname === '/login') return send(res, 200, TYPES['.html'], await page(join(ASSETS, 'login.html'), langOf(req)), langOf(req).keep);
+    if (pathname === '/static/js/texte-de.js') return send(res, 200, TYPES['.js'], script([join(ASSETS, 'texte/de')], langOf(req).lang));
     if (pathname.startsWith('/static/')) return await file(res, inside(ASSETS, decodeURIComponent(pathname.slice(8))));
     if (await geraet.setup(req, res, new URL(req.url, 'http://x'), body, ASSETS, json)) return undefined;
     if (pathname === '/dev/rahmen') return json(res, 200, rahmen.set(searchParams));

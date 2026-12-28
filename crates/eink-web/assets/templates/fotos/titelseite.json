@@ -35,5 +35,12 @@
   {"id":"shape-20","type":"shape","x":292,"y":150,"width":508,"height":330,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"ohne-foto","type":"text","x":330,"y":280,"width":430,"height":60,"properties":{"text":"Hier erscheinen deine Fotos.","fontSize":30,"textAlign":"center","verticalAlign":"middle","minFontSize":20,"fit":"shrink"}},
   {"id":"foto","type":"image","x":292,"y":150,"width":508,"height":330,"properties":{"image":"","resizeMode":"cover","source":{"kind":"album","album":"alle","everyMinutes":1440,"order":"shuffle"},"slot":"foto"}}
- ]
+ ],
+ "en": {"name": "Cover Story", "about": "Your own magazine, your next event is the headline", "elements": {
+   "ohne-foto": {"text":"Your photos go here."},
+   "titel": {"text":"AT HOME","ask":"What is your magazine called?"},
+   "kalender": {"emptyText":"Room left on the couch"},
+   "kalender-2": {"emptyText":"Only here, an exclusive"},
+   "nummer": {"text":"No. 1","ask":"Which issue?"}
+ }}
 }

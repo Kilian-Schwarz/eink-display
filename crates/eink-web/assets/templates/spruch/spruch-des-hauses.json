@@ -21,5 +21,9 @@
   {"id":"text","type":"text","x":346,"y":112,"width":109,"height":104,"properties":{"text":"♥","fontSize":84,"fontFamily":"Eink Symbole","textAlign":"center","verticalAlign":"middle","minFontSize":84,"fit":"shrink","onColor":{"color":"#FF0000"}}},
   {"id":"spruch","type":"text","x":208,"y":242,"width":384,"height":160,"properties":{"text":"Hier wird laut gelacht, viel gekocht und niemand isst allein.","fontSize":42,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"spruch","ask":"Was gilt bei euch?","askRows":3,"askMax":80}},
   {"id":"haus","type":"text","x":196,"y":414,"width":408,"height":56,"properties":{"text":"Lindenweg 7","fontSize":40,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"haus","ask":"Wie heißt euer Haus?","askMax":20,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "House Motto", "about": "Your motto inside a little gabled house", "elements": {
+   "spruch": {"text":"We laugh out loud, cook plenty, and nobody eats alone.","ask":"What’s the rule at your place?"},
+   "haus": {"text":"7 Linden Lane","ask":"What is your house called?"}
+ }}
 }

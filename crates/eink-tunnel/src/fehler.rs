@@ -1,31 +1,33 @@
 //! Fehlercodes des Portals. Die Oberfläche zeigt den Satz zum Code, nie einen
 //! Text, der vom Rahmen kommt.
 
+use eink_text::{say, Say};
+
 /// Fester Satz zu einem Code des Rahmens. Seine eigenen Sätze können Adressen
 /// oder Pfade enthalten und bleiben zu Hause.
-pub fn satz_vom_rahmen(code: &str) -> &'static str {
+pub fn satz_vom_rahmen(code: &str) -> Say {
     match code {
-        "nur_zuhause" => "Das geht nur zu Hause, im WLAN des Rahmens.",
-        "nur_ansehen" => "Du kannst diesen Rahmen ansehen, aber nichts ändern.",
-        "nur_besitzer" => "Das darf nur, wem der Rahmen gehört.",
-        "marke_unbekannt" => "Diese Seite wurde inzwischen geändert. Lade sie neu.",
-        "nur_oeffentlich" => "Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein.",
-        "seite_zu_voll" => "Diese Seite ist für unterwegs zu umfangreich. Bearbeite sie zu Hause.",
-        "element_doppelt" => "Zwei Elemente dieser Seite haben dieselbe Kennung. Lade die Seite neu.",
-        "zu_gross" | "too_large" => "Das ist zu groß.",
-        "zu_schnell" => "Das waren viele Anfragen auf einmal. Versuche es gleich noch einmal.",
-        "zu_oft" => "Von unterwegs lässt sich das Bild nur begrenzt oft wechseln, das schont das Display. Versuche es später noch einmal. Zu Hause gibt es keine Grenze.",
-        "busy" => "Der Rahmen ist gerade beschäftigt.",
-        "superseded" => "Eine neuere Vorschau hat diese überholt.",
-        "pending" => "Diese Vorschau wird noch gezeichnet.",
-        "kennt_dich_nicht" => "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen.",
-        "password_first" => "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat.",
-        _ => "Das hat der Rahmen abgelehnt.",
+        "nur_zuhause" => say!(de: "Das geht nur zu Hause, im WLAN des Rahmens.", en: "This only works at home, on the frame’s Wi-Fi."),
+        "nur_ansehen" => say!(de: "Du kannst diesen Rahmen ansehen, aber nichts ändern.", en: "You can view this frame but not change anything."),
+        "nur_besitzer" => say!(de: "Das darf nur, wem der Rahmen gehört.", en: "Only the owner of the frame can do this."),
+        "marke_unbekannt" => say!(de: "Diese Seite wurde inzwischen geändert. Lade sie neu.", en: "This page has been changed in the meantime. Reload it."),
+        "nur_oeffentlich" => say!(de: "Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein.", en: "This address doesn’t work from away. Enter it at home."),
+        "seite_zu_voll" => say!(de: "Diese Seite ist für unterwegs zu umfangreich. Bearbeite sie zu Hause.", en: "This page is too large to edit from away. Edit it at home."),
+        "element_doppelt" => say!(de: "Zwei Elemente dieser Seite haben dieselbe Kennung. Lade die Seite neu.", en: "Two elements on this page have the same ID. Reload the page."),
+        "zu_gross" | "too_large" => say!(de: "Das ist zu groß.", en: "That’s too big."),
+        "zu_schnell" => say!(de: "Das waren viele Anfragen auf einmal. Versuche es gleich noch einmal.", en: "That was a lot of requests at once. Try again in a moment."),
+        "zu_oft" => say!(de: "Von unterwegs lässt sich das Bild nur begrenzt oft wechseln, das schont das Display. Versuche es später noch einmal. Zu Hause gibt es keine Grenze.", en: "Away from home you can only change the picture so often, which is easier on the display. Try again later. At home there is no limit."),
+        "busy" => say!(de: "Der Rahmen ist gerade beschäftigt.", en: "The frame is busy right now."),
+        "superseded" => say!(de: "Eine neuere Vorschau hat diese überholt.", en: "A newer preview has replaced this one."),
+        "pending" => say!(de: "Diese Vorschau wird noch gezeichnet.", en: "This preview is still being drawn."),
+        "kennt_dich_nicht" => say!(de: "Der Rahmen kennt dieses Gerät nicht. Verbinde es zu Hause am Rahmen.", en: "The frame doesn’t know this device. Connect it at home on the frame."),
+        "password_first" => say!(de: "Von unterwegs geht es erst, wenn der Rahmen ein Passwort hat.", en: "Away from home only works once the frame has a password."),
+        _ => say!(de: "Das hat der Rahmen abgelehnt.", en: "The frame declined this."),
     }
 }
 
 macro_rules! codes {
-    ($($name:ident $code:literal $status:literal $satz:literal;)*) => {
+    ($($name:ident $code:literal $status:literal $satz:literal $english:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum Code { $($name),* }
 
@@ -33,36 +35,36 @@ macro_rules! codes {
             pub const ALLE: &'static [Code] = &[$(Code::$name),*];
             pub const fn text(self) -> &'static str { match self { $(Code::$name => $code),* } }
             pub const fn status(self) -> u16 { match self { $(Code::$name => $status),* } }
-            pub const fn satz(self) -> &'static str { match self { $(Code::$name => $satz),* } }
+            pub fn satz(self) -> Say { match self { $(Code::$name => say!(de: $satz, en: $english)),* } }
         }
     };
 }
 
 codes! {
-    Anmelden "anmelden" 401 "Bitte melde dich an.";
-    FrischBestaetigen "frisch_bestaetigen" 403 "Bitte bestätige kurz, dass du es bist.";
-    Herkunft "herkunft" 403 "Diese Anfrage kam nicht von unserer Seite.";
-    NurBesitzer "nur_besitzer" 403 "Das kann nur, wer den Haushalt verwaltet.";
-    NurAnsehen "nur_ansehen" 403 "Du kannst diesen Rahmen ansehen, aber nichts ändern.";
-    NurZuhause "nur_zuhause" 403 "Das geht nur zu Hause, im WLAN des Rahmens.";
-    Unbekannt "unbekannt" 404 "Das gibt es hier nicht.";
-    LinkVorbei "link_vorbei" 410 "Dieser Link gilt nicht mehr. Erzeuge zu Hause am Rahmen einen neuen.";
-    LinkBenutzt "link_benutzt" 410 "Dieser Link wurde schon benutzt. Warst du das nicht, tippe am Rahmen auf Nein.";
-    Abgelehnt "abgelehnt" 403 "Am Rahmen wurde Nein gewählt. Es hat sich nichts geändert.";
-    HaushaltVoll "haushalt_voll" 409 "Euer Haushalt ist voll. Entferne zuerst jemanden.";
-    LetzterBesitzer "letzter_besitzer" 409 "Bestimme zuerst, wer den Haushalt weiter verwaltet.";
-    Wartet "wartet" 403 "Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz.";
-    Gesperrt "gesperrt" 403 "Dieser Zugang ist gesperrt. Zu Hause funktioniert dein Rahmen weiter.";
-    KenntDichNicht "kennt_dich_nicht" 403 "Dieser Rahmen kennt dieses Gerät noch nicht.";
-    Offline "offline" 503 "Der Rahmen ist gerade nicht erreichbar.";
-    ZuAlt "zu_alt" 409 "Bitte aktualisiere den Rahmen zu Hause.";
-    ZuLangsam "zu_langsam" 504 "Der Rahmen antwortet gerade nicht. Versuche es gleich noch einmal.";
-    FalscheAntwort "falsche_antwort" 502 "Mit der Antwort des Rahmens stimmt etwas nicht.";
-    ZuGross "zu_gross" 413 "Diese Datei ist zu groß.";
-    ZuOft "zu_oft" 429 "Das war sehr oft hintereinander. Warte einen Moment.";
-    Ungueltig "ungueltig" 400 "Das hat nicht gepasst. Bitte prüfe deine Eingabe.";
-    Pause "pause" 503 "Der Zugang von unterwegs macht gerade Pause. Zu Hause läuft alles weiter.";
-    Intern "intern" 500 "Da ist etwas schiefgegangen. Es hat sich nichts geändert.";
+    Anmelden "anmelden" 401 "Bitte melde dich an." "Please sign in.";
+    FrischBestaetigen "frisch_bestaetigen" 403 "Bitte bestätige kurz, dass du es bist." "Please confirm briefly that it is you.";
+    Herkunft "herkunft" 403 "Diese Anfrage kam nicht von unserer Seite." "This request did not come from our page.";
+    NurBesitzer "nur_besitzer" 403 "Das kann nur, wer den Haushalt verwaltet." "Only the household manager can do that.";
+    NurAnsehen "nur_ansehen" 403 "Du kannst diesen Rahmen ansehen, aber nichts ändern." "You can view this frame but not change anything.";
+    NurZuhause "nur_zuhause" 403 "Das geht nur zu Hause, im WLAN des Rahmens." "That only works at home, on the frame’s Wi-Fi.";
+    Unbekannt "unbekannt" 404 "Das gibt es hier nicht." "That does not exist here.";
+    LinkVorbei "link_vorbei" 410 "Dieser Link gilt nicht mehr. Erzeuge zu Hause am Rahmen einen neuen." "This link is no longer valid. Create a new one at home on the frame.";
+    LinkBenutzt "link_benutzt" 410 "Dieser Link wurde schon benutzt. Warst du das nicht, tippe am Rahmen auf Nein." "This link has already been used. If that was not you, tap No on the frame.";
+    Abgelehnt "abgelehnt" 403 "Am Rahmen wurde Nein gewählt. Es hat sich nichts geändert." "Someone chose No on the frame. Nothing has changed.";
+    HaushaltVoll "haushalt_voll" 409 "Euer Haushalt ist voll. Entferne zuerst jemanden." "Your household is full. Remove someone first.";
+    LetzterBesitzer "letzter_besitzer" 409 "Bestimme zuerst, wer den Haushalt weiter verwaltet." "First choose who will manage the household from now on.";
+    Wartet "wartet" 403 "Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz." "Your access is still waiting for approval. At home your frame already works fully.";
+    Gesperrt "gesperrt" 403 "Dieser Zugang ist gesperrt. Zu Hause funktioniert dein Rahmen weiter." "This access is blocked. At home your frame keeps working.";
+    KenntDichNicht "kennt_dich_nicht" 403 "Dieser Rahmen kennt dieses Gerät noch nicht." "This frame does not know this device yet.";
+    Offline "offline" 503 "Der Rahmen ist gerade nicht erreichbar." "The frame cannot be reached right now.";
+    ZuAlt "zu_alt" 409 "Bitte aktualisiere den Rahmen zu Hause." "Please update the frame at home.";
+    ZuLangsam "zu_langsam" 504 "Der Rahmen antwortet gerade nicht. Versuche es gleich noch einmal." "The frame is not answering right now. Try again in a moment.";
+    FalscheAntwort "falsche_antwort" 502 "Mit der Antwort des Rahmens stimmt etwas nicht." "Something is wrong with the frame’s answer.";
+    ZuGross "zu_gross" 413 "Diese Datei ist zu groß." "This file is too large.";
+    ZuOft "zu_oft" 429 "Das war sehr oft hintereinander. Warte einen Moment." "That was a lot in a short time. Wait a moment.";
+    Ungueltig "ungueltig" 400 "Das hat nicht gepasst. Bitte prüfe deine Eingabe." "That did not fit. Please check what you entered.";
+    Pause "pause" 503 "Der Zugang von unterwegs macht gerade Pause. Zu Hause läuft alles weiter." "Access away from home is paused right now. Everything at home keeps running.";
+    Intern "intern" 500 "Da ist etwas schiefgegangen. Es hat sich nichts geändert." "Something went wrong. Nothing has changed.";
 }
 
 impl Code {

@@ -10,7 +10,7 @@ use eink_render::{render_counted, WORK_ELEMENT, WORK_PAGE};
 use serde_json::{json, Value};
 
 fn counted(s: &Scene, page: &Page) -> (Rendered, u64) {
-    render_counted(&RenderInput {
+    render_counted(&RenderInput { lang: eink_core::Lang::De,
         page,
         at: &s.at,
         clock_ok: true,

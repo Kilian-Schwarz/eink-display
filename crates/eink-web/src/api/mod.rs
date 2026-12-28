@@ -20,6 +20,7 @@ mod leben;
 mod leitung;
 mod zentrale;
 
+use eink_core::say;
 use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, Extension, State};
@@ -28,6 +29,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use eink_core::{Change, Frame, Look, PanelMode, StoreError};
+use eink_tunnel::sprache::Lang;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::{watch, Semaphore};
@@ -62,6 +64,11 @@ pub struct Inner {
 
 pub type Ctx = Arc<Inner>;
 
+/// Language of the frame, setting `language`.
+fn display_lang(ctx: &Ctx) -> Lang {
+    ctx.app.store.settings().lang()
+}
+
 pub fn router(app: AppState) -> Router {
     let config = app.config.clone();
     auth::bootstrap_password(&app.store, &config.admin_password, config.bcrypt_cost);
@@ -84,12 +91,12 @@ pub fn router(app: AppState) -> Router {
     Router::new()
         .route("/", get(root))
         .route("/setup", get(setup_page))
-        .route("/designer", get(|h: HeaderMap| async move { assets::page(&h, "index.html") }))
+        .route("/designer", get(|State(ctx): State<Ctx>, h: HeaderMap| async move { assets::start(&h, "index", display_lang(&ctx)) }))
         .route(
             "/media",
             get(|| async { (StatusCode::FOUND, [(header::LOCATION, "/designer#fotos")]) }),
         )
-        .route("/login", get(|h: HeaderMap| async move { assets::page(&h, "login.html") }))
+        .route("/login", get(|h: HeaderMap| async move { assets::start(&h, "login", Lang::De) }))
         .route("/static/{*path}", get(assets::static_file))
         .route("/favicon.ico", get(favicon))
         .route("/health", get(health))
@@ -231,6 +238,9 @@ pub fn router(app: AppState) -> Router {
         // Jeder Endpunkt mit Upload zählt seine Bytes selbst (`http.rs`).
         .layer(DefaultBodyLimit::disable())
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), guard::guard))
+        .layer(axum::middleware::from_fn_with_state(ctx.clone(), |State(ctx): State<Ctx>, request, next| async move {
+            crate::http::speak(display_lang(&ctx), request, next).await
+        }))
         .with_state(ctx)
 }
 
@@ -270,7 +280,7 @@ impl Inner {
 pub fn png(frame: &Frame, look: Look) -> ApiResult<Vec<u8>> {
     let pixels = frame.width as usize * frame.height as usize;
     if pixels == 0 || frame.pixels.len() != pixels {
-        return Err(ApiError::internal("Frame mit falscher Größe"));
+        return Err(ApiError::internal("frame has the wrong size"));
     }
     Ok(frame.to_png(look))
 }
@@ -311,6 +321,9 @@ async fn health(State(ctx): State<Ctx>) -> ApiResult {
 struct Password {
     #[serde(default)]
     password: String,
+    /// For the display, only read by [`setup`].
+    #[serde(default)]
+    language: String,
 }
 
 async fn start_session(ctx: &Ctx) -> ApiResult {
@@ -375,6 +388,7 @@ async fn setup(
     let store = ctx.app.store.clone();
     match blocking(move || store.set_auth_hash(&hash, true)).await? {
         Ok(()) => {
+            adopt_language(&ctx, &body.language).await?;
             log::info!("Passwort gesetzt von {}", from.ip);
             crate::frames::renew(&ctx).await;
             ok(&json!({ "ok": true }))
@@ -382,6 +396,26 @@ async fn setup(
         Err(StoreError::Conflict) => Err(taken()),
         Err(e) => Err(e.into()),
     }
+}
+
+/// A new frame takes the language of whoever sets it up; as long as it has never
+/// been in a network, a language sent later wins. One that was set up before the
+/// setting existed stays German.
+pub(super) async fn adopt_language(ctx: &Ctx, wish: &str) -> ApiResult<()> {
+    let old = ctx.app.store.raw_settings();
+    if !old.undecided() && (Lang::parse(wish).is_none() || !never_online(ctx).await) {
+        return Ok(());
+    }
+    let lang = Lang::parse(wish).unwrap_or_else(crate::http::lang);
+    ctx.write(move |s| s.edit_settings(|x| x.language = lang.code().into())).await?;
+    ctx.changed(Change::Settings);
+    Ok(())
+}
+
+/// No home network yet, and not running with its own hotspot either.
+async fn never_online(ctx: &Ctx) -> bool {
+    let status = device::call(ctx, |d| d.hotspot_status()).await;
+    status.is_ok_and(|s| !s.home_known && !s.own)
 }
 
 async fn status(
@@ -422,7 +456,7 @@ async fn password(
             return Ok(ApiError::new(
                 StatusCode::UNAUTHORIZED,
                 "wrong_password",
-                "Das alte Passwort stimmt nicht.",
+                say!(de: "Das alte Passwort stimmt nicht.", en: "The old password is not correct."),
             )
             .into_response());
         }

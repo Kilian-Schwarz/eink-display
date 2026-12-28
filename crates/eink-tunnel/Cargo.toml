@@ -11,6 +11,7 @@ frame = ["hyper/server", "dep:tokio-rustls", "dep:rustls", "dep:webpki-roots"]
 
 [dependencies]
 base64.workspace = true
+eink-text.workspace = true
 futures-util.workspace = true
 hyper = { workspace = true, features = ["http2"] }
 hyper-util.workspace = true

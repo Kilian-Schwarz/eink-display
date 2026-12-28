@@ -12,5 +12,9 @@
   {"id":"ort","type":"widget_forecast","x":28,"y":14,"width":560,"height":452,"properties":{"layout":"vertical","days":7,"whenEmpty":"text","emptyText":"Hier stehen bald sieben Tage Wetter.","slot":"ort","fontSize":46,"verticalAlign":"middle","color":"#FFFFFF","minFontSize":28,"fit":"shrink"}},
   {"id":"shape","type":"shape","x":622,"y":0,"width":178,"height":480,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":0,"ry":0,"onColor":{"fill":"#FFFF00","stroke":"#FFFF00"}}},
   {"id":"text","type":"text","x":791,"y":10,"width":460,"height":160,"properties":{"text":"WETTER","fontSize":118,"fontWeight":"bold","textAlign":"center","verticalAlign":"middle","minFontSize":90,"fit":"shrink"},"rotation":90}
- ]
+ ],
+ "en": {"name": "Weather Week", "about": "Seven days at a glance", "elements": {
+   "ort": {"emptyText":"Seven days of weather will show here soon."},
+   "text": {"text":"WEATHER"}
+ }}
 }

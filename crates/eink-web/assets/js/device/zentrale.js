@@ -2,6 +2,7 @@
 // Fragt den Rahmen erst, wenn der Abschnitt offen ist.
 import { h, fill } from '../core/dom.js';
 import { api, errorText, isAborted } from '../core/api.js';
+import { t, tn } from '../core/sprache.js';
 import { form, switchField, textField } from '../core/fields.js';
 import { date, dayTime } from '../core/format.js';
 import { button, buttonRow, confirmDialog, copyRow, disclosure, notice, problem, spinner } from '../core/ui.js';
@@ -10,32 +11,32 @@ import { qrImage } from './qr.js';
 const PATH = '/api/zentrale';
 /** Abstand der Nachfragen je Zustand; 'off' fragt nicht. */
 const EVERY = { connecting: 2000, vorraum: 2000, waiting: 10000, connected: 30000, refused: 30000, falsch: 30000, unbekannt: 30000 };
-const WARNING = 'Der Server und Cloudflare leiten weiter, was du unterwegs ansiehst und änderst, auch Fotos. Wer sie betreibt, könnte technisch mitlesen. Gespeichert werden keine Fotos und Seiten. Zu Hause ändert sich nichts.';
+const WARNING = t('The server and Cloudflare pass on what you view and change away from home, including photos. Whoever runs them could technically read along. No photos or pages are stored. Nothing changes at home.');
 export const KEEP = {
-  label: 'Nutzung des Displays sichern',
-  hint: 'Einmal am Tag meldet der Rahmen dem Server, wie oft sich das Bild geändert hat, wie lange er lief und wie oft er gestartet ist. So bleibt der Stand erhalten, wenn du die Speicherkarte wechselst oder den Rahmen zurücksetzt. Dazu kommen das Modell des Displays und eine Prüfsumme der Gerätenummer, aber keine Fotos, Seiten oder Namen.',
+  label: t('Keep a record of display use'),
+  hint: t('Once a day the frame tells the server how often the picture changed, how long it ran and how often it started. That way the figures survive if you swap the memory card or reset the frame. It also sends the display model and a checksum of the device number, but no photos, pages or names.'),
 };
 const DIAGNOSE = {
-  label: 'Technische Diagnose erlauben',
-  hint: 'Hilft, wenn etwas nicht läuft: Wer den Server betreibt, kann sieben Tage lang abrufen, wie oft was passiert ist, zum Beispiel Neustarts. Keine Fotos, Seiten, Namen, Orte, WLAN-Namen oder Adressen.',
+  label: t('Allow technical diagnostics'),
+  hint: t('Helps when something isn’t working: whoever runs the server can look up, for seven days, how often things happened, such as restarts. No photos, pages, names, places, Wi-Fi names or addresses.'),
 };
-const EVENTS = { start: 'Gestartet', update_gelungen: 'Neue Version installiert', speicher_knapp: 'Platz war knapp', display_antwortet_nicht: 'Display hat nicht geantwortet', leitung_abgerissen: 'Verbindung zum Server abgerissen' };
-const SUMMARY = { connected: 'Verbunden', connecting: 'Verbindet sich', vorraum: 'Wird eingerichtet', waiting: 'Gerade nicht verbunden', refused: 'Gerade nicht möglich', falsch: 'Nicht verbunden, zu deiner Sicherheit', unbekannt: 'Neu einrichten' };
+const EVENTS = { start: t('Started'), update_gelungen: t('New version installed'), speicher_knapp: t('Space was running low'), display_antwortet_nicht: t('Display did not respond'), leitung_abgerissen: t('Connection to the server dropped') };
+const SUMMARY = { connected: t('Connected'), connecting: t('Connecting|frame'), vorraum: t('Being set up'), waiting: t('Not connected right now'), refused: t('Not possible right now'), falsch: t('Not connected, for your safety'), unbekannt: t('Set up again') };
 
 /** Zeile unter der Überschrift des Abschnitts. */
-export const summaryOf = (s) => (s.frage ? 'Jemand wartet auf deine Antwort' : s.personen.some((p) => p.neu) ? 'Jemand Neues hat Zugang' : s.an ? SUMMARY[s.zustand] || 'Eingeschaltet' : s.umstieg ? 'Einmal neu einrichten' : s.personen.length ? 'Ausgeschaltet' : 'Noch nicht eingerichtet');
-const MEHR = { besitzer: 'Von unterwegs alles ändern, andere einladen, Updates starten und den Rahmen neu starten. Erlaube es nur, wenn ihr das so eingestellt habt.', mitglied: 'Von unterwegs Fotos, Seiten und Einstellungen ändern. Erlaube es nur, wenn ihr das so eingestellt habt.' };
+export const summaryOf = (s) => (s.frage ? t('Someone is waiting for your answer') : s.personen.some((p) => p.neu) ? t('Someone new has access') : s.an ? SUMMARY[s.zustand] || t('Switched on') : s.umstieg ? t('Set up once more') : s.personen.length ? t('Switched off') : t('Not set up yet'));
+const MEHR = { besitzer: t('Change everything away from home, invite others, start updates and restart the frame. Only allow this if you agreed on it.'), mitglied: t('Change photos, pages and settings away from home. Only allow this if you agreed on it.') };
 /** Ja oder Nein zu Anfrage nr; liefert den neuen Stand. Der Haken zählt nur beim Ja. */
 export const answerTo = (nr, ja, sichern, signal) => api.post(`${PATH}/antwort`, { nr, ja, sichern: ja && sichern }, { signal });
 /** Wer fragt, was das Ja bewirkt und die zwei Knöpfe. Dieselbe Frage steht auf der Startseite. */
 export const questionParts = ({ frage: f, personen }, keep, answer) => [
-  h('p', null, h('strong', null, f.name), ' möchte diesen Rahmen von unterwegs nutzen.'),
-  h('p', { class: 'feld__hinweis' }, `Gerät: ${f.geraet}. Stimme nur zu, wenn du weißt, wer das ist.`),
-  f.art === 'neu' && personen.length > 0 && notice({ kind: 'warning', text: 'Alle bisherigen Personen verlieren dann den Zugang.' }),
+  h('p', null, h('strong', null, f.name), t(' wants to use this frame away from home.')),
+  h('p', { class: 'feld__hinweis' }, t('Device: {geraet}. Only agree if you know who this is.', { geraet: f.geraet })),
+  f.art === 'neu' && personen.length > 0 && notice({ kind: 'warning', text: t('Everyone who had access so far will lose it.') }),
   f.art === 'neu' && keep,
   buttonRow(
-    button({ label: 'Ja, erlauben', kind: 'main', busy: 'Einen Moment', onClick: () => answer(f.nr, true) }),
-    button({ label: 'Nein, ablehnen', busy: 'Einen Moment', onClick: () => answer(f.nr, false) }))];
+    button({ label: t('Yes, allow'), kind: 'main', busy: t('One moment'), onClick: () => answer(f.nr, true) }),
+    button({ label: t('No, decline'), busy: t('One moment'), onClick: () => answer(f.nr, false) }))];
 
 /** Woran ein Knopf oder Feld nach dem Neuzeichnen wiederzuerkennen ist. */
 const nameOf = (el) => el.labels?.[0]?.textContent || el.textContent;
@@ -53,7 +54,7 @@ export function zentraleBody({ signal, summary }) {
   signal.addEventListener('abort', () => clearTimeout(timer));
 
   // Ein Feld für alle Zeichnungen, damit Getipptes beim Nachfragen stehen bleibt.
-  const server = textField({ label: 'Adresse des Servers', inputmode: 'url', spellcheck: false, onChange: () => { typed = true; server.setError(null); } });
+  const server = textField({ label: t('Server address'), inputmode: 'url', spellcheck: false, onChange: () => { typed = true; server.setError(null); } });
   server.input.setAttribute('autocapitalize', 'none');
 
   // Ebenso der Haken beim Zustimmen. Vorgabe aus, für jede Anfrage neu.
@@ -63,19 +64,19 @@ export function zentraleBody({ signal, summary }) {
   // Genau das, was der Server bekäme. Bleibt beim Nachfragen offen stehen.
   const sentList = h('div', { class: 'stapel' });
   const showSent = async () => {
-    fill(sentList, spinner('Wird geladen'));
+    fill(sentList, spinner(t('Loading')));
     try {
       const d = await api.get(`${PATH}/diagnose`, { signal });
       const days = new Map();
       for (const e of d.eintraege) days.set(e.zeit, [...(days.get(e.zeit) || []), `${EVENTS[e.art] || e.art}: ${e.anzahl}`]);
       fill(sentList,
-        h('p', null, `Version des Programms: ${d.fassung}`),
+        h('p', null, t('Program version: {fassung}', { fassung: d.fassung })),
         // Der Tag beginnt in Weltzeit, mittags ist überall noch derselbe.
         days.size ? h('ul', { class: 'device-protokoll' }, [...days].reverse().map(([zeit, what]) => h('li', null, h('strong', null, date((zeit + 43200) * 1000)), h('span', null, what.join(', ')))))
-          : h('p', null, 'In den letzten zwei Wochen ist nichts davon passiert.'));
+          : h('p', null, t('None of this has happened in the last two weeks.')));
     } catch (error) { if (!isAborted(error)) fill(sentList, problem(error, { retry: showSent })); }
   };
-  const sent = disclosure({ title: 'Das wird übertragen', summary: 'Tag, Ereignis und Anzahl', children: sentList });
+  const sent = disclosure({ title: t('What gets sent'), summary: t('Day, event and count'), children: sentList });
   sent.addEventListener('toggle', () => { if (sent.open && sent.isConnected) showSent(); });
 
   const act = async (request) => {
@@ -90,8 +91,8 @@ export function zentraleBody({ signal, summary }) {
     try { await act(() => answerTo(nr, ja, keepFor === nr && keep.value, signal)); } catch (error) { if (error.code !== 'vorbei') throw error; await refresh(); }
   };
 
-  const step = (n, text) => h('h3', { class: 'device-schritt', tabindex: '-1' }, `Schritt ${n} von 3: ${text}`);
-  const cancel = () => button({ label: 'Abbrechen', busy: 'Einen Moment', onClick: () => act(() => api.delete(`${PATH}/einrichten`, { signal })) });
+  const step = (n, text) => h('h3', { class: 'device-schritt', tabindex: '-1' }, t('Step {n} of 3: {text}', { n, text }));
+  const cancel = () => button({ label: t('Cancel'), busy: t('One moment'), onClick: () => act(() => api.delete(`${PATH}/einrichten`, { signal })) });
 
   const useServer = async (value) => {
     try {
@@ -105,77 +106,79 @@ export function zentraleBody({ signal, summary }) {
   };
   const otherServer = (s) => {
     if (!typed) server.value = s.server === s.vorgabe ? '' : s.server;
-    return disclosure({ title: 'Anderen Server verwenden', summary: `Ausgewählt: ${s.server}`, children: h('div', { class: 'stapel' },
-      h('p', null, 'Nur nötig, wenn du selbst einen Server betreibst.'),
+    return disclosure({ title: t('Use a different server'), summary: t('Selected: {server}', { server: s.server }), children: h('div', { class: 'stapel' },
+      h('p', null, t('Only needed if you run a server yourself.')),
       form({
-        fields: [server], submit: 'Diesen Server verwenden', busy: 'Einen Moment',
-        check: () => [!server.value.trim() && [server, 'Bitte gib die Adresse des Servers ein.']],
+        fields: [server], submit: t('Use this server'), busy: t('One moment'),
+        check: () => [!server.value.trim() && [server, t('Please enter the server address.')]],
         onSubmit: () => useServer(server.value.trim()),
       }),
-      s.server !== s.vorgabe && buttonRow(button({ label: `Zurück zu ${s.vorgabe}`, busy: 'Einen Moment', onClick: () => useServer('') }))) });
+      s.server !== s.vorgabe && buttonRow(button({ label: t('Back to {vorgabe}', { vorgabe: s.vorgabe }), busy: t('One moment'), onClick: () => useServer('') }))) });
   };
 
   const start = (s) => [
-    s.umstieg && notice({ kind: 'info', title: 'Einmal neu einrichten', text: 'Der Zugang von unterwegs ist neu gebaut. Tippe auf „Einrichten“, danach geht es wieder.' }),
-    h('p', null, 'Sieh und ändere den Rahmen auch, wenn du nicht zu Hause bist. Du brauchst dafür nur ein Handy oder einen Computer mit Internet.'),
+    s.umstieg && notice({ kind: 'info', title: t('Set up once more'), text: t('Access away from home has been rebuilt. Tap “Set up” and it will work again.') }),
+    h('p', null, t('View and change the frame even when you’re not at home. All you need is a phone or computer with internet.')),
     h('p', { class: 'feld__hinweis' }, WARNING),
-    buttonRow(button({ label: 'Einrichten', kind: 'main', busy: 'Einen Moment', onClick: () => setUp() })),
+    buttonRow(button({ label: t('Set up'), kind: 'main', busy: t('One moment'), onClick: () => setUp() })),
     otherServer(s)];
 
   const linkView = (s) => {
     const ready = s.zustand === 'vorraum' || s.zustand === 'connected';
     if (!ready) return [
-      step(1, 'Verbinden'),
-      s.zustand === 'connecting' ? spinner('Der Rahmen verbindet sich mit dem Server.')
-        : notice({ kind: 'info', title: 'Das dauert gerade länger', text: `${s.text || 'Der Server antwortet nicht.'} Der Rahmen versucht es von selbst weiter. Du kannst auch später noch einmal anfangen.` }),
+      step(1, t('Connect')),
+      s.zustand === 'connecting' ? spinner(t('The frame is connecting to the server.'))
+        : notice({ kind: 'info', title: t('This is taking longer than usual'), text: t('{problem} The frame keeps trying on its own. You can also start again later.', { problem: s.text || t('The server is not answering.') }) }),
       buttonRow(cancel())];
     const minutes = Math.max(1, Math.ceil(s.link.sekunden / 60));
     return [
-      step(2, 'Handy verbinden'),
-      h('p', null, 'Scanne den Code mit der Kamera des Handys, das du unterwegs benutzt. Oder öffne den Link gleich auf diesem Gerät.'),
-      s.link.art === 'neu' && s.personen.length > 0 && notice({ kind: 'warning', text: 'Sobald du zustimmst, verlieren alle bisherigen Personen den Zugang.' }),
+      step(2, t('Connect your phone')),
+      h('p', null, t('Scan the code with the camera of the phone you use away from home. Or open the link right on this device.')),
+      s.link.art === 'neu' && s.personen.length > 0 && notice({ kind: 'warning', text: t('As soon as you agree, everyone who had access so far will lose it.') }),
       h('div', { class: 'device-fern' },
-        qrImage(s.link.adresse, 'QR-Code zum Verbinden des Handys'),
+        qrImage(s.link.adresse, t('QR code to connect the phone')),
         h('div', { class: 'stapel' },
-          buttonRow(button({ label: 'Auf diesem Gerät öffnen', kind: 'main', href: s.link.adresse })),
-          copyRow('Link zum Verschicken', s.link.adresse),
-          h('p', { class: 'feld__hinweis' }, `Gilt noch ${minutes === 1 ? 'eine Minute' : `${minutes} Minuten`} und nur einmal. Danach fragt dich diese Seite, ob du zustimmst.`))),
+          buttonRow(button({ label: t('Open on this device'), kind: 'main', href: s.link.adresse })),
+          copyRow(t('Link to send'), s.link.adresse),
+          h('p', { class: 'feld__hinweis' }, tn(minutes, 'Valid for one more minute and only once. Then this page asks you whether you agree.', 'Valid for {n} more minutes and only once. Then this page asks you whether you agree.')))),
       buttonRow(cancel())];
   };
 
   const question = (s) => {
     const f = s.frage;
     if (keepFor !== f.nr) { keepFor = f.nr; keep.value = false; }
-    return [step(3, 'Zustimmen'), ...questionParts(s, keep, answer)];
+    return [step(3, t('Agree')), ...questionParts(s, keep, answer)];
   };
 
-  const remove = (title, text, path) => confirmDialog({ title, text, confirm: 'Entfernen', busy: 'Wird entfernt', danger: true, onConfirm: () => act(() => api.delete(path, { signal })) });
+  const remove = (title, text, path) => confirmDialog({ title, text, confirm: t('Remove'), busy: t('Removing'), danger: true, onConfirm: () => act(() => api.delete(path, { signal })) });
   const personRow = (p, last) => h('div', { class: 'device-lost' },
-    h('p', null, h('strong', null, p.name), p.rolle === 'gast' && ' (darf nur ansehen)'),
-    p.neu && notice({ kind: 'info', title: `${p.name} ist neu`, text: `Kam über eine Einladung dazu, ohne Frage hier zu Hause. Kennst du ${p.name} nicht, entferne den Zugang.`, actions: button({ label: 'Kenne ich', small: true, busy: 'Einen Moment', onClick: () => act(() => api.post(`${PATH}/personen/${p.person}/gesehen`, {}, { signal })) }) }),
-    p.wunsch && notice({ kind: 'info', title: `${p.name} soll mehr dürfen`, text: MEHR[p.wunsch] || '', actions: buttonRow(...[true, false].map((ja) => button({ label: ja ? 'Erlauben' : 'Ablehnen', small: true, busy: 'Einen Moment', onClick: () => act(() => api.post(`${PATH}/personen/${p.person}/rolle`, { rolle: p.wunsch, ja }, { signal })) }))) }),
+    h('p', null, h('strong', null, p.name), p.rolle === 'gast' && t(' (view only)')),
+    p.neu && notice({ kind: 'info', title: t('{name} is new', { name: p.name }), text: t('Joined with an invitation, without being asked here at home. If you don’t know {name}, remove the access.', { name: p.name }), actions: button({ label: t('I know them'), small: true, busy: t('One moment'), onClick: () => act(() => api.post(`${PATH}/personen/${p.person}/gesehen`, {}, { signal })) }) }),
+    p.wunsch && notice({ kind: 'info', title: t('{name} wants to do more', { name: p.name }), text: MEHR[p.wunsch] || '', actions: buttonRow(...[true, false].map((ja) => button({ label: ja ? t('Allow') : t('Decline'), small: true, busy: t('One moment'), onClick: () => act(() => api.post(`${PATH}/personen/${p.person}/rolle`, { rolle: p.wunsch, ja }, { signal })) }))) }),
     p.geraete.map((g) => h('div', { class: 'device-codezeile' }, h('p', null, g.geraet),
-      button({ label: 'Gerät abmelden', small: true, onClick: () => { remove(`${g.geraet} abmelden?`, `Auf diesem Gerät kommt ${p.name} von unterwegs nicht mehr an den Rahmen. Mit einem neuen Link geht es wieder.`, `${PATH}/geraete/${g.id}`); } }))),
-    !p.geraete.length && h('p', { class: 'feld__hinweis' }, 'Gerade ist kein Gerät verbunden.'),
-    buttonRow(button({ label: `${p.name} entfernen`, small: true, icon: 'trash-2', onClick: () => { remove(`${p.name} entfernen?`,
-      `${p.name} kommt von unterwegs nicht mehr an diesen Rahmen, mit keinem Gerät.${last ? ' Danach ist der Zugang von unterwegs aus.' : ''} Kennt ${p.name} das Passwort des Rahmens, geht es zu Hause weiter. Ändere es dann unter „Passwort“.`, `${PATH}/personen/${p.person}`); } })));
+      button({ label: t('Sign out device'), small: true, onClick: () => { remove(t('Sign out {device}?', { device: g.geraet }), t('{name} can then no longer reach the frame from this device when away from home. A new link brings it back.', { name: p.name }), `${PATH}/geraete/${g.id}`); } }))),
+    !p.geraete.length && h('p', { class: 'feld__hinweis' }, t('No device is connected right now.')),
+    buttonRow(button({ label: t('Remove {name}', { name: p.name }), small: true, icon: 'trash-2', onClick: () => { remove(t('Remove {name}?', { name: p.name }),
+      [t('{name} can then no longer reach this frame when away from home, not with any device.', { name: p.name }),
+        last && t('After that, access away from home is off.'),
+        t('If {name} knows the frame’s password, it still works at home. In that case, change it under “Password”.', { name: p.name })].filter(Boolean).join(' '), `${PATH}/personen/${p.person}`); } })));
 
   const stateNotice = (s) => {
-    const again = button({ label: 'Erneut versuchen', small: true, busy: 'Einen Moment', onClick: () => patch({ an: true }) });
-    if (!s.an) return notice({ kind: 'info', title: 'Ausgeschaltet', text: 'Von unterwegs kommt gerade niemand an den Rahmen.' });
-    if (s.zustand === 'connected') return notice({ kind: 'success', title: 'Von unterwegs erreichbar', text: `Öffne unterwegs https://${s.server} im Browser.` });
-    if (s.zustand === 'waiting') return notice({ kind: 'info', title: 'Gerade nicht verbunden', text: `${s.text} Der Rahmen versucht es von selbst wieder.`, actions: again });
-    if (s.zustand === 'refused') return notice({ kind: 'warning', title: 'Von unterwegs gerade nicht möglich', text: s.text, actions: again });
-    if (s.zustand === 'falsch') return notice({ kind: 'warning', title: 'Nicht verbunden, zu deiner Sicherheit', text: s.text, actions: again });
-    if (s.zustand === 'unbekannt') return notice({ kind: 'warning', title: 'Einmal neu einrichten', text: s.text, actions: button({ label: 'Neu einrichten', small: true, busy: 'Einen Moment', onClick: () => setUp(true) }) });
-    return spinner('Wird verbunden');
+    const again = button({ label: t('Try again'), small: true, busy: t('One moment'), onClick: () => patch({ an: true }) });
+    if (!s.an) return notice({ kind: 'info', title: t('Switched off'), text: t('Nobody can reach the frame away from home right now.') });
+    if (s.zustand === 'connected') return notice({ kind: 'success', title: t('Reachable away from home'), text: t('Away from home, open https://{server} in your browser.', { server: s.server }) });
+    if (s.zustand === 'waiting') return notice({ kind: 'info', title: t('Not connected right now'), text: t('{text} The frame will try again on its own.', { text: s.text }), actions: again });
+    if (s.zustand === 'refused') return notice({ kind: 'warning', title: t('Away from home is not possible right now'), text: s.text, actions: again });
+    if (s.zustand === 'falsch') return notice({ kind: 'warning', title: t('Not connected, for your safety'), text: s.text, actions: again });
+    if (s.zustand === 'unbekannt') return notice({ kind: 'warning', title: t('Set up once more'), text: s.text, actions: button({ label: t('Set up again'), small: true, busy: t('One moment'), onClick: () => setUp(true) }) });
+    return spinner(t('Connecting|now'));
   };
 
   const keepRow = (s) => {
     const field = switchField({ ...KEEP, value: s.sichern.an, onChange: async (an) => {
       try { await patch({ sichern: an }); } catch (error) { if (!isAborted(error)) { field.value = !an; field.setError(errorText(error)); } }
     } });
-    return h('div', null, field, s.sichern.an && h('p', { class: 'feld__hinweis' }, s.sichern.gemeldet ? `Zuletzt gemeldet am ${date(s.sichern.gemeldet * 1000)}.` : 'Noch nichts gemeldet.'));
+    return h('div', null, field, s.sichern.an && h('p', { class: 'feld__hinweis' }, s.sichern.gemeldet ? t('Last reported on {date}.', { date: date(s.sichern.gemeldet * 1000) }) : t('Nothing reported yet.')));
   };
   const diagnoseRow = (s) => {
     const { bis, geholt } = s.diagnose;
@@ -184,13 +187,13 @@ export function zentraleBody({ signal, summary }) {
     } });
     return h('div', { class: 'stapel' },
       h('div', null, field,
-        bis && h('p', { class: 'feld__hinweis' }, `Erlaubt bis ${dayTime(bis * 1000)}. Danach geht es von selbst aus.`),
-        h('p', { class: 'feld__hinweis' }, geholt ? `Zuletzt abgerufen: ${dayTime(geholt * 1000)}.` : 'Noch nie abgerufen.')),
+        bis && h('p', { class: 'feld__hinweis' }, t('Allowed until {dayTime}. After that it switches off on its own.', { dayTime: dayTime(bis * 1000) })),
+        h('p', { class: 'feld__hinweis' }, geholt ? t('Last looked up: {dayTime}.', { dayTime: dayTime(geholt * 1000) }) : t('Never looked up.'))),
       sent);
   };
   /** Bleibt offen, wenn sich darin etwas ändert. */
   const more = (s, children) => {
-    const el = disclosure({ title: 'Einzelheiten', summary: s.server, children });
+    const el = disclosure({ title: t('Details'), summary: s.server, children });
     el.open = details;
     el.addEventListener('toggle', () => { if (el.isConnected) details = el.open; });
     return el;
@@ -198,23 +201,23 @@ export function zentraleBody({ signal, summary }) {
 
   const people = (s) => [
     stateNotice(s),
-    h('div', { class: 'device-rahmen' }, h('h3', { class: 'device-schritt' }, 'Wer Zugang hat'), s.personen.map((p) => personRow(p, s.personen.length === 1))),
+    h('div', { class: 'device-rahmen' }, h('h3', { class: 'device-schritt' }, t('Who has access')), s.personen.map((p) => personRow(p, s.personen.length === 1))),
     buttonRow(
-      s.an && s.zustand !== 'unbekannt' && button({ label: 'Person oder Handy hinzufügen', busy: 'Einen Moment', onClick: () => setUp() }),
-      s.an ? button({ label: 'Ausschalten', icon: 'power', busy: 'Einen Moment', onClick: () => patch({ an: false }) })
-        : button({ label: 'Einschalten', kind: 'main', busy: 'Einen Moment', onClick: () => patch({ an: true }) })),
+      s.an && s.zustand !== 'unbekannt' && button({ label: t('Add a person or phone'), busy: t('One moment'), onClick: () => setUp() }),
+      s.an ? button({ label: t('Switch off'), icon: 'power', busy: t('One moment'), onClick: () => patch({ an: false }) })
+        : button({ label: t('Switch on'), kind: 'main', busy: t('One moment'), onClick: () => patch({ an: true }) })),
     more(s, h('div', { class: 'stapel' },
       h('p', { class: 'feld__hinweis' }, WARNING),
       s.an && s.sichern && keepRow(s),
       s.an && s.diagnose && diagnoseRow(s),
-      s.merkmal && h('p', null, `Kennzeichen des Servers: ${s.merkmal}`),
-      h('p', null, 'Kommt niemand mehr ins Konto? Dann entferne alle und fange neu an.'),
-      buttonRow(button({ label: 'Alle entfernen und neu verbinden', busy: 'Einen Moment', onClick: () => setUp(true) }))))];
+      s.merkmal && h('p', null, t('Server fingerprint: {merkmal}', { merkmal: s.merkmal })),
+      h('p', null, t('Can nobody get into the account anymore? Then remove everyone and start over.')),
+      buttonRow(button({ label: t('Remove everyone and reconnect'), busy: t('One moment'), onClick: () => setUp(true) }))))];
 
   const view = (s) => {
     if (!s.password_set) return [
-      h('p', null, 'Sieh und ändere den Rahmen auch, wenn du nicht zu Hause bist.'),
-      notice({ kind: 'info', title: 'Zuerst ein Passwort festlegen', text: 'Ohne Passwort könnte jeder in deinem WLAN den Zugang freigeben.', actions: button({ label: 'Zum Passwort', small: true, href: '#geraet/passwort' }) })];
+      h('p', null, t('View and change the frame even when you’re not at home.')),
+      notice({ kind: 'info', title: t('Set a password first'), text: t('Without a password, anyone on your Wi-Fi could grant access.'), actions: button({ label: t('Go to password'), small: true, href: '#geraet/passwort' }) })];
     if (s.frage) return question(s);
     if (s.link) return linkView(s);
     return s.personen.length ? people(s) : start(s);
@@ -255,7 +258,7 @@ export function zentraleBody({ signal, summary }) {
       if (isAborted(error) || signal.aborted || mine !== turn) return;
       if (!shown) {
         wait = 0;
-        fill(root, error.status === 404 ? notice({ kind: 'info', text: 'Dieser Rahmen kann das noch nicht.' }) : problem(error, { retry: refresh }));
+        fill(root, error.status === 404 ? notice({ kind: 'info', text: t('This frame can’t do that yet.') }) : problem(error, { retry: refresh }));
         return;
       }
       wait = EVERY.waiting;
@@ -264,7 +267,7 @@ export function zentraleBody({ signal, summary }) {
   }
   root.start = () => {
     // Bei jedem Öffnen gleich nachsehen, auch im ausgeschalteten Zustand.
-    if (!shown) fill(root, spinner('Wird geprüft'));
+    if (!shown) fill(root, spinner(t('Checking')));
     refresh();
   };
   return root;

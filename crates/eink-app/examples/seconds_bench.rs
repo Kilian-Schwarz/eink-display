@@ -77,7 +77,7 @@ fn main() {
         let d: Design = serde_json::from_value(json!({"id": "d", "name": name, "version": 2, "elements": elements})).unwrap();
         let page = Page::Design(Arc::new(d));
         let draw = |page: &Page, digit| {
-            eink_render::render(&RenderInput {
+            eink_render::render(&RenderInput { lang: eink_core::Lang::De,
                 page,
                 at: &at,
                 clock_ok: true,

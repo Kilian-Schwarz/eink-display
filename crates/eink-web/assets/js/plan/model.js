@@ -2,16 +2,17 @@
 // Datumsangaben sind "JJJJ-MM-TT", jährliche "MM-TT"; Uhrzeiten "HH:MM".
 import { canRemember, memoriesOf } from '../diashow/erinnerungen.js';
 import { WEEKDAYS, weekdays as weekdayText } from '../core/format.js';
+import { t, lang } from '../core/sprache.js';
 
-export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+export const MONTHS = [t('January'), t('February'), t('March'), t('April'), t('May|month'), t('June'), t('July'), t('August'), t('September'), t('October'), t('November'), t('December')];
 /** Erlaubte Wechseltakte (Vertrag 4.2). */
 export const PERIODS = [
-  [5, 'Alle 5 Minuten'], [10, 'Alle 10 Minuten'], [15, 'Alle 15 Minuten'], [30, 'Alle 30 Minuten'],
-  [60, 'Jede Stunde'], [120, 'Alle 2 Stunden'], [180, 'Alle 3 Stunden'], [360, 'Alle 6 Stunden'],
-  [720, 'Zweimal am Tag'], [1440, 'Jeden Tag'], [2880, 'Alle 2 Tage'], [10080, 'Jede Woche'],
+  [5, t('Every 5 minutes')], [10, t('Every 10 minutes')], [15, t('Every 15 minutes')], [30, t('Every 30 minutes')],
+  [60, t('Every hour')], [120, t('Every 2 hours')], [180, t('Every 3 hours')], [360, t('Every 6 hours')],
+  [720, t('Twice a day')], [1440, t('Every day')], [2880, t('Every 2 days')], [10080, t('Every week')],
 ];
-export const periodText = (m) => PERIODS.find(([n]) => n === m)?.[1] || (m % 1440 === 0 ? `Alle ${m / 1440} Tage` : `Alle ${m} Minuten`);
-export const ORDERS = [['listed', 'Der Reihe nach'], ['shuffle', 'Gemischt'], ['date', 'Nach Aufnahmedatum']];
+export const periodText = (m) => PERIODS.find(([n]) => n === m)?.[1] || (m % 1440 === 0 ? t('Every {n} days', { n: m / 1440 }) : t('Every {m} minutes', { m }));
+export const ORDERS = [['listed', t('In order')], ['shuffle', t('Shuffled')], ['date', t('By date taken')]];
 export const ALL_PHOTOS = 'alle';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -85,48 +86,50 @@ export function conflicts(entries, today) {
   return list;
 }
 
-const dayMonth = (md) => `${Number(md.slice(3))}. ${MONTHS[Number(md.slice(0, 2)) - 1]}`;
+const dayMonth = (md) => t('{day} {month}|date', { day: Number(md.slice(3)), month: MONTHS[Number(md.slice(0, 2)) - 1] });
 export const fullDate = (iso) => `${dayMonth(iso.slice(5))} ${iso.slice(0, 4)}`;
-/** "Do., 24.12." (anderes Jahr mit Jahreszahl) */
+/** "Do., 24.12.", "Thu 24 Dec" (anderes Jahr mit Jahreszahl) */
 export function shortDay(iso, today) {
-  const text = `${WEEKDAYS[(utc(iso).getUTCDay() + 6) % 7][1]}., ${iso.slice(8)}.${iso.slice(5, 7)}.`;
-  return today && iso.slice(0, 4) !== today.slice(0, 4) ? `${text}${iso.slice(0, 4)}` : text;
+  const weekday = WEEKDAYS[(utc(iso).getUTCDay() + 6) % 7][1];
+  const other = !!today && iso.slice(0, 4) !== today.slice(0, 4);
+  if (lang === 'en') return `${weekday} ${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)}${other ? ` ${iso.slice(0, 4)}` : ''}`;
+  return `${weekday}., ${iso.slice(8)}.${iso.slice(5, 7)}.${other ? iso.slice(0, 4) : ''}`;
 }
-export const nearDay = (iso, today) => (iso === today ? 'Heute' : iso === addDays(today, 1) ? 'Morgen' : `Am ${shortDay(iso, today)}`);
+export const nearDay = (iso, today) => (iso === today ? t('Today') : iso === addDays(today, 1) ? t('Tomorrow') : t('On {iso}', { iso: shortDay(iso, today) }));
 
 export function datesText(dates) {
   const { from, to, yearly } = dates;
   if (yearly) {
-    if (from === to) return `Jedes Jahr am ${dayMonth(from)}`;
-    const head = from.slice(0, 2) === to.slice(0, 2) && from < to ? `${Number(from.slice(3))}.` : dayMonth(from);
-    return `Jedes Jahr vom ${head} bis ${dayMonth(to)}`;
+    if (from === to) return t('Every year on {from}', { from: dayMonth(from) });
+    const head = from.slice(0, 2) === to.slice(0, 2) && from < to ? t('{day}|ordinal', { day: Number(from.slice(3)) }) : dayMonth(from);
+    return t('Every year from {head} to {to}', { head, to: dayMonth(to) });
   }
-  if (from === to) return `Am ${fullDate(from)}`;
+  if (from === to) return t('On {from}', { from: fullDate(from) });
   const sameMonth = from.slice(0, 7) === to.slice(0, 7);
-  const head = sameMonth ? `${Number(from.slice(8))}.` : from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from.slice(5)) : fullDate(from);
-  return `Vom ${head} bis ${fullDate(to)}`;
+  const head = sameMonth ? t('{day}|ordinal', { day: Number(from.slice(8)) }) : from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from.slice(5)) : fullDate(from);
+  return t('From {head} to {to}', { head, to: fullDate(to) });
 }
-export const timeText = (time) => (time ? `${time.from} bis ${time.to} Uhr` : 'den ganzen Tag');
+export const timeText = (time) => (time ? t('{from} to {to}|times', { from: time.from, to: time.to }) : t('all day'));
 export function whenText(when) {
   if (!when.dates) return `${weekdayText(when.weekdays || [])}, ${timeText(when.time)}`;
   const parts = [datesText(when.dates)];
-  if (when.weekdays?.length) parts.push(`nur ${weekdayText(when.weekdays)}`);
+  if (when.weekdays?.length) parts.push(t('{weekdays} only', { weekdays: weekdayText(when.weekdays) }));
   if (when.time) parts.push(timeText(when.time));
   return parts.join(', ');
 }
 
 /** "Am Do., 24.12. gewinnt „Weihnachten“. „Advent“ kommt dann nicht dran." */
 export function conflictText(c, today) {
-  const hours = c.whole ? '' : ` von ${c.from} bis ${c.to} Uhr`;
+  const hours = c.whole ? '' : t(' from {from} to {to}', { from: c.from, to: c.to });
   let when;
   if (isOccasion(c.winner)) when = `${nearDay(c.date, today)}${hours}`;
   else {
     const days = WEEKDAYS.map(([id]) => id).filter((id) => [c.winner, c.loser].every((e) => !e.when.weekdays?.length || e.when.weekdays.includes(id)));
-    const which = days.length === 7 || !days.length ? 'Jeden Tag' : weekdayText(days);
+    const which = days.length === 7 || !days.length ? t('Every day') : weekdayText(days);
     when = `${which}${hours}`;
   }
-  if (c.winner.name === c.loser.name) return `${when} gewinnt der obere Eintrag „${c.winner.name}“. Der zweite mit diesem Namen kommt dann nicht dran.`;
-  return `${when} gewinnt „${c.winner.name}“. „${c.loser.name}“ kommt dann nicht dran.`;
+  if (c.winner.name === c.loser.name) return t('{when}: the upper entry “{name}” wins. The second one with this name doesn’t get a turn.', { when, name: c.winner.name });
+  return t('{when}: “{name}” wins. “{x3}” doesn’t get a turn.', { when, name: c.winner.name, x3: c.loser.name });
 }
 
 const albumOf = (catalog, id) => catalog.albums.find((a) => a.id === id);
@@ -142,30 +145,32 @@ export const photoTitle = (p) => (p.title || p.caption || p.original_name || p.f
 /** Name in Klartext: „Seite „Küche““. */
 export function showText(show, catalog, playlists = []) {
   switch (show?.type) {
-    case 'design': { const d = catalog.designs.find((x) => x.id === show.id); return d ? `Seite „${d.name}“` : 'Eine gelöschte Seite'; }
-    case 'album': { if (show.id === ALL_PHOTOS) return 'Alle Fotos im Wechsel'; if (memoriesOf(show.id)) return 'Erinnerungen'; const a = albumOf(catalog, show.id); return a ? `Album „${a.name}“` : 'Ein gelöschtes Album'; }
-    case 'photo': { const p = catalog.photos.find((x) => x.filename === show.name); return p ? `Foto „${photoTitle(p)}“` : 'Ein gelöschtes Foto'; }
+    case 'design': { const d = catalog.designs.find((x) => x.id === show.id); return d ? t('Page “{name}”', { name: d.name }) : t('A deleted page'); }
+    case 'album': { if (show.id === ALL_PHOTOS) return t('All photos in turn'); if (memoriesOf(show.id)) return t('Memories'); const a = albumOf(catalog, show.id); return a ? t('Album “{name}”', { name: a.name }) : t('A deleted album'); }
+    case 'photo': { const p = catalog.photos.find((x) => x.filename === show.name); return p ? t('Photo “{p}”', { p: photoTitle(p) }) : t('A deleted photo'); }
     case 'playlist': {
       const l = playlists.find((x) => x.id === show.id);
-      if (!l) return 'Eine gelöschte Abfolge';
+      if (!l) return t('A deleted sequence');
       const one = l.items.length === 1 && l.items[0].type === 'album';
-      return one ? `${showText(l.items[0], catalog)}, ${lower(periodText(l.every_minutes))}` : `Abfolge „${l.name}“`;
+      return one ? `${showText(l.items[0], catalog)}, ${lower(periodText(l.every_minutes))}` : t('Sequence “{name}”', { name: l.name });
     }
-    default: return 'Nichts ausgewählt';
+    default: return t('Nothing selected');
   }
 }
 /** Für Sätze mit Artikel: "die Seite „Küche“". */
-export const theShow = (text) => text.replace(/^(Seite|Abfolge) /, 'die $1 ').replace(/^(Foto|Album) /, 'das $1 ').replace(/^Alle /, 'alle ');
+export const theShow = (text) => (lang === 'en'
+  ? text.replace(/^(Page|Sequence|Photo|Album) /, (all, noun) => `the ${noun.toLowerCase()} `).replace(/^All /, 'all ')
+  : text.replace(/^(Seite|Abfolge) /, 'die $1 ').replace(/^(Foto|Album) /, 'das $1 ').replace(/^Alle /, 'alle '));
 export const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** Warum der Rahmen etwas überspringt, sonst null. */
 export function skipReason(show, catalog, playlists = []) {
-  if (show.type === 'design') return catalog.designs.some((d) => d.id === show.id) ? null : 'Die Seite gibt es nicht mehr.';
-  if (show.type === 'photo') return catalog.photos.some((p) => p.filename === show.name && !p.hidden) ? null : 'Das Foto ist gelöscht oder ausgeblendet.';
-  if (show.type === 'album') return albumPhotos(catalog, show.id).length ? null : 'Darin ist kein sichtbares Foto.';
+  if (show.type === 'design') return catalog.designs.some((d) => d.id === show.id) ? null : t('That page no longer exists.');
+  if (show.type === 'photo') return catalog.photos.some((p) => p.filename === show.name && !p.hidden) ? null : t('The photo has been deleted or hidden.');
+  if (show.type === 'album') return albumPhotos(catalog, show.id).length ? null : t('There’s no visible photo in it.');
   const list = playlists.find((l) => l.id === show.id);
-  if (!list) return 'Die Abfolge gibt es nicht mehr.';
-  return list.items.some((i) => i.type !== 'playlist' && !skipReason(i, catalog)) ? null : 'In der Abfolge ist nichts, was sich zeigen lässt.';
+  if (!list) return t('That sequence no longer exists.');
+  return list.items.some((i) => i.type !== 'playlist' && !skipReason(i, catalog)) ? null : t('There’s nothing in the sequence that can be shown.');
 }
 
 export const isPast = (entry, today) => !!entry.when.dates && !entry.when.dates.yearly && entry.when.dates.to < today;
@@ -223,23 +228,23 @@ export function suggestion(kind, today) {
   const year = Number(today.slice(0, 4)); const sunday = addDays(easter(year), 1) >= today ? easter(year) : easter(year + 1);
   const monday = addDays(today, ((8 - utc(today).getUTCDay()) % 7) || 7);
   const all = {
-    geburtstag: { label: 'Geburtstag', icon: 'gift', name: 'Geburtstag', when: { dates: { from: today.slice(5), to: today.slice(5), yearly: true }, weekdays: [], time: null } },
-    advent: { label: 'Advent', icon: 'star', ready: true, name: 'Advent', when: { dates: { from: '12-01', to: '12-24', yearly: true }, weekdays: [], time: null } },
-    weihnachten: { label: 'Weihnachten', icon: 'gift', ready: true, name: 'Weihnachten', when: { dates: { from: '12-24', to: '12-26', yearly: true }, weekdays: [], time: null } },
-    ferien: { label: 'Ferien', icon: 'sun', name: 'Ferien', when: { dates: { from: monday, to: addDays(monday, 13), yearly: false }, weekdays: [], time: null } },
-    tage: { label: 'Andere Tage', icon: 'calendar-days', name: 'Besonderer Tag', when: { dates: { from: today, to: today, yearly: false }, weekdays: [], time: null } },
+    geburtstag: { label: t('Birthday'), icon: 'gift', name: t('Birthday'), when: { dates: { from: today.slice(5), to: today.slice(5), yearly: true }, weekdays: [], time: null } },
+    advent: { label: t('Advent'), icon: 'star', ready: true, name: t('Advent'), when: { dates: { from: '12-01', to: '12-24', yearly: true }, weekdays: [], time: null } },
+    weihnachten: { label: t('Christmas'), icon: 'gift', ready: true, name: t('Christmas'), when: { dates: { from: '12-24', to: '12-26', yearly: true }, weekdays: [], time: null } },
+    ferien: { label: t('Vacation'), icon: 'sun', name: t('Vacation'), when: { dates: { from: monday, to: addDays(monday, 13), yearly: false }, weekdays: [], time: null } },
+    tage: { label: t('Other days'), icon: 'calendar-days', name: t('Special day'), when: { dates: { from: today, to: today, yearly: false }, weekdays: [], time: null } },
     // Nur für Seiten aus einer Vorlage zum Anlass, nicht in der Auswahl „Wann?“.
-    silvester: { label: 'Silvester', icon: 'star', ready: true, name: 'Silvester', when: { dates: { from: '12-31', to: '01-01', yearly: true }, weekdays: [], time: null } },
-    halloween: { label: 'Halloween', icon: 'star', ready: true, name: 'Halloween', when: { dates: { from: '10-31', to: '10-31', yearly: true }, weekdays: [], time: null } },
-    ostern: { label: 'Ostern', icon: 'sun', ready: true, name: 'Ostern', when: { dates: { from: addDays(sunday, -2), to: addDays(sunday, 1), yearly: false }, weekdays: [], time: null } },
-    morgens: { label: 'Jeden Morgen', icon: 'sun', ready: true, name: 'Jeden Morgen', when: { dates: null, weekdays: [], time: { from: '05:00', to: '11:00' } } },
-    mittags: { label: 'Jeden Mittag', icon: 'sun', ready: true, name: 'Jeden Mittag', when: { dates: null, weekdays: [], time: { from: '11:00', to: '14:00' } } },
-    feierabend: { label: 'Feierabend', icon: 'house', ready: true, name: 'Feierabend', when: { dates: null, weekdays: ['mo', 'tu', 'we', 'th', 'fr'], time: { from: '16:00', to: '20:00' } } },
-    abends: { label: 'Jeden Abend', icon: 'house', ready: true, name: 'Jeden Abend', when: { dates: null, weekdays: [], time: { from: '18:00', to: '22:00' } } },
-    nachts: { label: 'Jede Nacht', icon: 'star', ready: true, name: 'Jede Nacht', when: { dates: null, weekdays: [], time: { from: '21:00', to: '05:00' } } },
-    sonntag: { label: 'Jeden Sonntag', icon: 'sun', ready: true, name: 'Jeden Sonntag', when: { dates: null, weekdays: ['su'], time: null } },
-    wochenende: { label: 'Jedes Wochenende', icon: 'sun', ready: true, name: 'Jedes Wochenende', when: { dates: null, weekdays: ['sa', 'su'], time: null } },
-    woche: { label: 'Jede Woche', icon: 'repeat', name: '', when: { dates: null, weekdays: [], time: { from: '06:00', to: '09:00' } } },
+    silvester: { label: t('New Year’s Eve'), icon: 'star', ready: true, name: t('New Year’s Eve'), when: { dates: { from: '12-31', to: '01-01', yearly: true }, weekdays: [], time: null } },
+    halloween: { label: t('Halloween'), icon: 'star', ready: true, name: t('Halloween'), when: { dates: { from: '10-31', to: '10-31', yearly: true }, weekdays: [], time: null } },
+    ostern: { label: t('Easter'), icon: 'sun', ready: true, name: t('Easter'), when: { dates: { from: addDays(sunday, -2), to: addDays(sunday, 1), yearly: false }, weekdays: [], time: null } },
+    morgens: { label: t('Every morning'), icon: 'sun', ready: true, name: t('Every morning'), when: { dates: null, weekdays: [], time: { from: '05:00', to: '11:00' } } },
+    mittags: { label: t('Every noon'), icon: 'sun', ready: true, name: t('Every noon'), when: { dates: null, weekdays: [], time: { from: '11:00', to: '14:00' } } },
+    feierabend: { label: t('After work'), icon: 'house', ready: true, name: t('After work'), when: { dates: null, weekdays: ['mo', 'tu', 'we', 'th', 'fr'], time: { from: '16:00', to: '20:00' } } },
+    abends: { label: t('Every evening'), icon: 'house', ready: true, name: t('Every evening'), when: { dates: null, weekdays: [], time: { from: '18:00', to: '22:00' } } },
+    nachts: { label: t('Every night'), icon: 'star', ready: true, name: t('Every night'), when: { dates: null, weekdays: [], time: { from: '21:00', to: '05:00' } } },
+    sonntag: { label: t('Every Sunday'), icon: 'sun', ready: true, name: t('Every Sunday'), when: { dates: null, weekdays: ['su'], time: null } },
+    wochenende: { label: t('Every weekend'), icon: 'sun', ready: true, name: t('Every weekend'), when: { dates: null, weekdays: ['sa', 'su'], time: null } },
+    woche: { label: t('Every week'), icon: 'repeat', name: '', when: { dates: null, weekdays: [], time: { from: '06:00', to: '09:00' } } },
   };
   return all[kind] ? { kind, ...all[kind] } : null;
 }
@@ -247,22 +252,22 @@ export const SUGGESTIONS = ['geburtstag', 'advent', 'weihnachten', 'ferien', 'ta
 
 /** Vorschlag für den Namen eines Wocheneintrags. */
 export function weekName(when) {
-  const t = when.time;
-  const part = !t ? '' : minuteOf(t.from) < 11 * 60 ? 'morgens' : minuteOf(t.from) < 17 * 60 ? 'tagsüber' : 'abends';
-  const days = when.weekdays?.length ? weekdayText(when.weekdays) : 'Täglich';
+  const at = when.time;
+  const part = !at ? '' : minuteOf(at.from) < 11 * 60 ? 'morgens' : minuteOf(at.from) < 17 * 60 ? t('daytime') : 'abends';
+  const days = when.weekdays?.length ? weekdayText(when.weekdays) : t('Daily');
   return part ? `${days} ${part}` : days;
 }
 
 /** Fehler eines Eintrags je Feld; {} = in Ordnung. */
 export function entryProblems(entry) {
   const p = {};
-  if (!entry.name.trim()) p.name = 'Gib dem Eintrag einen Namen.';
+  if (!entry.name.trim()) p.name = t('Give the entry a name.');
   const d = entry.when.dates;
-  if (d && (!d.from || !d.to)) p.dates = 'Bitte beide Tage angeben.';
-  else if (d && !d.yearly && d.to < d.from) p.dates = 'Das Ende liegt vor dem Anfang.';
-  const t = entry.when.time;
-  if (t && (!t.from || !t.to)) p.time = 'Bitte Anfang und Ende angeben.';
-  else if (t && t.from === t.to) p.time = 'Anfang und Ende sind gleich. Wähle zwei verschiedene Zeiten.';
+  if (d && (!d.from || !d.to)) p.dates = t('Please enter both days.');
+  else if (d && !d.yearly && d.to < d.from) p.dates = t('The end is before the start.');
+  const span = entry.when.time;
+  if (span && (!span.from || !span.to)) p.time = t('Please enter a start and an end.');
+  else if (span && span.from === span.to) p.time = t('Start and end are the same. Choose two different times.');
   return p;
 }
 
@@ -295,13 +300,13 @@ export function upcoming(entries, today, limit = 6) {
 export function why(reason, entries, iso, minute) {
   const entry = entries.find((e) => e.id === reason.entry);
   const others = entries.filter((e) => e.enabled && e !== entry && activeAt(e, iso, minute));
-  const names = (list) => list.map((e) => `„${e.name}“`).join(' und ');
-  const instead = (winner) => (others.length ? ` ${winner} geht vor ${names(others)}.` : '');
+  const names = (list) => list.map((e) => t('“{name}”', { name: e.name })).join(t(' and |list'));
+  const instead = (winner) => (others.length ? t(' {winner} comes before {others}.', { winner, others: names(others) }) : '');
   switch (reason.kind) {
-    case 'override': return 'Von dir ausgesucht, bis die Zeit dafür abläuft.';
-    case 'occasion': return entry ? `Weil „${entry.name}“ ein besonderer Tag ist.${instead(`„${entry.name}“`)}` : 'Ein besonderer Tag aus deinem Plan.';
-    case 'weekly': return entry ? `Weil „${entry.name}“ jetzt in der Woche dran ist.${instead(`„${entry.name}“`)}` : 'Aus deiner Woche.';
-    case 'default': return 'Sonst ist nichts geplant, also dein Standard.';
-    default: return 'Noch nichts eingerichtet, darum nur das Datum.';
+    case 'override': return t('Picked by you, until its time is up.');
+    case 'occasion': return entry ? t('Because “{name}” is a special day.{instead}', { name: entry.name, instead: instead(t('“{name}”', { name: entry.name })) }) : t('A special day from your schedule.');
+    case 'weekly': return entry ? t('Because it’s “{name}” time this week.{instead}', { name: entry.name, instead: instead(t('“{name}”', { name: entry.name })) }) : t('From your weekly schedule.');
+    case 'default': return t('Nothing else is planned, so this is your default.');
+    default: return t('Nothing set up yet, so just the date.');
   }
 }

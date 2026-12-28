@@ -23,5 +23,9 @@
   {"id":"shape-11","type":"shape","x":479.1,"y":137.5,"width":52,"height":20,"properties":{"fill":"#FFFFFF","stroke":"#FFFFFF","strokeWidth":0,"rx":26,"ry":10},"rotation":322},
   {"id":"gruss","type":"text","x":106,"y":92,"width":334,"height":210,"properties":{"text":"Guten Morgen","fontSize":88,"fontFamily":"Eink Rund","verticalAlign":"middle","minFontSize":44,"fit":"shrink","slot":"gruss","askPart":"morgens","ask":"Dein Gruß","askMax":24}},
   {"id":"satz","type":"text","x":108,"y":318,"width":420,"height":70,"properties":{"text":"Bring Hunger mit.","fontSize":42,"fontFamily":"Eink Handschrift","verticalAlign":"middle","minFontSize":30,"fit":"shrink","slot":"satz","ask":"Und noch ein Satz","askMax":26,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Sunny Side Up", "about": "A morning hello, fresh from the pan", "elements": {
+   "gruss": {"text":"Good morning","ask":"Your greeting"},
+   "satz": {"ask":"One more sentence","text":"Bring an appetite."}
+ }}
 }

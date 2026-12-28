@@ -55,5 +55,12 @@
   {"id":"ende","type":"text","x":402,"y":292,"width":218,"height":114,"properties":{"text":"War. Hab dich trotzdem lieb.","fontSize":36,"fontFamily":"Eink Handschrift","textAlign":"center","verticalAlign":"middle","minFontSize":28,"fit":"shrink","slot":"ende","ask":"Und wie endet es?","askRows":2,"askMax":34}},
   {"id":"shape-39","type":"shape","x":578,"y":418,"width":206,"height":46,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"text-3","type":"text","x":584,"y":420,"width":194,"height":42,"properties":{"text":"Fortsetzung folgt","fontSize":24,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","color":"#FFFFFF","minFontSize":20,"fit":"shrink","onColor":{"color":"#FFFF00"}}}
- ]
+ ],
+ "en": {"name": "Comic Page", "about": "Three panels with speech bubbles and one loud bang", "elements": {
+   "anfang": {"text":"It was a day like any other…","ask":"How does the story begin?"},
+   "blase": {"text":"Is there any cake left?","ask":"What does the first bubble say?"},
+   "knall": {"text":"CHOMP!","ask":"What goes bang?"},
+   "ende": {"text":"Not anymore. Love you, though.","ask":"And how does it end?"},
+   "text-3": {"text":"To be continued"}
+ }}
 }

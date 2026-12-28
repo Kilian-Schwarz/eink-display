@@ -10,6 +10,7 @@ use crate::frame::{Frame, PanelMode, Rect};
 use crate::photos::PhotoExtra;
 use crate::plan::PhotoKey;
 use crate::source::{SourceKey, SourceView};
+use crate::text::{Lang, Say};
 
 /// Einrichtung und Fehler, immer ohne Raster gezeichnet.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,21 +20,24 @@ pub enum Screen {
         ssid: String,
         password: String,
         url: String,
-        problem: Option<String>,
+        problem: Option<Say>,
         /// Dauerbetrieb statt Einrichtung: andere Überschrift.
         #[serde(default)]
         own: bool,
         /// Code für ein neues Rahmen-Passwort, nur nach dreimaligem Einstecken.
         #[serde(default)]
         code: Option<String>,
+        /// Nobody has chosen a language yet: show both.
+        #[serde(default)]
+        both: bool,
     },
     Connected {
         url_ip: String,
         url_name: String,
     },
     Notice {
-        title: String,
-        lines: Vec<String>,
+        title: Say,
+        lines: Vec<Say>,
         qr: Option<String>,
     },
 }
@@ -146,6 +150,8 @@ pub struct RenderInput<'a> {
     /// Uhren mit Sekunden, jede Stelle zeigt diese Ziffer; ihre Lage steht in
     /// [`Rendered::cells`].
     pub seconds: Option<u8>,
+    /// Language of everything the frame writes itself. Texts of the owner stay.
+    pub lang: Lang,
     pub panel: &'a PanelProfile,
     pub sources: &'a dyn SourceView,
     pub media: &'a dyn MediaView,

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use eink_core::ports::{DevicePort, NoPort, PortError, RestoreReport};
-use eink_core::{Design, MediaMeta, NetStatus, PhotoBook, Plan, Prefs, Settings};
+use eink_core::{say, Say, Design, MediaMeta, NetStatus, PhotoBook, Plan, Prefs, Settings};
 use eink_device::service::Archive;
 use eink_device::update::{free_bytes, tar, write_file};
 
@@ -32,17 +32,21 @@ const PLAN: &str = "restore.plan";
 const KEPT: &str = "before-restore";
 
 /// Steht in jeder Sicherung.
-pub const WARNING: &str = "Enthält alle Fotos und Seiten. Auf Seiten mit WLAN-Code oder Kalender stehen auch das WLAN-Passwort und die Kalenderadresse. Gib diese Datei nicht weiter.";
+pub fn warning() -> Say {
+    say!(de: "Enthält alle Fotos und Seiten. Auf Seiten mit WLAN-Code oder Kalender stehen auch das WLAN-Passwort und die Kalenderadresse. Gib diese Datei nicht weiter.", en: "Contains all photos and pages. Pages with a Wi-Fi code or a calendar also contain the Wi-Fi password and the calendar address. Don’t share this file.")
+}
 
 /// Was eine Sicherung nicht enthält, für die Oberfläche.
-pub const NOT_INCLUDED: [&str; 6] = [
-    "Passwort des Rahmens",
-    "WLAN-Zugang des Rahmens selbst",
-    "Zugang zu Home Assistant",
-    "Kopplung mit anderen Rahmen",
-    "Zugang von unterwegs",
-    "Verschleißzähler und erkanntes Display",
-];
+pub fn not_included() -> [Say; 6] {
+    [
+        say!(de: "Passwort des Rahmens", en: "The frame’s password"),
+        say!(de: "WLAN-Zugang des Rahmens selbst", en: "The frame’s own Wi-Fi access"),
+        say!(de: "Zugang zu Home Assistant", en: "Access to Home Assistant"),
+        say!(de: "Kopplung mit anderen Rahmen", en: "Pairing with other frames"),
+        say!(de: "Zugang von unterwegs", en: "Access away from home"),
+        say!(de: "Verschleißzähler und erkanntes Display", en: "Wear counters and detected display"),
+    ]
+}
 
 const MAX_JSON: u64 = 8 << 20;
 const MAX_FILE: u64 = 32 << 20;
@@ -162,7 +166,7 @@ impl Read for TarStream {
 
 /// Öffnet die Sicherung von `data` zum Lesen.
 pub fn backup_stream(data: &Path) -> io::Result<Box<dyn Read + Send>> {
-    let manifest = serde_json::json!({ "format": 1, "warning": WARNING, "missing": NOT_INCLUDED }).to_string();
+    let manifest = serde_json::json!({ "format": 1, "warning": warning(), "missing": not_included() }).to_string();
     let mut head = Vec::new();
     tar::append(&mut head, MANIFEST, manifest.as_bytes())?;
     Ok(Box::new(TarStream {
@@ -174,25 +178,25 @@ pub fn backup_stream(data: &Path) -> io::Result<Box<dyn Read + Send>> {
     }))
 }
 
-fn invalid(message: &str) -> PortError {
+fn invalid(message: Say) -> PortError {
     PortError::new(400, "invalid", message)
 }
 
 fn broken() -> PortError {
-    invalid("Diese Datei ist keine vollständige Sicherung eines Rahmens.")
+    invalid(say!(de: "Diese Datei ist keine vollständige Sicherung eines Rahmens.", en: "This file isn’t a complete backup of a frame."))
 }
 
 fn card(e: io::Error) -> PortError {
     if e.raw_os_error() == Some(libc::ENOSPC) {
         no_space()
     } else {
-        log::error!("Einspielen: {e}");
-        PortError::new(500, "internal", "Das Einspielen hat nicht geklappt. Es wurde nichts geändert.")
+        log::error!("restore: {e}");
+        PortError::new(500, "internal", say!(de: "Das Einspielen hat nicht geklappt. Es wurde nichts geändert.", en: "Restoring didn’t work. Nothing was changed."))
     }
 }
 
 fn no_space() -> PortError {
-    PortError::new(507, "no_space", "Auf der Speicherkarte ist nicht genug Platz. Es wurde nichts geändert.")
+    PortError::new(507, "no_space", say!(de: "Auf der Speicherkarte ist nicht genug Platz. Es wurde nichts geändert.", en: "There isn’t enough space on the memory card. Nothing was changed."))
 }
 
 fn remove(path: &Path) -> io::Result<()> {
@@ -291,7 +295,7 @@ fn unpack(data: &Path, from: &mut dyn Read, reserve: u64) -> Result<RestoreRepor
         sync_dir(&dir).map_err(card)?;
         if json && !readable(&entry.name, &fs::read(&path).map_err(card)?) {
             return Err(invalid(
-                "Die Sicherung enthält eine Datei, die dieser Rahmen nicht lesen kann. Vielleicht hilft ein Update.",
+                say!(de: "Die Sicherung enthält eine Datei, die dieser Rahmen nicht lesen kann. Vielleicht hilft ein Update.", en: "The backup contains a file this frame can’t read. An update may help."),
             ));
         }
         let parts: Vec<&str> = entry.name.split('/').collect();
@@ -326,7 +330,7 @@ pub fn stage_restore(data: &Path, from: &mut dyn Read, reserve: u64) -> Result<R
     });
     if result.is_err() {
         if let Err(e) = discard() {
-            log::warn!("Reste des Einspielens bleiben: {e}");
+            log::warn!("leftovers of the restore remain: {e}");
         }
     }
     result
@@ -408,8 +412,8 @@ impl Backups {
 impl Archive for Backups {
     fn backup(&self) -> Result<Box<dyn Read + Send>, PortError> {
         backup_stream(&self.data).map_err(|e| {
-            log::error!("Sicherung: {e}");
-            PortError::new(500, "internal", "Die Sicherung hat nicht geklappt.")
+            log::error!("backup: {e}");
+            PortError::new(500, "internal", say!(de: "Die Sicherung hat nicht geklappt.", en: "The backup didn’t work."))
         })
     }
 
@@ -417,7 +421,7 @@ impl Archive for Backups {
         let _guard = self
             .busy
             .try_lock()
-            .map_err(|_| PortError::new(409, "busy", "Es wird schon eine Sicherung eingespielt."))?;
+            .map_err(|_| PortError::new(409, "busy", say!(de: "Es wird schon eine Sicherung eingespielt.", en: "A backup is already being restored.")))?;
         let report = stage_restore(&self.data, tar, self.reserve)?;
         (self.restart)();
         Ok(report)

@@ -50,5 +50,10 @@
   {"id":"name","type":"text","x":126,"y":188,"width":548,"height":158,"properties":{"text":"JONTE","fontSize":142,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":60,"fit":"shrink","slot":"name","ask":"Wer hat Geburtstag?","askMax":10,"onColor":{"color":"#FF0000"}}},
   {"id":"shape-39","type":"shape","x":130,"y":354,"width":540,"height":4,"properties":{"fill":"#000000","stroke":"#000000","strokeWidth":0,"rx":0,"ry":0}},
   {"id":"zeile","type":"text","x":130,"y":364,"width":540,"height":62,"properties":{"text":"7 Jahre, 1 Vorstellung, sehr viel Torte","fontSize":30,"fontFamily":"Eink Rund","textAlign":"center","verticalAlign":"middle","minFontSize":22,"fit":"shrink","slot":"zeile","ask":"Was steht darunter?","askMax":44}}
- ]
+ ],
+ "en": {"name": "Step Right Up", "about": "A circus poster for the birthday kid", "elements": {
+   "name": {"ask":"Whose birthday is it?","text":"JONAH"},
+   "zeile": {"ask":"What goes below?","text":"7 years old, 1 show, a whole lot of cake"},
+   "text": {"text":"Step right up for"}
+ }}
 }

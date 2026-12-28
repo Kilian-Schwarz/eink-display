@@ -28,5 +28,18 @@
   {"id":"shape-7","type":"shape","x":192.2,"y":112.7,"width":400,"height":304,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":7,"rx":200,"ry":152,"onColor":{"stroke":"#FF0000"}},"rotation":357},
   {"id":"shape-8","type":"shape","x":214.5,"y":88.1,"width":392,"height":312,"properties":{"fill":"transparent","stroke":"#000000","strokeWidth":4,"rx":196,"ry":156,"onColor":{"stroke":"#FF0000"}},"rotation":3},
   {"id":"gefunden","type":"text","x":214,"y":412,"width":372,"height":60,"properties":{"text":"Gefunden im Mai!","fontSize":44,"fontFamily":"Eink Schmuck","textAlign":"center","verticalAlign":"middle","minFontSize":32,"fit":"shrink","slot":"gefunden","ask":"Wann oder wo gefunden?","askMax":20,"onColor":{"color":"#FF0000"}}}
- ]
+ ],
+ "en": {"name": "Lost and Found Love", "about": "Your personal ad, circled in thick pen", "elements": {
+   "text": {"text":"Classifieds"},
+   "text-2": {"text":"Me, you, us"},
+   "text-3": {"text":"Grandfather clock, runs slow, free to a patient home."},
+   "text-4": {"text":"Unicycle, hardly used. For good reason."},
+   "text-5": {"text":"Looking for left shoe."},
+   "text-6": {"text":"Tent for two, honestly only fits one."},
+   "text-7": {"text":"Offering right shoe."},
+   "text-8": {"text":"Will trade trumpet for silence."},
+   "anzeige": {"text":"Seeking someone to eat the olives off my pizza.","ask":"What were you looking for?"},
+   "biete": {"text":"You can have the crust.","ask":"What did you offer?"},
+   "gefunden": {"text":"Found in May!","ask":"When or where did you find it?"}
+ }}
 }

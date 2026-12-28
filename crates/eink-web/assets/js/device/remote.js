@@ -2,30 +2,31 @@
 // Fragt den Rahmen erst, wenn der Abschnitt offen ist.
 import { h, fill } from '../core/dom.js';
 import { api, isAborted } from '../core/api.js';
+import { t, tx } from '../core/sprache.js';
 import { choiceField, filePicker, form, passwordField, switchField, textField } from '../core/fields.js';
 import { button, buttonRow, confirmDialog, copyRow, notice, problem, spinner } from '../core/ui.js';
 import { date } from '../core/format.js';
 
 const PROVIDERS = {
   netbird: {
-    name: 'NetBird', text: 'Für die meisten. Deutscher Anbieter, kostenlos bis 5 Personen und 100 Geräte.',
-    size: 'etwa 16 MB geladen und 40 MB Speicher belegt', site: 'https://app.netbird.io', free: 200,
-    keyHint: 'In NetBird unter „Setup Keys“ einen Schlüssel für eine Verwendung erstellen und hier einfügen.',
-    keyText: 'Bleibt dauerhaft verbunden. Am besten für Rahmen, die woanders hängen.',
-    linkText: 'Schneller, NetBird meldet den Rahmen aber nach 24 Stunden wieder ab, bis du das in deinem Konto ausschaltest.',
+    name: 'NetBird', text: t('For most people. German provider, free for up to 5 people and 100 devices.'),
+    size: t('about 16 MB to download and 40 MB of space used'), site: 'https://app.netbird.io', free: 200,
+    keyHint: t('In NetBird, create a one-time key under “Setup Keys” and paste it here.'),
+    keyText: t('Stays connected for good. Best for frames that hang somewhere else.'),
+    linkText: t('Faster, but NetBird signs the frame out again after 24 hours until you turn that off in your account.'),
   },
   tailscale: {
-    name: 'Tailscale', text: 'Sehr verbreitet. Für private Nutzung kostenlos, bis 6 Personen.',
-    size: 'etwa 37 MB geladen und 70 MB Speicher belegt', site: 'https://login.tailscale.com', free: 300,
-    keyHint: 'In Tailscale unter „Settings“, „Keys“ einen „Auth key“ erstellen. Er beginnt mit tskey-auth-.',
-    keyText: 'Praktisch, wenn du mehrere Rahmen einrichtest.',
-    linkText: 'Du öffnest einen Link und meldest dich an. Am einfachsten.',
+    name: 'Tailscale', text: t('Very popular. Free for personal use, up to 6 people.'),
+    size: t('about 37 MB to download and 70 MB of space used'), site: 'https://login.tailscale.com', free: 300,
+    keyHint: t('In Tailscale, create an “Auth key” under “Settings”, “Keys”. It starts with tskey-auth-.'),
+    keyText: t('Handy if you set up several frames.'),
+    linkText: t('You open a link and sign in. The easiest way.'),
   },
-  wireguard: { name: 'WireGuard', text: 'Für FRITZ!Box oder eigenen Server. Ohne Konto, du brauchst eine Datei daraus.' },
+  wireguard: { name: 'WireGuard', text: t('For FRITZ!Box or your own server. No account, but you need a file from it.') },
 };
 const STEPS = {
-  loading: 'Das Programm wird geladen.', installing: 'Das Programm wird eingerichtet.', connecting: 'Der Rahmen verbindet sich.',
-  checking: 'Der Rahmen prüft, ob zu Hause noch alles geht. Das dauert eine halbe Minute.', disconnecting: 'Der Fernzugriff wird getrennt.', removing: 'Der Fernzugriff wird entfernt.',
+  loading: t('Loading the program.'), installing: t('Installing the program.'), connecting: t('The frame is connecting.'),
+  checking: t('The frame is checking that everything still works at home. This takes half a minute.'), disconnecting: t('Disconnecting remote access.'), removing: t('Removing remote access.'),
 };
 const EVERY = 10000;
 const BUSY = ['working', 'login', 'connecting'];
@@ -36,12 +37,12 @@ const qr = (what, alt) => h('img', { class: 'device-qr', src: `/api/remote/qr/${
 
 function about() {
   return h('div', { class: 'stapel' },
-    h('p', null, 'Damit stellst du den Rahmen auch ein, wenn du nicht in seinem WLAN bist, zum Beispiel den bei deinen Eltern. Rahmen und Handy bekommen dafür eine eigene, verschlüsselte Verbindung (VPN).'),
+    h('p', null, t('This lets you set up the frame even when you’re not on its Wi-Fi, for example the one at your parents’ place. The frame and your phone get their own encrypted connection (VPN) for this.')),
     h('ul', { class: 'device-punkte' },
-      h('li', null, 'Der Rahmen steht nicht offen im Internet. Nur Geräte, die du selbst dazunimmst, erreichen ihn, und dein Passwort bleibt nötig.'),
-      h('li', null, 'Andere Geräte im Heimnetz werden dadurch nicht erreichbar.'),
-      h('li', null, 'Es hilft nicht, wenn der Rahmen aus ist oder kein WLAN hat.'),
-      h('li', null, 'Die Verbindung bleibt ständig offen. Das braucht etwas mehr Strom und Arbeitsspeicher.')));
+      h('li', null, t('The frame isn’t open to the internet. Only devices you add yourself can reach it, and your password is still required.')),
+      h('li', null, t('This does not make other devices on your home network reachable.')),
+      h('li', null, t('It doesn’t help when the frame is off or has no Wi-Fi.')),
+      h('li', null, t('The connection stays open all the time. That uses a bit more power and memory.'))));
 }
 
 function setupForm(state, run) {
@@ -50,35 +51,35 @@ function setupForm(state, run) {
   const draw = (id) => {
     const p = PROVIDERS[id];
     if (id === 'wireguard') {
-      const chosen = h('p', { class: 'feld__hinweis', role: 'status' }, config ? 'Datei ausgewählt.' : 'Noch keine Datei ausgewählt.');
+      const chosen = h('p', { class: 'feld__hinweis', role: 'status' }, config ? t('File selected.') : t('No file selected yet.'));
       const error = h('p', { class: 'feld__fehler', role: 'alert', hidden: true });
       const file = filePicker({
-        label: 'WireGuard-Datei wählen', accept: '.conf,text/plain', kind: 'plain', icon: 'upload',
+        label: t('Choose WireGuard file'), accept: '.conf,text/plain', kind: 'plain', icon: 'upload',
         onFiles: async ([f]) => {
           config = f.size > 8192 ? '' : await f.text();
           error.hidden = !!config;
-          error.textContent = config ? '' : 'Das ist keine WireGuard-Datei. Sie endet auf .conf und ist sehr klein.';
-          chosen.textContent = config ? `Ausgewählt: ${f.name}` : 'Noch keine Datei ausgewählt.';
+          error.textContent = config ? '' : t('This isn’t a WireGuard file. It ends in .conf and is very small.');
+          chosen.textContent = config ? t('Selected: {name}', { name: f.name }) : t('No file selected yet.');
         },
       });
       fill(box,
-        h('p', null, 'In der FRITZ!Box: „Internet“, „Freigaben“, „VPN (WireGuard)“, dort ein einzelnes Gerät hinzufügen und die Datei herunterladen. Nimm für jeden Rahmen eine eigene Datei.'),
-        h('p', { class: 'feld__hinweis' }, 'Der Rahmen übernimmt nur die Verbindung. Befehle und Umleitungen des ganzen Internetverkehrs aus der Datei lässt er weg.'),
+        h('p', null, t('In the FRITZ!Box: “Internet”, “Permit Access”, “VPN (WireGuard)”, choose “Connect a single device” there, then “Download Settings”. Use a separate file for each frame.')),
+        h('p', { class: 'feld__hinweis' }, t('The frame only takes over the connection. It leaves out commands and any rerouting of all internet traffic from the file.')),
         file, chosen, error,
-        buttonRow(button({ label: 'WireGuard einrichten', kind: 'main', busy: 'Einen Moment', onClick: async () => {
-          if (!config) { error.hidden = false; error.textContent = 'Bitte wähle zuerst die Datei.'; return; }
+        buttonRow(button({ label: t('Set up WireGuard'), kind: 'main', busy: t('One moment'), onClick: async () => {
+          if (!config) { error.hidden = false; error.textContent = t('Please choose the file first.'); return; }
           await run({ provider: id, config });
         } })));
       return;
     }
-    const key = passwordField({ label: 'Schlüssel', autocomplete: 'off', hint: p.keyHint });
-    const server = textField({ label: 'Adresse des Servers', type: 'url', inputmode: 'url', hint: `Beginnt mit https://${id === 'tailscale' ? ', zum Beispiel dein Headscale' : ''}.` });
+    const key = passwordField({ label: t('Key'), autocomplete: 'off', hint: p.keyHint });
+    const server = textField({ label: t('Server address'), type: 'url', inputmode: 'url', hint: id === 'tailscale' ? t('Starts with https://, for example your Headscale.') : t('Starts with https://.') });
     const how = choiceField({
-      label: 'Wie möchtest du den Rahmen anmelden?', layout: 'liste', value: id === 'netbird' ? 'key' : 'link',
-      options: (id === 'netbird' ? ['key', 'link'] : ['link', 'key']).map((v) => ({ value: v, label: v === 'key' ? 'Mit einem Schlüssel' : 'Per Link', text: v === 'key' ? p.keyText : p.linkText })),
+      label: t('How do you want to sign the frame in?'), layout: 'liste', value: id === 'netbird' ? 'key' : 'link',
+      options: (id === 'netbird' ? ['key', 'link'] : ['link', 'key']).map((v) => ({ value: v, label: v === 'key' ? t('With a key') : t('With a link'), text: v === 'key' ? p.keyText : p.linkText })),
       onChange: () => sync(),
     });
-    const own = switchField({ label: 'Eigenen Server benutzen', hint: `Nur, wenn du oder jemand für dich ${id === 'tailscale' ? 'Headscale' : 'NetBird'} selbst betreibt.`, value: false, onChange: () => sync() });
+    const own = switchField({ label: t('Use your own server'), hint: t('Only if you or someone you know runs {server} yourselves.', { server: id === 'tailscale' ? 'Headscale' : 'NetBird' }), value: false, onChange: () => sync() });
     const sync = () => {
       // Headscale kennt keine Anmeldeseite für Laien, dort geht nur der Schlüssel.
       const only = own.value && id === 'tailscale';
@@ -89,22 +90,22 @@ function setupForm(state, run) {
     };
     sync();
     fill(box,
-      h('p', null, 'Du brauchst ein Konto: ', link(p.site, `${p.name} öffnen`), '. Installiere dort auch die App auf deinem Handy.'),
+      h('p', null, tx('You need an account: {link}. Also install their app on your phone.', { link: link(p.site, t('Open {name}', { name: p.name })) })),
       form({
-        fields: [how, key, own, server], submit: `${p.name} einrichten`, busy: 'Einen Moment',
+        fields: [how, key, own, server], submit: t('Set up {name}', { name: p.name }), busy: t('One moment'),
         check: () => [
-          own.value && !/^https:\/\/[^\s/]+/.test(server.value.trim()) && [server, 'Die Adresse beginnt mit https://.'],
-          how.value === 'key' && !key.value.trim() && [key, 'Bitte füge den Schlüssel ein.'],
+          own.value && !/^https:\/\/[^\s/]+/.test(server.value.trim()) && [server, t('The address starts with https://.')],
+          how.value === 'key' && !key.value.trim() && [key, t('Please paste the key.')],
         ],
         onSubmit: () => run({ provider: id, server: own.value ? server.value.trim() : '', key: how.value === 'key' ? key.value.trim() : '' }),
       }),
-      state.provider !== id && h('p', { class: 'feld__hinweis' }, `Beim Einrichten werden ${p.size}. Es müssen ${p.free} MB frei sein. Auf kleinen Rahmen dauert das einige Minuten.`));
+      state.provider !== id && h('p', { class: 'feld__hinweis' }, t('Setting up means {size}. {free} MB need to be free. On small frames this takes a few minutes.', { size: p.size, free: p.free })));
   };
   if (state.provider) {
     draw(state.provider);
     return box;
   }
-  const choice = choiceField({ label: 'Anbieter', layout: 'liste', value: 'netbird', options: Object.entries(PROVIDERS).map(([value, p]) => ({ value, label: p.name, text: p.text })), onChange: draw });
+  const choice = choiceField({ label: t('Provider'), layout: 'liste', value: 'netbird', options: Object.entries(PROVIDERS).map(([value, p]) => ({ value, label: p.name, text: p.text })), onChange: draw });
   draw('netbird');
   return h('div', { class: 'stapel' }, choice, box);
 }
@@ -119,19 +120,21 @@ export function remoteBody({ signal, summary }) {
   signal.addEventListener('abort', () => clearTimeout(timer));
 
   const act = (path, body) => async () => { await api.post(path, body); shown = ''; await refresh(); };
-  const stop = (label, kind) => button({ label, kind, busy: 'Einen Moment', onClick: act('/api/remote/disconnect') });
+  const stop = (label, kind) => button({ label, kind, busy: t('One moment'), onClick: act('/api/remote/disconnect') });
   const ask = (s, remove) => {
     const name = PROVIDERS[s.provider].name;
-    const here = s.here ? ' Du bist gerade über diese Verbindung hier: Danach erreichst du den Rahmen erst wieder in seinem WLAN.' : ' In seinem WLAN erreichst du den Rahmen weiter wie gewohnt.';
+    const here = s.here ? t(' You are using this connection right now: afterwards you can only reach the frame on its Wi-Fi.') : t(' On its Wi-Fi you can reach the frame as usual.');
     confirmDialog({
-      title: remove ? 'Fernzugriff entfernen?' : 'Fernzugriff trennen?', danger: remove,
-      text: (remove ? `Der Rahmen löscht seine Anmeldung bei ${name}${s.provider === 'wireguard' ? '' : ' und das Programm'}. Zum Wiedereinrichten musst du ihn neu anmelden.` : 'Du kannst ihn später ohne neue Anmeldung wieder einschalten.') + here,
-      confirm: remove ? 'Fernzugriff entfernen' : 'Fernzugriff trennen', busy: 'Einen Moment',
+      title: remove ? t('Remove remote access?') : t('Disconnect remote access?'), danger: remove,
+      text: (!remove ? t('You can switch it on again later without signing in again.')
+        : s.provider === 'wireguard' ? t('The frame deletes its sign-in with {name}. To set it up again, you have to sign it in again.', { name })
+          : t('The frame deletes its sign-in with {name} and the program. To set it up again, you have to sign it in again.', { name })) + here,
+      confirm: remove ? t('Remove remote access') : t('Disconnect remote access'), busy: t('One moment'),
       onConfirm: act(remove ? '/api/remote/remove' : '/api/remote/disconnect'),
     });
   };
-  const off = (s) => button({ label: 'Trennen', icon: 'pause', onClick: () => ask(s, false) });
-  const gone = (s) => button({ label: 'Entfernen', icon: 'trash-2', onClick: () => ask(s, true) });
+  const off = (s) => button({ label: t('Disconnect'), icon: 'pause', onClick: () => ask(s, false) });
+  const gone = (s) => button({ label: t('Remove'), icon: 'trash-2', onClick: () => ask(s, true) });
   const run = async (request) => { await api.post('/api/remote/connect', request); shown = ''; await refresh(); root.scrollIntoView({ block: 'nearest' }); };
 
   const connected = (s) => {
@@ -139,55 +142,55 @@ export function remoteBody({ signal, summary }) {
     const address = s.address && `http://${s.address}${port()}`;
     return [
       s.answered === false
-        ? notice({ kind: 'warning', title: 'Die Gegenstelle antwortet noch nicht', text: 'Prüfe in ein paar Minuten noch einmal. Bleibt es dabei, stimmt die Datei nicht oder der andere Router ist nicht erreichbar.' })
-        : notice({ kind: 'success', title: 'Von unterwegs erreichbar', text: `Der Rahmen ist über ${name} verbunden.` }),
+        ? notice({ kind: 'warning', title: t('The other side isn’t answering yet'), text: t('Check again in a few minutes. If it stays like this, the file is wrong or the other router can’t be reached.') })
+        : notice({ kind: 'success', title: t('Reachable away from home'), text: t('The frame is connected via {name}.', { name }) }),
       address && h('div', { class: 'device-fern' },
-        h('div', { class: 'stapel' }, copyRow('Adresse von unterwegs', address), s.name && copyRow('Oder mit Namen', `http://${s.name}${port()}`)),
-        qr('address', 'QR-Code mit der Adresse von unterwegs')),
+        h('div', { class: 'stapel' }, copyRow(t('Address for away from home'), address), s.name && copyRow(t('Or by name'), `http://${s.name}${port()}`)),
+        qr('address', t('QR code with the address for away from home'))),
       h('p', null, s.provider === 'wireguard'
-        ? 'Schalte unterwegs auf deinem Handy zuerst das VPN ein und öffne dann diese Adresse.'
-        : `Installiere ${name} auf deinem Handy, melde dich mit demselben Konto an und öffne dann diese Adresse. Speichere sie als Lesezeichen.`),
-      s.expires && s.managed && notice({ kind: 'info', title: `Die Anmeldung gilt bis ${date(s.expires)}`, text: s.provider === 'tailscale'
-        ? 'Danach musst du den Rahmen neu anmelden. Damit das nie nötig ist: in Tailscale unter „Machines“ beim Rahmen „Disable key expiry“ wählen.'
-        : 'Danach musst du den Rahmen neu anmelden. Damit das nie nötig ist: in NetBird beim Rahmen das Ablaufen der Sitzung ausschalten.' }),
-      s.managed ? buttonRow(off(s), gone(s)) : h('p', { class: 'feld__hinweis' }, 'Dieser Zugang wurde von Hand eingerichtet. Der Rahmen zeigt ihn nur an und ändert nichts daran.'),
+        ? t('Away from home, turn on the VPN on your phone first, then open this address.')
+        : t('Install {name} on your phone, sign in with the same account and open this address. Save it as a bookmark.', { name })),
+      s.expires && s.managed && notice({ kind: 'info', title: t('The sign-in is valid until {expires}', { expires: date(s.expires) }), text: s.provider === 'tailscale'
+        ? t('After that you have to sign the frame in again. To avoid that for good: in Tailscale under “Machines”, choose “Disable key expiry” for the frame.')
+        : t('After that you have to sign the frame in again. To avoid that for good: in NetBird, turn off session expiry for the frame.') }),
+      s.managed ? buttonRow(off(s), gone(s)) : h('p', { class: 'feld__hinweis' }, t('This access was set up by hand. The frame only shows it and changes nothing.')),
     ];
   };
 
   const view = (s) => {
     const p = PROVIDERS[s.provider];
-    const failed = s.problem && notice({ kind: 'error', title: 'Das hat nicht geklappt', text: s.problem.message });
+    const failed = s.problem && notice({ kind: 'error', title: t('That didn’t work'), text: s.problem.message });
     if (s.state === 'login') return [
-      h('p', null, `Melde den Rahmen jetzt bei ${p.name} an. Der Link gilt 10 Minuten.`),
-      buttonRow(button({ label: 'Anmeldeseite öffnen', kind: 'main', onClick: () => { window.open(s.login_url, '_blank', 'noopener,noreferrer'); } }), stop('Abbrechen')),
-      h('p', { class: 'feld__hinweis' }, 'Oder mit einem anderen Handy scannen:'), qr('login', 'QR-Code zur Anmeldeseite'),
-      spinner('Wartet auf deine Anmeldung.')];
+      h('p', null, t('Now sign the frame in at {name}. The link is valid for 10 minutes.', { name: p.name })),
+      buttonRow(button({ label: t('Open sign-in page'), kind: 'main', onClick: () => { window.open(s.login_url, '_blank', 'noopener,noreferrer'); } }), stop(t('Cancel'))),
+      h('p', { class: 'feld__hinweis' }, t('Or scan with another phone:')), qr('login', t('QR code for the sign-in page')),
+      spinner(t('Waiting for you to sign in.'))];
     if (s.state === 'working' || s.state === 'connecting') return [
-      spinner(STEPS[s.step] || 'Einen Moment.'),
-      h('p', { class: 'feld__hinweis' }, 'Lass den Stecker drin. Du kannst diese Seite verlassen.'),
-      s.step === 'connecting' && buttonRow(stop('Abbrechen'))];
+      spinner(STEPS[s.step] || t('One moment.')),
+      h('p', { class: 'feld__hinweis' }, t('Keep the plug in. You can leave this page.')),
+      s.step === 'connecting' && buttonRow(stop(t('Cancel')))];
     if (s.state === 'connected') return connected(s);
     if (s.state === 'approval') return [
-      notice({ kind: 'warning', title: 'Noch eine Freigabe nötig', text: `Gib den Rahmen in deinem Konto bei ${p.name} frei. Danach geht es hier von selbst weiter.` }), buttonRow(off(s), gone(s))];
-    if (s.provider && !s.managed) return [notice({ kind: 'info', title: `${p.name} ist da, aber nicht verbunden`, text: 'Dieser Zugang wurde von Hand eingerichtet. Der Rahmen zeigt ihn nur an und ändert nichts daran.' })];
-    if (!s.available) return [about(), notice({ kind: 'info', text: 'Dieser Rahmen kann das noch nicht selbst einrichten. Dafür braucht er das fertige Speicherkarten-Abbild.' })];
-    if (!s.password_set) return [about(), notice({ kind: 'warning', title: 'Zuerst ein Passwort festlegen', text: 'Ohne Passwort gibt es keinen Zugriff von unterwegs.', actions: button({ label: 'Zum Passwort', small: true, href: '#geraet/passwort' }) })];
+      notice({ kind: 'warning', title: t('One more approval needed'), text: t('Approve the frame in your {name} account. It then continues here on its own.', { name: p.name }) }), buttonRow(off(s), gone(s))];
+    if (s.provider && !s.managed) return [notice({ kind: 'info', title: t('{name} is there, but not connected', { name: p.name }), text: t('This access was set up by hand. The frame only shows it and changes nothing.') })];
+    if (!s.available) return [about(), notice({ kind: 'info', text: t('This frame can’t set this up on its own yet. It needs the ready-made memory card image for that.') })];
+    if (!s.password_set) return [about(), notice({ kind: 'warning', title: t('Set a password first'), text: t('Without a password there is no access away from home.'), actions: button({ label: t('Go to password'), small: true, href: '#geraet/passwort' }) })];
     if (s.state === 'off') {
       // Mit falschem Schlüssel hilft kein Wiederverbinden, nur eine neue Anmeldung.
       const again = s.problem && ['bad_key', 'key_expired', 'login_timeout', 'bad_config'].includes(s.problem.code);
       return [
-        failed || notice({ kind: 'info', title: 'Ausgeschaltet', text: `${p.name} ist eingerichtet, aber gerade nicht verbunden.` }),
-        again ? [setupForm(s, run), buttonRow(gone(s))] : buttonRow(button({ label: 'Wieder verbinden', kind: 'main', busy: 'Einen Moment', onClick: () => run({ provider: s.provider }) }), gone(s))];
+        failed || notice({ kind: 'info', title: t('Switched off'), text: t('{name} is set up, but not connected right now.', { name: p.name }) }),
+        again ? [setupForm(s, run), buttonRow(gone(s))] : buttonRow(button({ label: t('Reconnect'), kind: 'main', busy: t('One moment'), onClick: () => run({ provider: s.provider }) }), gone(s))];
     }
     if (s.state === 'expired') return [
-      failed || notice({ kind: 'warning', title: 'Die Anmeldung ist abgelaufen', text: `Melde den Rahmen bei ${p.name} neu an.` }), setupForm(s, run), buttonRow(gone(s))];
+      failed || notice({ kind: 'warning', title: t('The sign-in has expired'), text: t('Sign the frame in again at {name}.', { name: p.name }) }), setupForm(s, run), buttonRow(gone(s))];
     return [failed, about(), setupForm(s, run)];
   };
 
   const brief = (s) => {
-    if (s.state === 'connected') return `Verbunden über ${PROVIDERS[s.provider].name}`;
-    if (BUSY.includes(s.state)) return 'Wird eingerichtet';
-    return s.provider ? 'Ausgeschaltet' : 'Den Rahmen einstellen, ohne in seinem WLAN zu sein';
+    if (s.state === 'connected') return t('Connected via {name}', { name: PROVIDERS[s.provider].name });
+    if (BUSY.includes(s.state)) return t('Being set up');
+    return s.provider ? t('Switched off') : t('Set up the frame without being on its Wi-Fi');
   };
 
   // Jede Frage weckt auf dem Rahmen einige Dienste: höchstens alle zehn Sekunden und nur,
@@ -217,7 +220,7 @@ export function remoteBody({ signal, summary }) {
     plan();
   }
   root.start = () => {
-    if (!shown) { fill(root, spinner('Wird geprüft')); refresh(); return; }
+    if (!shown) { fill(root, spinner(t('Checking'))); refresh(); return; }
     wait ||= EVERY;
     plan();
   };
