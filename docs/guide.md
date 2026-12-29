@@ -2,7 +2,7 @@
 
 English · [Deutsch](guide.de.md)
 
-This guide is for you if you build frames and give them away. You do not need to write any code. If you were given a finished frame, all you need is the [help page](help.md).
+This guide is for you if you build frames and give them away. You do not need to write any code. If you got a finished frame, all you need is the [help page](help.md).
 
 **Want to sell frames? Please ask and check first.** The [license](../LICENSE) of the program only allows noncommercial use, so you need our agreement before selling. The easiest way is an [issue](https://github.com/Kilian-Schwarz/eink-display/issues). Anyone who sells electrical devices also has duties of their own. We cannot tell you which ones apply to you; ask an advice service.
 

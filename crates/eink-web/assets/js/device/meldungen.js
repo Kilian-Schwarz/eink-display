@@ -52,8 +52,8 @@ const store = (id) => `eink-gelesen-${id}`;
 const read = (id) => { try { return localStorage.getItem(store(id)); } catch { return null; } };
 const gone = (id, value) => () => { try { localStorage.setItem(store(id), value); } catch { /* dann eben beim nächsten Mal wieder */ } };
 
-/** top: Meldungen, line: Zustandszeile, tip: Hinweis, solange „Von unterwegs“ nie eingerichtet war. changed() läuft, wenn sich line oder tip ändert. */
-export async function watch({ signal, top, line, tip, changed = () => {} }) {
+/** top: Meldungen, line: Zustandszeile, tip: Hinweis, solange „Von unterwegs“ nie eingerichtet war. changed() läuft, wenn sich line oder tip ändert. calm(name, fn) wartet, solange ein Finger auf der Seite liegt. */
+export async function watch({ signal, top, line, tip, changed = () => {}, calm = (_, fn) => fn() }) {
   if (await isAway() || signal.aborted) return;
   const rest = h('div', { class: 'stapel' });
   let shown = '';
@@ -85,7 +85,7 @@ export async function watch({ signal, top, line, tip, changed = () => {} }) {
     const online = !isOffline(); // mit eigenem Hotspot gibt es beides nicht
     const [zentrale, update, frames] = await Promise.all([online && optional('/api/zentrale'), online && optional('/api/device/update'), loadFrames(signal).catch(() => null)]);
     if (signal.aborted || mine !== turn) return;
-    draw({ zentrale, update, frames });
+    calm('meldungen', () => draw({ zentrale, update, frames }));
     follow(zentrale);
   }
   /** Nur solange jemand gerade verbindet; der Link läuft von selbst ab. */

@@ -7,12 +7,33 @@ use ring::signature::{UnparsedPublicKey, ED25519};
 use crate::login::{unhex, Identity};
 
 /// Vorausgewählter Server. Einzige Stelle; verbunden wird erst nach „Einrichten“.
-pub const SERVER: &str = "eink.mysvc.de";
+pub const SERVER: &str = "paperpictures.app";
+/// Unter diesem Namen lief derselbe Server vorher. Rahmen, die ihn noch
+/// gespeichert haben, wechseln von selbst zu [`SERVER`], siehe [`crate::frame::Ziel::umzug`].
+pub const SERVER_FRUEHER: &str = "eink.mysvc.de";
 /// Geräteeingang der zweiten Fassung, auf derselben Adresse wie das Portal.
 pub const PFAD: &str = "/v2";
 /// Reserveschlüssel des vorausgewählten Servers. Steht er hier, vertraut der
 /// Rahmen auch beim ersten Mal nur ihm. Wird vor der ersten Ausgabe eingetragen.
 pub const SERVER_RESERVE: Option<&str> = Some("84bf6cbe7c87ea99fbc6fe1021328869ec5115896c06b8dd63cefca7e364d142");
+
+/// Der vorausgewählte Server, unter dem jetzigen oder dem früheren Namen, ohne
+/// Anschluss. Beide weisen sich mit [`SERVER_RESERVE`] aus.
+pub fn ist_vorausgewaehlt(host: &str) -> bool {
+    [SERVER, SERVER_FRUEHER].contains(&host)
+}
+
+/// Alle Namen des Servers `server` (mit oder ohne Anschluss), der jetzige zuerst.
+/// Nur beim vorausgewählten sind es zwei: Sie stehen fest im Programm, ein
+/// Server kann dem Rahmen keinen weiteren nennen.
+pub fn namen(server: &str) -> Vec<String> {
+    let (host, anschluss) = server.split_at(server.find(':').unwrap_or(server.len()));
+    if ist_vorausgewaehlt(host) {
+        vec![format!("{SERVER}{anschluss}"), format!("{SERVER_FRUEHER}{anschluss}")]
+    } else {
+        vec![server.into()]
+    }
+}
 
 /// Ein unterschriebener Text. Unterschrieben wird genau die Zeichenfolge in
 /// `inhalt`, deshalb gibt es keinen Streit über die Schreibweise von JSON.
@@ -105,8 +126,10 @@ impl Ausweis {
         if !brief.stimmt(von, AUSWEIS, &[]) {
             return Err(AusweisFehler::Fremd);
         }
-        if gemerkt.is_some_and(|g| neu.nummer <= g.nummer) {
-            return Err(AusweisFehler::Veraltet);
+        if let Some(g) = gemerkt.filter(|g| neu.nummer <= g.nummer) {
+            // Unter der früheren Adresse zeigt der Server seinen früheren Ausweis.
+            // Mit denselben Schlüsseln ist es derselbe Server; gemerkt bleibt der neuere.
+            return if (&neu.laufend, &neu.reserve) == (&g.laufend, &g.reserve) { Ok(g.clone()) } else { Err(AusweisFehler::Veraltet) };
         }
         Ok(neu)
     }
@@ -150,8 +173,28 @@ mod tests {
             let a = Ausweis { adresse: adresse.into(), ..ausweis(1, 1, 2) };
             assert_eq!(Ausweis::pruefen(&a.unterschreiben(&wer(2)).unwrap(), None, None), Err(AusweisFehler::Unlesbar), "{adresse}");
         }
-        assert!(ist_name(SERVER));
+        assert!(ist_name(SERVER) && ist_name(SERVER_FRUEHER) && SERVER != SERVER_FRUEHER);
         assert!(SERVER_RESERVE.is_none_or(|k| unhex::<32>(k).is_some()));
+    }
+
+    /// Unter der früheren Adresse zeigt derselbe Server den früheren Ausweis.
+    #[test]
+    fn an_older_id_with_the_same_keys_is_the_same_server_and_replaces_nothing() {
+        let (eins, zwei) = (ausweis(1, 1, 2), Ausweis { adresse: "neu.example".into(), ..ausweis(2, 1, 2) });
+        let alt = eins.unterschreiben(&wer(2)).unwrap();
+        assert_eq!(Ausweis::pruefen(&alt, Some(&zwei), None), Ok(zwei.clone()));
+        // Ein abgelöster Schlüssel kommt so nicht zurück, und ohne Reserveschlüssel geht nichts.
+        assert_eq!(Ausweis::pruefen(&alt, Some(&ausweis(2, 3, 2)), None), Err(AusweisFehler::Veraltet));
+        assert_eq!(Ausweis::pruefen(&eins.unterschreiben(&wer(1)).unwrap(), Some(&zwei), None), Err(AusweisFehler::Fremd));
+    }
+
+    #[test]
+    fn only_the_preselected_server_has_two_names() {
+        assert_eq!(namen(SERVER), [SERVER, SERVER_FRUEHER]);
+        assert_eq!(namen(&format!("{SERVER_FRUEHER}:8443")), [format!("{SERVER}:8443"), format!("{SERVER_FRUEHER}:8443")]);
+        for fremd in ["eink.portal.example", "eink.portal.example:8443", &format!("a.{SERVER}"), &format!("{SERVER}.boese.example")] {
+            assert_eq!(namen(fremd), [fremd]);
+        }
     }
 
     #[test]

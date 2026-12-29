@@ -117,8 +117,30 @@ export function hintOrder(list, tip, line) {
   return line && all[0]?.photos ? { above: null, below: all } : { above: all[0], below: all.slice(1) };
 }
 
+/**
+ * Solange ein Finger auf der Seite liegt, wird nichts verschoben: Rutscht der Knopf darunter weg, geht der Tipp verloren oder trifft einen anderen.
+ * Liefert run(name, fn): fn läuft gleich oder nach dem Loslassen, je Name nur das Letzte.
+ */
+export function steady(el, signal) {
+  let down = false; let timer;
+  const waiting = new Map();
+  const free = () => {
+    clearTimeout(timer); down = false;
+    const all = [...waiting.values()]; waiting.clear();
+    if (!signal.aborted) for (const fn of all) fn();
+  };
+  const soon = (ms) => { if (down) { clearTimeout(timer); timer = setTimeout(free, ms); } };
+  el.addEventListener('pointerdown', () => { down = true; soon(3000); }, { signal, capture: true });
+  // Am Handy kommt der Klick erst kurz nach dem Loslassen.
+  addEventListener('pointerup', () => soon(350), { signal, capture: true });
+  addEventListener('click', () => soon(0), { signal, capture: true });
+  addEventListener('pointercancel', () => soon(0), { signal, capture: true });
+  return (name, fn) => { if (down) { waiting.delete(name); waiting.set(name, fn); } else fn(); };
+}
+
 export async function mount(root, ctx) {
   const { signal } = ctx;
+  const calm = steady(root, signal);
   let designs = null;
   let plan = null;
   let shownHash = null;
@@ -137,7 +159,7 @@ export async function mount(root, ctx) {
   const [top, line, tip] = [h('div', { class: 'stapel' }), h('div'), h('div')];
   const more = h('div', { class: 'stapel' });
   let hints = null; // bis bekannt ist, was fehlt
-  const arrange = (list = hints) => { hints = list?.filter((x) => !x.done); if (!hints) return; const { above, below } = hintOrder(hints, tip.firstChild && tip, line.firstChild); fill(missing, above); fill(more, below); };
+  const arrange = (list = hints) => { hints = list?.filter((x) => !x.done); if (!hints) return; const { above, below } = hintOrder(hints, tip.firstChild && tip, line.firstChild); calm('hinweise', () => { fill(missing, above); fill(more, below); }); };
   const next = h('div', { class: 'naechstes' });
   const add = button({ label: t('Add photos'), icon: 'image-plus', kind: 'main', href: '#fotos/hinzufuegen' });
   const other = button({ label: t('Show something else'), icon: 'shuffle', onClick: () => { choose(); } });
@@ -228,7 +250,7 @@ export async function mount(root, ctx) {
     later,
     !can('POST /update_settings') && h('p', null, languageButton())));
 
-  const stop = onStatus((status) => { if (!signal.aborted) describe(status); });
+  const stop = onStatus((status) => { if (!signal.aborted) calm('zustand', () => describe(status)); });
   signal.addEventListener('abort', stop);
   const begin = async () => {
     fill(panelProblem);
@@ -251,10 +273,10 @@ export async function mount(root, ctx) {
     const suggest = (said) => todo(designs, signal, (saved, weather) => {
       suggest(saved);
       if (saved && weather && !held) change(null); // gleich neu zeichnen, mit Pause des Displays und Rückmeldung
-    }).then((list) => { arrange(list); if (said) missing.prepend(said); }, () => arrange([])); // nur Hinweise, ohne sie geht alles
+    }).then((list) => { arrange(list); if (said) calm('gesagt', () => missing.prepend(said)); }, () => arrange([])); // nur Hinweise, ohne sie geht alles
     suggest();
     // Zugabe: Ohne sie zeigt die Startseite trotzdem alles andere.
-    if (!watching) { watching = true; import('../device/meldungen.js').then((m) => m.watch({ signal, top, line, tip, changed: () => arrange() })).catch(() => {}); }
+    if (!watching) { watching = true; import('../device/meldungen.js').then((m) => m.watch({ signal, top, line, tip, calm, changed: () => arrange() })).catch(() => {}); }
     await upcoming();
   };
   const reconnected = () => { if (waiting && !connection.lost) begin(); };

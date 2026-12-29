@@ -117,7 +117,9 @@ pub async fn anmelden(State(ctx): State<Ctx>, Extension(via): Extension<Via>, he
         let clock = &ctx.app.clock;
         // Angewählt ist nur der Name. Den Anschluss, den der Browser in der Herkunft nennt, kennt die Einstellung.
         let gewaehlt = ctx.app.zentrale.status()?.server;
-        let server = if gewaehlt.split(':').next() == Some(&via.host) { &gewaehlt } else { &via.host };
+        // Während des Umzugs steht die Leitung vielleicht noch unter dem früheren Namen.
+        let derselbe = eink_tunnel::server::namen(&gewaehlt).iter().any(|n| n.split(':').next() == Some(&via.host));
+        let server = if derselbe { &gewaehlt } else { &via.host };
         let r = ctx.gaeste.passkey(&a, &mit, &schluessel, server, clock.now(), clock.synced(), clock.mono()).map_err(ApiError::internal)?;
         if r.ausgang == Ausgang::Ja {
             // Der Server soll die nächste Probe gleich bekommen.

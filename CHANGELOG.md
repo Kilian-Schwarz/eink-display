@@ -43,6 +43,8 @@ First version in Rust, will be 2.0.0.
 - After a lost answer, trying again no longer creates a second page, copy or entry
 - The list of an earlier upload no longer shows up in other windows. Check boxes on photos stay below the button bar and are easy to see in the dark
 - On a phone the text field in the page editor stays visible above the keyboard
+- The page for use away from home has a new address, paperpictures.app. Frames move there by themselves, without connecting again
+- A tap on the start page no longer goes astray when the page finishes loading at that moment
 - Connected frames stay in step over the internet too. Login details such as Wi-Fi or calendar addresses only travel on the shared Wi-Fi
 - A change made while two frames were just talking to each other now arrives right away, before it could take hours
 - The setup Wi-Fi is called `Paper-Pictures-…`. Frames that are already set up keep their name and address

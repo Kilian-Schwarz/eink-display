@@ -139,7 +139,7 @@ pub struct Passkey {
 pub struct Vorstellung {
     /// Öffentlicher Schlüssel des Rahmens, damit nichts bei einem anderen gilt.
     pub rahmen: String,
-    /// `https://<server>`; der Rahmen vergleicht mit seiner Einstellung.
+    /// `https://<server>`; der Rahmen vergleicht mit seiner Einstellung, siehe [`crate::server::namen`].
     pub ursprung: String,
     /// Kennung der Person, 32 Hexziffern, vergibt der Server.
     pub person: String,
@@ -194,7 +194,7 @@ pub fn ist_anzeigename(n: &str) -> bool {
 impl Vorstellung {
     pub fn gueltig(&self, rahmen: &str, server: &str) -> bool {
         self.rahmen == rahmen
-            && self.ursprung.strip_prefix("https://") == Some(server)
+            && crate::server::namen(server).iter().any(|n| self.ursprung.strip_prefix("https://") == Some(n))
             && unhex::<16>(&self.person).is_some()
             && ist_anzeigename(&self.name)
             && ist_anzeigename(&self.geraet)
@@ -211,6 +211,7 @@ impl Vorstellung {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::{SERVER, SERVER_FRUEHER};
 
     /// Dieselben Werte rechnet `beispiele/link.mjs` mit WebCrypto nach.
     #[test]
@@ -270,6 +271,12 @@ mod tests {
         assert!(v.gueltig("aa", "eink.portal.example"));
         assert!(!v.gueltig("ab", "eink.portal.example"));
         assert!(!v.gueltig("aa", "portal.example"));
+        // Beide Namen des vorausgewählten Servers, aber nur bei ihm.
+        for (server, andere) in [(SERVER, SERVER_FRUEHER), (SERVER_FRUEHER, SERVER)] {
+            let u = |n: &str| Vorstellung { ursprung: format!("https://{n}"), ..v.clone() };
+            assert!(u(server).gueltig("aa", server) && u(andere).gueltig("aa", server));
+            assert!(!u(&format!("a.{andere}")).gueltig("aa", server) && !u(andere).gueltig("aa", "eink.portal.example") && !v.gueltig("aa", server));
+        }
         assert!(!Vorstellung { ursprung: "http://eink.portal.example".into(), ..v.clone() }.gueltig("aa", "eink.portal.example"));
         assert!(!Vorstellung { passkeys: vec![v.passkeys[0].clone(); 11], ..v }.gueltig("aa", "eink.portal.example"));
     }

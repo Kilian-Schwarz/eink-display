@@ -89,7 +89,7 @@ Kommt nur eine Suche, tippe `http://eink.local` ein.
 
 **Du hast mehrere Rahmen?** Es öffnet sich einer davon. Unter der Anmeldung steht „Andere Rahmen in deinem Netz“. Tippe beim richtigen auf „Öffnen“.
 
-**Du nutzt „Von unterwegs“?** Dann kannst du auch `eink.mysvc.de` öffnen. Bist du zu Hause, steht unter dem Anmelden „In deinem Netz gefunden“. Tippe dort auf „Öffnen“.
+**Du nutzt „Von unterwegs“?** Dann kannst du auch `paperpictures.app` öffnen. Bist du zu Hause, steht unter dem Anmelden „In deinem Netz gefunden“. Tippe dort auf „Öffnen“.
 
 ## Anderes WLAN
 

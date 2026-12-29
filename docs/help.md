@@ -89,7 +89,7 @@ If you only get a search, type `http://eink.local` instead.
 
 **You have several frames?** One of them opens. Below the sign-in you see "Other frames in your network". Tap "Open" next to the right one.
 
-**You use "Use away from home"?** Then you can also open `eink.mysvc.de`. When you are at home, it says "Found on your network" below the sign-in. Tap "Open" there.
+**You use "Use away from home"?** Then you can also open `paperpictures.app`. When you are at home, it says "Found on your network" below the sign-in. Tap "Open" there.
 
 ## Different Wi-Fi
 

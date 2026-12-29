@@ -15,15 +15,20 @@ use crate::Via;
 pub(super) const HOST: &str = "eink.portal.example";
 
 pub(super) fn away_in(s: &Server, r: Request, vorraum: bool) -> Response {
+    away_unter(s, r, HOST, vorraum)
+}
+
+/// `host`: Name, unter dem die Leitung steht.
+pub(super) fn away_unter(s: &Server, r: Request, host: &str, vorraum: bool) -> Response {
     let mut q = http::Request::builder().method(r.method.as_str()).uri(&r.path);
     if !r.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
-        q = q.header("host", HOST);
+        q = q.header("host", host);
     }
     for (k, v) in &r.headers {
         q = q.header(k, v);
     }
     let q = q.body(axum::body::Body::from(r.body)).unwrap();
-    let via = Via { host: HOST.into(), vorraum };
+    let via = Via { host: host.into(), vorraum };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     rt.block_on(async {
         let (head, body) = crate::answer_away(s.router.clone(), via, q).await.into_parts();

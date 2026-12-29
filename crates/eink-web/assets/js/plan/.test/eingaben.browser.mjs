@@ -292,6 +292,23 @@ const tests = {
     await page.getByText(/Slideshow “All photos” is running/).waitFor();
     assert.equal(state.plan.playlists.filter((p) => p.every_minutes === 60 && p.items[0].id === 'alle').length, 1);
   },
+  async 'Start: Ein Tipp geht nicht verloren, wenn die Seite dabei fertig lädt'(page) {
+    let free;
+    const gate = new Promise((r) => { free = r; });
+    await page.route(/\/api\/status$/, async (route) => { await gate; await route.continue().catch(() => {}); });
+    await go(page, '#start');
+    const other = button(page, 'Show something else');
+    await other.scrollIntoViewIfNeeded();
+    await wait(1000);
+    const box = await other.boundingBox();
+    await page.mouse.move(box.x + 20, box.y + 6);
+    await page.mouse.down();
+    free();
+    await wait(1200);
+    await page.mouse.up();
+    await page.locator('dialog[open]').waitFor();
+    await page.locator('.schild__zeit').waitFor({ state: 'attached' }); // danach kommt das Zurückgehaltene
+  },
   async 'Seiten: Diashow-Seite bleibt offen und entsteht nur einmal'(page) {
     await photoMock(page);
     const made = [];

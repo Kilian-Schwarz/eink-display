@@ -122,6 +122,16 @@ pub struct Rahmen<'a> {
     pub vorgabe: Option<&'a str>,
 }
 
+/// Liest nur, wie sich der Server dort ausweist, und sagt nichts über den
+/// Rahmen. Echt ist das erst nach [`anmelden`]: Den Ausweis kann jeder abschreiben.
+pub async fn ansehen<S>(ws: &mut WebSocketStream<S>, gemerkt: Option<&Ausweis>, vorgabe: Option<&str>) -> Result<Ausweis, Fehler>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let gruss: Gruss = lesen(&text(ws).await?)?;
+    Ausweis::pruefen(&gruss.ausweis, gemerkt, vorgabe).map_err(Fehler::Ausweis)
+}
+
 /// Seite des Rahmens. Der Ausweis ist geprüft; ist er neuer als der gemerkte,
 /// speichert ihn der Aufrufer (und wählt künftig `adresse` darin an).
 pub async fn anmelden<S>(ws: &mut WebSocketStream<S>, r: &Rahmen<'_>) -> Result<(Antwort, Ausweis), Fehler>

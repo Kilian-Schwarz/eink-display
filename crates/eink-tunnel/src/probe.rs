@@ -156,6 +156,15 @@ pub enum Fehlt {
     Veraltet,
 }
 
+/// Gehören Herkunft und rpId zu diesem Server? Unter dem jetzigen Namen darf der
+/// Browser auch den Passkey des früheren benutzen, umgekehrt nie.
+fn vom_server(ursprung: &str, rp: &[u8], server: &str) -> bool {
+    let namen = crate::server::namen(server);
+    let Some(i) = namen.iter().position(|n| ursprung.strip_prefix("https://") == Some(n)) else { return false };
+    // Der Passkey gehört zum Namen des Servers, ein Anschluss (`:8443`) steht nur in der Herkunft.
+    namen[i..].iter().any(|n| *rp == summe(&[n.split(':').next().unwrap_or_default().as_bytes()]))
+}
+
 /// Seite des Rahmens. `proben`: die noch gültigen. Liefert die Aufgabe; der
 /// Aufrufer lehnt sie beim zweiten Mal ab.
 pub fn pruefen<'a>(u: &Unterschrift, weg: &[Nachbar], passkey: &Passkey, rahmen: &str, server: &str, proben: impl IntoIterator<Item = &'a Summe>) -> Result<Vec<u8>, Fehlt> {
@@ -178,11 +187,9 @@ pub fn pruefen<'a>(u: &Unterschrift, weg: &[Nachbar], passkey: &Passkey, rahmen:
     let gesagt = [&auth[..], &summe(&[&client])].concat();
     UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, punkt).verify(&gesagt, &signatur).map_err(|_| Fehlt::Falsch)?;
     let d: Daten = serde_json::from_slice(&client).map_err(|_| Fehlt::Falsch)?;
-    // Der Passkey gehört zum Namen des Servers, ein Anschluss (`:8443`) steht nur in der Herkunft.
-    let name = server.split(':').next().unwrap_or_default();
     // Byte 32: Merker; 1 = jemand war da, 4 = Finger, Gesicht oder Bildschirmsperre geprüft.
-    let da = auth.len() >= 37 && auth[..32] == summe(&[name.as_bytes()]) && auth[32] & 5 == 5;
-    if !da || d.art != "webauthn.get" || d.fremd || d.origin.strip_prefix("https://") != Some(server) {
+    let da = auth.len() >= 37 && vom_server(&d.origin, &auth[..32], server) && auth[32] & 5 == 5;
+    if !da || d.art != "webauthn.get" || d.fremd {
         return Err(Fehlt::Falsch);
     }
     let aufgabe = URL_SAFE_NO_PAD.decode(&d.challenge).ok().filter(|a| a.len() == AUFGABE).ok_or(Fehlt::Falsch)?;
@@ -261,6 +268,28 @@ mod tests {
         assert!(!fuehrt_hin("r0", &[0; 32], &[], &baum(2).wurzel()));
         let lang = vec![Nachbar { links: false, wert: hex(&[0; 32]) }; MAX_WEG + 1];
         assert!(!fuehrt_hin("r0", &[0; 32], &lang, &baum(1).wurzel()));
+    }
+
+    /// Während des Umzugs gelten beide Namen des vorausgewählten Servers, sonst nichts.
+    #[test]
+    fn both_names_of_the_preselected_server_count_and_no_neighbour() {
+        use crate::server::{SERVER as M, SERVER_FRUEHER as A};
+        let b = baum(1);
+        let gilt = |herkunft: &str, rp: &str, server: &str| {
+            let mut p = Pruefling::neu("k1", M);
+            (p.ursprung, p.rp) = (format!("https://{herkunft}"), rp.into());
+            pruefen(&p.unterschreiben(b.wurzel(), 7), &b.weg("r0").unwrap(), &p.passkey(), "r0", server, [&[0; 32]]).is_ok()
+        };
+        for server in [A, M] {
+            assert!(gilt(A, A, server) && gilt(M, M, server) && gilt(M, A, server), "{server}");
+            assert!(!gilt(A, M, server), "die frühere Seite bekommt keine neuen Passkeys");
+            for fremd in [format!("a.{M}"), format!("a.{A}"), format!("{M}.boese.example"), A.split_once('.').unwrap().1.into(), "boese.example".into(), format!("{M}:8443")] {
+                assert!(!gilt(&fremd, M, server) && !gilt(&fremd, A, server) && !gilt(&fremd, &fremd, server), "{fremd}");
+                assert!(!gilt(M, &fremd, server), "{fremd}");
+            }
+        }
+        // Wer einen eigenen Server gewählt hat, glaubt keinem von beiden, und umgekehrt.
+        assert!(!gilt(M, M, S) && !gilt(A, A, S) && !gilt(S, S, M) && gilt(S, S, S));
     }
 
     #[test]

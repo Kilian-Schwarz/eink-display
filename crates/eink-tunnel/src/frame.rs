@@ -7,6 +7,7 @@ use eink_text::{say, Say};
 use std::future::Future;
 use std::io;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -40,6 +41,12 @@ const PAUSES: [u64; 4] = [2, 10, 60, 135];
 /// Abgelehnt: Das ändert sich nur, wenn jemand etwas tut. Samt [`DIAL`] höchstens 15 Minuten.
 const REFUSED: u64 = 60;
 const REFUSED_MAX: u64 = 435;
+/// Verbunden unter der Adresse, die nur Ausweg ist: Nach so vielen Lebenszeichen
+/// sieht er nach der anderen, dazu bis zu so viel Zufall. Zuerst nach zwei
+/// Minuten, etwa nach einem Neustart des Servers, dann immer seltener bis zu
+/// einer halben Stunde.
+const NACHSEHEN_ZUERST: u32 = 2;
+const NACHSEHEN: u32 = 33;
 /// Hielt die Verbindung so lange, zählt der nächste Versuch wieder als erster.
 const STEADY: Duration = Duration::from_secs(60);
 
@@ -328,6 +335,9 @@ pub struct Ziel {
     pub port: u16,
     /// Bisherige Adresse nach einem Umzug, nur nach Fehlschlägen.
     pub ausweich: Option<String>,
+    /// Neuer Name desselben Servers. Er kommt vor `server` dran, bis sich der
+    /// Server dort ausgewiesen hat; bis dahin ist jeder Fehlschlag dort egal.
+    pub umzug: Option<String>,
     pub beat: Duration,
     pub gemerkt: Option<Ausweis>,
     pub vorgabe: Option<String>,
@@ -387,11 +397,18 @@ pub async fn laufen<F, R, B>(
     let mut tries = 0u32;
     // Nach dem Ja schließt der Server den Vorraum: einmal ohne Pause neu wählen.
     let mut sofort = true;
+    // Beim Umzug beginnt jede Runde mit dem neuen Namen, danach kommt `server`.
+    let mut neuer_name = true;
+    // Fehlschläge in Folge. Nach einem Abriss kommt zuerst wieder die richtige Adresse, nicht der Ausweg.
+    let mut daneben = 0u32;
+    // Wies sich der Server beim Nachsehen aus und beim Umsteigen dann doch nicht, wird es seltener.
+    let mut nachsehen = NACHSEHEN_ZUERST;
     loop {
         let ziel = will.borrow_and_update().clone();
         let Some(ziel) = ziel else {
             lage.send_replace(Lage::Aus);
-            tries = 0;
+            (tries, daneben) = (0, 0);
+            neuer_name = true;
             sofort = true;
             if will.changed().await.is_err() {
                 return;
@@ -400,7 +417,12 @@ pub async fn laufen<F, R, B>(
         };
         let begin = Instant::now();
         lage.send_replace(Lage::Waehlt);
-        let host = ziel.ausweich.as_ref().filter(|_| tries % 2 == 1).unwrap_or(&ziel.server).clone();
+        let probe = ziel.umzug.clone().filter(|_| std::mem::take(&mut neuer_name));
+        let host = probe.as_ref().or(ziel.ausweich.as_ref().filter(|_| daneben % 2 == 1)).unwrap_or(&ziel.server).clone();
+        let lieber = ziel.umzug.as_ref().unwrap_or(&ziel.server);
+        // Hat sich der Server ausgewiesen? Danach zählt, was er sagt.
+        let erreicht = AtomicBool::new(false);
+        let umsteigen = AtomicBool::new(false);
         let sitzung = async {
             let (io, antwort) = match timeout(DIAL, waehlen(&ziel, &host, &ich, &fassung, &tls, &*kopf)).await {
                 Ok(Ok(v)) => v,
@@ -413,6 +435,7 @@ pub async fn laufen<F, R, B>(
                 Ok(Err(Fehler::Unterschrift)) => return Lage::Falsch(AusweisFehler::Fremd),
                 Err(_) => return Lage::Wartet { warum: say!(de: "Der Server antwortet nicht.", en: "The server is not responding.") },
             };
+            erreicht.store(true, Relaxed);
             let vorraum = match antwort {
                 Antwort::Nein(n) => return Lage::Abgelehnt(n),
                 Antwort::Vorraum { .. } if kopf.einrichten_bis().is_none() => return Lage::Unbekannt,
@@ -439,6 +462,7 @@ pub async fn laufen<F, R, B>(
             tokio::select! {
                 r = bedient => log::info!("Server: getrennt{}", r.err().map(|e| format!(", {e}")).unwrap_or_default()),
                 () = ablauf => return Lage::Unbekannt,
+                () = wieder_da(&ziel, lieber, nachsehen, &fassung, &tls), if *lieber != host => umsteigen.store(true, Relaxed),
             }
             if vorraum && kopf.einrichten_bis().is_none() {
                 return Lage::Unbekannt;
@@ -449,11 +473,28 @@ pub async fn laufen<F, R, B>(
             l = sitzung => l,
             c = will.changed() => {
                 if c.is_err() { return }
-                tries = 0;
+                (tries, daneben) = (0, 0);
                 sofort = true;
+                neuer_name = true;
                 continue;
             }
         };
+        if umsteigen.into_inner() {
+            log::info!("Server: wechselt zu {lieber}");
+            (tries, daneben, neuer_name) = (0, 0, true);
+            nachsehen = NACHSEHEN;
+            continue;
+        }
+        let erreicht = erreicht.into_inner();
+        if erreicht && host == *lieber {
+            nachsehen = NACHSEHEN_ZUERST;
+        }
+        if probe.is_some() && !erreicht {
+            log::info!("Server: unter {host} noch nicht, weiter mit {}", ziel.server);
+            continue;
+        }
+        neuer_name = true;
+        daneben = if erreicht { 0 } else { daneben + 1 };
         if ende == Lage::Unbekannt {
             lage.send_replace(ende);
             if will.changed().await.is_err() {
@@ -467,9 +508,14 @@ pub async fn laufen<F, R, B>(
             tries = 0;
         }
         let vom_vorraum = abriss && *lage.borrow() == Lage::Vorraum;
+        // Der Ausweg gehört zum selben Versuch und kommt gleich danach dran. Nach jeder
+        // langen Pause ist so die richtige Adresse dran, auch wenn es den Ausweg nicht mehr gibt.
+        let gleich = daneben % 2 == 1 && ziel.ausweich.is_some();
         let warte = if vom_vorraum && std::mem::take(&mut sofort) {
             tries = 0;
             Duration::from_millis(200)
+        } else if gleich {
+            pause(0, false)
         } else {
             pause(tries, !abriss)
         };
@@ -478,7 +524,7 @@ pub async fn laufen<F, R, B>(
         }
         // Zwischen Vorraum und eingetragener Verbindung ist nichts abgerissen.
         lage.send_replace(if vom_vorraum { Lage::Waehlt } else { ende });
-        tries = tries.saturating_add(1);
+        tries = tries.saturating_add(u32::from(!gleich));
         tokio::select! {
             () = sleep(warte) => {}
             c = will.changed() => {
@@ -496,10 +542,30 @@ async fn waehlen(z: &Ziel, host: &str, ich: &Identity, fassung: &str, tls: &impl
     let mut ws = oeffnen(host, z.port, PFAD, &format!("eink-display/{fassung}"), tls).await?;
     let r = Rahmen { ich, fassung, takt: takt(z.beat), server: host, gemerkt: z.gemerkt.as_ref(), vorgabe: z.vorgabe.as_deref() };
     let (antwort, ausweis) = anmeldung::anmelden(&mut ws, &r).await?;
+    if z.umzug.as_deref() == Some(host) && ausweis.adresse != host {
+        return Err(io::Error::other("Ausweis für einen anderen Namen").into());
+    }
     if z.gemerkt.as_ref() != Some(&ausweis) && !kopf.merken(z, &ausweis) {
         return Err(io::Error::other("Ausweis nicht gemerkt").into());
     }
     Ok((Pipe::asking(ws, z.beat, PATIENCE), antwort))
+}
+
+/// Endet, sobald sich der Server unter `host` ausweist. Bis dahin merkt die
+/// bestehende Verbindung nichts davon.
+async fn wieder_da(z: &Ziel, host: &str, mut takte: u32, fassung: &str, tls: &impl Fn() -> Arc<ClientConfig>) {
+    loop {
+        let zufall = login::random::<2>().map_or(0, |b| u32::from(u16::from_le_bytes(b)));
+        sleep(z.beat * takte + z.beat * takte * zufall / 65535).await;
+        takte = (takte * 2).min(NACHSEHEN);
+        let sehen = async {
+            let mut ws = oeffnen(host, z.port, PFAD, &format!("eink-display/{fassung}"), tls).await?;
+            anmeldung::ansehen(&mut ws, z.gemerkt.as_ref(), z.vorgabe.as_deref()).await
+        };
+        if timeout(DIAL, sehen).await.is_ok_and(|r| r.is_ok_and(|a: Ausweis| a.adresse == host)) {
+            return;
+        }
+    }
 }
 
 fn grund(e: &io::Error) -> Say {
@@ -556,7 +622,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn after_a_long_outage_the_next_try_is_never_far() {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let ziel = Ziel { server: "eink.localhost".into(), port, ausweich: None, beat: crate::BEAT, gemerkt: None, vorgabe: None, kick: 0 };
+        let ziel = Ziel { server: "eink.localhost".into(), port, ausweich: None, umzug: None, beat: crate::BEAT, gemerkt: None, vorgabe: None, kick: 0 };
         let (_will, will) = watch::channel(Some(ziel));
         let (lage, mut sieht) = watch::channel(Lage::Aus);
         let ich = Arc::new(Identity::from_seed(&[7; 32]));

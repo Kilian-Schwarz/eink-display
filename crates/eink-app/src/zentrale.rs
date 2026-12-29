@@ -14,7 +14,7 @@ use eink_tunnel::partner::{Partner, PFAD};
 use hyper::{body::Incoming, Request};
 use eink_tunnel::frame::{self, Gedaechtnis, Lage, Target, Woher, Ziel};
 use eink_tunnel::login::{hex, random, unhex, Identity};
-use eink_tunnel::server::{Ausweis, AusweisFehler, Brief, SERVER, SERVER_RESERVE};
+use eink_tunnel::server::{ist_vorausgewaehlt, Ausweis, AusweisFehler, Brief, SERVER, SERVER_FRUEHER, SERVER_RESERVE};
 use eink_web::Via;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -55,8 +55,20 @@ impl Saved {
         unhex(&self.schluessel)
     }
 
+    /// Wohin zuerst gewählt wurde. Leer steht für den Server ab Werk; hat sich
+    /// einer mit dem früheren Namen ausgewiesen, war es dieser.
     fn server(&self) -> &str {
-        if self.version < 2 || self.server.is_empty() { SERVER } else { &self.server }
+        match &self.ausweis {
+            _ if self.version == 2 && !self.server.is_empty() => &self.server,
+            Some(a) if self.version == 2 && a.adresse == SERVER_FRUEHER => SERVER_FRUEHER,
+            _ => SERVER,
+        }
+    }
+
+    /// Für Menschen und für Links: Der vorausgewählte Server heißt überall gleich,
+    /// auch wenn die Verbindung noch unter dem früheren Namen steht.
+    fn gezeigt(&self) -> String {
+        heutiger_name(self.server())
     }
 }
 
@@ -70,6 +82,10 @@ pub struct Zentrale {
     lage: watch::Sender<Lage>,
     /// Entsteht beim ersten Einrichten; vorher läuft nichts.
     ich: watch::Sender<Option<Arc<Identity>>>,
+}
+
+fn heutiger_name(server: &str) -> String {
+    eink_tunnel::server::namen(server).swap_remove(0)
 }
 
 /// Abstand der Lebenszeichen aus `EINK_ZENTRALE_TAKT`.
@@ -192,7 +208,8 @@ impl Zentrale {
         }
         let t = Target::parse(saved.server(), self.beat)?;
         Some(Ziel {
-            vorgabe: SERVER_RESERVE.filter(|_| t.host == SERVER).map(Into::into),
+            vorgabe: SERVER_RESERVE.filter(|_| ist_vorausgewaehlt(&t.host)).map(Into::into),
+            umzug: (t.host == SERVER_FRUEHER).then(|| SERVER.into()),
             server: t.host,
             port: t.port,
             ausweich: saved.alt.as_ref().filter(|(_, bis)| *bis > jetzt()).map(|(a, _)| a.clone()),
@@ -279,7 +296,7 @@ impl Zentrale {
         };
         ZentraleStatus {
             an,
-            server: saved.server().into(),
+            server: saved.gezeigt(),
             vorgabe: SERVER.into(),
             umstieg: saved.version == 1 && saved.an,
             zustand,
@@ -310,6 +327,7 @@ impl Gedaechtnis for Zentrale {
                 z.gemerkt = Some(ausweis.clone());
                 if ausweis.adresse != z.server {
                     z.ausweich = Some(std::mem::replace(&mut z.server, ausweis.adresse.clone()));
+                    z.umzug = None;
                 }
             }
             false
@@ -349,11 +367,11 @@ impl ZentralePort for Zentrale {
         let mut new = saved.clone();
         if let Some(server) = server {
             let name = match Target::parse(&server, self.beat) {
-                Some(t) => mit_port(&t.host, t.port),
+                Some(t) => heutiger_name(&mit_port(&t.host, t.port)),
                 None if server.trim().is_empty() => SERVER.into(),
                 None => return Err(PortError::new(400, "invalid", say!(de: "Das ist keine Serveradresse. Sie sieht aus wie eink.meine-seite.example.", en: "That isn’t a server address. It looks like eink.my-site.example."))),
             };
-            if name != saved.server() {
+            if name != saved.gezeigt() {
                 if saved.an && saved.version == 2 || self.richtet_ein() {
                     return Err(PortError::new(409, "first_off", say!(de: "Trenne den Rahmen zuerst vom jetzigen Server.", en: "Disconnect the frame from the current server first.")));
                 }
@@ -618,6 +636,48 @@ mod tests {
             let w = z.will.borrow().clone().unwrap();
             assert_eq!((w.server.as_str(), w.ausweich.as_deref(), w.gemerkt.unwrap().nummer), ("neu.portal.example", Some("eink.portal.example"), 2));
         }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// So liegen die Dateien der Rahmen, die mit dem früheren Namen gekoppelt sind:
+    /// ohne Angabe (ab Werk) oder von Hand eingetragen.
+    #[test]
+    fn a_frame_paired_under_the_old_name_moves_without_pairing_again() {
+        for server in ["", SERVER_FRUEHER] {
+            let d = dir(if server.is_empty() { "wechsel" } else { "wechsel-hand" });
+            let karte = |nummer, adresse: &str| Ausweis { reserve: SERVER_RESERVE.unwrap().into(), ..ausweis(nummer, adresse) };
+            let datei = serde_json::json!({ "version": 2, "an": true, "server": server, "schluessel": "07".repeat(32), "ausweis": karte(1, SERVER_FRUEHER) });
+            std::fs::write(d.join(FILE), datei.to_string()).unwrap();
+            let z = open(&d);
+            let ziel = z.will.borrow().clone().unwrap();
+            assert_eq!((ziel.server.as_str(), ziel.umzug.as_deref(), ziel.ausweich.as_deref()), (SERVER_FRUEHER, Some(SERVER), None));
+            assert_eq!(ziel.vorgabe.as_deref(), SERVER_RESERVE);
+            // Menschen lesen überall den jetzigen Namen, und ihn einzutragen ist keine Änderung.
+            assert_eq!(z.status().unwrap().server, SERVER);
+            for gleich in [SERVER, SERVER_FRUEHER, ""] {
+                let s = z.set(None, Some(gleich.into())).unwrap();
+                assert!(s.an && s.server == SERVER, "{gleich}");
+            }
+            assert_eq!(z.will.borrow().as_ref(), Some(&ziel));
+            // Der Server hat sich unter dem neuen Namen ausgewiesen.
+            assert!(z.merken(&ziel, &karte(2, SERVER)));
+            for z in [z, open(&d)] {
+                let w = z.will.borrow().clone().unwrap();
+                assert_eq!((w.server.as_str(), w.umzug, w.ausweich.as_deref(), w.gemerkt.unwrap().nummer), (SERVER, None, Some(SERVER_FRUEHER), 2));
+                assert_eq!((z.schluessel().unwrap(), z.status().unwrap().server), (Identity::from_seed(&[7; 32]).id(), SERVER.into()));
+            }
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
+    fn a_new_frame_starts_under_the_new_name() {
+        let d = dir("neu");
+        let z = open(&d);
+        assert_eq!(z.set(None, Some(SERVER_FRUEHER.into())).unwrap().server, SERVER);
+        z.einrichten(900).unwrap();
+        let w = z.will.borrow().clone().unwrap();
+        assert_eq!((w.server.as_str(), w.umzug, w.ausweich, w.vorgabe.as_deref()), (SERVER, None, None, SERVER_RESERVE));
         let _ = std::fs::remove_dir_all(d);
     }
 

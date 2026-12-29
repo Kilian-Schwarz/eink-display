@@ -9,7 +9,7 @@ use eink_tunnel::probe::{pruefling::Pruefling, Anmelden, Baum, Unterschrift, NAC
 use eink_tunnel::stand::Art;
 use serde_json::{json, Value};
 
-use super::away::{away, away_in, get, guests, person, Karte, HOST};
+use super::away::{away, away_in, away_unter, get, guests, person, Karte, HOST};
 use super::support::*;
 use crate::gaeste::Gaeste;
 
@@ -91,6 +91,31 @@ fn a_server_on_its_own_port_works_too() {
         s.reload();
         let b = baum(&probe(&s));
         assert_eq!(ausgang(&s, &anmelden(1, key.unterschreiben(b.wurzel(), 1), &b)), soll, "{server}");
+    }
+}
+
+/// Während des Umzugs: Die Leitung steht unter dem einen Namen, unterschrieben wird unter dem anderen.
+#[test]
+fn both_names_of_the_preselected_server_open_the_frame_and_no_neighbour() {
+    use eink_tunnel::server::{SERVER as M, SERVER_FRUEHER as A};
+    let (mut s, _) = guests(&[]);
+    assert_eq!(s.call("PATCH", "/api/zentrale", json!({ "server": M })).status, 200);
+    let mut key = Pruefling::neu("anna", M);
+    let now = eink_core::Clock::now(&*s.clock);
+    Gaeste::new(&s.dir).aufnehmen(Art::Neu, &Vorstellung { passkeys: vec![key.passkey()], ..person(1, "Anna") }, now, true).unwrap().unwrap();
+    s.reload();
+    let unter = format!("a.{M}");
+    for (leitung, herkunft, rp, soll) in [
+        (A, A, A, "ja"), (A, M, M, "ja"), (A, M, A, "ja"), (M, M, M, "ja"), (M, A, A, "ja"),
+        (M, A, M, "falsch"), (M, unter.as_str(), M, "falsch"), (M, HOST, HOST, "falsch"), (M, M, "app", "falsch"),
+        // Eine Leitung zu einem dritten Namen erbt nichts davon.
+        (HOST, M, M, "falsch"),
+    ] {
+        (key.ursprung, key.rp) = (format!("https://{herkunft}"), rp.into());
+        let stand = away_unter(&s, Request::new("GET", "/leitung/stand"), leitung, false).json();
+        let b = baum(stand["probe"].as_str().unwrap());
+        let r = away_unter(&s, Request::new("POST", "/leitung/anmelden").header("X-Eink-Sitzung", "").json(&anmelden(1, key.unterschreiben(b.wurzel(), 1), &b)), leitung, false);
+        assert_eq!(r.json()["ausgang"], soll, "{leitung} {herkunft} {rp}");
     }
 }
 
