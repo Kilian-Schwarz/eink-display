@@ -799,3 +799,27 @@ fn nested_sentences_follow_the_reader() {
         assert!(r["layouts"].as_array().unwrap().iter().any(|l| l["name"] == name), "{r}");
     }
 }
+
+/// Nobody decided: that stays so until someone uses the switch itself.
+#[test]
+fn only_the_switch_decides_about_reports() {
+    let mut s = Server::start(Setup::default());
+    s.sign_in();
+    let patch = |body: Value| {
+        let r = s.call("PATCH", "/api/prefs", body);
+        assert_eq!(r.status, 200, "{}", r.text());
+        let p = s.store.prefs();
+        (p.usage_reports, p.usage_text, p.usage_notice_seen)
+    };
+    assert_eq!(patch(json!({ "auto_update": false, "device_name": "flur" })), (None, None, false));
+    assert_eq!(patch(json!({ "usage_notice_seen": true })), (None, None, true));
+    assert!(s.get("/api/prefs").json().get("usage_reports").is_none());
+    // The frame notes the text itself, whatever the request claims.
+    assert_eq!(patch(json!({ "usage_text": "9" })), (None, None, true));
+    assert_eq!(patch(json!({ "usage_reports": true, "usage_text": "9" })), (Some(true), Some("2".into()), true));
+    assert_eq!(patch(json!({ "usage_reports": false })), (Some(false), None, true));
+    assert_eq!(patch(json!({ "auto_update": true })), (Some(false), None, true));
+    // A yes to the former question keeps the former text.
+    s.store.edit_prefs(|p| (p.usage_reports, p.usage_text) = (Some(true), None)).unwrap();
+    assert_eq!(patch(json!({ "auto_update": false, "usage_reports": true })), (Some(true), None, true));
+}

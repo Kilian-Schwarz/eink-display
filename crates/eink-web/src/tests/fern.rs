@@ -120,7 +120,7 @@ fn settings_keep_what_only_home_may_change() {
     assert_eq!(r.status, 200, "{}", r.text());
     assert!(!r.text().contains("52.12"));
     assert_eq!(s.get("/api/prefs").json()["place"]["lat"], 52.123456);
-    for k in ["panel_type", "panel_mode", "rotate180", "gray_levels", "fast_wifi", "auto_update", "update_channel", "extra"] {
+    for k in ["panel_type", "panel_mode", "rotate180", "gray_levels", "fast_wifi", "auto_update", "update_channel", "usage_reports", "usage_notice_seen", "extra"] {
         assert_eq!(tut(&s, &t[0], "PATCH", "/api/prefs", json!({ k: null })).status, 403, "{k}");
     }
     assert_eq!(tut(&s, &t[0], "POST", "/update_settings", json!({ "display_type": "x" })).status, 403);

@@ -93,13 +93,23 @@ pub async fn setup_state(State(ctx): State<Ctx>) -> ApiResult {
     });
     // Warum der eigene Hotspot nach der Probe zurückgenommen wurde.
     let hotspot_problem = call(&ctx, |d| d.hotspot_status()).await.ok().and_then(|s| s.problem);
+    let prefs = ctx.app.store.prefs();
+    let needs_password = ctx.app.store.auth_hash().is_none();
+    // Only where the answer counts, see `setup_finish`.
+    let reports = if needs_password || super::never_online(&ctx).await {
+        call(&ctx, |d| d.update_status()).await.ok().filter(|u| u.enabled && !u.service.is_empty())
+    } else {
+        None
+    };
     ok(&json!({
         "hotspot_problem": hotspot_problem,
         "state": p.state,
         "networks": p.networks,
         "problem": problem,
-        "name": ctx.app.store.prefs().device_name,
-        "needs_password": ctx.app.store.auth_hash().is_none(),
+        "name": prefs.device_name,
+        "needs_password": needs_password,
+        // Whom the frame will report to, and whether it is still on.
+        "reports": reports.map(|u| json!({ "service": u.service, "on": prefs.usage_reports != Some(false) })),
     }))
 }
 
@@ -126,6 +136,9 @@ pub struct Finish {
     name: String,
     #[serde(default)]
     holiday_state: Option<String>,
+    /// Only if someone touched the switch for reports.
+    #[serde(default)]
+    usage_reports: Option<bool>,
 }
 
 /// Foto mit Datum, dazu das Wetter, sobald der Ort bekannt ist.
@@ -196,6 +209,12 @@ pub async fn setup_finish(
     }
     if let Some(state) = body.holiday_state.take() {
         prefs.holiday_state = state;
+    }
+    match body.usage_reports.filter(|_| first) {
+        Some(false) => (prefs.usage_reports, prefs.usage_text) = (Some(false), None),
+        // Leaving it on is no consent, only the end of a no.
+        Some(true) if prefs.usage_reports == Some(false) => prefs.usage_reports = None,
+        _ => {}
     }
     valid_prefs(&prefs).map_err(ApiError::invalid)?;
 

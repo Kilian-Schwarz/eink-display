@@ -10,7 +10,7 @@ import { endText, hasPickups, ownDays } from './pickups.js';
 import { pageImage } from './thumbs.js';
 import { clockHint } from './seconds.js';
 import { isOffline } from './offline.js';
-import { reportsCard } from './meldefrage.js';
+import { reportsCard, reportsHint } from './meldefrage.js';
 import { placeCard, skipped } from './wohnort.js';
 import { onStatus, refreshStatus, setStatus, showNow } from './status.js';
 import { button, buttonRow, load, notice, openDialog, problem, section, skeleton } from './ui.js';
@@ -42,12 +42,13 @@ async function todo(designs, signal, placed) {
   const elements = (page?.elements || []).filter((e) => e.visible !== false);
   const where = active && t('The page “{name}”', { name: shorten(active.name, 40) });
   const weather = elements.some((e) => ['widget_weather', 'widget_forecast', 'widget_umbrella'].includes(e.type));
-  // Diese Frage zuerst und allein; nach „Später“ kommt sie nicht wieder.
-  if (!prefs.place && !skipped() && !isOffline()) return [placeCard({ signal, done: (said) => placed(said, weather) })];
+  const update = !prefs.usage_notice_seen && prefs.usage_reports == null && can('PATCH /api/prefs') && !isOffline() && await api.get('/api/device/update', { signal }).catch(() => null);
+  const reports = reportsHint(prefs, update) && reportsCard({ service: update.service, signal });
+  // Diese Frage zuerst, daneben nur der Hinweis auf die Diagnosedaten; nach „Später“ kommt sie nicht wieder.
+  if (!prefs.place && !skipped() && !isOffline()) return [placeCard({ signal, done: (said) => placed(said, weather) }), reports].filter(Boolean);
   const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
-  const update = prefs.place && prefs.usage_reports == null && can('PATCH /api/prefs') && !isOffline() && await api.get('/api/device/update', { signal }).catch(() => null);
   return [
-    update?.enabled && reportsCard({ signal }),
+    reports,
     !(photos.own ?? photos.total) && Object.assign(notice({ kind: 'info', title: t('No photos of your own yet'), text: t('Tap “Add photos”. Then the frame shows your pictures.') }), { photos: true }),
     elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl && !e.properties?.calendars?.some?.((c) => c?.icalUrl)) && hint(t('No calendar connected'), t('{where} shows no events yet.', { where }), t('Connect calendar'), `#seiten/${encodeURIComponent(active.id)}`),
     ...await bins(active, elements, where, hint, signal),
@@ -109,7 +110,7 @@ function warnings(status) {
  */
 export function hintOrder(list, tip, line) {
   const first = list.find((x) => x.first);
-  if (first) return { above: first, below: [] };
+  if (first) return { above: first, below: list.filter((x) => x.stays) };
   // Solange eigene Fotos fehlen, ist das der einzige Vorschlag.
   if (list.some((x) => x.photos)) tip = null;
   const all = [...list.filter((x) => !x.photos), ...list.filter((x) => x.photos), tip].filter(Boolean);
@@ -136,7 +137,7 @@ export async function mount(root, ctx) {
   const [top, line, tip] = [h('div', { class: 'stapel' }), h('div'), h('div')];
   const more = h('div', { class: 'stapel' });
   let hints = null; // bis bekannt ist, was fehlt
-  const arrange = (list = hints) => { hints = list; if (!list) return; const { above, below } = hintOrder(list, tip.firstChild && tip, line.firstChild); fill(missing, above); fill(more, below); };
+  const arrange = (list = hints) => { hints = list?.filter((x) => !x.done); if (!hints) return; const { above, below } = hintOrder(hints, tip.firstChild && tip, line.firstChild); fill(missing, above); fill(more, below); };
   const next = h('div', { class: 'naechstes' });
   const add = button({ label: t('Add photos'), icon: 'image-plus', kind: 'main', href: '#fotos/hinzufuegen' });
   const other = button({ label: t('Show something else'), icon: 'shuffle', onClick: () => { choose(); } });

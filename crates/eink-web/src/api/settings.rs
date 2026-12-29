@@ -371,6 +371,7 @@ pub async fn patch_prefs(
         return Err(ApiError::invalid(say!(de: "Diese Einstellung gibt es nicht.", en: "This setting doesn’t exist.")));
     }
     valid_prefs(&new).map_err(ApiError::invalid)?;
+    new.note_consent(&old);
     let saved = ctx.write(move |s| s.edit_prefs(|p| *p = new)).await?;
     ctx.changed(Change::Settings);
     ok(&saved)

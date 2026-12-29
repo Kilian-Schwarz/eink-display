@@ -224,6 +224,9 @@ impl Store {
             Doc::load(auth_path, fs::SECRET, None, AuthFile::default(), p)
         };
         let public = fs::PUBLIC;
+        let prefs_path = dir.join("eink.json");
+        // Applies again after a restart, until someone saves something.
+        let no_prefs = if !matches!(prefs_path.try_exists(), Ok(false)) || fs::was_set_aside(&prefs_path) { Prefs::unreadable() } else { Prefs::default() };
         let inner = Inner {
             designs: Designs::load(dir, p)?,
             settings: Doc::load(
@@ -233,7 +236,7 @@ impl Store {
                 Settings::unset(),
                 p,
             ),
-            prefs: Doc::load(dir.join("eink.json"), public, Some(1), Prefs::default(), p),
+            prefs: Doc::load(prefs_path, public, Some(1), no_prefs, p),
             plan: Doc::load(
                 dir.join("schedule.json"),
                 public,

@@ -6,6 +6,7 @@ import { lang, t, tn } from '../core/sprache.js';
 import { checkField, filePicker, switchField } from '../core/fields.js';
 import { button, confirmDialog, disclosure, notice, openDialog, spinner } from '../core/ui.js';
 import { date, dayTime } from '../core/format.js';
+import { reportsValue } from '../core/meldefrage.js';
 
 const pause = (ms, signal) => new Promise((resolve) => { const t = setTimeout(resolve, ms); signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
 
@@ -22,8 +23,8 @@ export function updateBody(update, draft, signal, done) {
   const early = switchField({ label: t('Take new versions right away'), hint: t('Otherwise the frame waits a few days.'), value: draft.value.update_channel === 'preview', onChange: (v) => draft.set({ update_channel: v ? 'preview' : 'stable' }) });
   draft.onReset(() => { early.value = draft.value.update_channel === 'preview'; });
 
-  const reports = switchField({ label: t('Send counts and errors'), hint: t('Once a day: version, display type, Pi model, how many updates worked, and the place in the program if it crashes. Never photos, texts, names, place or Wi-Fi.'), value: draft.value.usage_reports === true, onChange: (v) => draft.set({ usage_reports: v }) });
-  draft.onReset(() => { reports.value = draft.value.usage_reports === true; });
+  const reports = switchField({ label: t('Send diagnostics'), hint: t('Once a day to {service}: version, display type, Pi model, how many updates worked, and the place in the program if it crashes. Never photos, texts, names, place or Wi-Fi. On from the factory, you can switch it off here at any time.', { service: update.service }), value: draft.value.usage_reports !== false, onChange: (v) => draft.set({ usage_reports: reportsValue(draft.saved.usage_reports, v) }) });
+  draft.onReset(() => { reports.value = draft.value.usage_reports !== false; });
 
   const follow = async (target) => {
     const until = Date.now() + 10 * 60000;

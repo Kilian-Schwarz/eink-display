@@ -432,3 +432,31 @@ fn the_reset_code_leads_straight_to_its_page() {
         assert_eq!(login(&s, "geraten-geraten"), 401);
     }
 }
+
+/// The switch in the setup: off is off, leaving it alone or on is no consent.
+#[test]
+fn the_setup_can_switch_reports_off() {
+    let wifi = json!({ "ssid": "Heimnetz", "password": "wlan-geheim" });
+    let body = |v: Value| {
+        let mut b = json!({ "wifi": wifi, "password": "rahmen-passwort" });
+        if !v.is_null() {
+            b["usage_reports"] = v;
+        }
+        b
+    };
+    let state = |s: &Server| s.send(Request::new("GET", "/api/setup/state")).json()["reports"].clone();
+    let s = unpacked();
+    assert_eq!(state(&s), json!({ "service": "updates.example", "on": true }));
+    for (sent, want) in [(Value::Null, None), (json!(true), None), (json!(false), Some(false)), (Value::Null, Some(false)), (json!(true), None), (json!(false), Some(false))] {
+        assert_eq!(finish(&s, body(sent.clone())), 202);
+        let p = s.store.prefs();
+        assert_eq!((p.usage_reports, p.usage_text), (want, None), "{sent}");
+        assert_eq!(state(&s)["on"], want.is_none(), "{sent}");
+    }
+    // Later the setup needs no sign-in and only changes the Wi-Fi.
+    let s = managed(true);
+    s.device.set_hotspot(true);
+    assert_eq!(state(&s), Value::Null);
+    assert_eq!(finish(&s, body(json!(false))), 202);
+    assert_eq!(s.store.prefs().usage_reports, None);
+}

@@ -122,7 +122,7 @@ export async function setup(req, res, url, body, assets, json) {
   const data = await body(req);
   if (Date.now() < s.lost) { req.socket.destroy(); return true; }
   if (url.pathname === '/api/setup/state') {
-    json(res, 200, { state: 'hotspot', networks: [{ ssid: 'Heimnetz', signal: 78, secured: true }, { ssid: 'Nachbarn-2,4GHz mit einem sehr langen Namen', signal: 52, secured: true }, { ssid: 'Gastnetz', signal: 31, secured: false }], problem: s.problem, name: 'eink', needs_password: !s.password });
+    json(res, 200, { state: 'hotspot', networks: [{ ssid: 'Heimnetz', signal: 78, secured: true }, { ssid: 'Nachbarn-2,4GHz mit einem sehr langen Namen', signal: 52, secured: true }, { ssid: 'Gastnetz', signal: 31, secured: false }], problem: s.problem, name: 'eink', needs_password: !s.password, reports: { service: 'updates.example', on: true } });
   } else if (url.pathname === '/api/setup/rescan') {
     s.lost = Date.now() + 9000;
     json(res, 202, { message: 'ok' });

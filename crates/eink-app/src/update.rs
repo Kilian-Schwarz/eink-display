@@ -16,7 +16,7 @@ use ureq::Agent;
 
 use crate::engine::lock;
 use crate::own::{refused, Own};
-use crate::report;
+use crate::report::{self, Basis, Sent};
 use crate::rollout::{self, Seen};
 
 /// So viele eingespielte Versionen bleiben in der Liste.
@@ -82,8 +82,41 @@ impl Https {
 }
 
 impl Https {
-    fn post(&mut self, url: &str, body: &str) -> bool {
-        self.0.post(url).header("content-type", "application/json").send(body).is_ok()
+    fn post(&mut self, url: &str, body: &str) -> Sent {
+        match self.0.post(url).header("content-type", "application/json").send(body) {
+            Ok(_) => Sent::Done,
+            Err(ureq::Error::StatusCode(422)) => Sent::Refused,
+            Err(_) => Sent::Failed,
+        }
+    }
+}
+
+/// The update service as the recipient of reports.
+pub trait Inbox: Send + Sync {
+    /// For people, like `update.example`. Empty: there is none.
+    fn name(&self) -> String;
+    fn post(&self, path: &str, body: &str) -> Sent;
+}
+
+struct Service(PathBuf);
+
+impl Service {
+    fn bases(&self) -> Vec<String> {
+        SignedUpdater::new(config(&self.0), Box::new(Https::new()), Box::new(|| {})).addresses()
+    }
+}
+
+impl Inbox for Service {
+    fn name(&self) -> String {
+        let first = self.bases().into_iter().next().unwrap_or_default();
+        let host = first.split_once("://").map_or("", |(_, rest)| rest);
+        host.split('/').next().unwrap_or("").into()
+    }
+    /// A refusal counts for all addresses: behind them is the same service.
+    fn post(&self, path: &str, body: &str) -> Sent {
+        let mut http = Https::new();
+        let answers = self.bases().into_iter().map(|b| http.post(&format!("{b}{path}"), body));
+        answers.into_iter().find(|a| *a != Sent::Failed).unwrap_or(Sent::Failed)
     }
 }
 
@@ -232,6 +265,7 @@ pub struct Updates {
     /// Ein Schlüssel ist eingebaut.
     enabled: bool,
     make: Make,
+    inbox: Box<dyn Inbox>,
     own: Own,
     /// Suche und Einspielen nie zugleich.
     job: Mutex<()>,
@@ -249,12 +283,13 @@ impl Updates {
         let enabled = configured();
         #[cfg(feature = "updatetest")]
         let enabled = testweg::configured();
-        Self::with(root(), store, clock, seed, enabled, make, own)
+        Self::with(root(), store, clock, seed, enabled, make, Box::new(Service(root())), own)
     }
 
-    /// Mit eigenem Updater, für Tests.
-    pub fn with(root: PathBuf, store: Store, clock: Arc<dyn Clock>, seed: u64, enabled: bool, make: Make, own: Own) -> Arc<Self> {
-        Arc::new(Updates { root, store, clock, seed, enabled, make, own, job: Mutex::default(), view: Mutex::default() })
+    /// Mit eigenem Updater und Empfänger, für Tests.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with(root: PathBuf, store: Store, clock: Arc<dyn Clock>, seed: u64, enabled: bool, make: Make, inbox: Box<dyn Inbox>, own: Own) -> Arc<Self> {
+        Arc::new(Updates { root, store, clock, seed, enabled, make, inbox, own, job: Mutex::default(), view: Mutex::default() })
     }
 
     fn updater(self: &Arc<Self>) -> Box<dyn Updater> {
@@ -329,6 +364,7 @@ impl Updates {
             state: v.state.unwrap_or("idle").into(),
             error: v.error.clone(),
             enabled: self.enabled,
+            service: if self.enabled { self.inbox.name() } else { String::new() },
             auto: p.auto_update,
             channel: p.update_channel,
             last_check: mtime(&self.root.join("checked")),
@@ -436,9 +472,38 @@ impl Updates {
         }
     }
 
-    /// Counts and errors, only after a yes and only from a program that knows
-    /// the update service. A failed attempt is not repeated before tomorrow.
-    fn report(&self) {
+    /// Since when the hint about reporting can be seen, as long as nobody
+    /// decided: this program runs, is set up and online. Lies with the data, so
+    /// it survives updates and goes with a factory reset. Any decision ends it.
+    /// Crashes on the first day are never reported.
+    fn hint(&self) -> Option<i64> {
+        if !self.enabled || !from_network(&*self.clock) {
+            return None;
+        }
+        let file = self.store.dir().join("usage-notice");
+        let ready = self.store.raw_settings().setup_completed || self.store.auth_hash().is_some();
+        if !ready || self.store.prefs().usage_reports.is_some() {
+            let _ = std::fs::remove_file(file);
+            return None;
+        }
+        let now = self.clock.now().as_second();
+        let noted = std::fs::read_to_string(&file).ok().and_then(|t| t.trim().parse().ok()).filter(|t| (1..=now).contains(t));
+        if noted.is_none() {
+            if let Err(e) = write_file(&file, now.to_string().as_bytes()) {
+                log::warn!("usage-notice: {e}");
+                return None;
+            }
+        }
+        let since = noted.unwrap_or(now);
+        if now - since < report::WAIT {
+            report::take_places();
+        }
+        Some(since)
+    }
+
+    /// Counts and errors, unless switched off, and only from a program that
+    /// knows the update service. A failed attempt is not repeated before tomorrow.
+    fn report(&self, hint: Option<i64>) {
         if !self.enabled {
             return;
         }
@@ -458,16 +523,12 @@ impl Updates {
             failed: &self.failed(),
             places: &places,
         };
-        let (messages, new) = report::today(p.usage_reports, &old, self.clock.now().as_second(), &facts);
+        let now = self.clock.now().as_second();
+        let (messages, new) = report::today(&Basis::of(&p, hint, now), &old, now, &facts);
+        // Before sending: a restart in between must not report twice a day.
         report::save(&self.root, &old, &new);
-        let mut http = Https::new();
-        let bases = SignedUpdater::new(config(&self.root), Box::new(Https::new()), Box::new(|| {})).addresses();
-        for (path, body) in messages {
-            if !bases.iter().any(|b| http.post(&format!("{b}{path}"), &body)) {
-                log::info!("report to the update service failed");
-                return;
-            }
-        }
+        let after = report::send(messages, &new, &mut |path, body| self.inbox.post(path, body));
+        report::save(&self.root, &new, &after);
     }
 
     /// Ein Schritt der Automatik: vielleicht nachsehen, dann so lange schlafen.
@@ -477,13 +538,14 @@ impl Updates {
         if !self.clock.synced() || self.own.offline() {
             return HOUR;
         }
+        let hint = self.hint();
         let (slot, tz) = self.night();
         let minute = minute_of(&self.clock.now().to_zoned(tz));
         let mono = self.clock.mono();
         if rollout::tonight(slot, minute) && last.is_none_or(|l| mono.saturating_sub(l) > 12 * HOUR) {
             *last = Some(mono);
             self.tonight();
-            self.report();
+            self.report(hint);
         }
         match rollout::until(slot, minute) {
             0 => HOUR,

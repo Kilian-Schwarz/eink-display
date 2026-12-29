@@ -269,6 +269,28 @@ fn bad_uploads_are_refused() {
     assert!(store.fonts().is_empty());
 }
 
+/// Nobody knows what a damaged file said about reports, so they stay off.
+#[test]
+fn reports_are_off_while_the_settings_cannot_be_read() {
+    let tmp = TempDir::new("melden");
+    let file = tmp.path().join("eink.json");
+    assert_eq!(open(&tmp).prefs().usage_reports, None);
+    for text in ["{kaputt", r#"{"version": 1, "usage_reports": "nein"}"#] {
+        std::fs::write(&file, text).unwrap();
+        for _ in 0..2 {
+            let store = open(&tmp);
+            assert_eq!(store.prefs().usage_reports, Some(false), "{text}");
+            assert!(!file.exists(), "a missing file still tells the pairing to doubt");
+        }
+    }
+    open(&tmp).edit_prefs(|p| p.device_name = "flur".into()).unwrap();
+    assert_eq!(open(&tmp).prefs().usage_reports, Some(false));
+    std::fs::write(&file, r#"{"version": 9, "usage_reports": "neu"}"#).unwrap();
+    assert_eq!(open(&tmp).prefs().usage_reports, Some(false));
+    std::fs::write(&file, r#"{"version": 1}"#).unwrap();
+    assert_eq!(open(&tmp).prefs().usage_reports, None);
+}
+
 #[test]
 fn broken_files_are_set_aside_but_a_broken_password_locks() {
     let tmp = TempDir::new("defekt");

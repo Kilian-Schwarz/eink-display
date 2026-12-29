@@ -403,6 +403,8 @@ img[data-laedt] { background: var(--flaeche-tief); }
 .anmeldung__blatt { display: grid; gap: var(--a16); width: 100%; max-width: 27rem; padding: var(--a32) var(--a24); border: 10px solid var(--leiste); background: var(--flaeche); box-shadow: var(--schatten); }
 .anmeldung__blatt .aufklapper { margin-top: 0; }
 .anmeldung__blatt h1 { font-size: var(--t-titel); overflow-wrap: anywhere; }
+.anmeldung__marke { display: flex; align-items: center; gap: var(--a12); font-weight: 700; }
+.anmeldung__marke span { flex: none; width: 32px; height: 32px; background: url(icon.svg) center/contain no-repeat; }
 .nachbarn { margin: 0; padding-top: var(--a16); border-top: 1px solid var(--linie); }
 .nachbarn h2 { font-size: var(--t-klein); font-weight: 600; color: var(--tinte-leise); }
 

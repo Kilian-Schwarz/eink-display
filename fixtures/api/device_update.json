@@ -5,6 +5,7 @@
   "state": "idle",
   "error": null,
   "enabled": true,
+  "service": "updates.example",
   "auto": true,
   "channel": "stable",
   "last_check": "2026-12-28T02:10:00Z",

@@ -123,6 +123,19 @@ fn backup_restores_identical_files_without_secrets() {
 }
 
 #[test]
+fn reports_switched_off_survive_a_restore() {
+    for (here, there, after) in [(Some(false), None, Some(false)), (Some(false), Some(true), Some(false)), (None, None, None), (None, Some(false), Some(false))] {
+        let (from, to) = (filled("eins"), filled("zwei"));
+        Store::open(&from.0).unwrap().edit_prefs(|p| p.usage_reports = there).unwrap();
+        Store::open(&to.0).unwrap().edit_prefs(|p| p.usage_reports = here).unwrap();
+        stage_restore(&to.0, &mut read_all(&from.0).as_slice(), 0).unwrap();
+        apply_pending_restore(&to.0).unwrap();
+        let p = Store::open(&to.0).unwrap().prefs();
+        assert_eq!((p.usage_reports, p.device_name.as_str()), (after, "eins"), "{here:?} {there:?}");
+    }
+}
+
+#[test]
 fn power_cut_after_every_step_ends_with_the_backup() {
     let from = filled("eins");
     let tar = read_all(&from.0);

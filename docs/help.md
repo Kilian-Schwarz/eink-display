@@ -155,6 +155,12 @@ Before you give the frame to someone else, erase your data. Pages, schedule, Wi-
 
 After a few minutes the display shows the setup code again.
 
+## How does the frame get updates?
+
+At night it asks the update service mysvc and updates itself. The service and Cloudflare in front of it see the IP address of your internet connection. You don’t have to do anything.
+
+**Which diagnostics does the frame send?** Once a day it tells the update service its version, display type and Pi model, whether updates worked, and where the program crashed. Photos, texts, names, place and Wi-Fi are never included. This is on from the factory. You can switch it off under “Settings”, “Updates”.
+
 <!-- nur-github -->
 ---
 

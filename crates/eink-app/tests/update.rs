@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use eink_app::own::Own;
-use eink_app::update::Updates;
+use eink_app::report::Sent;
+use eink_app::update::{Inbox, Updates};
 use eink_core::ports::DevicePort;
 use eink_core::testing::FakeClock;
 use eink_core::{Clock, Store, UpdateInfo};
@@ -65,6 +66,18 @@ fn info(version: &str) -> UpdateInfo {
     }
 }
 
+/// Takes every report and tells nobody.
+struct Quiet;
+
+impl Inbox for Quiet {
+    fn name(&self) -> String {
+        "updates.example".into()
+    }
+    fn post(&self, _: &str, _: &str) -> Sent {
+        Sent::Done
+    }
+}
+
 /// Gerät, dessen Betriebsart der Test umstellt.
 #[derive(Default)]
 struct Net(AtomicBool);
@@ -85,7 +98,7 @@ fn rig(name: &str, enabled: bool) -> Rig {
     let server = Arc::new(Mutex::new(Server { offer: Some(info("99.0.0")), ..Server::default() }));
     let net = Arc::new(Net::default());
     let s = server.clone();
-    let updates = Updates::with(root, store.clone(), clock.clone(), 0, enabled, Box::new(move |root, _, _| Box::new(Fake(s.clone(), root.into()))), Own::of(net.clone()));
+    let updates = Updates::with(root, store.clone(), clock.clone(), 0, enabled, Box::new(move |root, _, _| Box::new(Fake(s.clone(), root.into()))), Box::new(Quiet), Own::of(net.clone()));
     Rig { dir, store, clock, server, updates, net }
 }
 

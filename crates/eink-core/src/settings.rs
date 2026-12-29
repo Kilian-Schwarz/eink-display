@@ -282,10 +282,17 @@ pub struct Prefs {
     /// gefragt, bis dahin sehen sie nichts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frames_may_look: Option<bool>,
-    /// Whether the frame may report counts and errors to the update service.
-    /// Empty: not asked yet, until then it reports nothing.
+    /// Whether the frame reports counts and errors to the update service.
+    /// Empty: nobody decided, then it does, a day after the hint can be seen.
+    /// `true` is a consent, `false` stays off for good.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_reports: Option<bool>,
+    /// Version of the text behind the consent. Missing beside a consent: `1`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_text: Option<String>,
+    /// Someone closed the hint with “Got it”. That is no consent.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub usage_notice_seen: bool,
     #[serde(skip_serializing_if = "EnergyPrefs::is_empty")]
     pub energy: EnergyPrefs,
     #[serde(flatten)]
@@ -312,9 +319,31 @@ impl Default for Prefs {
             nearby_hidden: false,
             frames_may_look: None,
             usage_reports: None,
+            usage_text: None,
+            usage_notice_seen: false,
             energy: EnergyPrefs::default(),
             extra: Props::new(),
         }
+    }
+}
+
+/// Goes up when the hint about reporting names more or says it differently.
+pub const USAGE_TEXT: &str = "2";
+
+impl Prefs {
+    /// For a file that is there but cannot be read: somebody may have switched
+    /// reporting off in it, so it is off.
+    pub fn unreadable() -> Prefs {
+        Prefs { usage_reports: Some(false), ..Prefs::default() }
+    }
+
+    /// Notes which text a new consent is about; an old one keeps its own.
+    pub fn note_consent(&mut self, old: &Prefs) {
+        self.usage_text = match (self.usage_reports, old.usage_reports) {
+            (Some(true), Some(true)) => old.usage_text.clone(),
+            (Some(true), _) => Some(USAGE_TEXT.into()),
+            _ => None,
+        };
     }
 }
 

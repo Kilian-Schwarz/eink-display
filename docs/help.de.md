@@ -155,6 +155,12 @@ Gibst du den Rahmen weiter, lösch vorher deine Daten. Seiten, Plan, WLAN und Pa
 
 Nach ein paar Minuten zeigt das Display wieder den Code zum Einrichten.
 
+## Wie bekommt der Rahmen Updates?
+
+Er fragt nachts beim Updatedienst mysvc nach und aktualisiert sich selbst. Der Dienst und Cloudflare davor sehen dabei die IP-Adresse deines Anschlusses. Du musst nichts tun.
+
+**Welche Diagnosedaten sendet der Rahmen?** Einmal am Tag meldet er dem Updatedienst seine Version, den Displaytyp, das Pi-Modell, ob Updates geklappt haben und wo das Programm abgestürzt ist. Fotos, Texte, Namen, Ort und WLAN sind nie dabei. Ab Werk ist das an. Ausschalten kannst du es unter „Gerät“, „Updates“.
+
 <!-- nur-github -->
 ---
 

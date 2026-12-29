@@ -234,6 +234,13 @@ pub fn set_aside(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether [`set_aside`] ever moved this file away, or it cannot be told.
+pub fn was_set_aside(path: &Path) -> bool {
+    let start = format!("{}.kaputt-", path.file_name().unwrap_or_default().to_string_lossy());
+    let Some(Ok(mut dir)) = path.parent().map(fs::read_dir) else { return true };
+    dir.any(|e| e.map_or(true, |e| e.file_name().to_string_lossy().starts_with(&start)))
+}
+
 pub fn modified(path: &Path) -> jiff::Timestamp {
     fs::metadata(path)
         .and_then(|m| m.modified())

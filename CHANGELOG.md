@@ -36,7 +36,8 @@ First version in Rust, will be 2.0.0.
 - After a power cut the frame could fail to open its setup Wi-Fi, or find the display busy and stay blank for an hour. Both fixed
 - The clock with seconds changes faster on displays that take their grays from the program
 - Updates come from an update service with its own signature chain instead of GitHub. Without a configured address the frame never asks
-- Usage data and error reports are off. The frame asks once, and you can change the answer
+- Once a day the frame reports its version, display type and Pi model, whether updates worked and where the program crashed. Never photos, texts, names, place or Wi-Fi. This is on by default; setup and the start page say so, and you can switch it off there or later under Settings, Updates. The first report leaves a day after the notice at the earliest
+- Sign-in pages show the name and logo
 - Connected frames stay in step over the internet too. Login details such as Wi-Fi or calendar addresses only travel on the shared Wi-Fi
 - A change made while two frames were just talking to each other now arrives right away, before it could take hours
 - The setup Wi-Fi is called `Paper-Pictures-…`. Frames that are already set up keep their name and address

@@ -1,9 +1,7 @@
 {
-  "Would you like to help improve the frame?": "Magst du helfen, den Rahmen besser zu machen?",
-  "Then it reports once a day its version, display type and Pi model, whether updates worked, and where the program crashed. Never photos, texts, names, place or Wi-Fi.": "Dann meldet er einmal am Tag seine Version, den Displaytyp und das Pi-Modell, ob Updates geklappt haben und wo das Programm abgestürzt ist. Nie Fotos, Texte, Namen, Ort oder WLAN.",
-  "Yes, help": "Ja, mithelfen",
-  "No thanks": "Nein danke",
-  "You can change this at any time under Device, Updates.": "Das kannst du jederzeit unter Gerät, Updates ändern.",
+  "The frame sends diagnostics": "Der Rahmen sendet Diagnosedaten",
+  "Once a day it tells {service} its version, display type and Pi model, whether updates worked, and where the program crashed. Never photos, texts, names, place or Wi-Fi.": "Einmal am Tag meldet er an {service} seine Version, den Displaytyp und das Pi-Modell, ob Updates geklappt haben und wo das Programm abgestürzt ist. Nie dabei sind Fotos, Texte, Namen, Ort und WLAN.",
+  "You can change this at any time under Settings, Updates.": "Das kannst du jederzeit unter Gerät, Updates ändern.",
   "Every 10 minutes the picture flickers briefly. Seconds stop during quiet hours and after a restart.": "Alle 10 Minuten flackert das Bild kurz. In der Ruhezeit und nach einem Neustart laufen keine Sekunden.",
   "It also uses more power, an estimated {extra_wh_day} watt-hours a day if it always runs.": "Die Uhr braucht dann auch mehr Strom, geschätzt {extra_wh_day} Wattstunden am Tag, wenn sie immer läuft.",
   "Show this page on the frame first. Then you can turn on seconds here.": "Zeig diese Seite zuerst auf dem Rahmen an. Dann kannst du hier Sekunden einschalten.",

@@ -351,6 +351,14 @@ function rescan() {
 }
 
 /* ---- Schritt 2: Passwort des Rahmens ---- */
+/* Nur bei der ersten Einrichtung und nur mit Updatedienst. Ohne eigenen Handgriff geht nichts mit. */
+function reports() {
+  if (!info.reports || data.mode === 'hotspot') return null;
+  return h('label', { class: 'wahl' },
+    h('input', { type: 'checkbox', id: 'melden', checked: data.reports === undefined ? info.reports.on : data.reports, on: { change: function (e) { data.reports = e.target.checked; } } }),
+    h('span', null, h('span', { text: { de: 'Diagnosedaten senden', en: 'Send diagnostics' } }),
+      h('small', { text: { de: 'Einmal am Tag an ' + info.reports.service + ': Version, Displaytyp, Pi-Modell, Updates und Abstürze. Nie Fotos, Texte, Namen, Ort oder WLAN.', en: 'Once a day to ' + info.reports.service + ': version, display type, Pi model, updates and crashes. Never photos, texts, names, place or Wi-Fi.' } })));
+}
 function lookAtFrame() { return p({ de: 'Danach verliert dein Handy das WLAN des Rahmens. Schau dann auf den Rahmen.', en: 'Your phone then loses the frame’s Wi-Fi. Look at the frame then.' }, 'leise'); }
 function passwordStep(error) {
   step = 3;
@@ -366,7 +374,7 @@ function passwordStep(error) {
       if (byteLength(data.password) > 72) return pass.fail({ de: 'Das Passwort ist zu lang.', en: 'The password is too long.' });
       if (!own && data.password === data.wifiPassword) return pass.fail({ de: 'Bitte nimm ein anderes als das WLAN-Passwort.', en: 'Please use a different one than the Wi-Fi password.' });
       if (own) hotspotSummary(); else send(go);
-    }, [pass, h('div', { class: 'fuss' }, go, own ? null : lookAtFrame(), back(own ? hotspotStep : function () { passStep(); }))])
+    }, [pass, reports(), h('div', { class: 'fuss' }, go, own ? null : lookAtFrame(), back(own ? hotspotStep : function () { passStep(); }))])
   ], 2, own ? ownSteps() : 2);
 }
 
@@ -382,6 +390,7 @@ function send(button) {
   var body = own ? { hotspot: { ssid: data.hotName, password: data.hotPassword, times: data.times === 'daily' ? { kind: 'daily', from: minutes(data.from), to: minutes(data.to) } : { kind: data.times } }, timezone: zone } : { wifi: { ssid: data.ssid, password: data.wifiPassword || null, hidden: data.manual }, timezone: zone };
   body.language = lang;
   if (info.needs_password) body.password = data.password;
+  if (info.reports && data.reports !== undefined) body.usage_reports = data.reports;
   request('POST', '/api/setup/finish', body).then(function () { finished(false); }, function (e) {
     if (e.status === 409) return review({ de: 'Der Rahmen nimmt gerade keine Einrichtung an. Verbinde dein Handy mit dem WLAN, das auf dem Display steht, und lade die Seite neu.', en: 'The frame is not accepting setup right now. Connect your phone to the Wi-Fi shown on the display and reload this page.' });
     if (e.status) return review(e.text);

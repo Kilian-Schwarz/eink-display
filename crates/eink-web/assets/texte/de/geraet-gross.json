@@ -1,6 +1,6 @@
 {
-  "Send counts and errors": "Zählwerte und Fehler melden",
-  "Once a day: version, display type, Pi model, how many updates worked, and the place in the program if it crashes. Never photos, texts, names, place or Wi-Fi.": "Einmal am Tag: Version, Displaytyp, Pi-Modell, wie viele Updates geklappt haben, und bei einem Absturz die Stelle im Programm. Nie Fotos, Texte, Namen, Ort oder WLAN.",
+  "Send diagnostics": "Diagnosedaten senden",
+  "Once a day to {service}: version, display type, Pi model, how many updates worked, and the place in the program if it crashes. Never photos, texts, names, place or Wi-Fi. On from the factory, you can switch it off here at any time.": "Einmal am Tag an {service}: Version, Displaytyp, Pi-Modell, wie viele Updates geklappt haben, und bei einem Absturz die Stelle im Programm. Nie Fotos, Texte, Namen, Ort oder WLAN. Ab Werk an, hier jederzeit auszuschalten.",
   "This version doesn’t update itself. Whoever built the frame can install a newer one.": "Diese Version aktualisiert sich nicht selbst. Wer den Rahmen gebaut hat, kann eine neuere aufspielen.",
   " (view only)": " (darf nur ansehen)",
   " You are using this connection right now: afterwards you can only reach the frame on its Wi-Fi.": " Du bist gerade über diese Verbindung hier: Danach erreichst du den Rahmen erst wieder in seinem WLAN.",

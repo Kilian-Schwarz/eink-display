@@ -310,6 +310,18 @@ fn unpack(data: &Path, from: &mut dyn Read, reserve: u64) -> Result<RestoreRepor
     Ok(report)
 }
 
+/// Reports switched off here stay off, whatever the backup says.
+fn keep_off(data: &Path) -> io::Result<()> {
+    let read = |dir: &Path| fs::read(dir.join("eink.json")).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    if read(data).is_none_or(|v| v["usage_reports"] != false) {
+        return Ok(());
+    }
+    let staging = data.join(STAGING);
+    let mut new = read(&staging).unwrap_or_else(|| serde_json::json!({ "version": 1 }));
+    new["usage_reports"] = false.into();
+    write_file(&staging.join("eink.json"), &serde_json::to_vec_pretty(&new)?)
+}
+
 /// Prüft die Sicherung vollständig und merkt das Einspielen vor. Bei einem
 /// Fehler bleibt `data` unverändert.
 pub fn stage_restore(data: &Path, from: &mut dyn Read, reserve: u64) -> Result<RestoreReport, PortError> {
@@ -322,6 +334,7 @@ pub fn stage_restore(data: &Path, from: &mut dyn Read, reserve: u64) -> Result<R
     };
     discard().map_err(card)?;
     let result = unpack(data, from, reserve).and_then(|report| {
+        keep_off(data).map_err(card)?;
         for sub in ["designs/history", "designs", "uploaded_images", "trash", ""] {
             sync_dir(&data.join(STAGING).join(sub)).map_err(card)?;
         }

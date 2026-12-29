@@ -64,6 +64,8 @@ pub struct UpdateStatus {
     pub error: Option<Say>,
     /// Ob diese Fassung überhaupt Updates prüfen kann (Schlüssel eingebaut).
     pub enabled: bool,
+    /// Name of the update service, for people. Empty: there is none.
+    pub service: String,
     pub auto: bool,
     pub channel: UpdateChannel,
     pub last_check: Option<jiff::Timestamp>,
@@ -400,6 +402,7 @@ mod fake {
                 notes: "Schnellere Vorschau.".into(),
                 state: "idle".into(),
                 enabled: true,
+                service: "updates.example".into(),
                 auto: true,
                 next_try: Some("2026-12-31T02:10:00Z".parse().expect("Zeit")),
                 last_check: Some("2026-12-28T02:10:00Z".parse().expect("Zeit")),

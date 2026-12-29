@@ -15,5 +15,9 @@
   ],
   "problem": "wrong_password",
   "name": "eink",
-  "needs_password": true
+  "needs_password": true,
+  "reports": {
+    "service": "updates.example",
+    "on": true
+  }
 }
