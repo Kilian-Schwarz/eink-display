@@ -68,12 +68,18 @@ export async function listView(root, ctx, albumId) {
     actions: can('POST /api/photos/bulk') ? (ids) => selectionActions(ids) : undefined,
   });
 
+  // Nur die neueste Antwort gilt: Sonst dreht eine langsame ältere die Liste zurück.
+  let latest = 0;
+  let stuck = null; // eigene Fehlermeldung; andere Meldungen in problemLine lässt ein Neuladen stehen
   async function refresh() {
+    const mine = ++latest;
     try {
-      apply(await fetchAll(ctx.signal));
-      fill(problemLine);
+      const data = await fetchAll(ctx.signal);
+      if (mine !== latest) return;
+      apply(data);
+      stuck?.remove();
     } catch (error) {
-      if (!isAborted(error)) fill(problemLine, notice({ kind: 'error', text: errorText(error), actions: button({ label: t('Try again'), onClick: refresh }) }));
+      if (!isAborted(error) && mine === latest) fill(problemLine, stuck = notice({ kind: 'error', text: errorText(error), actions: button({ label: t('Try again'), onClick: refresh }) }));
     }
   }
 
@@ -116,6 +122,8 @@ export async function listView(root, ctx, albumId) {
     return el;
   }
 
+  let waiting = null;
+  albumBar.addEventListener('toggle', (e) => { if (e.newState !== 'closed' || !waiting) return; const draw = waiting; const focus = albumBar.contains(document.activeElement); waiting = null; draw(); if (focus) albumBar.querySelector('.menue-halter > .knopf')?.focus({ preventScroll: true }); }, { capture: true });
   function apply(data) {
     ({ albums, photos, total, away, missing } = data);
     fill(offerHost, bundledOffer({ albumId, onlyHidden, missing, allowed: can('POST /api/photos/bundled'), add: async () => {
@@ -138,7 +146,7 @@ export async function listView(root, ctx, albumId) {
       can('POST /api/trash/{f}/restore') && chip(t('Trash'), '#fotos/papierkorb', false, 'trash-2'));
     // Ohne „activate“ ließe sich die vorige Standardseite nicht zurückholen.
     const slides = photos.length > 0 && !onlyHidden && can('POST /api/designs/{id}/activate') && button({ label: album ? t('Show as slideshow') : t('New slideshow'), icon: 'images', onClick: () => launchSlideshow({ album: album?.id, say: (node) => { fill(problemLine, node); if (node) problemLine.scrollIntoView({ block: 'nearest' }); } }) });
-    fill(albumBar, !album && slides && buttonRow(slides), album && [
+    const drawBar = () => fill(albumBar, !album && slides && buttonRow(slides), album && [
       album.photos.length > 0 && can('POST /api/show_now') && showControl({ override: () => ({ show: { type: 'album', id: album.id }, until: null }), signal: ctx.signal, label: t('Show album now'), kind: 'plain' }),
       buttonRow(
         slides,
@@ -148,6 +156,9 @@ export async function listView(root, ctx, albumId) {
           can('DELETE /api/albums/{id}') && { label: t('Delete album'), icon: 'trash-2', danger: true, onSelect: async () => { if (await deleteAlbum(album)) ctx.navigate('#fotos'); } },
         ].filter(Boolean) })),
     ]);
+    // Ein fertiges Foto darf ein offenes Menü nicht unter dem Finger schließen: Die Zeile wird neu, sobald es zu ist.
+    waiting = drawBar;
+    if (!albumBar.querySelector('.menue:popover-open')) { waiting = null; drawBar(); }
     grid.update(photos);
     const seeHidden = away > 0 && !onlyHidden && button({ label: t('View hidden photos'), icon: 'eye-off', small: true, kind: 'quiet', href: albumId ? ctx.link('fotos', 'album', albumId, { nur: 'ausgeblendet' }) : '#fotos?nur=ausgeblendet' });
     if (!photos.length) {
@@ -163,7 +174,10 @@ export async function listView(root, ctx, albumId) {
       says();
       fill(gridHost, count, albumId && seeHidden && h('p', null, tn(away, '{n} photo hidden.', '{n} photos hidden.'), ' ', seeHidden), grid, total > photos.length && autoLoad({ signal: ctx.signal, more: async () => {
         limit += STEP * 2;
-        ({ photos, total, away } = await fetchAll(ctx.signal));
+        const mine = latest;
+        const data = await fetchAll(ctx.signal);
+        if (mine !== latest) return true;
+        ({ photos, total, away } = data);
         grid.extend(photos);
         says();
         return total > photos.length;

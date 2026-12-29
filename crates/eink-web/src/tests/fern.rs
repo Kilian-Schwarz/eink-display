@@ -66,6 +66,13 @@ fn saving_from_away_loses_nothing_and_shows_nothing() {
     assert_eq!(jetzt["elements"][0]["properties"]["icalUrl"], GEHEIM);
     assert_eq!(jetzt["elements"][0]["properties"]["maxEvents"], 5);
     assert_eq!(jetzt["elements"][1]["properties"], vorher["elements"][1]["properties"]);
+    // Der Ausgangsstand kommt auch über den Server an.
+    s.clock.advance(std::time::Duration::from_secs(5));
+    assert_eq!(tut(&s, &t[1], "PUT", &weg, json!({ "name": "Diele", "base": jetzt["updated_at"] })).status, 200);
+    let r = tut(&s, &t[1], "PUT", &weg, json!({ "name": "Flur", "base": jetzt["updated_at"] }));
+    assert_eq!((r.status, r.json()["code"].as_str()), (409, Some("seite_geaendert")));
+    let jetzt = s.get(&weg).json();
+    assert_eq!(jetzt["name"], "Diele");
     // Vorschau mit Marken, und eine Marke an fremder Stelle.
     let mut inline = jetzt.clone();
     inline["elements"] = fern["elements"].clone();

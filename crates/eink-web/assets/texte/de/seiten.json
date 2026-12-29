@@ -1,4 +1,5 @@
 {
+  "This template is not saved yet.": "Diese Vorlage ist noch nicht gespeichert.",
   "Events|search word": "Termine",
   "{parts} starts during quiet hours ({from} to {to}), when the picture does not change. Choose an earlier time. || {parts} start during quiet hours ({from} to {to}), when the picture does not change. Choose earlier times.": ["{parts} beginnt in der Ruhezeit ({from} bis {to} Uhr). Dann wechselt das Bild nicht. Lass den Abschnitt früher beginnen.", "{parts} beginnen in der Ruhezeit ({from} bis {to} Uhr). Dann wechselt das Bild nicht. Lass die Abschnitte früher beginnen."],
   "The name appears where you write {name}. {weekday} adds the day of the week.": "Der Name steht dort, wo du {name} schreibst. Den Tag setzt {weekday} ein.",

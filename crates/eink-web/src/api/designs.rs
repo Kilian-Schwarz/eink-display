@@ -57,6 +57,10 @@ pub struct Body {
     /// Nur beim Anlegen: gleich in diesen Ordner.
     #[serde(default)]
     folder: Option<String>,
+    /// Nur bei PUT: `updated_at` der Seite, von der die Änderung ausging. Ältere
+    /// Oberflächen schicken es nicht, dann gilt wie früher die letzte Änderung.
+    #[serde(default)]
+    base: Option<jiff::Timestamp>,
 }
 
 pub async fn create(State(ctx): State<Ctx>, Json(body): Json<Body>) -> ApiResult {
@@ -70,18 +74,22 @@ pub async fn create(State(ctx): State<Ctx>, Json(body): Json<Body>) -> ApiResult
                 body.canvas.unwrap_or_default(),
                 now,
             )?;
-            // Ein inzwischen gelöschter Ordner darf die neue Seite nicht kosten.
             if let Some(folder) = body.folder {
-                match s.move_pages(std::slice::from_ref(&design.id), Some(&folder)) {
-                    Err(StoreError::NotFound) => {}
-                    other => drop(other?),
-                }
+                into_folder(s, &design.id, &folder);
             }
             Ok(design)
         })
         .await?;
     ctx.changed(Change::Design(design.id.clone()));
     ok(&design)
+}
+
+/// Die Seite ist schon gespeichert. Klappt es mit dem Ordner nicht, liegt sie in
+/// keinem; ein Fehler hieße, sie sei nicht entstanden, und es gäbe sie bald zweimal.
+fn into_folder(s: &Store, id: &str, folder: &str) {
+    if let Err(e) = s.move_pages(&[id.to_string()], Some(folder)) {
+        log::warn!("Neue Seite liegt in keinem Ordner: {e}");
+    }
 }
 
 pub async fn active(State(ctx): State<Ctx>) -> ApiResult {
@@ -99,7 +107,20 @@ pub async fn get(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {
 async fn save(ctx: &Ctx, id: String, patch: DesignPatch) -> ApiResult {
     ctx.app.store.design(&id).map_err(not_found)?;
     let now = ctx.now();
-    let design: Design = ctx.write(move |s| s.update_design(&id, patch, now)).await?;
+    let target = id.clone();
+    let saved = ctx.write(move |s| match s.update_design(&target, patch, now) {
+        Err(StoreError::Conflict) => Ok(None),
+        other => other.map(Some),
+    });
+    let Some(design): Option<Design> = saved.await? else {
+        // Ohne die Seite selbst: Unterwegs geht aus einem Fehler nur der Code hinaus.
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "seite_geaendert",
+            say!(de: "Diese Seite wurde inzwischen an einem anderen Gerät geändert.", en: "This page has been changed on another device in the meantime."),
+        )
+        .with("updated_at", ctx.app.store.design(&id).ok().and_then(|d| d.updated_at)));
+    };
     ctx.changed(Change::Design(design.id.clone()));
     ok(&design)
 }
@@ -114,6 +135,7 @@ pub async fn update(
         elements: body.elements,
         canvas: body.canvas,
         keep_alive: body.keep_alive,
+        base: body.base,
     };
     save(&ctx, id, patch).await
 }
@@ -196,7 +218,7 @@ pub async fn duplicate(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiRes
             let copy = s.duplicate_design(&source.id, &name, now)?;
             // Die Kopie liegt neben dem Original.
             if let Some(folder) = s.page_book().folder_of(&source.id) {
-                s.move_pages(std::slice::from_ref(&copy.id), Some(folder))?;
+                into_folder(s, &copy.id, folder);
             }
             Ok(copy)
         })

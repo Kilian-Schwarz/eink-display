@@ -189,11 +189,14 @@ function paint(host, ctx, first) {
     stroke = null;
     pointer = null;
   }
-  const place = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * WIDTH / r.width, (e.clientY - r.top) * HEIGHT / r.height]; };
+  // Lage beim Ansetzen: Schiebt eine Meldung über dem Blatt es mitten im Strich nach unten, spränge der Strich sonst.
+  let r = null;
+  const place = (e) => [(e.clientX - r.left) * WIDTH / r.width, (e.clientY - r.top) * HEIGHT / r.height];
   canvas.addEventListener('pointerdown', (e) => {
     if (stroke || over || e.button) return;
     e.preventDefault();
     pointer = e.pointerId;
+    r = canvas.getBoundingClientRect();
     canvas.setPointerCapture?.(pointer);
     open(...place(e));
     refresh();

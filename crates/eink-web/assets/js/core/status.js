@@ -6,8 +6,14 @@ const events = new EventTarget();
 /** Letzter bekannter Zustand aus /api/status, null vor dem ersten Laden. */
 export const frame = { status: null };
 
+let asked = 0;
+let shownNr = 0;
 export async function refreshStatus(options) {
-  return setStatus(await api.get('/api/status', options));
+  const nr = ++asked;
+  const status = await api.get('/api/status', options);
+  if (nr < shownNr) return status; // Eine später gestellte Frage ist schon beantwortet: Älteres überschreibt sie nicht.
+  shownNr = nr;
+  return setStatus(status);
 }
 /** Übernimmt einen schon geladenen Zustand und benachrichtigt alle. */
 export function setStatus(status) {

@@ -30,6 +30,8 @@ pub struct DesignPatch {
     pub elements: Option<Vec<Element>>,
     pub canvas: Option<Canvas>,
     pub keep_alive: Option<bool>,
+    /// Stand (`updated_at`), von dem die Änderung ausging. Fehlt er, wird nicht geprüft.
+    pub base: Option<Timestamp>,
 }
 
 /// Eine gelöschte Seite, deren Fassungen noch da sind.
@@ -236,7 +238,9 @@ impl Store {
     }
 
     /// Legt den vorigen Stand in den Verlauf, außer es ändert sich nur der
-    /// Name. Ohne Änderung wird nichts geschrieben.
+    /// Name. Ohne Änderung wird nichts geschrieben. [`StoreError::Conflict`],
+    /// wenn `base` nicht mehr der jetzige Stand ist; steht das Gewünschte schon
+    /// da, ging nur eine Antwort verloren, und es ist keiner.
     pub fn update_design(
         &self,
         id: &str,
@@ -262,6 +266,9 @@ impl Store {
         if let Some(name) = patch.name {
             new.name = name;
         }
+        if patch.base.is_some_and(|b| old.updated_at != Some(b)) && new != *old {
+            return Err(StoreError::Conflict);
+        }
         self.replace(&old, new, content_changed, now)
     }
 
@@ -278,7 +285,9 @@ impl Store {
         let untouched = design.elements.is_empty()
             && self.design_versions(id).is_ok_and(|v| v.is_empty());
         if !untouched {
-            let now = Timestamp::now().max(design.updated_at.unwrap_or_default());
+            // Der letzte Stand muss der jüngste sein, auch wenn die Uhr einmal vorging: Er kommt zurück.
+            let newest = self.history_page(id, None, 1).items.first().and_then(|e| after(&e.timestamp));
+            let now = Timestamp::now().max(design.updated_at.unwrap_or_default()).max(newest.unwrap_or_default());
             self.keep_design(&design, now)?;
         }
         let path = self.design_path(&name);
@@ -498,6 +507,12 @@ impl Store {
     fn design_path(&self, name: &str) -> PathBuf {
         self.path("designs").join(format!("{name}.json"))
     }
+}
+
+/// Eine Sekunde nach diesem Stand im Verlauf.
+fn after(stamp: &str) -> Option<Timestamp> {
+    let t = jiff::civil::DateTime::strptime("%Y-%m-%dT%H-%M-%S", stamp).ok()?;
+    Some(t.to_zoned(jiff::tz::TimeZone::UTC).ok()?.timestamp() + jiff::SignedDuration::from_secs(1))
 }
 
 /// Namen ohne `.json`, sortiert. Fehlender Ordner = leer.

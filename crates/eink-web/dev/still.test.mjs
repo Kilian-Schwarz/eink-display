@@ -60,5 +60,5 @@ test('scheitert die Nachfrage selbst, wird nachgesehen und weitergemacht', async
 test('eine offene Seite hat für jede Absage des Portals einen Satz, auch wenn der Zugang weg ist', async () => {
   globalThis.location = { pathname: '/r/abc/' };
   const { STATES } = await import('../assets/js/core/basis.js');
-  for (const code of ['offline', 'zu_langsam', 'zu_alt', 'pause', 'gesperrt', 'wartet', 'kennt_dich_nicht', 'unbekannt']) assert.ok(STATES[code]?.[0] && STATES[code][1], code);
+  for (const code of ['anmelden', 'offline', 'zu_langsam', 'zu_alt', 'pause', 'gesperrt', 'wartet', 'kennt_dich_nicht', 'unbekannt']) assert.ok(STATES[code]?.[0] && STATES[code][1], code);
 });

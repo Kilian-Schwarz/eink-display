@@ -42,12 +42,13 @@ export async function saveDraft(next, old) {
   if (next.device_name !== old.device_name) patch.device_name = name;
   // Unterwegs lehnt der Rahmen die ganze Anfrage ab, wenn etwas dabei ist, das nur zu Hause geht.
   if (remote) for (const key of Object.keys(patch)) if (!FROM_AFAR.includes(key)) delete patch[key];
-  if (Object.keys(patch).length) await api.patch('/api/prefs', patch);
   const settings = {};
   if (JSON.stringify(next.sleep) !== JSON.stringify(old.sleep)) Object.assign(settings, { sleep_start: next.sleep?.from || '', sleep_end: next.sleep?.to || '' });
   if (next.language !== old.language) settings.language = next.language;
   const due = { ...next };
   Object.assign(settings, refreshPatch(due, old));
+  // Erst jetzt schreiben: Lehnt die Prüfung oben etwas ab, ist noch nichts halb gespeichert.
+  if (Object.keys(patch).length) await api.patch('/api/prefs', patch);
   if (Object.keys(settings).length) await api.post('/update_settings', settings);
   return { ...due, device_name: name };
 }
@@ -61,6 +62,8 @@ export function sleepSection(draft) {
   });
   const refill = () => { on.value = !!draft.value.sleep; range.hidden = !draft.value.sleep; range.value = draft.value.sleep || { from: '23:00', to: '06:00' }; };
   range.hidden = !draft.value.sleep;
+  // Auch eine unfertige Zeit gehört in den Entwurf: Speichern sagt dann, was fehlt, statt still die alte zu behalten.
+  range.addEventListener('input', () => { if (on.value) draft.set({ sleep: range.value }); });
   draft.onReset(refill);
   return section({ title: t('Quiet hours and refresh'), children: [card(on, range), card(refreshFields(draft))] });
 }

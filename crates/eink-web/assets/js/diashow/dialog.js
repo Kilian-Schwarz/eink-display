@@ -23,9 +23,10 @@ export function costNote(every) {
 /**
  * Liefert { album, every, order, use, first, name } oder undefined.
  *   value: { album, every, order } Vorbelegung;  timing: nach Wechsel und Reihenfolge fragen
+ *   apply(ergebnis): speichert, solange der Dialog noch offen ist; wirft es, bleibt alles stehen und der Fehler steht am Knopf
  *   uses: [{ value, label, text }] letzte Frage "Wann soll sie laufen?";  empty: auch ohne Fotos erlaubt
  */
-export async function slideshowDialog({ title = t('New slideshow'), submit = t('Create slideshow'), value = {}, timing = true, uses, empty = false } = {}) {
+export async function slideshowDialog({ title = t('New slideshow'), submit = t('Create slideshow'), value = {}, timing = true, uses, empty = false, apply } = {}) {
   await styles();
   const life = new AbortController();
   const state = { ...DEFAULTS, ...value, use: uses?.[0].value };
@@ -47,19 +48,40 @@ export async function slideshowDialog({ title = t('New slideshow'), submit = t('
   const zone = () => frame.status?.clock?.timezone || 'Europe/Berlin';
   const name = textField({ label: 'Name', optional: true, maxlength: 100, hint: t('So you can find the photos again later.'), value: '' });
 
-  const pick = (id) => { own = id === null; if (id && !(id === 'erinnerungen' && memoriesOf(state.album))) state.album = id; fill(says); paint(); };
+  let memoryId = 'erinnerungen'; // Einstellungen der Erinnerungen überstehen das Umwählen
+  const pick = (id) => {
+    own = id === null;
+    if (memoriesOf(state.album)) memoryId = state.album;
+    if (id) state.album = id === 'erinnerungen' ? memoryId : id;
+    fill(says);
+    paint();
+  };
   const tile = (id, label, meta, picture, on) => h('li', { class: 'kachel', data: { id: id || 'eigene' } }, h('button', { class: 'kachel__knopf', type: 'button', aria: { pressed: on }, on: { click: () => { pick(id); tiles.querySelector(`[data-id="${CSS.escape(id || 'eigene')}"] button`)?.focus(); } } },
     h('span', { class: 'kachel__bild' }, picture), h('span', { class: 'kachel__titel' }, label), h('span', { class: 'kachel__zusatz' }, meta)));
+  const countText = () => (chosen.size ? t('{photos} selected', { photos: tn(chosen.size, '{n} photo', '{n} photos') }) : t('Tap the photos you want to show.'));
+  // Diese Teile bleiben stehen: Beim Nachladen während des Hochladens behalten Namensfeld und Liste Fokus und Rollstand.
+  const tally = h('p', { role: 'status' });
+  const list = h('div', { class: 'photos-auswahl diashow__fotos', role: 'group', aria: { label: t('Photos') } });
+  const boxes = new Map();
+  let rest;
+  const box = (p) => h('label', { class: 'photos-auswahl__bild' },
+    h('input', { type: 'checkbox', checked: chosen.has(p.filename), aria: { label: titleOf(p) }, on: { change: (e) => { if (e.target.checked) chosen.add(p.filename); else chosen.delete(p.filename); fill(says); tally.textContent = countText(); } } }),
+    h('img', { src: thumb(p.filename, p.rotate), alt: '', loading: 'lazy' }));
+  const boxOf = (p) => { if (!boxes.has(p.filename)) boxes.set(p.filename, box(p)); return boxes.get(p.filename); };
   const paintOwn = () => {
     const visible = photosOf(ALL, data).sort((a, b) => (b.uploaded_at || '').localeCompare(a.uploaded_at || ''));
-    const box = (p) => h('label', { class: 'photos-auswahl__bild' },
-      h('input', { type: 'checkbox', checked: chosen.has(p.filename), aria: { label: titleOf(p) }, on: { change: (e) => { if (e.target.checked) chosen.add(p.filename); else chosen.delete(p.filename); fill(says); ownBox.firstChild.textContent = chosen.size ? t('{photos} selected', { photos: tn(chosen.size, '{n} photo', '{n} photos') }) : t('Tap the photos you want to show.'); } } }),
-      h('img', { src: thumb(p.filename, p.rotate), alt: '', loading: 'lazy' }));
-    const list = h('div', { class: 'photos-auswahl diashow__fotos', role: 'group', aria: { label: t('Photos') } }, visible.slice(0, shown).map(box));
-    const rest = visible.length > shown && autoLoad({ signal: life.signal, more: () => { list.append(...visible.slice(shown, shown + PAGE).map(box)); shown += PAGE; return shown < visible.length; } });
-    fill(ownBox, own && visible.length > 0 && [
-      h('p', { role: 'status' }, chosen.size ? t('{photos} selected', { photos: tn(chosen.size, '{n} photo', '{n} photos') }) : t('Tap the photos you want to show.')),
-      name, list, rest]);
+    rest?.remove();
+    rest = null;
+    if (!own || !visible.length) { fill(ownBox); return; }
+    if (tally.parentNode !== ownBox) fill(ownBox, tally, name, list);
+    tally.textContent = countText();
+    const wanted = visible.slice(0, shown).map((p) => { const el = boxOf(p); el.querySelector('input').checked = chosen.has(p.filename); return el; });
+    for (const el of [...list.children]) if (!wanted.includes(el)) el.remove();
+    wanted.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
+    if (visible.length > shown) {
+      rest = autoLoad({ signal: life.signal, more: () => { list.append(...visible.slice(shown, shown + PAGE).map(boxOf)); shown += PAGE; return shown < visible.length; } });
+      ownBox.append(rest);
+    }
   };
   const paintPast = () => {
     const memory = !own && memoriesOf(state.album);
@@ -84,7 +106,16 @@ export async function slideshowDialog({ title = t('New slideshow'), submit = t('
     paintPast();
     paintOwn();
   };
-  const reload = async () => { data = { ...data, photos: await allPhotos(life.signal) }; paint(); };
+  let loads = 0;
+  let applied = 0;
+  const reload = async () => {
+    const mine = ++loads;
+    const photos = await allPhotos(life.signal);
+    if (mine < applied) return; // eine neuere Antwort ist schon da
+    applied = mine;
+    data = { ...data, photos };
+    paint();
+  };
 
   const cost = h('div');
   const showCost = () => fill(cost, costNote(state.every));
@@ -94,6 +125,8 @@ export async function slideshowDialog({ title = t('New slideshow'), submit = t('
     fill(says);
     if (own) {
       if (uploading()) { complain(t('Your photos are still uploading. Wait a moment, then tap again.')); return; }
+      // Gerade Hochgeladenes steht vielleicht noch nicht in der Liste: erst nachladen, nichts weglassen.
+      if ([...chosen].some((f) => !data.photos.some((p) => p.filename === f))) await reload();
       const names = data.photos.filter((p) => chosen.has(p.filename)).map((p) => p.filename);
       if (!names.length) { complain(t('Choose at least one photo.')); return; }
       const album = await api.post('/api/albums', { name: freeName(name.value.trim() || t('Slideshow'), data.albums.map((a) => a.name)), photos: names });
@@ -105,7 +138,9 @@ export async function slideshowDialog({ title = t('New slideshow'), submit = t('
     const memory = memoriesOf(state.album);
     const list = photosOf(memory ? ALL : state.album, data, 'date');
     if (!list.length && !empty) { complain(t('No photos yet. Upload some or pick a few.')); return; }
-    d.close({ ...state, first: list[0]?.filename, name: memory ? t('Memories') : state.album === ALL ? t('All photos') : data.albums.find((a) => a.id === state.album)?.name || t('Slideshow'), albums: data.albums, photos: data.photos });
+    const result = { ...state, first: list[0]?.filename, name: memory ? t('Memories') : state.album === ALL ? t('All photos') : data.albums.find((a) => a.id === state.album)?.name || t('Slideshow'), albums: data.albums, photos: data.photos };
+    await apply?.(result);
+    d.close(result);
   };
 
   const dialog = openDialog({

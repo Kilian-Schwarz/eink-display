@@ -23,8 +23,14 @@ export async function loadData(signal) {
     catalog: { designs: designs.designs, folders, albums, photos },
     people,
     zone: frame.status?.clock?.timezone || 'Europe/Berlin',
-    save: (mutate) => save(data, mutate),
+    // Nacheinander: Wer schnell zweimal tippt, überholt sich sonst selbst.
+    save: (mutate) => {
+      const done = queue.then(() => save(data, mutate));
+      queue = done.catch(() => {});
+      return done;
+    },
   };
+  let queue = Promise.resolve();
   return data;
 }
 

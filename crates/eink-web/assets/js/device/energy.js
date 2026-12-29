@@ -121,6 +121,8 @@ export function energyBody({ signal, hass }) {
   const area = h('div');
   let kind = 'months';
   let open = false;
+  // Ein Speichern zeichnet den Abschnitt neu. Die anderen Formulare bleiben dieselben Elemente, sonst wäre Getipptes weg.
+  const forms = {};
   const reload = () => load(area, (s) => api.get('/api/device/energy', { signal: s }), { signal, placeholder: () => skeleton('zeilen', 5), render });
 
   function render(r) {
@@ -130,7 +132,7 @@ export function energyBody({ signal, hass }) {
       const year = report.today.slice(0, 4);
       const figures = [[t('Today'), find(report.days, report.today)], [t('This month'), find(report.months, report.today.slice(0, 7))], [t('This year'), find(report.years, year)], [t('Last year'), find(report.years, String(year - 1))]]
         .filter(([, p]) => p).map(([name, p]) => h('div', { class: 'strom__zahl' }, h('dt', null, name), h('dd', null, h('strong', null, energy(p.wh)), h('small', null, `${cost(p.wh, report.price_ct)}, ${source(p)}`))));
-      const again = async (patch, text) => { const now = await api.patch('/api/device/energy', patch); fill(all, content(now)); const note = notice({ kind: 'success', text }); note.tabIndex = -1; all.prepend(note); note.scrollIntoView({ block: 'nearest' }); note.focus({ preventScroll: true }); };
+      const again = async (patch, text) => { const now = await api.patch('/api/device/energy', patch); delete forms[Object.keys(patch)[0]]; fill(all, content(now)); const note = notice({ kind: 'success', text }); note.tabIndex = -1; all.prepend(note); note.scrollIntoView({ block: 'nearest' }); note.focus({ preventScroll: true }); };
       return [
         !report.known && notice({ kind: 'info', title: t('There is no estimate for this device yet'), text: [report.model ? t('There are no reliable figures for “{model}”.', { model: report.model }) : t('There are no reliable figures.'), t('Measure the consumption with a power meter and enter it below, then the frame uses that.')].join(' ') }),
         report.watts !== null && h('p', { class: 'strom__haupt' }, h('strong', null, t('About {energy} a year, {cost}', { energy: energy(report.year_kwh * 1000), cost: cost(report.year_kwh * 1000, report.price_ct) })), h('span', null, [t('Projected from {watts} on average, including the power supply.', { watts: watts(report.watts) }), !report.prefs.plug && t('The frame cannot measure power itself, so this is an estimate.')].filter(Boolean).join(' '))),
@@ -141,8 +143,8 @@ export function energyBody({ signal, hass }) {
         report.own_hotspot && h('p', { class: 'feld__hinweis' }, t('Estimated for use on Wi-Fi. With its own hotspot the consumption hasn’t been measured: sending all the time it is likely a bit higher, with a time window lower.')),
         report.parts && h('dl', { class: 'device-zahlen' }, line(t('Pi and Wi-Fi, even when nothing happens'), watts(report.parts.idle)), line(t('Loss in the power supply'), watts(report.parts.supply)), line(t('Computing'), watts(report.parts.cpu)), report.parts.wifi > 0 && line(t('Wi-Fi without breaks'), watts(report.parts.wifi)), line(t('Display|panel'), watts(report.parts.panel))),
         (report.known || report.tips.length > 0) && h('h3', null, t('Save power')), tips(report),
-        h('h3', null, t('Electricity price and measurement')), price(report, again), own(report, again),
-        hass && plug(report, again),
+        h('h3', null, t('Electricity price and measurement')), (forms.price_ct ||= price(report, again)), (forms.measured ||= own(report, again)),
+        hass && (forms.plug ||= plug(report, again)),
       ];
     };
     return fill(all, content(r));
@@ -169,7 +171,13 @@ export function energyBody({ signal, hass }) {
 
   const price = (report, again) => {
     const field = numberField({ label: t('Electricity price'), unit: t('cents per kWh'), min: 0, max: 200, step: 0.1, value: report.price_ct, hint: report.price_is_default ? t('Default: average for households in Germany, October 2026 (BDEW). Yours is on your electricity bill.') : t('It’s on your electricity bill.') });
-    return form({ fields: [field], submit: t('Save electricity price'), busy: t('Saving'), check: () => [], onSubmit: () => again({ price_ct: field.value }, t('Electricity price saved.')) });
+    // Die Prüfung liest das Getippte: Sonst gälte bei Unsinn still der alte Wert als gespeichert.
+    const check = () => {
+      const typed = field.input.value.trim().replace(',', '.');
+      const n = Number(typed);
+      return [(!typed || Number.isNaN(n)) ? [field, t('Please enter a number.')] : (n < 0 || n > 200) && [field, t('Choose a number from {min} to {max}.', { min: 0, max: 200 })]];
+    };
+    return form({ fields: [field], submit: t('Save electricity price'), busy: t('Saving'), check, onSubmit: () => again({ price_ct: field.value }, t('Electricity price saved.')) });
   };
 
   const own = (report, again) => {

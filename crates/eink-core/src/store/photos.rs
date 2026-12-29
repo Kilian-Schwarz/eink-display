@@ -343,14 +343,25 @@ impl Store {
     /// Ändert Zusatzangaben und Alben. Änderungen an `trash` verfallen, dafür
     /// gibt es [`Store::trash_image`] und [`Store::untrash`].
     pub fn edit_photos(&self, f: impl FnOnce(&mut PhotoBook)) -> Result<PhotoBook, StoreError> {
-        self.edit(&self.0.photos, |b| {
-            let old = b.clone();
+        let Ok(book) = self.try_edit_photos(|b| {
             f(b);
-            b.trash = old.trash;
-            unique(b);
-            self.keep_extras(&old.photos, &b.photos)
+            Ok::<(), std::convert::Infallible>(())
         })?;
-        Ok(self.photos())
+        Ok(book)
+    }
+
+    /// Lehnt `f` ab, bleibt alles, wie es ist.
+    pub fn try_edit_photos<E>(&self, f: impl FnOnce(&mut PhotoBook) -> Result<(), E>) -> Result<Result<PhotoBook, E>, StoreError> {
+        super::refusable(|no| {
+            self.edit(&self.0.photos, |b| {
+                let old = b.clone();
+                f(b).map_err(|e| no.put(e))?;
+                b.trash = old.trash;
+                unique(b);
+                self.keep_extras(&old.photos, &b.photos)
+            })?;
+            Ok(self.photos())
+        })
     }
 
     /// Verschiebt ein Bild in den Papierkorb und merkt sich seine Alben.

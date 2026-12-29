@@ -91,6 +91,7 @@ export const can = (way) => !remote || kennt('ansehen', way) || (mayChange() && 
 export const at = (path) => (remote && /^\/((api|image)\/|(settings|update_settings|location_search)(\?|$))/.test(path) ? far.base + path : path);
 /** Zustände unterwegs, vor dem Start und im Betrieb gleich: [Titel, was los ist und was man tun kann, noch einmal versuchen?, Weg zu allen Rahmen?, Impressum?] */
 export const STATES = {
+  anmelden: [t('Please sign in again'), t('You have been away for a while. After this you carry on where you left off.')],
   offline: [t('The frame cannot be reached right now'), t('Check power and Wi-Fi at home. What you see may be out of date. Your entries stay here.'), true, true],
   zu_langsam: [t('The frame is not answering right now'), t('It may be busy or the connection slow. Try again in a moment, your entries stay here.'), true],
   zu_alt: [t('This frame needs an update'), t('Open it at home on its Wi-Fi and start the update under “Settings”. After that everything works here again.'), true, true],

@@ -4,6 +4,7 @@ import { load } from './ui.js';
 import { forgotten, loginForm, resetForm, setupForm } from './session.js';
 import { languageButton } from './sprachwahl.js';
 import { nearbyBox } from './nearby.js';
+import { watchKeyboard } from './tastatur.js';
 import { t } from './sprache.js';
 
 // Die Zieladresse (#fotos …) bleibt beim Umleiten auf /login erhalten.
@@ -15,6 +16,7 @@ if (start) history.replaceState(null, '', location.pathname);
 const plain = location.search === '?plain';
 const signIn = () => api.post('/api/auth/login', { start }, { session: false }).then(() => ({ authenticated: true, now: true }), () => api.get('/api/auth/status', { session: false }).then((s) => ({ ...s, late: true })));
 let atHome = false;
+watchKeyboard();
 
 load(area, (signal) => (start ? signIn() : api.get('/api/auth/status', { signal, session: false })), {
   render: (status) => {

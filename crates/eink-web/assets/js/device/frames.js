@@ -76,7 +76,7 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     clearTimeout(timer);
     try { return await work(); } finally { acting--; schedule(); }
   }
-  const setPairing = (pairing) => { view = { step: 'home' }; state = { ...state, pairing }; draw(); (area.querySelector('.device-codefeld input') || area.querySelector('.device-schritt'))?.focus(); };
+  const setPairing = (pairing) => { picked = null; view = { step: 'home' }; state = { ...state, pairing }; draw(); (area.querySelector('.device-codefeld input') || area.querySelector('.device-schritt'))?.focus(); };
 
   async function refresh(ask = false) {
     clearTimeout(timer);
@@ -260,14 +260,17 @@ export function framesSection({ first, signal, onPeers, onJoined }) {
     notice({ kind: 'warning', text: t('Pages, albums, schedule and quiet hours of one frame replace those of the other. All photos stay.') }),
     buttonRow(button({ label: t('Continue'), kind: 'main', onClick: () => connect(addr, name, { all: true }) }), quit()));
 
+  let picked = null; // Die Wahl übersteht das Neuzeichnen beim Nachfragen.
   function chooseStep({ id, mine, theirs, name }) {
     const amount = (a) => a && `${tn(a.pages, '{n} page', '{n} pages')}, ${tn(a.photos, '{n} photo', '{n} photos')}`;
     const effect = h('p', { role: 'status' });
     const keep = choiceField({
-      label: t('Whose pages and schedule should apply?'), layout: 'liste', value: null,
-      onChange: (v) => { effect.textContent = t('Those on {name} are replaced.', { name: q(v === 'mine' ? name : state.me.name) }); },
+      label: t('Whose pages and schedule should apply?'), layout: 'liste', value: picked,
+      onChange: (v) => { picked = v; tell(); },
       options: [{ value: 'mine', label: t('This frame ({name})', { name: q(state.me.name) }), text: amount(mine) }, { value: 'theirs', label: q(name), text: amount(theirs) || '' }],
     });
+    function tell() { effect.textContent = picked ? t('Those on {name} are replaced.', { name: q(picked === 'mine' ? name : state.me.name) }) : ''; }
+    tell();
     return card(title(t('Make everything the same')), keep, effect, buttonRow(
       button({ label: t('Replace'), kind: 'main', busy: t('One moment'), onClick: async () => {
         if (!keep.value) { keep.setError(t('Please choose a frame.')); keep.input.focus(); return; }

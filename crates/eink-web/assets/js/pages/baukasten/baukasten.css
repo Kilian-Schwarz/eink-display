@@ -8,7 +8,7 @@ span.bk-weg--hier { border: 2px solid var(--akzent); background: var(--akzent-fl
 .bk-suche { display: flex; flex-wrap: wrap; align-items: end; gap: var(--a12) var(--a24); } .bk-suche .feld { flex: 1 1 14rem; max-width: 26rem; }
 .bk-suche .bk-filter { display: grid; grid-template-columns: repeat(2, minmax(0, 13rem)); gap: var(--a12); flex: 1 1 18rem; } .bk-filter .feld { max-width: none; }
 .bk-kopfzeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a8); } .bk-anzahl { margin: 0; color: var(--tinte-leise); }
-@media (max-width: 599px) { .bk-suche .bk-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; } }
+@media (max-width: 599px) { .bk-suche .bk-filter { grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); flex-basis: 100%; } }
 .bk-ansicht { display: flex; gap: var(--a4); }
 .bk-zwecke { display: flex; flex-wrap: wrap; gap: var(--a8); }
 .bk-zwecke [aria-pressed="true"], .bk-ansicht [aria-pressed="true"] { background: var(--akzent); border-color: var(--akzent); color: var(--auf-akzent); }
@@ -27,6 +27,8 @@ span.bk-weg--hier { border: 2px solid var(--akzent); background: var(--akzent-fl
 .bk-bild .panel__glas { margin-inline: auto; box-shadow: 0 0 0 1px var(--kontur); } .bk-bild .panel { transition: opacity .15s; } .bk-bild .panel[data-arbeitet] .bk-treffer { cursor: progress; }
 .bk-seite { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a16); align-content: start; } .bk-seite > :empty { display: none; }
 @media (max-height: 560px) { .bk-bild { position: static; } }
+[data-hoehe="winzig"]:not([data-tastatur]) .bk-bild, [data-eng] .bk-bild { position: static; }
+@media (max-width: 599px) { [data-hoehe="knapp"] .bk-bild .panel { width: 75%; margin-inline: auto; } }
 /* Was den Fokus bekommt, rollt unter dem stehenden Bild hervor. */
 @media (max-width: 1099px) and (min-height: 561px) { html:has(.bk-bild) { scroll-padding-top: calc(60vw + var(--a32)); } html:has(.bk-anlegen) { scroll-padding-bottom: calc(var(--unten) + var(--ablage) + 9rem); } }
 @media (min-width: 1100px) { .bk { grid-template-columns: minmax(0, 1fr) 26rem; gap: var(--a32); } .bk > .speicherleiste { grid-column: 1 / -1; } .bk-bild { margin: 0; padding: 0; top: var(--a24); } }
@@ -63,3 +65,10 @@ span.bk-weg--hier { border: 2px solid var(--akzent); background: var(--akzent-fl
 .bk-meine { display: grid; gap: var(--a12); padding-bottom: var(--a24); border-bottom: 1px solid var(--linie); }
 .bk-meine[hidden], .bk-meine[hidden] + .bk-alle { display: none; }
 .bk-meine .kachel__bild .panel { width: 100%; }
+/* Große Schrift */
+[data-eng] .bk-wege { grid-template-columns: minmax(0, 1fr); } [data-eng] .bk-schritt__zahl { display: none; }
+[data-eng] .bk-schritte { grid-template-columns: repeat(3, auto); font-size: min(1em, 5vw); }
+[data-eng] .bk-stile { grid-template-columns: minmax(0, 1fr); } [data-eng] .bk-probe { overflow: hidden; }
+[data-eng] :is(.bk-feld__kopf, .bk-ansicht) { flex-wrap: wrap; } [data-eng] .bk-feld__kopf h2 { flex-basis: 50%; }
+[data-eng] .bk-vorlagen { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 359px) { .bk-feld__kopf { flex-wrap: wrap; } .bk-feld__kopf h2 { flex-basis: 50%; } }

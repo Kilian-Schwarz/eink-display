@@ -15,6 +15,20 @@ let paused = null;
 let current = null;
 let control = null;
 let misses = 0;
+/** Offene Anzeigen, die oberste zuletzt. Eine erledigte Liste gehört nur dem Fenster, in dem sie gestartet wurde oder fertig wurde. */
+const panels = [];
+const belongs = (x, panel) => x.state !== 'fertig' || x.from === panel || x.till === panel;
+/** Hinweise wie „sehr dunkel“ zählen erst als gelesen, wenn sie kurz zu sehen waren; sonst zeigt sie das nächste Fenster. */
+const LOOK = 2000;
+const unread = (x) => x.state === 'fertig' && x.warnings.length > 0 && !x.since;
+function inherit() {
+  const top = panels.at(-1);
+  if (top) for (const x of items) if (unread(x) && !belongs(x, top)) Object.assign(x, { till: top, late: true });
+}
+/** Nimmt weg, was keine offene Anzeige mehr zeigt. */
+function tidy(drop = () => false) {
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].state === 'fertig' && !unread(items[i]) && (drop(items[i]) || !panels.some((p) => belongs(items[i], p)))) items.splice(i, 1);
+}
 
 const emit = (name = 'change') => events.dispatchEvent(new Event(name));
 const open = (x) => x.state === 'wartet' || x.state === 'aktiv';
@@ -22,8 +36,9 @@ export const uploading = () => items.some(open);
 
 /** stored(dateiname) läuft je Foto, sobald es auf dem Rahmen liegt. */
 export function add(files, album, stored) {
-  if (!items.some(open) && !items.some((x) => x.state === 'fehler')) items.length = 0;
-  for (const file of files) items.push({ file, album, onDone: stored, state: 'wartet', part: 0, warnings: [], name: file.name });
+  const from = panels.at(-1);
+  if (!items.some(open) && !items.some((x) => x.state === 'fehler')) tidy((x) => belongs(x, from));
+  for (const file of files) items.push({ file, album, onDone: stored, from, state: 'wartet', part: 0, warnings: [], name: file.name });
   announce(tn(files.length, '{n} photo selected', '{n} photos selected'));
   emit();
   run();
@@ -65,7 +80,7 @@ async function run() {
     try {
       const answer = await send(item);
       if (!answer) continue;
-      Object.assign(item, { state: 'fertig', stored: answer.filename, warnings: answer.warnings || [], file: null });
+      Object.assign(item, { state: 'fertig', stored: answer.filename, warnings: answer.warnings || [], file: null, till: panels.at(-1) });
       misses = 0;
       item.onDone?.(answer.filename);
       emit('stored');
@@ -142,34 +157,50 @@ export function uploadPanel({ signal, onStored }) {
   const allList = h('ul', { class: 'photos-liste', aria: { label: t('All pictures from this batch') } });
   const all = disclosure({ title: t('View each picture'), children: allList });
   el.append(total, head, notable, all);
-  let bars = [];
+  let bars = []; let count = () => {};
   const update = () => {
-    el.hidden = !items.length;
-    if (!items.length) return;
-    const done = items.filter((x) => x.state === 'fertig').length;
-    const failed = items.filter((x) => x.state === 'fehler');
-    const busy = items.some(open);
-    total.set(done, items.length, busy && !paused ? t('Keep this page open and the screen on until all photos are up.') : '');
+    const mine = items.filter((x) => belongs(x, el));
+    el.hidden = !mine.length;
+    if (!mine.length) return;
+    for (const x of mine) if (x.state === 'fertig') x.since ||= Date.now();
+    const done = mine.filter((x) => x.state === 'fertig').length;
+    const failed = mine.filter((x) => x.state === 'fehler');
+    const busy = mine.some(open);
+    const late = mine.every((x) => x.late);
+    total.hidden = !busy && !failed.length; // fertig sagt schon der Satz darunter
+    all.hidden = mine.length < 2;
+    count = () => total.set(done, mine.length, busy && !paused ? t('Keep this page open and the screen on until all photos are up.') : '', (mine.includes(current) && current.part) || 0);
+    count();
     fill(head,
       paused && notice({ kind: 'warning', title: t('Upload paused'), text: paused, actions: button({ label: t('Continue uploading'), icon: 'play', onClick: () => retry(items.filter((x) => x.state === 'fehler')) }) }),
-      !busy && !failed.length && notice({ kind: 'success', text: done === 1 ? t('The photo is saved on the frame.') : t('All {done} photos are saved on the frame.', { done }) }),
+      late && h('h3', null, t('About your last upload')),
+      !late && !busy && !failed.length && notice({ kind: 'success', text: done === 1 ? t('The photo is saved on the frame.') : t('All {done} photos are saved on the frame.', { done }) }),
       !busy && failed.length > 0 && notice({ kind: 'error', text: `${tn(failed.length, '{n} photo didn’t work.', '{n} photos didn’t work.')} ${done ? tn(done, '{n} photo is saved.', '{n} photos are saved.') : ''}` }),
       buttonRow(
         !paused && failed.length > 1 && button({ label: t('Retry {length} photos', { length: failed.length }), icon: 'refresh-cw', onClick: () => retry(failed) }),
         busy && button({ label: t('Cancel the rest'), kind: 'quiet', onClick: cancel }),
-        !busy && button({ label: t('Close list'), kind: 'quiet', onClick: () => { items.length = 0; emit(); } })));
+        !busy && button({ label: t('Close list'), kind: 'quiet', onClick: () => { for (const x of mine) items.splice(items.indexOf(x), 1); emit(); } })));
     bars = [];
-    fill(notable, items.filter((x) => x.state === 'aktiv' || x.state === 'fehler' || x.warnings.length).map((x) => itemRow(x, bars)));
-    fill(allList, all.open ? items.map((x) => itemRow(x, bars)) : null);
+    fill(notable, mine.filter((x) => x.state === 'aktiv' || x.state === 'fehler' || x.warnings.length).map((x) => itemRow(x, bars)));
+    fill(allList, all.open ? mine.map((x) => itemRow(x, bars)) : null);
   };
   all.addEventListener('toggle', update);
   let timer = null;
   const stored = () => { timer ||= setTimeout(() => { timer = null; onStored(); }, items.some(open) ? 2500 : 100); };
-  const part = () => { for (const bar of bars) bar.value = current?.part || 0; };
+  const part = () => { for (const bar of bars) bar.value = current?.part || 0; count(); };
   events.addEventListener('change', update, { signal });
   events.addEventListener('part', part, { signal });
   events.addEventListener('stored', stored, { signal });
-  signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    panels.splice(panels.indexOf(el), 1);
+    for (const x of items) if (x.state === 'fertig' && belongs(x, el) && x.since > Date.now() - LOOK) x.since = 0;
+    inherit();
+    tidy();
+    emit();
+  }, { once: true });
+  panels.push(el);
+  inherit();
   update();
   return el;
 }

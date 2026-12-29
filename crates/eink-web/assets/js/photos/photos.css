@@ -7,7 +7,15 @@
 .photos-zahl { color: var(--tinte-leise); }
 
 .photos-warteschlange { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a12); max-width: 42rem; padding: var(--a16); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten-klein); }
-.photos-warteschlange[hidden] { display: none; }
+.photos-warteschlange[hidden], .photos-warteschlange > [hidden] { display: none; }
+.photos-warteschlange .stapel { gap: var(--a4); }
+.photos-warteschlange .meldung { margin: 0; }
+.photos-warteschlange .knopf--quiet { margin-left: calc(var(--a16) * -1); }
+.photos-warteschlange .aufklapper { margin-top: 0; }
+.photos-warteschlange .aufklapper summary { min-height: var(--ziel); padding: 0; }
+.photos-warteschlange .aufklapper__inhalt { padding: 0; }
+/* Im Dialog keine Karte in der Karte. */
+.dialog .photos-warteschlange { padding: 0; gap: var(--a4); box-shadow: none; }
 .photos-liste { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
 .photos-liste:empty { display: none; }
 .photos-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a8) var(--a12); padding: var(--a8) 0; border-top: 1px solid var(--linie); }
@@ -25,7 +33,7 @@
 .photos-auswahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: var(--a8); }
 .photos-auswahl__bild { position: relative; display: block; aspect-ratio: 5/3; cursor: pointer; }
 .photos-auswahl__bild img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--rund-klein); }
-.photos-auswahl__bild input { position: absolute; z-index: 1; top: var(--a8); left: var(--a8); width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--akzent); }
+.photos-auswahl__bild input { position: absolute; top: var(--a8); left: var(--a8); }
 .photos-auswahl__bild:has(:checked) img { outline: 4px solid var(--akzent); outline-offset: -4px; }
 
 /* Editor: am Handy untereinander, am PC links das Panelbild, rechts die Einstellungen. */
@@ -74,7 +82,7 @@
 .photos-regal > .photos-alben { margin-bottom: var(--a16); }
 .photos-regal .kachel__bild { margin-bottom: 0; }
 .photos-regal .kachel__knopf { position: relative; align-content: start; min-height: var(--ziel); }
-.photos-haken { position: absolute; top: var(--a8); left: var(--a8); display: grid; place-items: center; width: 2rem; height: 2rem; border: 2px solid var(--kontur); border-radius: 50%; background: var(--flaeche); color: transparent; }
+.photos-haken { position: absolute; top: var(--a8); left: var(--a8); display: grid; place-items: center; width: 2rem; height: 2rem; border: 2px solid #4a5753; border-radius: 50%; color: transparent; }
 .kachel--gewaehlt .photos-haken { background: var(--akzent); border-color: var(--akzent); color: var(--auf-akzent); }
 .photos-schonhier { display: none; }
 .photos-hier .photos-schonhier { display: inline-flex; justify-self: start; margin-top: var(--a4); }
@@ -109,3 +117,6 @@
 .photos-malfarbe { width: 2rem; height: 2rem; border: 1px solid var(--kontur); border-radius: 50%; background: var(--f); }
 .photos-malpunkt { width: var(--d); height: var(--d); border-radius: 50%; background: currentColor; }
 .photos-malradierer { display: flex; align-items: center; gap: var(--a4); padding-inline: var(--a8); }
+/* Wenig Höhe oder große Schrift: Das Bild rollt mit. */
+[data-hoehe="winzig"] :is(.photos-vorschau, .photos-fuss) { position: static; }
+[data-eng] .photos-vorschau { padding-inline: 0; }

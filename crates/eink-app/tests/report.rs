@@ -125,7 +125,10 @@ fn nothing_before_a_day_and_nothing_from_before() {
     let sent = r.sent();
     assert_eq!(sent.len(), 2, "{sent:?}");
     let version = eink_core::VERSION;
-    let want = format!(r#"{{"app":"","component":"","default":{{"at":{START},"text_version":"2"}},"exception":"panic","platform":"linux","stack":"eink-app/src/x.rs:7","version":"{version}"}}"#);
+    // Only the start of the day, in UTC.
+    let day = START - START.rem_euclid(86_400);
+    assert_ne!(day, START);
+    let want = format!(r#"{{"app":"","component":"","default":{{"at":{day},"text_version":"2"}},"exception":"panic","platform":"linux","stack":"eink-app/src/x.rs:7","version":"{version}"}}"#);
     // A build with a real address names itself.
     let body = sent[1].1.replace(r#""app":"eink","component":"device""#, r#""app":"","component":"""#);
     assert_eq!((sent[1].0.as_str(), body), (CRASHES, want));

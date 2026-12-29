@@ -12,7 +12,7 @@ import { sourceName } from '../../diashow/erinnerungen.js';
 import { ORDERS, EVERY, everyText } from '../../diashow/rotation.js';
 import { ROUND, STATES, UNITS } from '../catalog.js';
 import { calendarHelp, calendarLabel, chooseCalendar, choosePhoto, choosePlace, placeSearch } from '../choose.js';
-import { knownCalendars } from '../data.js';
+import { knownCalendars, know } from '../data.js';
 import { entityField } from '../entity.js';
 import { greetingField } from '../gruss.js';
 import { nextDay, urlProblem } from '../model.js';
@@ -24,6 +24,9 @@ const FEEDS = lang === 'en' ? [['BBC News', 'https://feeds.bbci.co.uk/news/rss.x
 const parts = (text) => text.split('\n').filter((l) => l.trim()).map((l) => ({ done: /^\s*[☑✔]/.test(l), text: l.replace(/^\s*[☐☑✔]\s*/, '') }));
 export const listText = (items) => items.filter((i) => i.text.trim()).map((i) => `${i.done ? '☑' : '☐'} ${i.text.trim()}`).join('\n');
 export const listItems = parts;
+
+/** Eine unvollständige Adresse kommt nicht auf die Seite. Das muss am Feld stehen, sonst fehlt sie nach dem Anlegen ohne ein Wort. */
+const checked = (field, options) => { field.input.addEventListener('change', () => field.setError(field.value.trim() ? urlProblem(field.value, options) : null)); return field; };
 
 /** put(wert) setzt die Antwort. redraw() baut die Fragen neu auf. */
 export function questionField(q, { put, context, signal, redraw, moment, el = () => ({}) }) {
@@ -46,12 +49,12 @@ export function questionField(q, { put, context, signal, redraw, moment, el = ()
       const kind = choiceField({ label: title === TITLE.photo ? t('One photo or changing photos?') : title, value: slides ? 'slides' : 'one', options: [{ value: 'slides', label: t('Changing photos') }, { value: 'one', label: t('One photo') }], onChange: (x) => { put(x === 'slides' ? { album: 'alle', everyMinutes: 1440, order: 'shuffle', first: v.name || context.photos[0]?.filename || '' } : { name: v.first || context.photos[0]?.filename || '' }); redraw(); } });
       if (!slides) return box(kind, h('div', { class: 'pages-foto' }, v.name && h('img', { src: at(url`/api/media/images/thumb/${v.name}`), alt: '' }), h('span', null, v.name ? context.names[v.name] || t('Selected photo') : t('No photo yet'))), small(v.name ? t('Another photo') : t('Choose photo'), async () => { const p = await choosePhoto(context); if (p) { put({ name: p.name }); redraw(); } }));
       const name = sourceName(v.album, context.albums) || t('Own selection');
-      return box(kind, row({ title: name, text: t('{every} a new one, {order}', { every: everyText(v.everyMinutes ?? 180), order: (ORDERS.find(([o]) => o === v.order)?.[1] || t('Shuffled')).toLowerCase() }), icon: 'images', end: small(t('Change'), async () => { const made = await slideshowDialog({ title: t('Which photos should take turns?'), submit: t('Apply'), empty: true, value: { album: v.album, every: v.everyMinutes ?? EVERY[0][0], order: v.order || 'shuffle' } }); if (!made) return; if (made.albums) context.albums = made.albums; put({ album: made.album, everyMinutes: made.every, order: made.order, first: made.first || v.first || '' }); redraw(); }) }),
+      return box(kind, row({ title: name, text: t('{every} a new one, {order}', { every: everyText(v.everyMinutes ?? 180), order: (ORDERS.find(([o]) => o === v.order)?.[1] || t('Shuffled')).toLowerCase() }), icon: 'images', end: small(t('Change'), async () => { const made = await slideshowDialog({ title: t('Which photos should take turns?'), submit: t('Apply'), empty: true, value: { album: v.album, every: v.everyMinutes ?? EVERY[0][0], order: v.order || 'shuffle' } }); if (!made) return; know(context, made); put({ album: made.album, everyMinutes: made.every, order: made.order, first: made.first || v.first || '' }); redraw(); }) }),
         !context.photos.length && h('p', { class: 'feld__hinweis' }, t('There are no photos on the frame yet. As soon as you add some, they show up here by themselves.')));
     }
     case 'calendar': return box(q.value
       ? row({ title, text: calendarLabel(q.value), icon: 'calendar-days', end: small(t('Change'), async () => { const c = await chooseCalendar({ known: await knownCalendars(signal), current: q.value }); if (c) { put(c); redraw(); } }) })
-      : [textField({ label: t('Your calendar’s address'), optional: true, type: 'url', value: '', hint: t('Without a calendar this spot stays empty for now. You can connect one any time.'), onChange: (v) => { if (!urlProblem(v, { calendar: true })) put(v.trim()); } }), calendarHelp()]);
+      : [checked(textField({ label: t('Your calendar’s address'), optional: true, type: 'url', value: '', hint: t('Without a calendar this spot stays empty for now. You can connect one any time.'), onChange: (v) => { if (!urlProblem(v, { calendar: true })) put(v.trim()); } }), { calendar: true }), calendarHelp()]);
     case 'event': {
       if (q.value.other) return box(row({ title, text: q.value.other === 'calendar' ? t('The event comes from your calendar') : t('Several events in a row'), icon: 'timer' }), h('p', { class: 'feld__hinweis' }, t('You can change this under “Design freely”.')));
       if (q.value.since) {
@@ -85,7 +88,7 @@ export function questionField(q, { put, context, signal, redraw, moment, el = ()
     case 'period': return box(choiceField({ label: title, value: q.value, options: [{ value: 'year', label: t('Year') }, { value: 'month', label: t('Month') }, { value: 'week', label: t('Week') }, { value: 'day', label: t('Day') }], onChange: put }));
     case 'news': {
       const own = q.value && !FEEDS.some(([, u]) => u === q.value); const field = h('div');
-      const draw = (on) => fill(field, on && textField({ label: t('Feed address'), type: 'url', value: own ? q.value : '', hint: t('Many news sites offer it under “RSS”.'), onChange: (v) => { if (!urlProblem(v)) put(v.trim()); } }));
+      const draw = (on) => fill(field, on && checked(textField({ label: t('Feed address'), type: 'url', value: own ? q.value : '', hint: t('Many news sites offer it under “RSS”.'), onChange: (v) => { if (!urlProblem(v)) put(v.trim()); } })));
       draw(own);
       return box(selectField({ label: t('Which news?'), value: own ? 'own' : q.value, options: [...(q.value ? [] : [{ value: '', label: t('Please choose') }]), ...FEEDS.map(([label, value]) => ({ value, label })), { value: 'own', label: t('Own address') }], onChange: (v) => { draw(v === 'own'); if (v && v !== 'own') put(v); } }), field);
     }
@@ -108,7 +111,7 @@ function checklist(q, title, put) {
   const send = () => put(listText(items));
   const draw = (focus) => {
     fill(list, items.map((item, i) => {
-      const input = h('input', { class: 'eingabe', type: 'text', value: item.text, maxlength: '60', enterkeyhint: 'next', aria: { label: t('Item {n}', { n: i + 1 }) }, on: { input: (e) => { item.text = e.target.value; send(); }, keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); items.splice(i + 1, 0, { text: '', done: false }); draw(i + 1); } } } });
+      const input = h('input', { class: 'eingabe', type: 'text', value: item.text, maxlength: '60', enterkeyhint: 'next', aria: { label: t('Item {n}', { n: i + 1 }) }, on: { input: (e) => { item.text = e.target.value; send(); }, keydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); items.splice(i + 1, 0, { text: '', done: false }); draw(i + 1); } } } });
       return h('li', null, checkField({ label: h('span', { class: 'nur-vorlesen' }, t('{item} done', { item: item.text || t('Item {n}', { n: i + 1 }) })), value: item.done, onChange: (v) => { item.done = v; send(); } }), input, iconButton({ label: t('Remove {item}', { item: item.text || t('Item {n}', { n: i + 1 }) }), icon: 'x', onClick: () => { items.splice(i, 1); send(); draw(Math.max(0, i - 1)); } }));
     }));
     if (focus !== undefined) list.children[focus]?.querySelector('.eingabe')?.focus();

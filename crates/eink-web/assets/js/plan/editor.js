@@ -20,15 +20,22 @@ export function entryEditor(data, ctx, id) {
   if (!entry) return missing(t('This entry doesn’t exist'));
   const today = wallNow(data.zone).date;
   let before = entry;
+  let form;
+  // Die Kennung einer Kopie bleibt, bis sie bestätigt ist: Ein zweiter Versuch ersetzt, statt doppelt anzulegen.
+  let copyId;
   const playlists = () => [...data.plan.playlists, ...(draft.value.playlist ? [draft.value.playlist] : [])];
   const draft = ctx.draft({
     key: `plan:${id}`, label: t('Entry “{name}”', { name: entry.name }), value: { entry, playlist: null },
     save: async ({ entry: next, playlist }) => {
       const problems = Object.values(entryProblems(next));
       if (problems.length) throw new ApiError('invalid', problems.join(' '));
+      // Die Felder prüfen mehr als der Eintrag: "kein Wochentag" hieße im Plan "jeden Tag".
+      const wrong = form?.check();
+      if (wrong) throw new ApiError('invalid', wrong);
       await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, playlist), entries: replaceIn(plan.entries, before, next) }));
-      before = next;
-      return { entry: next, playlist: null };
+      // So merken, wie der Rahmen ihn abgelegt hat (er darf kürzen), sonst gilt das nächste Speichern als fremd geändert.
+      before = data.plan.entries.find((e) => e.id === id) || next;
+      return { entry: before, playlist: null };
     },
   });
   const set = (change) => draft.set({ entry: { ...draft.value.entry, ...change } });
@@ -55,13 +62,16 @@ export function entryEditor(data, ctx, id) {
           describe();
         } }), list && list.items.length > 1 && button({ label: t('Change sequence'), kind: 'quiet', href: `#plan/abfolge/${encodeURIComponent(list.id)}` })));
     };
-    const kind = choiceField({ label: t('When?'), value: isOccasion(e) ? 'tage' : 'woche', options: [{ value: 'tage', label: t('Special days') }, { value: 'woche', label: t('Every week') }], onChange: (v) => {
-      set({ when: suggestion(v, today).when });
+    const kept = {}; // Umschalten und zurück bringt das Eingegebene wieder
+    const kindOf = (x) => (isOccasion(x) ? 'tage' : 'woche');
+    const kind = choiceField({ label: t('When?'), value: kindOf(e), options: [{ value: 'tage', label: t('Special days') }, { value: 'woche', label: t('Every week') }], onChange: (v) => {
+      kept[kindOf(draft.value.entry)] = draft.value.entry.when;
+      set({ when: kept[v] || suggestion(v, today).when });
       paintWhen();
       describe();
     } });
     const when = h('div');
-    const paintWhen = () => fill(when, whenForm(draft.value.entry.when, { onChange: (v) => { set({ when: v }); describe(); } }));
+    const paintWhen = () => fill(when, form = whenForm(draft.value.entry.when, { onChange: (v) => { set({ when: v }); describe(); } }));
     const enabled = switchField({ label: t('On'), value: e.enabled, onChange: (v) => { set({ enabled: v }); describe(); } });
     const describe = () => {
       const now = draft.value.entry;
@@ -78,8 +88,13 @@ export function entryEditor(data, ctx, id) {
     };
     /** Die Kopie ist ausgeschaltet, sonst träfe sie sofort auf ihr Vorbild. */
     const copy = async () => {
-      const made = { ...structuredClone(draft.value.entry), id: newId('e'), name: t('Copy of {name}', { name: draft.value.entry.name }).slice(0, 60), enabled: false };
-      await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, draft.value.playlist), entries: plan.entries.toSpliced(plan.entries.findIndex((x) => x.id === id) + 1, 0, made) }));
+      copyId ||= newId('e');
+      const made = { ...structuredClone(draft.value.entry), id: copyId, name: t('Copy of {name}', { name: draft.value.entry.name }).slice(0, 60), enabled: false };
+      await data.save((plan) => {
+        const entries = plan.entries.filter((x) => x.id !== made.id);
+        return { ...plan, playlists: withPlaylist(plan, draft.value.playlist), entries: entries.toSpliced(entries.findIndex((x) => x.id === id) + 1, 0, made) };
+      });
+      copyId = undefined;
       ctx.navigate(ctx.link('plan', made.id));
       undoBar({ text: t('Copy created, still turned off'), undo: async () => { await data.save((plan) => ({ ...plan, entries: plan.entries.filter((x) => x.id !== made.id) })); ctx.navigate('#plan'); } });
     };
@@ -107,14 +122,19 @@ export function playlistEditor(data, ctx, id) {
   ctx.setHeader({ title: fresh ? t('New sequence') : found ? t('Change sequence') : t('Not found'), back: { label: t('Schedule'), href: '#plan' } });
   if (!found) return missing(t('This sequence doesn’t exist'));
   let before = found;
+  // Eine Kennung je Seite: Ein zweiter Versuch (Antwort verloren) ersetzt, statt doppelt anzulegen.
+  const freshId = fresh ? newId('p') : null;
+  let copyId;
   const check = (p) => (!p.name.trim() ? t('Give the sequence a name.') : !p.items.length ? t('Add at least one page, album or photo.') : null);
   const draft = ctx.draft({
     key: `abfolge:${id}`, label: fresh ? t('New sequence') : t('Sequence “{name}”', { name: found.name }), value: found,
     save: async (next) => {
       const text = check(next);
       if (text) throw new ApiError('invalid', text);
-      await data.save((plan) => ({ ...plan, playlists: fresh ? withPlaylist(plan, { ...next, id: newId('p') }) : replaceIn(plan.playlists, before, next) }));
-      before = next;
+      const made = fresh && { ...next, id: freshId };
+      await data.save((plan) => ({ ...plan, playlists: !made ? replaceIn(plan.playlists, before, next)
+        : plan.playlists.some((p) => p.id === freshId) ? plan.playlists.map((p) => (p.id === freshId ? made : p)) : [...plan.playlists, made] }));
+      if (!fresh) before = data.plan.playlists.find((p) => p.id === id) || next;
       return next;
     },
   });
@@ -150,8 +170,10 @@ export function playlistEditor(data, ctx, id) {
     const order = choiceField({ label: t('In what order?'), layout: 'liste', options: ORDERS.map(([value, label]) => ({ value, label })), value: p.order, onChange: (v) => draft.set({ order: v }) });
     const copy = async () => {
       const text = check(draft.value); if (text) throw new ApiError('invalid', text);
-      const made = { ...structuredClone(draft.value), id: newId('p'), name: t('Copy of {name}', { name: draft.value.name }).slice(0, 60) };
-      await data.save((plan) => ({ ...plan, playlists: [...plan.playlists, made] }));
+      copyId ||= newId('p');
+      const made = { ...structuredClone(draft.value), id: copyId, name: t('Copy of {name}', { name: draft.value.name }).slice(0, 60) };
+      await data.save((plan) => ({ ...plan, playlists: [...plan.playlists.filter((x) => x.id !== made.id), made] }));
+      copyId = undefined;
       ctx.navigate(ctx.link('plan', 'abfolge', made.id));
       undoBar({ text: t('Copy created'), undo: async () => { await data.save((plan) => ({ ...plan, playlists: plan.playlists.filter((x) => x.id !== made.id) })); ctx.navigate('#plan'); } });
     };
@@ -177,7 +199,9 @@ export function playlistEditor(data, ctx, id) {
       ? h('div', { class: 'plan-abschluss' }, button({ label: t('Create sequence'), icon: 'check', kind: 'main', busy: t('Creating'), onClick: async () => {
         const text = check(draft.value);
         if (text && !draft.value.name.trim()) { name.setError(text); name.input.focus(); return; }
-        if (!(await draft.save())) throw draft.error;
+        // Nach dem Anlegen wird die Seite verlassen: Was währenddessen getippt würde, ginge unter.
+        root.inert = true;
+        try { if (!(await draft.save())) throw draft.error; } finally { root.inert = false; }
         draft.forget();
         ctx.navigate('#plan');
       } }))

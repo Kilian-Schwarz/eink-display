@@ -26,8 +26,19 @@ export function tileGrid({ label, tile, onOpen, href, actions, shape = 'quer' })
     el.classList.toggle('kachel-block--auswahl', n > 0);
     bar.hidden = n === 0;
     if (n) bar.replaceChildren(h('strong', { role: 'status' }, t('{n} selected', { n })), button({ label: n < items.length ? t('Select all') : t('Clear selection'), kind: 'quiet', small: true, onClick: () => { el.selection = n < items.length ? new Set(cells.keys()) : new Set(); showSelection(); } }), button({ label: t('Done'), kind: 'quiet', small: true, onClick: () => el.clearSelection() }), h('div', { class: 'auswahlleiste__knoepfe' }, actions([...el.selection])));
+    if (n) el.style.setProperty('--leiste', `${bar.offsetHeight}px`);
   };
-  const pick = (id, on) => { if (on) el.selection.add(id); else el.selection.delete(id); showSelection(); };
+  /** Was gerade angetippt wurde, darf nicht unter der Leiste verschwinden. */
+  const clear = (id) => {
+    const low = cells.get(id).getBoundingClientRect().bottom - (innerHeight - parseFloat(getComputedStyle(bar).bottom) - bar.offsetHeight - 8);
+    if (low > 0) scrollBy({ top: low, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
+  const pick = (id, on) => {
+    const before = el.selection.size;
+    if (on) el.selection.add(id); else el.selection.delete(id);
+    showSelection();
+    if (!before && on) clear(id);
+  };
   const make = (item) => {
     const view = tile(item);
     const picture = view.node || (view.src ? h('img', { src: view.src, alt: view.alt || '', loading: 'lazy', decoding: 'async', on: { error: (e) => e.target.replaceWith(h('span', { class: 'kachel__fehlt' }, icon('image'), t('No picture'))) } }) : h('span', { class: 'kachel__fehlt' }, icon('image')));

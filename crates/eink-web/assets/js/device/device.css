@@ -19,7 +19,7 @@
 .device-zahlen > div { display: flex; justify-content: space-between; gap: var(--a16); padding: var(--a8) 0; border-top: 1px solid var(--linie); }
 .device-zahlen > div:first-child { border-top: 0; }
 .device-zahlen dd { margin: 0; white-space: nowrap; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
-.device-wahlen { display: grid; gap: var(--a24); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.device-wahlen { display: grid; gap: var(--a24); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
 .device-wahl { display: grid; gap: var(--a8); justify-items: start; align-content: start; }
 .device-wahl small { color: var(--tinte-leise); }
 .device-wahl .knopf { justify-self: stretch; }
@@ -38,7 +38,7 @@
 /* Energie: eine Reihe, eine Farbe; Lücken sind gestrichelt, nie null. */
 .strom__haupt { display: grid; gap: var(--a4); }
 .strom__haupt strong { font-size: var(--t-mittel); }
-.strom__zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--a16); margin: 0; }
+.strom__zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: var(--a16); margin: 0; }
 .strom__zahl dd { display: grid; margin: 0; }
 .strom__zahl strong { font-size: var(--t-mittel); }
 .strom__zahl dt, .strom__zahl small { color: var(--tinte-leise); }
@@ -54,7 +54,10 @@
 .strom__luecke { width: 100%; max-width: 1.5rem; height: 1.25rem; border: 1px dashed var(--kontur); border-bottom: 0; }
 .strom__achse { display: flex; font-size: var(--t-klein); color: var(--tinte-leise); }
 .strom__achse span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
-.strom__achse--months span { overflow: hidden; }
+/* Monate nur so dicht, wie sie ganz hinpassen. */
+.strom__achse--months { container-type: inline-size; }
+@container (max-width: 25em) { .strom__achse--months span:nth-last-child(2n) { visibility: hidden; } }
+@container (max-width: 12.5em) { .strom__achse--months span:not(:nth-last-child(4n + 1)) { visibility: hidden; } }
 .strom__legende { display: flex; align-items: center; gap: var(--a8); }
 .strom__legende .strom__luecke { flex: none; width: 1rem; height: 1rem; }
 /* Eine breite Tabelle rollt in sich, statt den ganzen Abschnitt zu dehnen. */
@@ -89,3 +92,5 @@
 @media (min-width: 40rem) { .device-zugang { grid-template-columns: 13rem minmax(0, 1fr); } }
 .device-teil .stapel > .aufklapper { margin-top: 0; }
 .device-teil .feld > .knopfreihe { margin-top: var(--a8); }
+[data-eng] .device-zahlen > div { flex-wrap: wrap; } [data-eng] .device-zahlen dd { white-space: normal; }
+[data-eng] .device-stand > .symbol { display: none; }

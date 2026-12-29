@@ -10,7 +10,7 @@ pub fn satz_vom_rahmen(code: &str) -> Say {
         "nur_zuhause" => say!(de: "Das geht nur zu Hause, im WLAN des Rahmens.", en: "This only works at home, on the frame’s Wi-Fi."),
         "nur_ansehen" => say!(de: "Du kannst diesen Rahmen ansehen, aber nichts ändern.", en: "You can view this frame but not change anything."),
         "nur_besitzer" => say!(de: "Das darf nur, wem der Rahmen gehört.", en: "Only the owner of the frame can do this."),
-        "marke_unbekannt" => say!(de: "Diese Seite wurde inzwischen geändert. Lade sie neu.", en: "This page has been changed in the meantime. Reload it."),
+        "marke_unbekannt" | "seite_geaendert" => say!(de: "Diese Seite wurde inzwischen geändert. Lade sie neu.", en: "This page has been changed in the meantime. Reload it."),
         "nur_oeffentlich" => say!(de: "Diese Adresse geht von unterwegs nicht. Trag sie zu Hause ein.", en: "This address doesn’t work from away. Enter it at home."),
         "seite_zu_voll" => say!(de: "Diese Seite ist für unterwegs zu umfangreich. Bearbeite sie zu Hause.", en: "This page is too large to edit from away. Edit it at home."),
         "element_doppelt" => say!(de: "Zwei Elemente dieser Seite haben dieselbe Kennung. Lade die Seite neu.", en: "Two elements on this page have the same ID. Reload the page."),

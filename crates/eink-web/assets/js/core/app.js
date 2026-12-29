@@ -1,6 +1,6 @@
 // Rahmen der Oberfläche: Menü, Kopfzeile, Bereiche laden, Störungsanzeige.
 import { h, fill, icon, loadCss } from './dom.js';
-import { ApiError, connection, frameReady, isAway, reach } from './api.js';
+import { ApiError, connection, frameReady, isAway, reach, sending } from './api.js';
 import { can, far, mayChange, remote, STATES } from './basis.js';
 import { createDraft, unsavedFor } from './draft.js';
 import { setTimezone } from './format.js';
@@ -9,6 +9,8 @@ import { watchSession } from './session.js';
 import { lendClock, offerCard } from './offline.js';
 import { onStatus, refreshStatus } from './status.js';
 import { watchFrame } from './still.js';
+import { watchKeyboard } from './tastatur.js';
+import { visit } from './way.js';
 import { guardImages } from './thumbs.js';
 import { askUnsaved, button, closeAllDialogs, emptyState, notice, problem, spinner, standby } from './ui.js';
 import { t } from './sprache.js';
@@ -62,6 +64,7 @@ async function show(route) {
   const from = last;
   last = location.hash;
   closeAllDialogs();
+  visit(route);
   const area = AREAS[route.area];
   for (const a of document.querySelectorAll('.haupt a')) {
     if (a.dataset.area === route.area) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -132,8 +135,18 @@ function lookAgain(ms = 5000) {
     lookAgain(Math.min(30000, ms * 1.5));
   }, ms);
 }
-// Neue Rechte oder neue Fassung: Ansicht neu aufbauen, aber nie über Ungespeichertes hinweg.
-connection.addEventListener('rechte', () => { if (!unsavedFor().length && current) { leave(); show(current); } });
+// Neue Rechte oder neue Fassung: Ansicht neu aufbauen, aber nie über Ungespeichertes hinweg. Auch ein offener Dialog,
+// ein Feld mit Eingabemarke und etwas, das gerade gesendet wird, gehen vor; dann später.
+let renewal;
+function renewView() {
+  clearTimeout(renewal);
+  if (!current) return;
+  const field = document.activeElement?.matches('input, textarea, select, [contenteditable]');
+  if (unsavedFor().length || sending() || field || document.querySelector('dialog[open], .menue:popover-open')) { renewal = setTimeout(renewView, 5000); return; }
+  leave();
+  show(current);
+}
+connection.addEventListener('rechte', renewView);
 connection.addEventListener('change', () => {
   if (remote) lookAgain();
   if (remote) { fill($('stoerung'), connection.lost ? farState() : connection.waiting && waitState()); return; }
@@ -156,6 +169,7 @@ document.querySelector('.sprung').addEventListener('click', (event) => { event.p
 addEventListener('unhandledrejection', (event) => { if (event.reason?.kind === 'aborted') event.preventDefault(); });
 
 guardImages();
+watchKeyboard();
 if (!remote) { lendClock(); offerCard(); watchSession(); }
 // Steht die Störung schon oben, fragt lookAgain.
 else watchFrame({ ask: async () => connection.lost || frameReady(), look: refreshStatus });

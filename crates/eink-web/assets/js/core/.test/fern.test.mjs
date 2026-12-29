@@ -85,3 +85,14 @@ test('zu volle Seite, Doppeltes und eine Adresse nur für zu Hause: eigener Satz
     draft.dispose();
   }
 });
+test('mitten im Bearbeiten abgemeldet: Die Seite bleibt stehen und sagt es', async () => {
+  const { connection, sending } = await import('../api.js');
+  const old = globalThis.fetch;
+  let left = null; location.assign = (to) => { left = to; };
+  globalThis.fetch = async () => { assert.ok(sending()); return new Response('{"code":"anmelden"}', { status: 401 }); };
+  try {
+    await assert.rejects(api.put('/api/designs/p1', { name: 'x' }), (e) => e.kind === 'session' && e.code === 'anmelden');
+    assert.equal(left, null);
+    assert.ok(connection.lost && connection.code === 'anmelden' && !sending());
+  } finally { globalThis.fetch = old; }
+});

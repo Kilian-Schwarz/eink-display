@@ -116,13 +116,23 @@ export function numberField({ min = 0, max = 99, step = 1, unit, ...o }) {
     el.setError(null);
     if (tell) o.onChange?.(value);
   };
+  const take = () => {
+    const n = Number(input.value.replace(',', '.'));
+    if (!input.value.trim() || Number.isNaN(n)) el.setError(t('Please enter a number.'));
+    else if (n < min || n > max) el.setError(t('Choose a number from {min} to {max}.', { min, max }));
+    else set(n, true);
+  };
+  // Am iPhone verlässt ein Tippen auf einen Knopf das Feld nicht, „change“ käme erst danach. Darum gilt die Zahl schon beim Antippen.
+  let typed = false;
+  let early = false; // schon übernommen, das folgende „change“ sagt nichts Neues
+  const outside = (e) => {
+    if (e.target === input) return;
+    removeEventListener('pointerdown', outside, true);
+    if (typed && input.isConnected) { typed = false; early = true; take(); }
+  };
   const input = h('input', { id, class: 'eingabe', type: 'text', inputmode: step % 1 ? 'decimal' : 'numeric', autocomplete: 'off', on: {
-    change: () => {
-      const n = Number(input.value.replace(',', '.'));
-      if (!input.value.trim() || Number.isNaN(n)) el.setError(t('Please enter a number.'));
-      else if (n < min || n > max) el.setError(t('Choose a number from {min} to {max}.', { min, max }));
-      else set(n, true);
-    },
+    input: () => { typed = true; early = false; addEventListener('pointerdown', outside, true); },
+    change: () => { if (early) { early = false; return; } typed = false; removeEventListener('pointerdown', outside, true); take(); },
     keydown: (e) => { const d = { ArrowUp: step, ArrowDown: -step }[e.key]; if (d) { e.preventDefault(); set(value + d, true); } },
   } });
   const el = shell(o, id, h('div', { class: 'zaehler' }, symbolButton('minus', t('{label}: less', { label: o.label }), () => set(value - step, true)), input, symbolButton('plus', t('{label}: more', { label: o.label }), () => set(value + step, true)), unit && h('span', { class: 'zaehler__einheit' }, unit)));
@@ -187,11 +197,12 @@ export function timeRangeField({ label = t('Time'), value = null, onChange, allD
     note.textContent = !times.hidden && from.value && to.value && to.value < from.value ? t('Runs past midnight into the next day.') : '';
     note.hidden = !note.textContent;
   };
-  const emit = () => { el.setError(null); show(); if (el.isValid()) onChange?.(el.value); };
+  // Auch Unfertiges melden, sonst verfällt es beim Verlassen ohne Rückfrage. Vor dem Speichern problem() prüfen.
+  const emit = () => { el.setError(null); show(); onChange?.(el.value); };
   const el = shell({ label, ...o, group: true }, null, h('div', { class: 'stapel' }, whole, times, note));
   el.isValid = () => (!!whole && whole.value) || (!!from.value && !!to.value && from.value !== to.value);
   el.problem = () => (el.isValid() ? null : from.value && from.value === to.value ? t('Start and end are the same. Choose two different times.') : t('Please enter start and end.'));
-  accessor(el, () => (whole && whole.value ? null : { from: from.value, to: to.value }), (v) => { if (whole) whole.value = !v; from.value = v?.from || '08:00'; to.value = v?.to || '20:00'; show(); });
+  accessor(el, () => (whole && whole.value ? null : { from: from.value, to: to.value }), (v) => { if (whole) whole.value = !v; from.value = v?.from ?? '08:00'; to.value = v?.to ?? '20:00'; show(); });
   el.value = value;
   el.input = whole ? whole.input : from.input;
   return el;

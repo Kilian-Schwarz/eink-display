@@ -10,7 +10,7 @@ import { dayTime, shorten } from '../core/format.js';
 import { panelView } from '../core/panel.js';
 import { frame, onStatus, showNow } from '../core/status.js';
 import { button, buttonRow, confirmDialog, emptyState, load, menu, notice, openDialog, skeleton, undoBar } from '../core/ui.js';
-import { loadContext, previewQueue } from './data.js';
+import { loadContext, pageMaker, previewQueue } from './data.js';
 import { lastList } from './back.js';
 import { folderTile, moveDialog, nameDialog, selectionBar } from './folderview.js';
 import { t, tn } from '../core/sprache.js';
@@ -32,13 +32,17 @@ export async function deletePage({ id, name, unsaved = false }, restored) {
   undoBar({ text: t('Page “{name}” is in the trash', { name: shorten(name, 30) }), undo: async () => { await api.post(url`/api/gone-designs/${id}/restore`); await restored?.(); } });
   return true;
 }
+const copying = new WeakMap(); // je Entwurf: Kopie, deren Antwort ausblieb. Der nächste Versuch findet sie.
 /** Kopie der Seite, wie sie gerade zu sehen ist, auch mit Ungespeichertem. Danach steht man in der Kopie. */
 export async function copyPage(ctx, draft) {
   const { name, canvas, elements } = draft.value;
   const { id: from, folder } = draft.saved;
   // Der eigene Entwurf der Vorlage bleibt liegen, die Rückfrage beim Verlassen entscheidet darüber.
   const bare = withoutMarks(elements);
-  const copy = await api.post('/api/designs', { name: t('Copy of {name}', { name }).slice(0, 80), canvas, elements: bare.elements, folder: folder || undefined });
+  if (!copying.has(draft)) copying.set(draft, pageMaker(folder || undefined, api.get('/api/designs').then((a) => a.designs.map((d) => d.id), () => null)));
+  const copy = copying.get(draft);
+  await copy.save({ name: t('Copy of {name}', { name }).slice(0, 80), canvas, elements: bare.elements });
+  copying.delete(draft);
   undoBar({ text: [t('Copied “{name}”.', { name: shorten(name, 30) }), bare.emptied && EMPTIED].filter(Boolean).join(' '), undo: async () => { await api.delete(url`/api/designs/${copy.id}`); ctx.navigate(ctx.link('seiten', from)); } });
   ctx.navigate(ctx.link('seiten', copy.id, ...ctx.route.path.slice(1, 2)));
 }

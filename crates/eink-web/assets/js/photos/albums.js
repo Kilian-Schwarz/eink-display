@@ -1,10 +1,17 @@
 // Alben: anlegen, wählen, umbenennen, löschen.
-import { api, url } from '../core/api.js';
+import { api, ApiError, url } from '../core/api.js';
 import { textField, checkField, form } from '../core/fields.js';
 import { h } from '../core/dom.js';
 import { button, confirmDialog, openDialog } from '../core/ui.js';
 import { allPhotos, thumb, titleOf } from './common.js';
 import { t, tn } from '../core/sprache.js';
+
+/** Ändert ein Album. Wirft, wenn kein einziges Foto dabei war: Der Rahmen meldet das nur in der Antwort. */
+async function change(album, action, names) {
+  const answer = await api.post('/api/photos/bulk', { names, action, album: album.id });
+  if (answer.failed.length && !answer.ok.length) throw new ApiError('rejected', answer.failed[0].message);
+  return answer.ok;
+}
 
 const nameForm = (dialog, { submit, busy, value, save }) => {
   const name = textField({ label: t('Album name'), value, maxlength: 100 });
@@ -53,8 +60,8 @@ export async function chooseAlbum(albums, names) {
         label: album.name, icon: 'folder', busy: t('Adding'),
         onClick: async () => {
           const add = names.filter((n) => !album.photos.includes(n));
-          if (add.length) await api.post('/api/photos/bulk', { names: add, action: 'add_album', album: album.id });
-          d.close({ album, added: add });
+          const added = add.length ? await change(album, 'add_album', add) : [];
+          d.close({ album, added });
         },
       })),
       button({ label: t('New album'), icon: 'folder-plus', onClick: async () => { const album = await createAlbum(names); if (album) d.close({ album, added: names }); } })),
@@ -72,7 +79,7 @@ export async function pickPhotos(album, signal) {
       h('input', { type: 'checkbox', aria: { label: titleOf(p) }, on: { change: (e) => { if (e.target.checked) chosen.add(p.filename); else chosen.delete(p.filename); } } }),
       h('img', { src: thumb(p.filename, p.rotate), alt: '', loading: 'lazy' })))),
     actions: rest.length ? (d) => [button({ label: t('Add to album'), kind: 'main', busy: t('Adding'), onClick: async () => {
-      if (chosen.size) await api.post('/api/photos/bulk', { names: [...chosen], action: 'add_album', album: album.id });
+      if (chosen.size) await change(album, 'add_album', [...chosen]);
       d.close(chosen.size);
     } })] : undefined,
   }).result;
@@ -85,16 +92,17 @@ export async function albumsOfPhoto(name) {
     title: t('In which albums?'),
     body: (d) => {
       const boxes = albums.map((a) => checkField({ label: a.name, value: a.photos.includes(name) }));
+      const save = async () => {
+        for (const [i, album] of albums.entries()) {
+          const has = album.photos.includes(name);
+          if (boxes[i].value === has) continue;
+          await change(album, has ? 'remove_album' : 'add_album', [name]);
+        }
+        d.close(true);
+      };
       return h('div', { class: 'stapel' }, albums.length ? boxes : h('p', null, t('You don’t have an album yet.')),
-        button({ label: t('New album with this photo'), icon: 'folder-plus', onClick: async () => { if (await createAlbum([name])) d.close(true); } }),
-        albums.length > 0 && button({ label: t('Save selection'), kind: 'main', busy: t('Saving'), onClick: async () => {
-          for (const [i, album] of albums.entries()) {
-            const has = album.photos.includes(name);
-            if (boxes[i].value === has) continue;
-            await api.post('/api/photos/bulk', { names: [name], action: has ? 'remove_album' : 'add_album', album: album.id });
-          }
-          d.close(true);
-        } }));
+        button({ label: t('New album with this photo'), icon: 'folder-plus', onClick: async () => { if (await createAlbum([name])) await save(); } }),
+        albums.length > 0 && button({ label: t('Save selection'), kind: 'main', busy: t('Saving'), onClick: save }));
     },
   }).result;
 }

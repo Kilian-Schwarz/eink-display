@@ -208,7 +208,10 @@ async function fromFixture(method, path, data) {
   if (!hit) return null;
   const answer = shift(await read(hit.file));
   if (!['PUT', 'PATCH'].includes(method) || Array.isArray(answer)) return [hit.status, answer];
-  const next = { ...answer, ...saved.get(path), ...data };
+  const { base, ...change } = data;
+  const now = { ...answer, ...saved.get(path) };
+  if (path.startsWith('/api/designs/') && base && base !== now.updated_at) return [409, { code: 'seite_geaendert', message: 'Diese Seite wurde inzwischen an einem anderen Gerät geändert.', updated_at: now.updated_at }];
+  const next = { ...now, ...change, ...(path.startsWith('/api/designs/') && { updated_at: new Date().toISOString() }) };
   saved.set(path, next);
   return next;
 }

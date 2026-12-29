@@ -3,11 +3,32 @@
 import { isAborted } from './api.js';
 import { key } from './basis.js';
 import { randomId } from './dom.js';
+import { renewMarks } from './marken.js';
 import { t } from './sprache.js';
 
 const open = new Set();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const copy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const plain = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+/** Der Zeitstempel des Rahmens ist keine Eingabe: Er allein zählt nicht als Unterschied. */
+const content = (value) => { if (!plain(value)) return value; const { updated_at: _, ...rest } = value; return rest; };
+/**
+ * Setzt die Änderungen von base nach mine auf den neueren Stand theirs. Wer dasselbe Feld geändert hat, behält mine.
+ * clash meldet, wenn beide Seiten dasselbe geändert haben.
+ */
+export function rebase(base, mine, theirs, clash = () => {}) {
+  if (same(mine, base) || same(mine, theirs)) return theirs;
+  if (same(theirs, base)) return mine;
+  if (![base, mine, theirs].every(plain)) { clash(); return mine; }
+  const out = {};
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+    const value = rebase(base[k], mine[k], theirs[k], clash);
+    if (value !== undefined) out[k] = value;
+  }
+  return out;
+}
+/** Nach einem Neustart hat der Rahmen neue Marken; die alten im gemerkten Entwurf kennt er nicht mehr. */
+const marked = (value, now) => (Array.isArray(value?.elements) && Array.isArray(now?.elements) ? { ...value, elements: renewMarks(value.elements, now.elements, { keep: true }).elements } : value);
 const storageKey = (name) => key(`entwurf:${name}`);
 
 /**
@@ -24,6 +45,7 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
   let saved = copy(value);
   let current = copy(value);
   let running = null;
+  let newer = null; // Stand am Rahmen, wenn er dem zurückgeholten Entwurf widerspricht. Verwerfen führt dorthin.
   let timer;
   const draft = {
     label, scope, restored: false, savedAt: null, error: null,
@@ -40,6 +62,8 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
     /** Verwirft und kehrt zum gespeicherten Stand zurück. Liefert den verworfenen Stand (für Rückgängig). */
     discard() {
       const thrown = current;
+      if (newer) saved = newer;
+      newer = null;
       current = copy(saved);
       draft.error = null;
       emit();
@@ -63,7 +87,9 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
     },
     /** true = wirklich gespeichert. false = Fehler, steht in draft.error; die Änderungen bleiben. */
     save() {
-      running ||= (async () => {
+      // Wer während des Speicherns weiterschreibt und noch einmal speichert, meint auch das Neue.
+      if (running) return running.then((ok) => (ok && draft.dirty ? draft.save() : ok));
+      running = (async () => {
         const sent = copy(current);
         draft.error = null;
         emit();
@@ -73,9 +99,10 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
           const next = result && typeof result === 'object' ? copy(result) : sent;
           const untouched = same(current, sent);
           saved = next;
-          if (untouched) current = copy(next);
+          newer = null;
+          current = copy(rebase(sent, current, next));
           draft.savedAt = new Date();
-          if (untouched && !same(next, sent)) events.dispatchEvent(new Event('reset'));
+          if (untouched && !same(content(next), content(sent))) events.dispatchEvent(new Event('reset'));
           return true;
         } catch (error) {
           if (!isAborted(error)) draft.error = error;
@@ -94,7 +121,7 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
     /** Für einen Abstecher: Der Entwurf bleibt gemerkt, der nächste Wechsel fragt nicht nach. */
     park() { clearTimeout(timer); remember(); open.delete(draft); },
     /** Beim Verlassen der Ansicht aufrufen (ctx.draft() macht das selbst). */
-    dispose() { open.delete(draft); clearTimeout(timer); if (!draft.dirty) forget(); },
+    dispose() { open.delete(draft); clearTimeout(timer); remember(); },
   };
   function listen(name, fn) {
     const run = () => fn(draft);
@@ -118,8 +145,19 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
   draft.forget = forget;
   try {
     const old = JSON.parse(sessionStorage.getItem(storageKey(key)) || 'null');
-    // Nur zurückholen, wenn der gespeicherte Stand noch derselbe ist, sonst würde Neueres überschrieben.
-    if (old && same(old.saved, saved) && !same(old.current, saved)) { current = old.current; draft.restored = true; } else if (old) forget();
+    if (old) {
+      Object.assign(old, { saved: marked(old.saved, saved), current: marked(old.current, saved) });
+      // Der Ausgangsstand kann inzwischen neuer sein: anderes Gerät, neues Foto als Vorschlag, oder das Speichern kam doch an.
+      let clash = false;
+      const merged = rebase(old.saved, old.current, saved, () => { clash = true; });
+      if (same(content(old.current), content(saved)) || same(merged, saved)) forget();
+      else {
+        // Haben beide Seiten dasselbe geändert, gilt es wie auf einer Seite, die offen geblieben ist: Beim Speichern wird gefragt.
+        if (clash) { newer = saved; saved = old.saved; }
+        current = clash ? old.current : merged;
+        draft.restored = true;
+      }
+    }
   } catch { /* unlesbar */ }
   open.add(draft);
   return draft;
@@ -130,8 +168,11 @@ export function unsavedFor(path) {
   return [...open].filter((d) => (d.dirty || d.saving) && !(path !== undefined && d.scope && (path === d.scope || path.startsWith(`${d.scope}/`))));
 }
 
-addEventListener('beforeunload', (event) => {
+globalThis.addEventListener?.('beforeunload', (event) => {
   for (const d of open) d.flush();
   if (unsavedFor().length) { event.preventDefault(); event.returnValue = ''; }
 });
-addEventListener('pagehide', () => { for (const d of open) d.flush(); });
+const flushAll = () => { for (const d of open) d.flush(); };
+globalThis.addEventListener?.('pagehide', flushAll);
+// iOS verwirft verdeckte Seiten ohne pagehide und hält dort auch die 300 ms an.
+globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.hidden) flushAll(); });

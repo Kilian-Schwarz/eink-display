@@ -101,7 +101,7 @@
 .pages-eigenschaften__kopf { display: flex; align-items: center; gap: var(--a8); padding: var(--a4) var(--a4) 0 var(--a16); }
 .pages-eigenschaften__kopf h2 { flex: 1; min-width: 0; font-size: var(--t); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pages-offen { flex: none; color: var(--messing); font-size: var(--t-klein); font-weight: 600; }
-.pages-taten { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 0 var(--a8); }
+.pages-taten { display: grid; grid-template-columns: repeat(6, auto); padding: 0 var(--a8); }
 .pages-tat { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 3.25rem; padding: 2px; border: 0; border-radius: var(--rund); background: none; font-size: .75rem; line-height: 1.15; text-align: center; cursor: pointer; }
 @media (hover: hover) { .pages-tat:hover { background: var(--akzent-flaeche); } } .pages-tat:active { background: var(--flaeche-tief); } .pages-tat--breit { grid-column: 1 / -1; min-height: 2.75rem; font-size: .875rem; color: var(--akzent); text-decoration: underline; text-underline-offset: 3px; } .pages-tat[aria-disabled] { opacity: .45; cursor: default; background: none; }
 .pages-reiter { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--linie); }
@@ -131,7 +131,7 @@
 
 @media (max-width: 1099px) {
   /* Eigenschaften als Blatt von unten, ohne das Bild zu verdecken */
-  .pages-eigenschaften { position: fixed; z-index: 16; inset: auto 0 calc(var(--unten) + var(--ablage)); grid-template-rows: auto auto auto minmax(0, 1fr); height: calc(100dvh - var(--unten) - 60vw - 4.5rem); min-height: 17rem; max-height: 60dvh; border-radius: calc(var(--rund) * 2) calc(var(--rund) * 2) 0 0; box-shadow: 0 -8px 24px -8px rgb(18 35 31 / .4); }
+  .pages-eigenschaften { position: fixed; z-index: 16; inset: auto 0 calc(var(--unten) + var(--ablage)); grid-template-rows: auto auto auto minmax(0, 1fr); height: calc(100dvh - var(--unten) - 60vw - 4.5rem); min-height: min(17rem, 45dvh); max-height: 60dvh; border-radius: calc(var(--rund) * 2) calc(var(--rund) * 2) 0 0; box-shadow: 0 -8px 24px -8px rgb(18 35 31 / .4); }
   .pages-editor--auswahl .speicherleiste { display: none; }
   .pages-editor--auswahl { padding-bottom: 60dvh; }
 }
@@ -182,3 +182,28 @@
 .gruss__zeit { min-height: 2.75rem; padding: var(--a4) var(--a12, 12px); border: 1px solid var(--kontur); border-radius: var(--rund-klein); background: var(--flaeche, transparent); color: inherit; font: inherit; cursor: pointer; }
 .gruss__zeit[aria-pressed=true] { border-color: var(--akzent); background: var(--akzent-flaeche); box-shadow: inset 0 0 0 1px var(--akzent); }
 .gruss__uhrzeiten { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--a12, 12px); }
+
+/* Wenig Höhe: Kopf und Reiter, dann gleich die Felder. Die Aktionen stehen darunter und rollen mit. */
+@media (max-width: 1099px) {
+  [data-hoehe] .pages-eigenschaften:not(:empty) { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 6.5rem var(--a8); }
+  [data-hoehe] .pages-eigenschaften > * { flex: none; }
+  [data-hoehe] .pages-eigenschaften__felder { overflow: visible; }
+  [data-hoehe] .pages-taten { order: 1; padding-block: var(--a8); border-top: 1px solid var(--linie); }
+  [data-hoehe="knapp"] .pages-eigenschaften__kopf { position: sticky; top: 0; z-index: 2; background: var(--flaeche); }
+  [data-hoehe="knapp"] .pages-reiter { position: sticky; top: 3rem; z-index: 2; background: var(--flaeche); }
+  [data-hoehe="winzig"] .pages-eigenschaften { height: 47dvh; scroll-padding-block: var(--a8); }
+  [data-hoehe] .pages-editor:not(.pages-editor--auswahl) .pages-flaeche { position: static; }
+  [data-hoehe="winzig"] .pages-editor--auswahl .pages-werkzeug { display: none; }
+  [data-hoehe="winzig"] .pages-editor--auswahl .pages-flaeche { padding-top: var(--a8); }
+  /* Beim Tippen: kleines Bild oben, das Blatt füllt den Rest bis zur Tastatur. */
+  [data-tastatur] :is(.pages-flaeche, .bk-bild) { top: var(--sicht-oben); }
+  [data-tastatur] :is(.pages-flaeche__rolle, .bk-bild .panel) { width: calc(var(--sicht) * .42); max-width: 100%; margin-inline: auto; }
+  [data-tastatur] .pages-editor--auswahl .pages-flaeche { position: fixed; inset-inline: 0; margin: 0; padding-top: var(--a8); }
+  [data-tastatur] .pages-eigenschaften { top: calc(var(--sicht-oben) + var(--sicht)); bottom: auto; translate: 0 -100%; height: calc(var(--sicht) * .748 - var(--a16)); min-height: 0; max-height: none; }
+}
+@media (min-width: 840px) and (max-width: 1099px) { [data-tastatur] .pages-editor--auswahl .pages-flaeche { left: 13.5rem; } }
+/* Große Schrift: Name in voller Breite, die Pfeile darunter. */
+[data-eng] .pages-ebene { flex-wrap: wrap; justify-content: end; } [data-eng] .pages-ebene__name { flex-basis: 100%; }
+[data-eng] :is(.pages-ausrichten, .gruss__uhrzeiten) { grid-template-columns: minmax(0, 1fr); }
+[data-eng] .pages-taten { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+[data-eng] .pages-reiter { grid-template-columns: repeat(3, auto); font-size: min(1em, 5.5vw); }

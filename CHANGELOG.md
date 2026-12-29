@@ -38,6 +38,11 @@ First version in Rust, will be 2.0.0.
 - Updates come from an update service with its own signature chain instead of GitHub. Without a configured address the frame never asks
 - Once a day the frame reports its version, display type and Pi model, whether updates worked and where the program crashed. Never photos, texts, names, place or Wi-Fi. This is on by default; setup and the start page say so, and you can switch it off there or later under Settings, Updates. The first report leaves a day after the notice at the earliest
 - Sign-in pages show the name and logo
+- What you type no longer gets lost: not when you keep typing while a page is being saved, not when the browser reloads the page, and not when the sign-in runs out
+- If two phones change the same page at once, both changes are kept. The frame only asks when they contradict each other
+- After a lost answer, trying again no longer creates a second page, copy or entry
+- The list of an earlier upload no longer shows up in other windows. Check boxes on photos stay below the button bar and are easy to see in the dark
+- On a phone the text field in the page editor stays visible above the keyboard
 - Connected frames stay in step over the internet too. Login details such as Wi-Fi or calendar addresses only travel on the shared Wi-Fi
 - A change made while two frames were just talking to each other now arrives right away, before it could take hours
 - The setup Wi-Fi is called `Paper-Pictures-…`. Frames that are already set up keep their name and address

@@ -47,13 +47,18 @@ function untilDialog(data, title, confirm) {
   }).result;
 }
 
-export function nowCard(data, signal) {
+// Stand von "Jetzt zeigen" je Ansicht: überlebt das Neuzeichnen von "Mein Plan", eine neue Ansicht beginnt leer.
+const progressOf = new WeakMap();
+
+/** signal: diese Zeichnung; view: die ganze Ansicht. Ein begonnenes Senden hängt an der Ansicht. */
+export function nowCard(data, signal, view = signal) {
   const text = h('div', { class: 'plan-jetzt__text' });
   const actions = h('div', { class: 'knopfreihe' });
-  const progress = h('div');
+  const progress = progressOf.get(view) || h('div');
+  progressOf.set(view, progress);
   const el = h('section', { class: 'karte plan-jetzt', aria: { label: t('On the frame right now') } }, text, actions, progress);
 
-  const run = (override) => showNow(override, (s) => fill(progress, notice({ kind: s.phase === 'error' ? 'error' : s.phase === 'done' ? 'success' : 'info', text: s.text })), { signal });
+  const run = (override) => showNow(override, (s) => fill(progress, notice({ kind: s.phase === 'error' ? 'error' : s.phase === 'done' ? 'success' : 'info', text: s.text })), { signal: view });
   const show = async () => {
     const picked = await pickDialog(data, { title: t('What should the frame show now?'), ask: false, now: true, back: { slot: 'jetzt', label: t('Show now until …') } });
     if (picked) await showUntil(picked);

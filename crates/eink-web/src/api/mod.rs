@@ -286,6 +286,15 @@ impl Inner {
         let store = self.app.store.clone();
         Ok(blocking(move || f(&store)).await??)
     }
+
+    /// Ändert die Vorlieben ausgehend vom Stand unter der Schreibsperre. Lehnt
+    /// `f` ab, bleibt alles, wie es ist.
+    pub async fn edit_prefs(
+        self: &Arc<Self>,
+        f: impl FnOnce(&mut eink_core::Prefs) -> ApiResult<()> + Send + 'static,
+    ) -> ApiResult<eink_core::Prefs> {
+        self.write(move |s| s.try_edit_prefs(f)).await?
+    }
 }
 
 pub fn png(frame: &Frame, look: Look) -> ApiResult<Vec<u8>> {

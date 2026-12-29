@@ -26,7 +26,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUST" --profile minimal --component clippy && rustup default "$RUST"
+      # Everything rust-toolchain.toml names, in one go. Otherwise the first build
+      # step installs the rest from several processes at once and they collide.
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt --target arm-unknown-linux-musleabihf,aarch64-unknown-linux-musl,x86_64-unknown-linux-musl && rustup default "$RUST"
       - name: clippy
         run: |
           rc=0
@@ -62,7 +64,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      # Everything rust-toolchain.toml names, in one go. Otherwise the first build
+      # step installs the rest from several processes at once and they collide.
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt --target arm-unknown-linux-musleabihf,aarch64-unknown-linux-musl,x86_64-unknown-linux-musl && rustup default "$RUST"
       - run: cargo build --manifest-path packaging/test/updater/Cargo.toml
       - name: Update failure test
         # Errors also become annotations, readable without signing in.
@@ -86,7 +90,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }} && rustup default "$RUST"
+      # Everything rust-toolchain.toml names, in one go. Otherwise the first build
+      # step installs the rest from several processes at once and they collide.
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt --target arm-unknown-linux-musleabihf,aarch64-unknown-linux-musl,x86_64-unknown-linux-musl && rustup default "$RUST"
       - run: python3 -m venv ~/zig && ~/zig/bin/pip install cargo-zigbuild==0.25.0 ziglang==0.16.0
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-user binutils-arm-linux-gnueabihf
       - run: PATH="$HOME/zig/bin:$PATH" cargo zigbuild --locked --release -p eink-app --target ${{ matrix.target }}

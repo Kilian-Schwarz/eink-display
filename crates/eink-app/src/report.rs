@@ -139,6 +139,8 @@ pub fn today(basis: &Basis, old: &Memory, now: i64, f: &Facts) -> (Vec<Message>,
         Basis::Consent(text) => ("consent", text.as_str()),
         _ => ("default", USAGE_TEXT),
     };
+    // Only the start of the day leaves the frame: the exact second would tie its reports together.
+    let at = since - since.rem_euclid(86_400);
     let mut crashes = old.kept.clone();
     for place in f.places {
         let c = Crash { version: f.version.into(), place: place.clone() };
@@ -149,7 +151,7 @@ pub fn today(basis: &Basis, old: &Memory, now: i64, f: &Facts) -> (Vec<Message>,
     for c in crashes.into_iter().take(MAX_PLACES) {
         let body = json!({
             "app": f.app, "component": f.component, "version": c.version, "platform": "linux",
-            field: { "at": since, "text_version": text },
+            field: { "at": at, "text_version": text },
             "exception": "panic", "stack": c.place,
         });
         out.push(Message { path: CRASHES, body: body.to_string(), crash: Some(c) });
@@ -265,7 +267,8 @@ mod tests {
     #[test]
     fn once_a_day_and_exactly_these_bytes() {
         let yes = Basis::of(&asked(Some(true), Some("2")), None, 9 * DAY);
-        let (first, m) = today(&yes, &Memory::default(), 9 * DAY, &facts(&[8 * DAY], &[], &[]));
+        let (first, m) = today(&yes, &Memory::default(), 9 * DAY + 4711, &facts(&[8 * DAY], &[], &[]));
+        assert_eq!(m.since, 9 * DAY + 4711, "kept exactly");
         assert_eq!(pairs(first), [(STATS, FIRST.to_string())]);
         assert!(today(&yes, &m, 9 * DAY + 80_000, &facts(&[], &[], &[])).0.is_empty());
         let (next, m) = today(&yes, &m, 10 * DAY, &facts(&[8 * DAY, 9 * DAY], &["2.2.0".into()], &["eink-app/src/x.rs:7".into()]));
@@ -281,12 +284,14 @@ mod tests {
         let (m, new) = today(&Basis::Default(700_000), &Memory::default(), 9 * DAY, &facts(&[8 * DAY], &["2.1.0".into()], &["eink-app/src/x.rs:7".into()]));
         assert_eq!(pairs(m), [
             (STATS, FIRST.to_string()),
-            (CRASHES, r#"{"app":"eink","component":"device","default":{"at":700000,"text_version":"2"},"exception":"panic","platform":"linux","stack":"eink-app/src/x.rs:7","version":"2.0.0"}"#.to_string()),
+            (CRASHES, r#"{"app":"eink","component":"device","default":{"at":691200,"text_version":"2"},"exception":"panic","platform":"linux","stack":"eink-app/src/x.rs:7","version":"2.0.0"}"#.to_string()),
         ]);
         // A yes afterwards starts with its own time.
         let (m, new) = today(&Basis::Consent("2".into()), &new, 10 * DAY, &facts(&[], &[], &["a.rs:1".into()]));
         assert!(m[1].body.contains(&format!(r#""consent":{{"at":{},"#, 10 * DAY)) && !m[1].body.contains("default"), "{}", m[1].body);
         assert!(!new.by_default);
+        // What goes out is rounded, what is kept is not.
+        assert_eq!(today(&Basis::Default(700_000), &Memory::default(), 9 * DAY, &facts(&[], &[], &[])).1.since, 700_000);
     }
 
     #[test]
@@ -294,7 +299,7 @@ mod tests {
         assert_eq!(Basis::of(&asked(Some(true), None), None, 0), Basis::Consent("1".into()));
         let old: Memory = serde_json::from_str(r#"{"day":8,"since":700,"installed":5,"failed":[]}"#).unwrap();
         let (m, _) = today(&Basis::Consent("1".into()), &old, 9 * DAY, &facts(&[], &[], &["a.rs:1".into()]));
-        assert!(m[1].body.contains(r#""consent":{"at":700,"text_version":"1"}"#), "{}", m[1].body);
+        assert!(m[1].body.contains(r#""consent":{"at":0,"text_version":"1"}"#), "{}", m[1].body);
     }
 
     #[test]

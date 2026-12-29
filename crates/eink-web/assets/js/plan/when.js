@@ -15,6 +15,7 @@ export function whenForm(start, { onChange, oneDay = false, repeat = true }) {
   const set = (change) => { when = { ...when, ...change }; problem.hidden = true; onChange(clone(when)); };
   let days;
   let range;
+  let full; // die Daten mit Jahr, bevor "jedes Jahr" es abschnitt
 
   const build = () => {
     if (!when.dates) {
@@ -30,8 +31,9 @@ export function whenForm(start, { onChange, oneDay = false, repeat = true }) {
     };
     const again = repeat && switchField({ label: t('Repeat every year'), value: yearly, onChange: (on) => {
       const year = new Date().getFullYear();
-      const convert = (v) => (on ? v.slice(5) : `${year}-${v}`);
-      set({ dates: { from: convert(when.dates.from), to: convert(when.dates.to), yearly: on } });
+      if (on) full = when.dates;
+      const convert = (key) => { const v = when.dates[key]; return on ? v.slice(5) : full?.[key].slice(5) === v ? full[key] : `${year}-${v}`; };
+      set({ dates: { from: convert('from'), to: convert('to'), yearly: on } });
       build();
     } });
     days = weekdayField({ label: t('Only on these weekdays'), value: when.weekdays, onChange: (v) => set({ weekdays: v }) });

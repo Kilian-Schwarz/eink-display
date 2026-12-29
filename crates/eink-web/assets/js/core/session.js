@@ -25,15 +25,25 @@ export function loginForm(onDone) {
 
 export function setupForm(onDone) {
   const password = passwordField({ label: t('New password'), hint: t('At least 8 characters'), autocomplete: 'new-password' });
-  return form({
+  const el = form({
     fields: [password], submit: t('Set password'), busy: t('Setting password'),
     check: () => [password.value.length < 8 && [password, t('The password needs at least 8 characters.')]],
     onSubmit: async () => {
-      await api.post('/api/auth/setup', { password: password.value }, { session: false });
-      await api.post('/api/auth/login', { password: password.value }, { session: false });
+      const typed = { password: password.value };
+      let before = false; // Das Passwort steht schon, etwa weil beim ersten Versuch nur die Antwort ausblieb.
+      try { await api.post('/api/auth/setup', typed, { session: false }); } catch (error) {
+        if (error.status !== 403 || !(await api.get('/api/auth/status', { session: false }))?.password_set) throw error;
+        before = true;
+      }
+      try { await api.post('/api/auth/login', typed, { session: false }); } catch (error) {
+        if (!before || error.kind !== 'session') throw error;
+        el.replaceWith(h('div', { class: 'stapel' }, h('p', { role: 'alert' }, t('This frame already has a password, and it is a different one. Sign in with it.')), loginForm(onDone)));
+        return;
+      }
       onDone();
     },
   });
+  return el;
 }
 
 /** Neues Passwort mit dem Code vom Display. Geht nur über den Hotspot des Rahmens. */

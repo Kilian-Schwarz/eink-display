@@ -101,8 +101,8 @@ async function onePlan(root, ctx, ts) {
       const occasions = old.entries.filter(isOccasion);
       const weekly = old.entries.filter((e) => !isOccasion(e));
       const restore = button({ label: t('Restore this schedule'), icon: 'undo-2', kind: 'main', busy: t('Restoring'), onClick: async () => {
-        const before = data.plan;
-        await data.save(() => old);
+        let before;
+        await data.save((plan) => { before = plan; return old; });
         undoBar({ text: t('Earlier schedule restored'), undo: () => data.save(() => before) });
         ctx.navigate('#plan');
       } });

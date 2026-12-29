@@ -93,9 +93,9 @@ export async function frameReady() {
 /** Diese Codes gibt es nur unterwegs. */
 function note(data) { if (data?.code === 'offline' || data?.code === 'nur_zuhause') reach.away = true; }
 
-/** 401 unterwegs: Nur das Portal meldet ab. Alles andere heißt, dass der Rahmen dieses Gerät nicht kennt. */
+/** 401 unterwegs: Nur das Portal meldet ab. Die Seite bleibt mit allen Eingaben stehen, oben erscheint das Anmelden (portal/rahmen.js). Alles andere heißt, dass der Rahmen dieses Gerät nicht kennt. */
 function signedOut(data) {
-  if (data?.code === 'anmelden') { location.assign('/'); return new ApiError('aborted', t('Canceled.')); }
+  if (data?.code === 'anmelden') return new ApiError('session', t('You are no longer signed in. Tap “Sign in” at the top of the page, your entries stay here. Then try again.'), { status: 401, code: 'anmelden' });
   setLost(true, 'kennt_dich_nicht');
   return farFailure(403, { code: 'kennt_dich_nicht' });
 }
@@ -121,6 +121,7 @@ const FRAME_SAYS = {
   nur_ansehen: t('You can view this frame, but you cannot change anything.'),
   nur_besitzer: t('Only the household manager can do this.'),
   marke_unbekannt: t('This page has been changed in the meantime. Reload it, your changes will be kept.'),
+  seite_geaendert: t('This page has been changed in the meantime. Reload it, your changes will be kept.'),
   nur_oeffentlich: t('This address does not work away from home. Enter it at home, then it will work.'),
   seite_zu_voll: t('There is too much on this page to save it away from home. Nothing was saved, your changes stay here. Shorten long texts, remove something or save at home.'),
   element_doppelt: t('Something on this page is there twice by mistake. Nothing was saved, your changes stay here. Delete the duplicate and add it again, or save at home.'),
@@ -204,6 +205,9 @@ function sound(method, path, data, writing) {
   if (!remote || at(path) === path) return data;
   try { return check(method, path, data); } catch { throw unfitError(writing); }
 }
+let writes = 0;
+/** Wird gerade etwas gesendet, das etwas ändert? */
+export const sending = () => writes > 0;
 const abortedError = () => new ApiError('aborted', t('Canceled.'));
 
 async function once(method, path, { body, signal, timeout, as, reads }) {
@@ -216,6 +220,7 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
   const writing = !reads && !['GET', 'HEAD'].includes(method);
   const done = watch();
   let arrived = false;
+  if (writing) writes++;
   try {
     const response = await direct.fetch(path, {
       method, again: !!reads, signal: control.signal, credentials: 'same-origin', cache: 'no-cache',
@@ -242,6 +247,7 @@ async function once(method, path, { body, signal, timeout, as, reads }) {
     if (!(timedOut && reads)) setLost(true); // Zeichnen kann dauern, der Rahmen ist trotzdem da.
     throw timedOut ? timeoutError(writing) : offlineError(writing);
   } finally {
+    if (writing) writes--;
     clearTimeout(timer);
     done(arrived);
     signal?.removeEventListener('abort', stop);
@@ -314,10 +320,11 @@ export const api = {
   delete: (path, options) => request('DELETE', path, options),
   /** Dateien senden. onProgress bekommt 0 bis 1. options: { signal, onProgress, stall } */
   async upload(path, form, options = {}) {
+    writes++;
     try { return await sendForm(path, form, options); } catch (error) {
       if (error.kind !== 'session' || !(await renew())) throw error;
-      return sendForm(path, form, options);
-    }
+      return await sendForm(path, form, options);
+    } finally { writes--; }
   },
 };
 

@@ -388,6 +388,12 @@ impl Store {
             .0)
     }
 
+    /// Wie [`Store::edit_prefs`]. Lehnt `f` ab, bleibt alles, wie es ist; auch
+    /// eine fehlende Datei entsteht dann nicht.
+    pub fn try_edit_prefs<E>(&self, f: impl FnOnce(&mut Prefs) -> Result<(), E>) -> Result<Result<Prefs, E>, StoreError> {
+        refusable(|no| Ok(self.edit(&self.0.prefs, |p| f(p).map_err(|e| no.put(e)))?.0))
+    }
+
     /// bcrypt-Hash des Passworts. Ist `auth.json` beschädigt, kommt ein Wert,
     /// zu dem kein Passwort passt.
     pub fn auth_hash(&self) -> Option<String> {
@@ -593,6 +599,25 @@ impl Store {
         let mut h = Fnv::new();
         h.write(&serde_json::to_vec(k).unwrap_or_default());
         self.path("cache").join(format!("{:032x}.json", h.0))
+    }
+}
+
+/// Trägt die Ablehnung eines Aufrufers an [`Doc::edit`] vorbei nach draußen.
+struct No<E>(Option<E>);
+
+impl<E> No<E> {
+    fn put(&mut self, e: E) -> StoreError {
+        self.0 = Some(e);
+        StoreError::Conflict
+    }
+}
+
+fn refusable<T, E>(run: impl FnOnce(&mut No<E>) -> Result<T, StoreError>) -> Result<Result<T, E>, StoreError> {
+    let mut no = No(None);
+    let done = run(&mut no);
+    match no.0 {
+        Some(e) => Ok(Err(e)),
+        None => done.map(Ok),
     }
 }
 

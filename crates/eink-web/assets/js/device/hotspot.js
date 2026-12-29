@@ -74,10 +74,9 @@ async function apply(value, away) {
   away({ title: t('Continue with the new hotspot'), text: t('Scan the code on the display. Then open {ADDRESS} and sign in with the frame’s password within 10 minutes.', { ADDRESS }) });
 }
 
-/** Erstes Umstellen: Name, Passwort und Zeiten sind vorgeschlagen und stehen eingeklappt dabei. */
-function firstChange(config, away) {
-  const f = fields(config);
-  const own = disclosure({ title: t('Change name, password and times'), summary: brief(config.times), children: h('div', { class: 'felder' }, f.list) });
+/** Erstes Umstellen: Name, Passwort und Zeiten sind vorgeschlagen und stehen eingeklappt dabei. f bleibt über das Schließen hinaus. */
+function firstChange(f, away) {
+  const own = disclosure({ title: t('Change name, password and times'), summary: brief(f.value.times), children: h('div', { class: 'felder' }, f.list) });
   own.addEventListener('change', () => { own.querySelector('summary small').textContent = brief(f.value.times); });
   const dialog = openDialog({
     title: t('Switch to the hotspot?'), text: LEAVES,
@@ -117,13 +116,14 @@ export function hotspotSection({ state, away, signal }) {
   const done = h('div', { class: 'stapel' });
   const say = (title, text) => fill(done, notice({ kind: 'success', title, text }));
 
+  let first; // Daneben getippt und neu geöffnet: Getipptes und der Vorschlag stehen noch da.
   if (!state.own) {
     // Ohne eigenen Betrieb steht hier das Passwort des Einrichtungs-Hotspots: lieber ein frischer Vorschlag.
     return h('div', { class: 'stapel' }, top, disclosure({
       title: t('Use without internet'), summary: t('Only through the frame’s own hotspot'),
       children: [
         h('p', null, t('Without internet there is no weather, calendar, updates or access away from home.')),
-        h('div', { class: 'knopfreihe' }, button({ label: t('Switch to hotspot'), kind: 'main', onClick: () => firstChange({ ssid: state.config.ssid || 'Paper Pictures', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } }, away) })),
+        h('div', { class: 'knopfreihe' }, button({ label: t('Switch to hotspot'), kind: 'main', onClick: () => firstChange(first ||= fields({ ssid: state.config.ssid || 'Paper Pictures', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } }), away) })),
       ],
     }));
   }

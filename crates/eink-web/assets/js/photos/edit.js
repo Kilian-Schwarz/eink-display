@@ -256,7 +256,7 @@ function editor(ctx, photo, back) {
     onClick: async () => {
       const answer = await api.post('/api/photos/bulk', { names: [name], action: 'trash' });
       if (answer.failed.length) throw new ApiError('rejected', answer.failed[0].message);
-      draft.discard();
+      draft.park(); // „Rückgängig“ bringt auch Ungespeichertes zurück
       ctx.navigate(back.href, { replace: true });
       undoBar({ text: t('Photo moved to trash'), undo: async () => { await api.post(url`/api/trash/${name}/restore`); ctx.navigate(ctx.link('fotos', 'bild', name)); } });
     },

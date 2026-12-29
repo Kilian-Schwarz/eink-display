@@ -11,7 +11,8 @@ import { hint, templateImage } from '../../core/thumbs.js';
 import { button, confirmDialog, load, menu, notice, openDialog, problem, saveBar, skeleton, undoBar } from '../../core/ui.js';
 import * as way from '../../core/way.js';
 import { backToList } from '../back.js';
-import { knownCalendars, loadContext, picture, putPage } from '../data.js';
+import { knownCalendars, loadContext, pageMaker, pageSaver, picture } from '../data.js';
+import { alike, settle } from '../entwurf.js';
 import { copyPage, deletePage } from '../list.js';
 import { answer, applyKnown, complete, everyYear, greet, questions, upcoming, usesPlaces, withSamples } from './felder.js';
 import { questionField } from './fragen.js';
@@ -42,13 +43,17 @@ export async function createView(root, ctx, id) {
   }, { signal: ctx.signal, placeholder: () => skeleton('bild'), render: ({ tpl, context, calendars }) => {
     const known = { place: context.place, state: context.state, calendar: calendars[0]?.url, photo: { first: context.photos[0]?.filename } };
     const elements = tpl.elements ? greet(applyKnown(upcoming(complete(tpl.elements)), known), context.quiet) : recipe.rebuild(recipe.start('gross-zwei', 'klar'), known);
-    let made = null;
-    const draft = ctx.draft({ key: `neu:${id}`, label: t('New page'), value: { name: tpl.name, canvas: { ...tpl.canvas }, elements }, save: async (v) => { made = (await api.post('/api/designs', { name: v.name.trim() || tpl.name, canvas: v.canvas, elements: v.elements, folder: ordner })).id; } });
+    let wanted = false;
+    const maker = pageMaker(ordner, api.get('/api/designs', { signal: ctx.signal }).then((a) => a.designs.map((d) => d.id), () => null));
+    const draft = ctx.draft({ key: `neu:${id}`, label: t('New page'), value: { name: tpl.name, canvas: { ...tpl.canvas }, elements }, save: (v) => maker.save({ ...v, name: v.name.trim() || tpl.name }) });
     return build(ctx, { draft, context, known, back: { label: t('All templates'), href: ctx.link('seiten', 'neu', ...(ordner ? [{ ordner }] : [])) }, sample: tpl.elements && !tpl.own ? templateImage(tpl) : null, step: tpl.elements ? null : 'aufteilung', create: async (show) => {
+      wanted ||= show; // Wer beide Knöpfe tippt, will es sehen.
       if (!draft.value.name.trim()) draft.set({ name: tpl.name });
-      if (!(await draft.save())) throw draft.error;
-      if (show) showNow({ show: { type: 'design', id: made }, until: null }).catch(() => {});
-      ctx.navigate(ctx.link('seiten', made, { neu: show ? 'gezeigt' : 'ja', ...(tpl.plan ? { anlass: tpl.plan } : {}) }), { replace: true });
+      // Wer beim Anlegen weitertippt (auch Diktat und Autokorrektur kommen verspätet), bekommt das Letzte auf die Seite und aufs Display.
+      do { if (!(await draft.save())) { if (draft.error) throw draft.error; return; } } while (draft.dirty && !ctx.signal.aborted);
+      if (ctx.signal.aborted) return;
+      if (wanted) showNow({ show: { type: 'design', id: maker.id }, until: null }).catch(() => {});
+      ctx.navigate(ctx.link('seiten', maker.id, { neu: wanted ? 'gezeigt' : 'ja', ...(tpl.plan ? { anlass: tpl.plan } : {}) }), { replace: true });
     } });
   } });
 }
@@ -59,11 +64,7 @@ export async function fillView(root, ctx, id, design) {
   await load(root, (s) => loadContext(s), { signal: ctx.signal, placeholder: () => skeleton('bild'), render: (context) => {
     const known = { place: context.place, state: context.state, photo: { first: context.photos[0]?.filename } };
     knownCalendars(ctx.signal).then((l) => { known.calendar = l[0]?.url; }, () => {});
-    const draft = ctx.draft({ key: `seite:${id}`, label: t('Page “{name}”', { name: design.name }), value: design, scope: `seiten/${id}/ausfuellen`, save: async (value) => {
-      const now = await api.get(url`/api/designs/${id}`, { signal: ctx.signal });
-      if (now.updated_at !== draft.saved.updated_at && !(await confirmDialog({ title: t('This page was changed somewhere else'), text: t('Last changed {updated_at}, on another device or in another window. If you save now, your version counts. The other one stays under “Earlier versions”.', { updated_at: dayTime(now.updated_at) }), confirm: t('Save my version') }))) throw Object.assign(new Error('abgebrochen'), { name: 'AbortError' });
-      return putPage(id, value);
-    } });
+    const draft = ctx.draft({ key: `seite:${id}`, label: t('Page “{name}”', { name: design.name }), value: design, scope: `seiten/${id}/ausfuellen`, save: pageSaver(id, () => draft, ctx.signal) });
     return build(ctx, { id, draft, context, known });
   } });
 }
@@ -144,7 +145,7 @@ function build(ctx, { id, back: up, draft, context, known, sample, step: first, 
     const rest = all.filter((q) => !used.has(q));
     return [nodes, rest.length > 0 && h('section', { class: 'karte bk-feld', aria: { label: t('For the whole page') } }, h('h2', null, t('For the whole page')), h('div', { class: 'stapel' }, ask(rest))), forward(t('Next: style'), 'stil')];
   };
-  const name = textField({ label: t('Page name'), value: draft.value.name, maxlength: 80, onChange: (v) => draft.set({ name: v }) });
+  const name = textField({ label: t('Page name'), value: draft.value.name, maxlength: 80, onChange: (v) => { dropUndo(); draft.set({ name: v }); } });
   const drawWork = () => {
     fields = new Map(); const r = rec(); steps.hidden = !r;
     if (r) { drawSteps(); fill(work, step === 'aufteilung' ? layouts(r) : step === 'stil' ? styles(r) : contents(r)); return; }
@@ -156,7 +157,7 @@ function build(ctx, { id, back: up, draft, context, known, sample, step: first, 
   /* --- Kopf, Speichern, Zeigen --- */
   const show = () => showNow({ show: { type: 'design', id }, until: null }, (s) => say(s.phase === 'error' ? 'error' : s.phase === 'done' ? 'success' : 'info', s.text), { signal });
   let headState = '';
-  const free = () => button({ label: t('Design freely'), icon: 'pencil', small: true, onClick: async () => { if (draft.dirty && !(await draft.save())) { if (draft.error) throw draft.error; return; } ctx.navigate(ctx.link('seiten', id, 'gestalten')); } });
+  const free = () => button({ label: t('Design freely'), icon: 'pencil', small: true, onClick: async () => { if (await settle(draft)) ctx.navigate(ctx.link('seiten', id, 'gestalten')); } });
   const asTemplate = async () => { try { const { templateNotice } = await import('../vorlage.js'); const done = await templateNotice(draft.value, { names: { photos: context.names, albums: context.albums }, signal }); if (done) { fill(message, done); message.scrollIntoView({ block: 'nearest' }); } } catch (error) { if (!isAborted(error)) fill(message, problem(error)); } };
   const head = () => {
     if (create) { ctx.setHeader({ title: t('New page'), back: up, actions: [button({ label: t('Save as template'), small: true, onClick: asTemplate })] }); return; } const key = `${draft.value.name}|${draft.dirty}`; if (key === headState) return; headState = key;
@@ -168,18 +169,26 @@ function build(ctx, { id, back: up, draft, context, known, sample, step: first, 
       { label: t('Delete page'), icon: 'trash-2', danger: true, onSelect: async () => { try { if (await deletePage({ id, name: draft.saved.name, unsaved: draft.dirty }, () => ctx.navigate(ctx.link('seiten', id)))) { draft.discard(); draft.forget(); ctx.navigate(ctx.link('seiten')); } } catch (error) { fill(message, problem(error)); } } }] })] });
   };
   if (!create) draft.onChange(head);
-  draft.onReset(() => { name.value = draft.value.name; drawAll(); preview(0); });
+  let seen = draft.value; let savedAt = draft.savedAt;
+  draft.onChange(() => { seen = draft.value; });
+  draft.onReset(() => {
+    // Nach dem Speichern steht meist nur ein neuer Zeitpunkt da: Dann bleiben die Felder stehen, samt Tastatur und angefangener Eingabe.
+    const quiet = draft.savedAt !== savedAt && alike(seen, draft.value); savedAt = draft.savedAt;
+    if (quiet) return;
+    name.value = draft.value.name; drawAll(); preview(0);
+  });
   const failed = h('div', { role: 'alert' });
   const foot = create
     ? h('div', { class: 'speicherleiste bk-anlegen' }, failed, h('div', { class: 'bk-anlegen__knoepfe' }, button({ label: t('Create page'), kind: 'main', busy: t('Creating'), onClick: () => create(false) }), button({ label: t('Create and show'), icon: 'send', busy: t('Creating'), onClick: () => create(true) })))
-    : saveBar(draft, { extra: { label: t('Save and show'), run: show } });
+    : saveBar(draft, { extra: { label: t('Save and show'), run: async () => { if (await settle(draft).catch(() => false)) await show(); } } });
 
   if (context.loadError) say('warning', t('Place, photos or albums couldn’t be loaded. You can add them later.'));
   const { neu, zurueck, anlass } = ctx.route.query; const season = neu && OCCASIONS[anlass]; const back = id && way.pending(id);
   if (zurueck) say('success', t('The version from {zurueck} is back.', { zurueck: dayTime(zurueck) }));
-  else if (back) fill(message, notice({ kind: 'info', title: t('Your new page is ready'), text: t('You can still change it or use it right away.'), actions: button({ label: back.label, icon: 'check', kind: 'main', busy: t('Saving'), onClick: async () => { if (draft.dirty && !(await draft.save())) throw draft.error; ctx.navigate(way.finish({ show: { type: 'design', id } })); } }) }));
-  else if (season) fill(message, notice({ kind: 'success', title: neu === 'gezeigt' ? t('Created. The frame will show it in a moment.') : t('Created'), text: t('This page is perfect {season}. In the schedule it then appears by itself.', { season }), actions: button({ label: t('Add to schedule'), icon: 'calendar-plus', onClick: async () => { if (anlass !== 'ostern') draft.set((d) => ({ ...d, elements: everyYear(d.elements) })); if (draft.dirty && !(await draft.save())) { if (draft.error) throw draft.error; return; } way.begin({ slot: 'neu', label: '', known: [], hash: `#plan/neu?vorlage=${anlass}` }); ctx.navigate(way.finish({ show: { type: 'design', id } })); } }) }));
+  else if (back) fill(message, notice({ kind: 'info', title: t('Your new page is ready'), text: t('You can still change it or use it right away.'), actions: button({ label: back.label, icon: 'check', kind: 'main', busy: t('Saving'), onClick: async () => { if (await settle(draft)) ctx.navigate(way.finish({ show: { type: 'design', id } })); } }) }));
+  else if (season) fill(message, notice({ kind: 'success', title: neu === 'gezeigt' ? t('Created. The frame will show it in a moment.') : t('Created'), text: t('This page is perfect {season}. In the schedule it then appears by itself.', { season }), actions: button({ label: t('Add to schedule'), icon: 'calendar-plus', onClick: async () => { if (anlass !== 'ostern') draft.set((d) => ({ ...d, elements: everyYear(d.elements) })); if (!(await settle(draft))) return; way.begin({ slot: 'neu', label: '', known: [], hash: `#plan/neu?vorlage=${anlass}` }); ctx.navigate(way.finish({ show: { type: 'design', id } })); } }) }));
   else if (neu) say('success', neu === 'gezeigt' ? t('Created. The frame will show it in a moment.') : t('Created. “Show now” puts it on the frame.'));
+  if (create && draft.restored) fill(message, notice({ kind: 'info', text: t('What you entered before is still here.'), actions: button({ label: t('Start over'), icon: 'undo-2', small: true, onClick: () => { const old = draft.discard(); fill(message); undoBar({ text: t('Changes discarded'), undo: () => draft.restore(old) }); } }) }));
   if (usesPlaces(elements()) && !context.place && !create) say('info', t('Your place is still missing for the weather. You’ll find the question below.'));
   drawAll(); head(); preview(0);
   return h('div', { class: 'bk' }, h('div', { class: 'bk-bild' }, view, trouble), h('div', { class: 'bk-seite' }, message, steps, work, h('section', { class: 'karte', aria: { label: 'Name' } }, name)), foot);

@@ -189,34 +189,39 @@ pub async fn setup_finish(
     // offen für alle, die das Display sehen.
     let new = ctx.app.store.auth_hash().is_none();
     let first = new || super::never_online(&ctx).await;
-    let mut prefs = ctx.app.store.prefs();
     if !first {
         body.timezone.clear();
         body.name.clear();
         (body.place, body.holiday_state, body.template) = (None, None, None);
     }
-    if !body.timezone.is_empty() {
-        prefs.timezone.clone_from(&body.timezone);
-    }
-    if body.place.is_some() {
-        prefs.place.clone_from(&body.place);
-    }
-    if !body.name.trim().is_empty() {
-        prefs.device_name = body.name.trim().into();
-    } else if first && prefs.device_name == eink_core::Prefs::default().device_name {
-        let lang = Lang::parse(&body.language).unwrap_or_else(crate::http::lang);
-        prefs.device_name = lang.pick("Bilderrahmen", "Picture-frame").into();
-    }
-    if let Some(state) = body.holiday_state.take() {
-        prefs.holiday_state = state;
-    }
-    match body.usage_reports.filter(|_| first) {
-        Some(false) => (prefs.usage_reports, prefs.usage_text) = (Some(false), None),
-        // Leaving it on is no consent, only the end of a no.
-        Some(true) if prefs.usage_reports == Some(false) => prefs.usage_reports = None,
-        _ => {}
-    }
-    valid_prefs(&prefs).map_err(ApiError::invalid)?;
+    let lang = Lang::parse(&body.language).unwrap_or_else(crate::http::lang);
+    let (zone, place, name) = (body.timezone.clone(), body.place.clone(), body.name.trim().to_string());
+    let (state, reports) = (body.holiday_state.take(), body.usage_reports.filter(|_| first));
+    let fill = move |prefs: &mut eink_core::Prefs| {
+        if !zone.is_empty() {
+            prefs.timezone.clone_from(&zone);
+        }
+        if place.is_some() {
+            prefs.place.clone_from(&place);
+        }
+        if !name.is_empty() {
+            prefs.device_name.clone_from(&name);
+        } else if first && prefs.device_name == eink_core::Prefs::default().device_name {
+            prefs.device_name = lang.pick("Bilderrahmen", "Picture-frame").into();
+        }
+        if let Some(state) = &state {
+            prefs.holiday_state.clone_from(state);
+        }
+        match reports {
+            Some(false) => (prefs.usage_reports, prefs.usage_text) = (Some(false), None),
+            // Leaving it on is no consent, only the end of a no.
+            Some(true) if prefs.usage_reports == Some(false) => prefs.usage_reports = None,
+            _ => {}
+        }
+    };
+    let mut wanted = ctx.app.store.prefs();
+    fill(&mut wanted);
+    valid_prefs(&wanted).map_err(ApiError::invalid)?;
 
     // Ein vorhandenes Passwort bleibt: Wer nur das WLAN wechselt, ändert es nicht.
     let hash = if new {
@@ -246,7 +251,8 @@ pub async fn setup_finish(
         if let Some(hash) = hash {
             s.set_auth_hash(&hash, true)?;
         }
-        s.edit_prefs(|p| *p = prefs)?;
+        // Das Passwort zu verschlüsseln dauert: Was inzwischen gespeichert wurde, bleibt.
+        s.edit_prefs(fill)?;
         s.edit_settings(|x| x.setup_completed = true)
     })
     .await?;

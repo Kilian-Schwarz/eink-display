@@ -49,7 +49,7 @@ export async function mount(root, ctx) {
     shown?.abort();
     shown = new AbortController();
     ctx.signal.addEventListener('abort', () => shown.abort(), { once: true });
-    return overview(data, { signal: shown.signal });
+    return overview(data, { signal: shown.signal, view: ctx.signal });
   };
   const changed = () => {
     if (first || !data) return;

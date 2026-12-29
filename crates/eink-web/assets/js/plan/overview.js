@@ -21,7 +21,7 @@ export function suggestionRow(today, kinds = ['geburtstag', 'advent', 'weihnacht
     kinds.map((k) => { const s = suggestion(k, today); return button({ label: s.label, icon: s.icon, href: `#plan/neu?vorlage=${k}` }); })));
 }
 
-export function overview(data, { signal }) {
+export function overview(data, { signal, view = signal }) {
   const root = h('div', { class: 'plan-seite' });
   const edit = can('PUT /api/plan');
   const today = wallNow(data.zone).date;
@@ -33,10 +33,12 @@ export function overview(data, { signal }) {
     await data.save(mutate);
     if (undoText) undoBar({ text: undoText, undo: () => data.save(back) });
   };
-  const order = (entries, text) => {
-    const before = data.plan.entries.map((e) => e.id);
-    const restore = (plan) => ({ ...plan, entries: [...plan.entries].sort((a, b) => before.indexOf(a.id) - before.indexOf(b.id)) });
-    return change((plan) => ({ ...plan, entries }), text, restore);
+  // Umgestellt wird der Stand beim Speichern, nicht der beim Zeichnen: Sonst ginge verloren, was dazwischen geschah.
+  const order = (arrange, text) => {
+    let before = [];
+    const at = (e) => { const i = before.indexOf(e.id); return i < 0 ? before.length : i; };
+    const restore = (plan) => ({ ...plan, entries: [...plan.entries].sort((a, b) => at(a) - at(b)) });
+    return change((plan) => { before = plan.entries.map((e) => e.id); return { ...plan, entries: arrange(plan.entries) }; }, text, restore);
   };
 
   const item = (entry, group) => {
@@ -50,7 +52,7 @@ export function overview(data, { signal }) {
     } });
     on.input.setAttribute('aria-label', t('{name} turned on', { name: entry.name }));
     const arrow = (dir, label) => {
-      const b = button({ label, icon: dir < 0 ? 'arrow-up' : 'arrow-down', small: true, onClick: () => order(move(data.plan.entries, entry.id, dir), dir < 0 ? t('“{name}” is now higher up', { name: entry.name }) : t('“{name}” is now lower down', { name: entry.name })) });
+      const b = button({ label, icon: dir < 0 ? 'arrow-up' : 'arrow-down', small: true, onClick: () => order((all) => move(all, entry.id, dir), dir < 0 ? t('“{name}” is now higher up', { name: entry.name }) : t('“{name}” is now lower down', { name: entry.name })) });
       b.setAttribute('aria-label', `${t('“{name}”', { name: entry.name })} ${lower(label)}`);
       return b;
     };
@@ -62,7 +64,7 @@ export function overview(data, { signal }) {
       past && h('p', { class: 'plan-hinweis' }, icon('history', { size: 18 }), h('span', null, edit ? t('This date has passed. You can delete it.') : t('This date has passed.'))),
       skip && h('p', { class: 'plan-hinweis plan-hinweis--warnung' }, icon('triangle-alert', { size: 18 }), h('span', null, t('Will be skipped. {skip}', { skip }))),
       hit && h('div', { class: 'plan-hinweis plan-hinweis--treffen' }, icon('info', { size: 18 }), h('span', null, conflictText(hit, today)),
-        edit && button({ label: t('Let “{name}” win', { name: entry.name }), small: true, onClick: () => order(moveBefore(data.plan.entries, entry.id, hit.winner.id), t('“{name}” now comes first', { name: entry.name })) })),
+        edit && button({ label: t('Let “{name}” win', { name: entry.name }), small: true, onClick: () => order((all) => moveBefore(all, entry.id, hit.winner.id), t('“{name}” now comes first', { name: entry.name })) })),
       edit && h('div', { class: 'plan-eintrag__tun' }, on, group.length > 1 && h('div', { class: 'knopfreihe' }, at > 0 && arrow(-1, t('Move up')), at < group.length - 1 && arrow(1, t('Move down')))));
   };
   const list = (group) => group.length > 0 && h('ol', { class: 'plan-liste' }, group.map((e) => item(e, group)));
@@ -84,7 +86,7 @@ export function overview(data, { signal }) {
   const unused = (p) => !data.plan.entries.some((e) => e.show.id === p.id) && data.plan.default?.id !== p.id;
 
   fill(root,
-    nowCard(data, signal),
+    nowCard(data, signal, view),
     section({ title: t('On special days'), text: t('Comes before everything else. Entries higher up win.'), children: [
       list(occasions) || h('p', { class: 'plan-leise' }, t('Nothing entered yet.')), edit && suggestionRow(today),
       // Dieselbe Liste wie unter „Gerät“. Unterwegs gibt es sie nicht.

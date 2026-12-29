@@ -23,7 +23,13 @@ export function calendar(data, ctx) {
   const go = (d) => ctx.navigate(href(d), { replace: true });
   const title = `${LONG[new Date(`${day}T12:00:00Z`).getUTCDay()]}, ${fullDate(day)}`;
   const list = h('div', { class: 'plan-verlauf' });
-  const picker = dateField({ label: t('Pick a day'), value: day, onChange: (v) => { if (v) go(v); } });
+  // Beim Tippen ist schon jede Ziffer ein gültiger Tag. Dann erst mit Enter oder beim Verlassen wechseln.
+  let typing = false;
+  const jump = (v) => { if (v >= '2000' && v !== day) go(v); };
+  const picker = dateField({ label: t('Pick a day'), value: day, onChange: (v) => { if (!typing) jump(v); } });
+  picker.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { typing = false; jump(picker.value); } else if (e.key !== 'Tab') typing = true; });
+  picker.input.addEventListener('pointerdown', () => { typing = false; });
+  picker.input.addEventListener('blur', () => { if (typing && !ctx.signal.aborted) jump(picker.value); });
 
   const describe = (segment) => {
     const at = wallNow(data.zone, new Date(segment.from));

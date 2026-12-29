@@ -72,7 +72,7 @@
 .plan-tagmonat .feld-paar { flex-wrap: nowrap; gap: var(--a8); }
 .plan-tagmonat .feld:first-child { flex: 0 0 6.5rem; }
 .plan-tagmonat .feld:last-child { flex: 1; min-width: 0; max-width: 14rem; }
-.plan-zeitraum { display: flex; flex-wrap: wrap; gap: var(--a16) var(--a32); }
+.plan-zeitraum { display: flex; flex-wrap: wrap; gap: var(--a16) var(--a32); } .plan-zeitraum > * { flex: 1 1 15rem; }
 .plan-seite .aufklapper { margin-top: 0; border: 1px solid var(--linie); }
 .plan-was .feld__name + p { margin-bottom: var(--a8); }
 .plan-teile > .knopfreihe, .plan-teile .plan-liste + .knopfreihe { margin-top: var(--a12); }
@@ -103,3 +103,8 @@
 .plan-fremddetail[hidden] { display: none; }
 .plan-fremdteile { display: grid; gap: var(--a8); margin: 0; padding: 0; list-style: none; }
 .plan-fremdteile li { display: flex; gap: var(--a8); overflow-wrap: anywhere; }
+/* Große Schrift am Handy */
+[data-eng] .plan-abschluss .knopf { min-width: 0; } [data-eng] .plan-tagmonat .feld-paar { flex-wrap: wrap; } [data-eng] .plan-tagmonat .feld-paar > .feld { flex: 1 1 100%; } [data-eng] .plan-zeitraum > * { flex-basis: 100%; min-width: 0; }
+[data-eng] :is(.plan-schritte, .plan-reiter, .plan-eintrag__kopf, .plan-teil__kopf) { flex-wrap: wrap; } [data-eng] .plan-reiter a { flex-basis: 100%; } [data-eng] .plan-hinweis--treffen .knopf { margin-left: 0; }
+[data-eng] .plan-eintrag__kopf > span:not(.plan-mini) { flex-basis: 60%; } [data-eng] .plan-eintrag__tun .umschalter label { flex-wrap: wrap; }
+[data-eng] .plan-schritte li { flex-basis: 100%; }

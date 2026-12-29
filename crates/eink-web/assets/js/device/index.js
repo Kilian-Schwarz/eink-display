@@ -20,6 +20,7 @@ import { energyBody } from './energy.js';
 import { remoteBody } from './remote.js';
 import { hotspotSection } from './hotspot.js';
 import { offlineNote } from '../core/offline.js';
+import { rebase } from '../core/draft.js';
 import { nearbyBox } from '../core/nearby.js';
 import { summaryOf, zentraleBody } from './zentrale.js';
 import { framesSection, loadFrames } from './frames.js';
@@ -141,6 +142,20 @@ export async function mount(root, ctx) {
         el.querySelector('.abschnitt__kopf').after(note);
         return (all) => { note.hidden = !all; note.textContent = all ? text(all) : ''; };
       };
+      /** Der Rahmen hat neue Werte (Sicherung, verbundener Rahmen). Ungespeichertes bleibt obenauf. */
+      const refreshDraft = async () => {
+        const [p, s] = await Promise.all([api.get('/api/prefs', { signal: ctx.signal }), api.get('/settings', { signal: ctx.signal })]).catch(() => []);
+        if (!p || draft.saving) return;
+        facts.people = p.people || [];
+        const next = draftValue(p, s);
+        if (!draft.adopt(next)) {
+          const base = draft.saved;
+          const mine = draft.discard();
+          draft.adopt(next);
+          draft.restore(rebase(base, mine, next));
+        }
+        paint();
+      };
       const sleep = sleepSection(draft);
       const place = placeSection(draft, ctx.signal);
       const people = peopleSection(ctx.signal, facts.people, (list) => { facts.people = list; paint(); });
@@ -149,10 +164,7 @@ export async function mount(root, ctx) {
         first: frames, signal: ctx.signal,
         onPeers: (all, now) => { for (const note of notes) note(all); facts.frames = now; paint(); },
         // Beim Verbinden können Ruhezeit und Ort vom anderen Rahmen gekommen sein.
-        onJoined: async () => {
-          const [p, s] = await Promise.all([api.get('/api/prefs', { signal: ctx.signal }), api.get('/settings', { signal: ctx.signal })]).catch(() => []);
-          if (p) draft.adopt(draftValue(p, s));
-        },
+        onJoined: refreshDraft,
       });
 
       part('zustand', section({ title: t('Status'), children: state }), t('Address, version and running time'));
@@ -170,7 +182,7 @@ export async function mount(root, ctx) {
       fold('lizenzen', t('Third-party software, fonts and icons'), [
         h('p', null, t('The source code is open to view. You may use and adapt the software privately, for business only by agreement (PolyForm Noncommercial 1.0.0). Copyright 2026 Kilian Schwarz.')),
         h('p', null, t('The 16 included landscape pictures were drawn specially for this frame.')),
-        h('p', null, h('a', { href: remote ? '/static/portal/lizenzen.txt' : '/static/lizenzen.txt', target: '_blank', rel: 'noopener' }, t('View all license texts')))]);
+        h('p', null, h('a', { class: 'einzelziel', href: remote ? '/static/portal/lizenzen.txt' : '/static/lizenzen.txt', target: '_blank', rel: 'noopener' }, t('View all license texts')))]);
       if (!outside) {
         part('wlan', hotspot?.own ? hotspotSection({ state: hotspot, away, signal: ctx.signal })
           : h('div', { class: 'stapel' }, wifiSection(draft, { wifi: wifi || null, managed, away }), hotspot && hotspotSection({ state: hotspot, away, signal: ctx.signal })));
@@ -183,7 +195,7 @@ export async function mount(root, ctx) {
           lazy('unterwegs', t('For advanced users, with a separate app'), remoteBody);
         }
         if (hass) fold('homeassistant', offline ? t('Needs your Wi-Fi') : hass.configured ? t('Connected') : t('Show values from your smart home'), offline ? offlineNote(t('Home Assistant cannot be reached through the hotspot.')) : hassForm(hass, status.sources));
-        fold('sicherung', t('Download or restore everything'), backupBody({ managed, reload: () => api.get('/api/status').then(setStatus, () => {}) }));
+        fold('sicherung', t('Download or restore everything'), backupBody({ managed, reload: () => { refreshDraft(); api.get('/api/status').then(setStatus, () => {}); } }));
         if (managed) fold('zuruecksetzen', t('Start over from scratch'), resetBody({ away }));
       }
       paint();

@@ -19,3 +19,14 @@ test('Seiten, Alben und zurück zum Plan', () => {
   assert.equal(isShowing(at({ design: 'standard' }, 'default'), { show: { type: 'album', id: 'leer' } }), false);
   assert.equal(isShowing(at({ design: 'standard' }, 'default'), null), true);
 });
+test('eine ältere Antwort überschreibt keinen neueren Zustand', async () => {
+  const { frame, refreshStatus } = await import('../status.js');
+  const old = globalThis.fetch; const go = [];
+  globalThis.fetch = () => new Promise((ok) => { go.push((nr) => ok(new Response(JSON.stringify({ nr })))); });
+  try {
+    const first = refreshStatus(); const second = refreshStatus();
+    while (go.length < 2) await new Promise((r) => { setTimeout(r); });
+    go[1](2); await second; go[0](1); await first;
+    assert.equal(frame.status.nr, 2);
+  } finally { globalThis.fetch = old; }
+});

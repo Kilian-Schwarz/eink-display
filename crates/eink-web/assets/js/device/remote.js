@@ -37,8 +37,9 @@ const qr = (what, alt) => h('img', { class: 'device-qr', src: `/api/remote/qr/${
 
 const about = () => h('p', null, t('Access through your own VPN, only for devices you add yourself.'));
 
-function setupForm(state, run) {
-  let config = '';
+/** kept: zuletzt Abgeschicktes. Schlägt das Einrichten fehl, steht es wieder im Formular (nur im Speicher dieser Seite). */
+function setupForm(state, run, kept) {
+  let config = kept.config || '';
   const box = h('div', { class: 'stapel' });
   const draw = (id) => {
     const p = PROVIDERS[id];
@@ -58,6 +59,7 @@ function setupForm(state, run) {
         file, chosen, error,
         buttonRow(button({ label: t('Set up WireGuard'), kind: 'main', busy: t('One moment'), onClick: async () => {
           if (!config) { error.hidden = false; error.textContent = t('Please choose the file first.'); return; }
+          Object.assign(kept, { provider: id, config });
           await run({ provider: id, config });
         } })),
         disclosure({ title: t('Where to find the file on a FRITZ!Box'), children: h('p', null, t('“Internet”, “Permit Access”, “VPN (WireGuard)”, “Connect a single device”, “Download Settings”. Use a separate file for each frame.')) }));
@@ -79,6 +81,9 @@ function setupForm(state, run) {
       key.hidden = how.value !== 'key';
       server.hidden = !own.value;
     };
+    if (kept.provider === id && kept.how) {
+      how.value = kept.how; key.value = kept.key || ''; server.value = kept.server || ''; own.value = !!kept.server;
+    }
     sync();
     fill(box,
       h('p', null, tx('You need an account and the app on your phone: {link}', { link: link(p.site, t('Open {name}', { name: p.name })) })),
@@ -88,7 +93,11 @@ function setupForm(state, run) {
           own.value && !/^https:\/\/[^\s/]+/.test(server.value.trim()) && [server, t('The address starts with https://.')],
           how.value === 'key' && !key.value.trim() && [key, t('Please paste the key.')],
         ],
-        onSubmit: () => run({ provider: id, server: own.value ? server.value.trim() : '', key: how.value === 'key' ? key.value.trim() : '' }),
+        onSubmit: () => {
+          const request = { provider: id, server: own.value ? server.value.trim() : '', key: how.value === 'key' ? key.value.trim() : '' };
+          Object.assign(kept, request, { how: how.value });
+          return run(request);
+        },
       }),
       state.provider !== id && h('p', { class: 'feld__hinweis' }, t('Needs {free} MB of free space and takes a few minutes.', { free: p.free })));
   };
@@ -96,8 +105,8 @@ function setupForm(state, run) {
     draw(state.provider);
     return box;
   }
-  const choice = choiceField({ label: t('Provider'), layout: 'liste', value: 'netbird', options: Object.entries(PROVIDERS).map(([value, p]) => ({ value, label: p.name, text: p.text })), onChange: draw });
-  draw('netbird');
+  const choice = choiceField({ label: t('Provider'), layout: 'liste', value: kept.provider || 'netbird', options: Object.entries(PROVIDERS).map(([value, p]) => ({ value, label: p.name, text: p.text })), onChange: draw });
+  draw(kept.provider || 'netbird');
   return h('div', { class: 'stapel' }, choice, box);
 }
 
@@ -108,6 +117,7 @@ export function remoteBody({ signal, summary }) {
   let shown = '';
   let asked = 0;
   let wait = 0;
+  let kept = {};
   signal.addEventListener('abort', () => clearTimeout(timer));
 
   const act = (path, body) => async () => { await api.post(path, body); shown = ''; await refresh(); };
@@ -168,11 +178,11 @@ export function remoteBody({ signal, summary }) {
       const again = s.problem && ['bad_key', 'key_expired', 'login_timeout', 'bad_config'].includes(s.problem.code);
       return [
         failed || notice({ kind: 'info', title: t('Switched off'), text: t('{name} is set up, but not connected right now.', { name: p.name }) }),
-        again ? [setupForm(s, run), buttonRow(gone(s))] : buttonRow(button({ label: t('Reconnect'), kind: 'main', busy: t('One moment'), onClick: () => run({ provider: s.provider }) }), gone(s))];
+        again ? [setupForm(s, run, kept), buttonRow(gone(s))] : buttonRow(button({ label: t('Reconnect'), kind: 'main', busy: t('One moment'), onClick: () => run({ provider: s.provider }) }), gone(s))];
     }
     if (s.state === 'expired') return [
-      failed || notice({ kind: 'warning', title: t('The sign-in has expired'), text: t('Sign the frame in again at {name}.', { name: p.name }) }), setupForm(s, run), buttonRow(gone(s))];
-    return [failed, about(), setupForm(s, run)];
+      failed || notice({ kind: 'warning', title: t('The sign-in has expired'), text: t('Sign the frame in again at {name}.', { name: p.name }) }), setupForm(s, run, kept), buttonRow(gone(s))];
+    return [failed, about(), setupForm(s, run, kept)];
   };
 
   const brief = (s) => {
@@ -198,6 +208,7 @@ export function remoteBody({ signal, summary }) {
       const s = await api.get('/api/remote', { signal });
       // Eingaben im Formular nicht wegwerfen: nur bei echter Änderung neu zeichnen.
       const now = JSON.stringify(s);
+      if (s.state === 'connected') kept = {};
       if (now !== shown) { shown = now; fill(root, view(s)); summary(brief(s)); }
       wait = BUSY.includes(s.state) ? EVERY : s.state === 'connected' || s.state === 'approval' ? 3 * EVERY : 0;
     } catch (error) {

@@ -129,7 +129,7 @@ export async function setup(req, res, url, body, assets, json) {
   } else if (url.pathname === '/api/setup/finish') {
     state.log.push(data);
     s.password = true;
-    s.problem = data.wifi.password === 'falsch123' ? 'wrong_password' : null;
+    s.problem = data.wifi?.password === 'falsch123' ? 'wrong_password' : null;
     json(res, 202, { message: 'ok' });
     s.lost = Date.now() + (s.problem ? 6000 : 600000);
   } else return false;

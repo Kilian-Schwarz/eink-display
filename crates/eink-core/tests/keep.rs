@@ -403,3 +403,19 @@ fn the_diary_stays_small_and_keeps_the_sums() {
     let note = store.diary().periods.values().filter_map(|p| p.get("start")).map(|e| e.note.len()).max();
     assert_eq!(note, Some(60));
 }
+
+/// Die Uhr ging vor und ist wieder gestellt: Zurück kommt trotzdem der letzte
+/// Stand, nicht der mit dem spätesten Datum.
+#[test]
+fn a_wrong_clock_does_not_bring_back_an_old_page() {
+    let tmp = TempDir::new("uhr");
+    let store = Store::open(tmp.path()).unwrap();
+    let to = |t: &str| DesignPatch { elements: Some(vec![text("a", t)]), ..Default::default() };
+    let d = store.create_design("Flur", vec![], Canvas::default(), at("2026-03-01T10:00:00Z")).unwrap();
+    store.update_design(&d.id, to("eins"), at("2090-01-01T00:00:00Z")).unwrap();
+    store.update_design(&d.id, to("zwei"), at("2090-01-01T00:01:00Z")).unwrap();
+    store.update_design(&d.id, to("drei"), at("2026-03-01T10:05:00Z")).unwrap();
+    store.delete_design(&d.id).unwrap();
+    let back = store.revive_design(&d.id, at("2026-03-01T10:06:00Z")).unwrap();
+    assert_eq!(content(&back), "drei");
+}

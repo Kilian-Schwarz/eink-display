@@ -351,8 +351,19 @@ pub async fn patch_prefs(
     State(ctx): State<Ctx>,
     Json(patch): Json<Map<String, Value>>,
 ) -> ApiResult {
-    let old = ctx.app.store.prefs();
-    let Value::Object(mut all) = serde_json::to_value(&old).map_err(ApiError::internal)? else {
+    // Erst unter der Schreibsperre einfügen: Zwei Handys zugleich nähmen sich sonst Änderungen weg.
+    let saved = ctx.edit_prefs(move |p| {
+        *p = patched(p, patch)?;
+        Ok(())
+    });
+    let saved = saved.await?;
+    ctx.changed(Change::Settings);
+    ok(&saved)
+}
+
+/// Übernimmt nur die genannten Felder.
+fn patched(old: &Prefs, patch: Map<String, Value>) -> ApiResult<Prefs> {
+    let Value::Object(mut all) = serde_json::to_value(old).map_err(ApiError::internal)? else {
         return Err(ApiError::internal("eink.json is not an object"));
     };
     for (key, value) in patch {
@@ -371,10 +382,8 @@ pub async fn patch_prefs(
         return Err(ApiError::invalid(say!(de: "Diese Einstellung gibt es nicht.", en: "This setting doesn’t exist.")));
     }
     valid_prefs(&new).map_err(ApiError::invalid)?;
-    new.note_consent(&old);
-    let saved = ctx.write(move |s| s.edit_prefs(|p| *p = new)).await?;
-    ctx.changed(Change::Settings);
-    ok(&saved)
+    new.note_consent(old);
+    Ok(new)
 }
 
 #[derive(Deserialize)]

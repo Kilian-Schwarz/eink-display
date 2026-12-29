@@ -2,10 +2,11 @@
 import { api, url } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { form, selectField, switchField, textField } from '../core/fields.js';
-import { button, notice, openDialog } from '../core/ui.js';
+import { button, confirmDialog, notice, openDialog } from '../core/ui.js';
 import { askOf } from './baukasten/felder.js';
 import { withoutQr } from './baukasten/wlan.js';
 import { kindOf } from './catalog.js';
+import { once } from './entwurf.js';
 import { isOrnament } from './hilfe.js';
 import { nameOf, setProps, textOf } from './model.js';
 import { t } from '../core/sprache.js';
@@ -51,11 +52,13 @@ export async function saveAsTemplate({ name: pageName, canvas, elements }, { nam
   const own = await ownTemplates(signal);
   if (!own.some((t) => t.id === replace)) replace = '';
   const list = parts(elements, names); const always = alwaysAsked(elements);
-  return openDialog({ title: t('Save as template'), body: (d) => {
+  const make = once(() => ownTemplates(signal), Promise.resolve(own.map((t) => t.id))); let tried = null; let touched = false;
+  return openDialog({ title: t('Save as template'), mayClose: async () => !touched || confirmDialog({ title: t('Discard entries?'), text: t('This template is not saved yet.'), confirm: t('Discard'), cancel: t('Keep editing') }), body: (d) => {
     const first = own.find((t) => t.id === replace);
     const name = textField({ label: t('Template name'), value: first?.name || pageName, maxlength: 80 });
     const about = textField({ label: t('Description'), optional: true, value: first?.about || '', maxlength: 120, hint: t('Shown below the name in the gallery.') });
-    const target = own.length > 0 && selectField({ label: t('Save as'), value: replace, options: [{ value: '', label: t('New template') }, ...own.map((x) => ({ value: x.id, label: t('Replaces “{name}”', { name: brief(x.name) }) }))], onChange: (id) => { const old = own.find((x) => x.id === id); name.value = old?.name || pageName; about.value = old?.about || ''; } });
+    let filled = [name.value, about.value]; // Selbst Getipptes bleibt beim Wechsel der Vorlage stehen.
+    const target = own.length > 0 && selectField({ label: t('Save as'), value: replace, options: [{ value: '', label: t('New template') }, ...own.map((x) => ({ value: x.id, label: t('Replaces “{name}”', { name: brief(x.name) }) }))], onChange: (id) => { const old = own.find((x) => x.id === id); const next = [old?.name || pageName, old?.about || '']; [name, about].forEach((f, i) => { if (f.value === filled[i]) f.value = next[i]; }); filled = next; } });
     const rows = list.map((part) => {
       const ask = textField({ label: t('Question to ask'), value: part.ask, maxlength: 80, onChange: (v) => { part.ask = v; } });
       ask.hidden = !part.on; ask.querySelector('input').setAttribute('aria-label', t('Question for {name}', { name: part.name }));
@@ -65,17 +68,19 @@ export async function saveAsTemplate({ name: pageName, canvas, elements }, { nam
     const choice = h('fieldset', { class: 'feld' }, h('legend', { class: 'feld__name' }, t('What should people be asked when they fill it in?')),
       rows.length ? [h('p', { class: 'feld__hinweis' }, t('Everything else stays just as it is on the page now.')), rows.map((r) => r.el)] : h('p', { class: 'feld__hinweis' }, t('There are no texts or photos on this page.')),
       always.length > 0 && h('p', { class: 'feld__hinweis' }, t('Always asked: {x1}. Calendar address, Wi-Fi details, place and devices are not saved with it.', { x1: always.join(', ') })));
-    return form({
+    const el = form({
       fields: [target, name, about, choice].filter(Boolean), submit: t('Save template'), busy: t('Saving'),
       check: () => [!name.value.trim() && [name, t('Give the template a name.')], ...rows.map((r) => r.part.on && !r.part.ask.trim() && [r.ask, t('Write a question or turn this one off.')])],
       onSubmit: async () => {
         const body = { name: name.value.trim(), about: about.value.trim(), canvas, elements: asTemplate(elements, list) };
-        if (!target?.value) { const made = await api.post('/api/templates', body); d.close({ ...made, undo: () => api.delete(url`/api/templates/${made.id}`) }); return; }
+        if (!target?.value) { const last = tried; tried = body; let made = await make(() => api.post('/api/templates', body), (x) => x.name === last.name); if (!made.elements && JSON.stringify(last) !== JSON.stringify(body)) made = await api.patch(url`/api/templates/${made.id}`, body); d.close({ ...made, undo: () => api.delete(url`/api/templates/${made.id}`) }); return; }
         const path = url`/api/templates/${target.value}`; const before = await api.get(path);
         const made = await api.patch(path, body);
         d.close({ ...made, replaced: true, undo: () => api.patch(path, { name: before.name, about: before.about, canvas: before.canvas, elements: before.elements }) });
       },
     });
+    el.addEventListener('input', () => { touched = true; });
+    return el;
   } }).result;
 }
 

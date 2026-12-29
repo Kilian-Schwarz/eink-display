@@ -240,15 +240,20 @@ pub async fn change(
     Json(patch): Json<Map<String, Value>>,
 ) -> ApiResult {
     ctx.app.store.image_path(&name).map_err(|_| gone())?;
-    let old = ctx.app.store.photos().photos.remove(&name).unwrap_or_default();
-    let new = merged(&old, &patch)?;
     let target = name.clone();
     let (book, meta) = ctx
         .write(move |s| {
-            let book = s.edit_photos(|b| drop(b.photos.insert(target.clone(), new)))?;
-            Ok((book, find(s, &target).ok_or(StoreError::NotFound)?))
+            // Erst unter der Schreibsperre einfügen: Zwei Handys zugleich nähmen sich sonst Änderungen weg.
+            let book = s.try_edit_photos(|b| {
+                let old = b.photos.get(&target).cloned().unwrap_or_default();
+                merged(&old, &patch).map(|new| drop(b.photos.insert(target.clone(), new)))
+            })?;
+            Ok(match book {
+                Ok(book) => Ok((book, find(s, &target).ok_or(StoreError::NotFound)?)),
+                Err(e) => Err(e),
+            })
         })
-        .await?;
+        .await??;
     ctx.changed(Change::Photos);
     ok(&photo(&book, meta))
 }

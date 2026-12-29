@@ -371,7 +371,7 @@ export function createInspector(ed) {
   const show = () => {
     const list = ed.selected();
     drawHints();
-    const top = box.querySelector('.pages-eigenschaften__felder')?.scrollTop || 0;
+    const top = [box.scrollTop, box.querySelector('.pages-eigenschaften__felder')?.scrollTop || 0]; // bei wenig Höhe rollt das ganze Blatt
     const focusLabel = box.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') || document.activeElement.labels?.[0]?.textContent : null;
     if (!list.length) { fill(box); return; }
     const one = list.length === 1 ? list[0] : null;
@@ -386,7 +386,7 @@ export function createInspector(ed) {
     } else body = h('div', { class: 'pages-eigenschaften__felder' }, h('div', { class: 'felder' }, nudge(), alignButtons(list)));
     fill(box, head, actions(list), body);
     const area = box.querySelector('.pages-eigenschaften__felder');
-    if (box.dataset.ids === list.map((el) => el.id).join() && box.dataset.tab === tab) area.scrollTop = top;
+    [box.scrollTop, area.scrollTop] = box.dataset.ids === list.map((el) => el.id).join() && box.dataset.tab === tab ? top : [0, 0];
     box.dataset.ids = list.map((el) => el.id).join();
     box.dataset.tab = tab;
     if (focusLabel) [...box.querySelectorAll('button, input, select, textarea')].find((x) => (x.getAttribute('aria-label') || x.labels?.[0]?.textContent || x.textContent) === focusLabel)?.focus({ preventScroll: true });

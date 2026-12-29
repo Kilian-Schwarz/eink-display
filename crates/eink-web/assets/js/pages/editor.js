@@ -12,11 +12,12 @@ import { form, selectField, textField } from '../core/fields.js';
 import { dayTime } from '../core/format.js';
 import { showNow } from '../core/status.js';
 import { hint } from '../core/thumbs.js';
-import { button, confirmDialog, iconButton, load, menu, notice, openDialog, problem, saveBar, skeleton, undoBar } from '../core/ui.js';
+import { button, iconButton, load, menu, notice, openDialog, problem, saveBar, skeleton, undoBar } from '../core/ui.js';
 import { fillIn, readGreeting, writeGreeting } from './tageszeit.js';
 import { ELEMENTS, STATE_TEXT, VARIANTS, kindOf } from './catalog.js';
 import { choosePhoto } from './choose.js';
-import { knownCalendars, loadContext, picture, putPage } from './data.js';
+import { know, knownCalendars, loadContext, pageSaver, picture } from './data.js';
+import { settle } from './entwurf.js';
 import { hasCalendar } from './kalender.js';
 import { endText, hasPickups } from '../core/pickups.js';
 import { listed, todayHere } from '../core/format.js';
@@ -53,11 +54,7 @@ function build(ctx, id, { design, context, fonts }) {
   const draft = ctx.draft({
     key: `seite:${id}`, label: t('Page “{name}”', { name: design.name }), value: design,
     scope: `seiten/${id}/bearbeiten`, // auch der Wechsel zu den früheren Fassungen fragt nach
-    save: async (value) => {
-      const now = await api.get(url`/api/designs/${id}`, { signal });
-      if (now.updated_at !== draft.saved.updated_at && !(await confirmDialog({ title: t('This page was changed somewhere else'), text: t('Last changed {updated_at}, on another device or in another window. If you save now, your version counts. The other one stays under “Earlier versions”.', { updated_at: dayTime(now.updated_at) }), confirm: t('Save my version') }))) throw Object.assign(new Error('abgebrochen'), { name: 'AbortError' });
-      return putPage(id, value);
-    },
+    save: pageSaver(id, () => draft, signal),
   });
   const undo = model.createUndo(model.content(draft.saved));
   undo.push(model.content(draft.value)); // Entwurf von vorhin
@@ -89,7 +86,7 @@ function build(ctx, id, { design, context, fonts }) {
     peek: (elId) => peek.get(elId),
     setPeek(elId, name) { if (name) peek.set(elId, name); else peek.delete(elId); preview(0); },
     /** Im Dialog hochgeladene Fotos und neue Alben kennt die Seite ab jetzt auch. */
-    know({ photos, albums }) { context.photos = photos.filter((p) => !p.hidden); context.albums = albums; context.names = Object.fromEntries(photos.map((p) => [p.filename, p.original_name || p.filename])); },
+    know: (made) => know(context, made),
     commit: (changed) => ed.setElements(model.replace(ed.elements(), changed)),
     nudge: (dx, dy) => ed.applyList((list) => list.map((el) => move(el, dx, dy)), { key: 'schieben' }),
     select(ids, { add = false, toggle = false } = {}) {
@@ -293,7 +290,7 @@ function build(ctx, id, { design, context, fonts }) {
     headState = key;
     ctx.setHeader({ title: draft.value.name || t('Page'), back: backToList(ctx), actions: [
       !draft.dirty && button({ label: t('Show now|page'), icon: 'send', small: true, onClick: showOnFrame }),
-      isGuided(draft.saved.elements) && button({ label: t('Change content'), icon: 'pencil', small: true, onClick: async () => { if (draft.dirty && !(await draft.save())) { if (draft.error) throw draft.error; return; } ctx.navigate(ctx.link('seiten', id, 'ausfuellen')); } }),
+      isGuided(draft.saved.elements) && button({ label: t('Change content'), icon: 'pencil', small: true, onClick: async () => { if (await settle(draft)) ctx.navigate(ctx.link('seiten', id, 'ausfuellen')); } }),
       menu({ small: true, items: [
         { label: t('Earlier versions'), icon: 'history', onSelect: () => ctx.navigate(ctx.link('seiten', id, 'verlauf')) },
         { label: t('Save as template'), icon: 'layout-dashboard', onSelect: async () => { try { await asTemplate(); } catch (error) { say(problem(error)); } } },
@@ -301,7 +298,7 @@ function build(ctx, id, { design, context, fonts }) {
         can('GET /api/designs/{id}/file') && { label: t('Save as file'), icon: 'download', onSelect: async () => { if (draft.dirty) { say(notice({ kind: 'info', text: t('Save the page first, or your latest changes will be missing from the file.') })); return; } try { const { saveAsFile } = await import('./share.js'); await saveAsFile({ id, name: draft.saved.name }, { signal: ctx.signal }); } catch (error) { say(problem(error)); } } },
         { label: t('Delete page'), icon: 'trash-2', danger: true, onSelect: async () => { try { if (await deletePage({ id, name: draft.saved.name, unsaved: draft.dirty }, () => ctx.navigate(ctx.link('seiten', id)))) { draft.discard(); draft.forget(); ctx.navigate(ctx.link('seiten')); } } catch (error) { say(problem(error)); } } }].filter(Boolean) })] });
   };
-  const bar = saveBar(draft, { extra: { label: t('Save and show'), run: showOnFrame } });
+  const bar = saveBar(draft, { extra: { label: t('Save and show'), run: async () => { if (await settle(draft).catch(() => false)) await showOnFrame(); } } });
 
   /* --- Kopieren zwischen Seiten --- */
   const drawPaste = () => { pasteButton.hidden = !held(); };
@@ -383,8 +380,7 @@ function build(ctx, id, { design, context, fonts }) {
   // Aus einer Auswahl heraus angelegt: Hier geht es dorthin zurück.
   const back = way.pending(id);
   const again = back && h('div', { class: 'stapel' }, notice({ kind: 'info', title: t('Your new page is ready'), text: t('You can still change it or use it right away.'), actions: button({ label: back.label, icon: 'check', kind: 'main', busy: t('Saving'), onClick: async () => {
-    if (draft.dirty && !(await draft.save())) throw draft.error;
-    ctx.navigate(way.finish({ show: { type: 'design', id } }));
+    if (await settle(draft)) ctx.navigate(way.finish({ show: { type: 'design', id } }));
   } }) }));
   return { el: again ? h('div', { class: 'stapel' }, again, el) : el, dispose() { document.removeEventListener('keydown', keys); document.removeEventListener('paste', paste); stage.dispose(); } };
 }

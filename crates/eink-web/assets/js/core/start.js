@@ -148,10 +148,16 @@ export async function mount(root, ctx) {
   const later = section({ title: t('Up next'), children: next });
   later.hidden = true;
 
+  // Nur die letzte Wahl wird begleitet. Sonst meldete die vorige später, das Bild habe nicht gewechselt.
+  let following;
+  signal.addEventListener('abort', () => following?.abort());
   const change = async (override) => {
+    following?.abort();
+    following = new AbortController();
+    const mine = following.signal;
     const ok = await showNow(override, (s) => {
-      fill(progressLine, notice({ kind: s.phase === 'error' ? 'error' : s.phase === 'done' ? 'success' : 'info', text: s.text }));
-    }, { signal });
+      if (!mine.aborted) fill(progressLine, notice({ kind: s.phase === 'error' ? 'error' : s.phase === 'done' ? 'success' : 'info', text: s.text }));
+    }, { signal: mine });
     if (ok) await upcoming();
   };
 

@@ -138,7 +138,7 @@ export async function shelfView(root, ctx, id, what = 'photos') {
     const chip = (a) => {
       const el = button({ label: a ? `${a.title || t('Album')} (${a.count})` : t('All photos'), icon: a && 'folder', small: true, onClick: () => {
         if (album?.id === a?.id) return undefined;
-        album = a; chosen = new Set(); hint = ''; error = ''; cells.clear(); fill(list); showAlbums(old);
+        album = a; loading = null; chosen = new Set(); hint = ''; error = ''; cells.clear(); fill(list); showAlbums(old);
         chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
         return fetchAndDraw();
       } });
@@ -228,7 +228,9 @@ export async function shelfView(root, ctx, id, what = 'photos') {
 
   async function all() {
     // Weiter hinten kann noch Fehlendes liegen: so lange nachladen, bis ein Auftrag voll ist.
-    while (!complete() && photos.filter((p) => !p.here).length < MOST) await more();
+    const from = album;
+    while (from === album && !complete() && photos.filter((p) => !p.here).length < MOST) await more();
+    if (from !== album) return;
     const { ids, why } = pickAll(photos, answer.room, complete());
     chosen = new Set(ids);
     hint = why ? HINTS[why](ids.length) : ''; error = '';
@@ -243,7 +245,8 @@ export async function shelfView(root, ctx, id, what = 'photos') {
     const ids = photos.filter((p) => chosen.has(p.id)).map((p) => p.id);
     try {
       await start(id, ids, what);
-      chosen.clear(); hint = '';
+      for (const key of ids) chosen.delete(key); // inzwischen Angetipptes bleibt
+      hint = '';
       photos.forEach(mark); showBar();
       panel.focus({ preventScroll: true });
     } catch (e) {
@@ -255,22 +258,32 @@ export async function shelfView(root, ctx, id, what = 'photos') {
 
   let loading = null;
   /** Nächste Seite; gleichzeitig verlangt, lädt sie nur einmal. */
-  const more = () => (loading ||= (async () => {
+  const more = () => {
+    if (loading) return loading;
+    const job = loading = next();
+    const free = () => { if (loading === job) loading = null; };
+    job.then(free, free);
+    return job;
+  };
+  async function next() {
     if (complete()) return false;
-    const next = await fetchPage(page + 1);
-    answer = next; page = next.page;
-    photos = merge(photos, next.list);
+    const from = album;
+    const got = await fetchPage(page + 1);
+    if (from !== album) return false; // inzwischen ein anderes Album gewählt
+    answer = got; page = got.page;
+    photos = merge(photos, got.list);
     showList();
     return !complete();
-  })().finally(() => { loading = null; }));
+  }
 
   /** Nach dem Übernehmen: Was ist jetzt hier? Scheitert das, bleibt die Liste stehen. */
   async function again() {
+    const from = album;
     try {
       let fresh = [];
       let last;
       for (let n = 0; n <= page; n++) { last = await fetchPage(n); fresh = merge(fresh, last.list); if (n + 1 >= last.pages) break; }
-      if (signal.aborted) return;
+      if (signal.aborted || from !== album) return;
       answer = last; page = last.page; photos = fresh;
       chosen = keepChosen(photos, chosen);
       showList();

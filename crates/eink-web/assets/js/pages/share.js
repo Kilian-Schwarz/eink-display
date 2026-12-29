@@ -5,6 +5,7 @@ import { filePicker, switchField } from '../core/fields.js';
 import { listed } from '../core/format.js';
 import { panelView, renderPage } from '../core/panel.js';
 import { button, load, notice, openDialog, problem, skeleton, spinner } from '../core/ui.js';
+import { once } from './entwurf.js';
 import { t, tn } from '../core/sprache.js';
 
 /** Sagt, was in die Datei kommt, und speichert sie. */
@@ -65,8 +66,11 @@ export async function readFromFile({ signal, open, done }) {
       fresh > 0 && tn(fresh, '{n} new photo', '{n} new photos'),
       photos.length - fresh > 0 && tn(photos.length - fresh, '{n} photo is already here and will not be saved again', '{n} photos are already here and will not be saved again'),
       fonts > 0 && tn(fonts, '{n} new font', '{n} new fonts')].filter(Boolean);
+    const pages = () => api.get('/api/designs', { signal }).then((a) => a.designs);
+    const make = once(pages, pages().then((l) => l.map((x) => x.id), () => null));
     const take = button({ label: t('Add page'), kind: 'main', busy: t('Adding|page'), onClick: async () => {
-      const made = await send(`/api/page-file/import?private=${private_ ? 1 : 0}&home=${private_ && home ? 1 : 0}`, file, signal);
+      // Gibt es den Namen schon, hängt der Rahmen eine Zahl an. Was noch fehlt, weiß nur die verlorene Antwort.
+      const made = await make(() => send(`/api/page-file/import?private=${private_ ? 1 : 0}&home=${private_ && home ? 1 : 0}`, file, signal), (x) => x.name.startsWith(info.design.name.trim().slice(0, 80)));
       done?.();
       finished(made);
     } });
@@ -84,7 +88,7 @@ export async function readFromFile({ signal, open, done }) {
   };
   const finished = (made) => {
     clear();
-    const gaps = made.missing.map((g) => GAPS[g]).filter(Boolean);
+    const gaps = (made.missing || []).map((g) => GAPS[g]).filter(Boolean);
     fill(area,
       notice({ kind: 'success', title: t('Added'), text: t('The page is called “{name}”.', { name: made.name }) }),
       gaps.length > 0 && notice({ kind: 'warning', title: t('To show everything, you still need:'), text: `${listed(gaps)}.` }),

@@ -24,12 +24,12 @@ export function withoutMarks(elements) {
 export const EMPTIED = t('Calendar, place and Home Assistant are empty in the copy. Enter them again there or make the copy at home.');
 /**
  * Die Seite wurde woanders geändert, alte Marken gelten nicht mehr: Jede wird durch die jetzige an derselben Stelle ersetzt,
- * sonst geleert. { elements, lost } nennt die Zahl der geleerten Stellen.
+ * sonst geleert. { elements, lost } nennt die Zahl der geleerten Stellen. keep: Was fehlt, behält die alte Marke, das Speichern fragt dann nach.
  */
-export function renewMarks(elements, fresh) {
+export function renewMarks(elements, fresh, { keep = false } = {}) {
   let lost = 0;
   const swap = (mine, now) => {
-    if (isMark(mine)) { if (isMark(now)) return now; lost += 1; return ''; }
+    if (isMark(mine)) { if (isMark(now)) return now; lost += 1; return keep ? mine : ''; }
     if (Array.isArray(mine)) return mine.map((x, i) => swap(x, Array.isArray(now) ? now[i] : undefined));
     if (mine && typeof mine === 'object') return Object.fromEntries(Object.entries(mine).map(([k, x]) => [k, swap(x, now?.[k])]));
     return mine;

@@ -53,8 +53,13 @@ export function swap(people, before, after) {
 }
 
 export const loadPeople = async (signal) => (await api.get('/api/prefs', { signal })).people || [];
-/** Immer auf dem neuesten Stand ändern: Vielleicht pflegt gerade noch jemand die Liste. */
-async function store(before, after) { const people = swap(await loadPeople(), before, after); await api.patch('/api/prefs', { people }); return people; }
+/** Immer auf dem neuesten Stand ändern: Vielleicht pflegt gerade noch jemand die Liste. Nacheinander, sonst überschreibt das zweite Speichern das erste. */
+let queue = Promise.resolve();
+function store(before, after) {
+  const next = queue.catch(() => {}).then(async () => { const people = swap(await loadPeople(), before, after); await api.patch('/api/prefs', { people }); return people; });
+  queue = next;
+  return next;
+}
 
 /** Öffnet die Liste. Liefert nach dem Schließen den letzten Stand, oder null, wenn nichts geändert wurde. */
 export async function peopleDialog({ signal } = {}) {
@@ -63,16 +68,20 @@ export async function peopleDialog({ signal } = {}) {
   const said = h('div', { role: 'status' }); const view = h('div', { class: 'stapel' }); const today = todayHere();
   const apply = async (before, after, text) => {
     people = await store(before, after); changed = true;
-    fill(said, text && notice({ kind: 'success', text, actions: button({ label: t('Undo'), icon: 'undo-2', small: true, busy: t('Restoring'), onClick: async () => { await apply(after, before, null); list(); announce(t('Undone')); } }) }));
+    fill(said, text && notice({ kind: 'success', text, actions: button({ label: t('Undo'), icon: 'undo-2', small: true, busy: t('Restoring'), onClick: async () => { await apply(after, before, null); relist(); announce(t('Undone')); } }) }));
   };
   const foot = (on) => { const el = dialog?.el.querySelector('.dialog__fuss'); if (el) el.hidden = !on; };
+  /** Nach einer Antwort: Ein inzwischen geöffnetes Formular bleibt, wie es ist. */
+  const relist = () => { if (!leaveForm) list(); };
   const list = () => {
     leaveForm = null; foot(true);
     const add = button({ label: t('Add'), icon: 'plus', onClick: () => edit(null) });
     fill(view,
       people.length ? h('div', { class: 'zeilenliste' }, byDate(people, today).map((p) => row({ title: p.name, text: aboutText(p), end: h('span', { class: 'knopfreihe' },
         iconButton({ label: t('Edit {name}', { name: p.name }), icon: 'pencil', onClick: () => edit(p) }),
-        iconButton({ label: t('Remove {name}', { name: p.name }), icon: 'trash-2', onClick: async () => { await apply(p, null, t('{name} has been removed.', { name: p.name })); list(); } })) })))
+        iconButton({ label: t('Remove {name}', { name: p.name }), icon: 'trash-2', onClick: async () => {
+          try { await apply(p, null, t('{name} has been removed.', { name: p.name })); relist(); } catch (error) { if (!isAborted(error)) fill(said, notice({ kind: 'error', text: errorText(error) })); }
+        } })) })))
         : emptyState({ icon: 'gift', title: t('Nobody in the list yet'), text: t('Add the people the frame should remember.') }),
       people.length < MOST ? h('div', { class: 'knopfreihe' }, add) : h('p', { class: 'feld__hinweis' }, t('The list holds no more than {MOST} entries.', { MOST })));
     if (dialog) (add.isConnected ? add : dialog.el.querySelector('.dialog__fuss .knopf')).focus({ preventScroll: true });
@@ -94,7 +103,11 @@ export async function peopleDialog({ signal } = {}) {
       fields: [fields.name, h('div', { class: 'people-tag' }, fields.day, fields.month), fields.year, fields.kind],
       submit: t('Save'), busy: t('Saving'),
       check: () => { for (const f of Object.values(fields)) f.setError?.(null); const w = wrong(v); return w ? [[fields[w.field], w.text]] : []; },
-      onSubmit: async () => { const p = personOf(v); if (!old || !same(old, p)) await apply(old, p, t('{name} has been saved.', { name: p.name })); list(); },
+      onSubmit: async () => {
+        const p = personOf(v); const mine = leaveForm;
+        if (!old || !same(old, p)) await apply(old, p, t('{name} has been saved.', { name: p.name }));
+        if (leaveForm === mine) list(); // sonst ist schon das nächste offen
+      },
       footer: button({ label: t('Cancel'), onClick: list }),
     }));
     fields.name.input.focus();

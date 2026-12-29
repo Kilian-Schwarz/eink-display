@@ -27,7 +27,10 @@ export function button({ label, icon: symbol, kind = 'plain', onClick, busy, hre
       if (busy) text.textContent = busy;
       await result;
     } catch (error) {
-      if (!isAborted(error)) (el.closest('.knopfreihe, .dialog__fuss, .formular__fuss') || el).after(problemBox = notice({ kind: 'error', text: errorText(error) }));
+      if (isAborted(error)) return;
+      (el.closest('.knopfreihe, .dialog__fuss, .formular__fuss') || el).after(problemBox = notice({ kind: 'error', text: errorText(error) }));
+      // In einem langen Dialog stünde die Meldung sonst ungesehen unter der klebenden Fußleiste.
+      if (el.closest('.dialog')) problemBox.scrollIntoView({ block: 'nearest' });
     } finally {
       el.removeAttribute('aria-disabled');
       el.classList.remove('knopf--beschaeftigt');
@@ -169,8 +172,13 @@ export function openDialog({ title, text, body, actions, wide = false, mayClose 
   const before = document.activeElement;
   let settle;
   const handle = { result: new Promise((resolve) => { settle = resolve; }) };
-  const leave = async () => { if (!mayClose || await mayClose()) handle.close(); };
-  const el = handle.el = h('dialog', { class: `dialog${wide ? ' dialog--breit' : ''}`, aria: { labelledby: id } });
+  let asking = false;
+  const leave = async () => {
+    if (asking) return;
+    asking = true;
+    try { if (!mayClose || await mayClose()) handle.close(); } finally { asking = false; }
+  };
+  const el = handle.el = h('dialog', { class: `dialog${wide ? ' dialog--breit' : ''}`, tabindex: '-1', aria: { labelledby: id } });
   handle.close = (value) => {
     if (!openDialogs.includes(handle)) return;
     openDialogs.splice(openDialogs.indexOf(handle), 1);
@@ -195,7 +203,8 @@ export function openDialog({ title, text, body, actions, wide = false, mayClose 
   document.body.append(el);
   openDialogs.push(handle);
   el.showModal();
-  (el.querySelector('[autofocus]') || content.querySelector('input:not([type=hidden]), select, textarea') || el.querySelector('.dialog__fuss .knopf') || el).focus();
+  // Ohne Feld bekommt das Fenster selbst den Fokus: Ein Ring um einen Knopf sieht aus, als wäre er schon gewählt.
+  (el.querySelector('[autofocus]') || content.querySelector('input:not([type=hidden]), select, textarea') || el).focus();
   return handle;
 }
 
@@ -233,15 +242,21 @@ export function menu({ label = t('More actions'), items, small }) {
     list.style.setProperty('--y', `${below ? r.bottom + 4 : Math.max(8, r.top - m.height - 4)}px`);
   };
   const close = () => list.hidePopover();
+  // Auch wenn nicht die Seite rollt, sondern ein Dialog.
+  // Bleibt der Knopf dabei stehen, hat sich nur darüber etwas geändert (Browser halten die Stelle dann fest): offen lassen.
+  let at = 0;
+  const scrolled = (e) => { if (e.target !== list && Math.abs(trigger.getBoundingClientRect().top - at) > 4) close(); };
+  // Wächst oder schrumpft die Seite darüber, geht das Menü mit seinem Knopf mit.
+  const follow = new ResizeObserver(() => { at = trigger.getBoundingClientRect().top; place(); });
   list.addEventListener('toggle', (e) => {
     const isOpen = e.newState === 'open';
     trigger.setAttribute('aria-expanded', String(isOpen));
-    if (isOpen) { place(); list.firstElementChild.focus({ preventScroll: true }); addEventListener('scroll', close, { once: true, passive: true }); } else removeEventListener('scroll', close);
+    if (isOpen) { at = trigger.getBoundingClientRect().top; place(); follow.observe(document.body); list.firstElementChild.focus({ preventScroll: true }); addEventListener('scroll', scrolled, { capture: true, passive: true }); } else { follow.disconnect(); removeEventListener('scroll', scrolled, { capture: true }); }
   });
   list.addEventListener('keydown', (e) => {
     const all = [...list.children];
-    const at = all.indexOf(document.activeElement);
-    const to = { ArrowDown: (at + 1) % all.length, ArrowUp: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+    const now = all.indexOf(document.activeElement);
+    const to = { ArrowDown: (now + 1) % all.length, ArrowUp: (now - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
     if (to !== undefined) { e.preventDefault(); all[to].focus(); } else if (e.key === 'Tab') close();
   });
   return h('div', { class: 'menue-halter' }, trigger, list);
@@ -324,10 +339,12 @@ export function progress({ label, onCancel }) {
   const count = h('span', { class: 'fortschritt__zahl' });
   const note = h('p', { class: 'fortschritt__text', role: 'status', hidden: true });
   const el = h('div', { class: 'fortschritt' }, h('div', { class: 'fortschritt__kopf' }, h('span', null, label), count), bar, note, onCancel && button({ label: t('Cancel'), small: true, onClick: () => { onCancel(); } }));
-  el.set = (value, max = 1, text) => {
+  /** part: Anteil des laufenden Stücks, 0 bis 1. Voll ist der Balken erst, wenn value es ist. */
+  el.set = (value, max = 1, text, part = 0) => {
+    const all = Math.min(value + part, value < max ? max - 0.01 : max);
     bar.max = max;
-    bar.value = value;
-    count.textContent = max === 1 ? t('{n}%', { n: Math.round(value * 100) }) : t('{value} of {max}', { value, max });
+    bar.value = all;
+    count.textContent = max === 1 ? t('{n}%', { n: Math.round(all * 100) }) : t('{value} of {max}', { value, max });
     note.hidden = !text;
     note.textContent = text || '';
   };

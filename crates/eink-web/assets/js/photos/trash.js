@@ -1,4 +1,4 @@
-import { api, url } from '../core/api.js';
+import { api, errorText, isAborted, url } from '../core/api.js';
 import { can, remote } from '../core/basis.js';
 import { h, fill } from '../core/dom.js';
 import { bytes, date, shorten } from '../core/format.js';
@@ -86,6 +86,7 @@ export async function trashView(root, ctx) {
   ctx.setHeader({ title: t('Trash'), back });
   const restore = (name) => api.post(url`/api/trash/${name}/restore`);
   const area = h('div');
+  const failed = h('div'); // außerhalb der Liste, sonst nähme das Neuladen die Meldung mit
   const reload = () => load(area, async (signal) => { const [photos, pages, templates] = await Promise.all([api.get('/api/trash', { signal }), can('GET /api/gone-designs') ? api.get('/api/gone-designs', { signal }) : [], can('GET /api/gone-templates') ? api.get('/api/gone-templates', { signal }) : []]); return { photos, pages, templates }; }, {
     signal: ctx.signal, placeholder: () => skeleton('zeilen', 4),
     empty: ({ photos, pages, templates }) => (photos.length || pages.length || templates.length ? null : emptyState({ icon: 'trash-2', title: t('The trash is empty'), text: trashHint(can('GET /api/gone-designs')) })),
@@ -105,8 +106,15 @@ export async function trashView(root, ctx) {
           undoBar({ text: t('Photo restored'), undo: async () => { await api.post('/api/photos/bulk', { names: [x.name], action: 'trash' }); await reload(); } });
         } })))),
       buttonRow(
-        list.length > 1 && can('POST /api/trash/{f}/restore') && button({ label: t('Restore all'), icon: 'undo-2', busy: t('Restoring'), onClick: async () => { try { for (const x of list) await restore(x.name); } finally { await reload(); } } }),
+        list.length > 1 && can('POST /api/trash/{f}/restore') && button({ label: t('Restore all'), icon: 'undo-2', busy: t('Restoring'), onClick: async () => {
+          fill(failed);
+          try { for (const x of list) await restore(x.name); } catch (error) {
+            if (!isAborted(error)) fill(failed, notice({ kind: 'error', title: t('Not all photos were restored'), text: errorText(error), onClose: () => {} }));
+          }
+          await reload();
+          failed.firstChild?.scrollIntoView({ block: 'nearest' });
+        } }),
         can('POST /api/trash/erase') && button({ label: t('Delete all photos forever'), icon: 'trash-2', kind: 'danger', onClick: () => emptyDialog(list, reload) })));
-  fill(root, area);
+  fill(root, h('div', { class: 'stapel' }, failed, area));
   await reload();
 }

@@ -27,7 +27,7 @@ export function greetingField({ value, onChange, preview, fixed, label = t('Text
   const sentences = (key, name, get, set) => {
     const note = h('p', { class: 'feld__hinweis', role: 'status' });
     const area = textArea({ label: name, rows: 3, value: get(), hint: t('One sentence per line. Each day brings the next one.'), onChange: (v) => { set(v); suggest?.show(); note.textContent = long(v); } });
-    const suggest = key && chips(key, get, (v) => { set(v); area.value = v; note.textContent = long(v); });
+    const suggest = key ? chips(key, get, (v) => { set(v); area.value = v; note.textContent = long(v); }) : null;
     note.textContent = long(get());
     return [area, note, suggest?.row];
   };
@@ -51,6 +51,8 @@ export function greetingField({ value, onChange, preview, fixed, label = t('Text
     show(); return h('div', { class: 'stapel' }, h('strong', null, t('See it in the picture')), row);
   };
   function draw() {
+    // Ein fester Text steht zuerst: Wer einen Text antippt, will ihn meistens nur ändern.
+    if (g.mode === 'fixed') choice.before(body); else choice.after(body);
     if (g.mode === 'fixed') { fill(body, fixed((v) => change({ text: v }))); return; }
     if (g.mode === 'daily') { fill(body, who(), g.only && tones(), sentences(g.only, label, () => g.daily, (v) => change({ daily: v })), days()); return; }
     const warn = h('div', { class: 'stapel', role: 'status' });
@@ -64,7 +66,7 @@ export function greetingField({ value, onChange, preview, fixed, label = t('Text
     };
     fill(body, preview && watch(), who(), tones(), Object.entries(PARTS).map(part), warn, days()); check();
   }
-  draw(); fill(box, choice, body);
+  fill(box, choice); draw();
   return box;
 }
 

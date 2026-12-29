@@ -1,6 +1,6 @@
 // Startseite, einmalig: „Wo steht dein Rahmen?“. Die Einrichtung läuft ohne Internet, darum fragt erst sie nach dem Ort.
-import { h } from './dom.js';
-import { api } from './api.js';
+import { fill, h } from './dom.js';
+import { api, errorText, isAborted } from './api.js';
 import { button, notice, skeleton } from './ui.js';
 import { t } from './sprache.js';
 
@@ -19,20 +19,25 @@ export function placePatch(place, hit, here = Intl.DateTimeFormat().resolvedOpti
 /** done(meldung) läuft nach dem Speichern, ohne Meldung nach „Später“. */
 export function placeCard({ signal, done }) {
   const search = h('div', null, skeleton('zeilen', 1));
+  const failed = h('div', { role: 'status' });
   const el = h('section', { class: 'karte wohnort', aria: { labelledby: 'wohnort-titel' } },
     h('h2', { id: 'wohnort-titel' }, t('Where is your frame?')),
     h('p', null, t('Then it shows your weather.')),
     search,
+    failed,
     h('div', null, button({ label: t('Later'), kind: 'quiet', onClick: () => { skip(); done(); } })));
   import('../pages/choose.js').then(({ placeSearch }) => {
     let saving = false;
     search.replaceChildren(placeSearch({ signal, onPick: async (place, hit) => {
       if (saving) return;
       saving = true;
+      fill(failed);
       try {
         await api.patch('/api/prefs', placePatch(place, hit), { signal });
         skip();
         done(notice({ kind: 'success', title: t('Saved: {place}', { place: place.name }) }));
+      } catch (error) {
+        if (!isAborted(error)) fill(failed, notice({ kind: 'error', title: t('Not saved'), text: errorText(error) }));
       } finally { saving = false; }
     } }));
   }).catch(() => el.remove());

@@ -1,6 +1,7 @@
 // Rückweg: aus einer Auswahl heraus eine neue Seite anlegen und danach genau dorthin zurück.
 // Liegt im Tab-Speicher, damit auch ein Neuladen unterwegs nichts verliert.
 import { key } from './basis.js';
+import { parse } from './router.js';
 
 const KEY = key('rueckweg');
 const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { return null; } };
@@ -23,3 +24,13 @@ export function take(slot) {
   return way.made || null;
 }
 export const cancel = () => write(null);
+/**
+ * Bei jedem Wechsel, vor dem Aufbau der Ansicht. Wer die Seiten oder das Anlegen verlässt, hat es sich anders überlegt:
+ * Sonst böte eine viel später angelegte Seite noch den alten Weg an. Ein fertiger Rückweg gilt nur für sein Ziel.
+ */
+export function visit(route) {
+  const way = read();
+  if (!way) return;
+  const list = !route.path.length || route.path[0] === 'ordner';
+  if (way.made ? route.full !== parse(way.hash).full : route.area !== 'seiten' || list) write(null);
+}

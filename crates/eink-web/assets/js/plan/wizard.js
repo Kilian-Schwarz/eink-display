@@ -25,6 +25,7 @@ export function wizard(data, ctx) {
   const root = h('div', { class: 'plan-seite plan-neu' });
   const draft = ctx.draft({ key: `plan:neu:${preset?.kind || ''}`, label: t('New schedule entry'), scope: 'plan/neu', value: empty, save: commit });
   const state = () => draft.value;
+  const kept = {}; // Zeiten je Anlass, falls jemand zu einem zurückkehrt
   const complete = () => state().show && state().when;
   const go = (schritt, replace) => ctx.navigate(ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt }), { replace });
 
@@ -44,7 +45,8 @@ export function wizard(data, ctx) {
   async function commit() {
     if (!complete() || !entry(state()).name) throw new ApiError('invalid', t('First choose what should be shown and when.'));
     const s = { ...state(), id: fresh };
-    await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, s.playlist), entries: placed(plan.entries, s) }));
+    // Kam beim ersten Versuch nur die Antwort nicht an, steht der Eintrag schon da: ersetzen.
+    await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, s.playlist), entries: placed(plan.entries.filter((e) => e.id !== s.id), s) }));
     return state();
   }
 
@@ -81,14 +83,14 @@ export function wizard(data, ctx) {
         return [head('wann', t('When?')), h('div', { class: 'plan-arten' }, SUGGESTIONS.map((k) => {
           const s = suggestion(k, today);
           const hint = { geburtstag: t('One day, every year'), advent: t('1 to 24 December'), weihnachten: t('24 to 26 December'), ferien: t('From one day to another'), tage: t('Party, visitors, vacation'), woche: t('For example weekday mornings') }[k];
-          return h('button', { class: 'plan-art', type: 'button', on: { click: () => { draft.set({ kind: k, when: s.when, name: null }); if (s.ready) go('fertig'); else paint('wann'); } } }, icon(s.icon), h('span', null, h('strong', null, s.label), h('small', null, hint)));
+          return h('button', { class: 'plan-art', type: 'button', on: { click: () => { draft.set({ kind: k, when: kept[k] || s.when }); if (s.ready) go('fertig'); else paint('wann'); } } }, icon(s.icon), h('span', null, h('strong', null, s.label), h('small', null, hint)));
         }))];
       }
       const s = suggestion(kind, today);
       const form = whenForm(state().when, { onChange: (when) => draft.set({ when }), oneDay: kind === 'geburtstag', repeat: kind === 'tage' });
       const person = kind === 'geburtstag' && textField({ label: t('Whose birthday is it?'), optional: true, value: state().person, onChange: (v) => draft.set({ person: v }) });
       return [head('wann', kind === 'woche' ? t('On which days and at what time?') : t('{label}: when?', { label: s.label })), h('div', { class: 'karte' }, person && fromList(), person, form),
-        buttonRow(button({ label: t('Next'), kind: 'main', onClick: () => { if (!form.check()) go('fertig'); } }), button({ label: t('Choose a different occasion'), kind: 'quiet', onClick: () => { draft.set({ kind: null, when: null, name: null }); paint('wann'); } }))];
+        buttonRow(button({ label: t('Next'), kind: 'main', onClick: () => { if (!form.check()) go('fertig'); } }), button({ label: t('Choose a different occasion'), kind: 'quiet', onClick: () => { kept[kind] = state().when; draft.set({ kind: null, when: null }); paint('wann'); } }))];
     },
     fertig: () => {
       const s = state();
@@ -113,7 +115,9 @@ export function wizard(data, ctx) {
           name, clash),
         h('div', { class: 'plan-abschluss' }, button({ label: t('Done'), icon: 'check', kind: 'main', busy: t('Saving'), onClick: async () => {
           if (!name.value.trim()) { name.setError(t('Give the entry a name.')); name.input.focus(); return; }
-          if (!(await draft.save())) throw draft.error;
+          // Nach dem Speichern geht es weg: Was währenddessen getippt würde, ginge unter.
+          root.inert = true;
+          try { if (!(await draft.save())) throw draft.error; } finally { root.inert = false; }
           draft.forget();
           ctx.navigate('#plan');
         } }))];
