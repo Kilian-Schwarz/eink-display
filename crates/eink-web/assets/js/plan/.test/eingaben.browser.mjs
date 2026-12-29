@@ -73,6 +73,41 @@ async function newSequence(page) {
 }
 
 const tests = {
+  async 'Diashow: Start scheitert, danach Angetipptes kommt mit'(page) {
+    const plan = await planMock(page, { fail: 1 });
+    const photos = await photoMock(page);
+    await go(page, '#fotos');
+    await button(page, 'New slideshow').click();
+    const dialog = page.locator('dialog');
+    await dialog.locator('.kacheln li').first().waitFor();
+    await dialog.getByRole('button', { name: /^Pick individual ones/ }).click();
+    const boxes = dialog.locator('.photos-auswahl__bild input');
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await dialog.getByRole('button', { name: 'Start slideshow' }).click();
+    await dialog.locator('.meldung--error').first().waitFor();
+    const shownOwn = await boxes.count() > 0 && await boxes.nth(2).isVisible();
+    if (shownOwn) await boxes.nth(2).check();
+    await dialog.getByRole('button', { name: 'Start slideshow' }).click();
+    await wait(1500);
+    assert.equal(plan.puts.length, 1);
+    const id = plan.plan.default.type === 'album' ? plan.plan.default.id : plan.plan.playlists.find((p) => p.id === plan.plan.default.id).items[0].id;
+    const album = photos.albums.findLast((a) => a.id === id);
+    assert.equal(album.photos.length, shownOwn ? 3 : 2, 'was angekreuzt ist, läuft auch');
+  },
+  async 'Neuer Eintrag: halbe Uhrzeit wird nicht gespeichert'(page) {
+    const state = await planMock(page);
+    await go(page, '#plan/neu?vorlage=woche');
+    await pickPage(page);
+    await button(page, 'Next').click();
+    await page.getByLabel('Name', { exact: true }).fill('Mein Name');
+    await button(page, 'Change when').click();
+    await from(page).fill('');
+    await page.goBack(); // zurück zu „Fertig“, ohne „Weiter“
+    await wait(500);
+    if (await button(page, 'Done').isVisible()) { await button(page, 'Done').click(); await wait(800); }
+    assert.equal(state.puts.length, 0, JSON.stringify(state.puts.at(-1)?.entries.at(-1)?.when));
+  },
   async 'Abfolge anlegen: Antwort geht verloren, zweiter Versuch legt nicht doppelt an'(page) {
     const state = await planMock(page, { lose: 1 });
     const before = state.plan.playlists.length;
@@ -326,7 +361,62 @@ const tests = {
     await page.keyboard.press('Enter');
     await page.waitForURL(/tag=2027-12-29/);
   },
+  async 'widerspruch-eintrag: zurückgeholter Entwurf überschreibt kein anderes Gerät'(page) {
+    const state = await planMock(page);
+    await clash(page, state, '#plan/e-abend', 'entries', { enabled: false });
+    await button(page, 'Save').click();
+    await page.getByText('Not saved', { exact: true }).waitFor();
+    assert.deepEqual([foreign(state, 'entries', 'e-abend').name, state.puts.length], ['Fremder', 0]);
+    // Verwerfen zeigt den Stand vom Rahmen, von dort aus geht Speichern wieder.
+    await button(page, 'Discard').click();
+    await page.getByLabel('Name', { exact: true }).fill('Danach');
+    await button(page, 'Save').click();
+    await page.getByText(/^Saved at/).waitFor();
+    assert.deepEqual([foreign(state, 'entries', 'e-abend').name, foreign(state, 'entries', 'e-abend').enabled], ['Danach', false]);
+  },
+  async 'widerspruch-abfolge: zurückgeholter Entwurf überschreibt kein anderes Gerät'(page) {
+    const state = await planMock(page);
+    const { id } = state.plan.playlists[0];
+    await clash(page, state, `#plan/abfolge/${id}`, 'playlists', { every_minutes: 7 });
+    await button(page, 'Save').click();
+    await page.getByText('Not saved', { exact: true }).waitFor();
+    assert.deepEqual([foreign(state, 'playlists', id).name, state.puts.length], ['Fremder', 0]);
+  },
+  async 'widerspruch-foto: gesendet wird nur, was hier geändert wurde'(page) {
+    const photo = (await (await fetch(`${BASE}/api/photos?limit=500&page=1`)).json()).photos[0];
+    const sent = [];
+    await page.route(/\/api\/photos(\/[^/]*|\?.*)?$/, (route) => {
+      if (route.request().method() === 'PATCH') { sent.push(route.request().postDataJSON()); Object.assign(photo, sent.at(-1)); return route.fulfill(json(photo)); }
+      return route.request().method() === 'GET' ? route.fulfill(json({ photos: [photo], total: 1 })) : route.fallback();
+    });
+    await go(page, `#fotos/bild/${encodeURIComponent(photo.filename)}`);
+    const title = page.getByLabel(/^Title/);
+    await title.fill('Meiner');
+    await wait(500);
+    Object.assign(photo, { title: 'Fremder', caption: 'Text vom anderen Gerät' });
+    page.on('dialog', (d) => d.accept());
+    await page.reload();
+    await page.getByText('Your earlier changes are still here').waitFor();
+    await button(page, 'Save').click();
+    await page.getByText(/^Saved at/).waitFor();
+    assert.deepEqual(sent, [{ title: 'Meiner' }]);
+  },
 };
+
+/** Entwurf tippen, neu laden, inzwischen hat ein anderes Gerät denselben Namen und dazu `other` geändert. */
+async function clash(page, state, hash, list, other) {
+  await go(page, hash);
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Meiner');
+  await wait(500);
+  Object.assign(state.plan[list].find((x) => hash.endsWith(x.id)), { name: 'Fremder', ...other });
+  state.rev++;
+  page.on('dialog', (d) => d.accept());
+  await page.reload();
+  await page.getByText('Your earlier changes are still here').waitFor();
+  assert.equal(await name.inputValue(), 'Meiner');
+}
+const foreign = (state, list, id) => state.plan[list].find((x) => x.id === id);
 
 async function slideshow(page, own = true) {
   await go(page, '#plan/neu');

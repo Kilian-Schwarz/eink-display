@@ -31,6 +31,15 @@ test('anderes Feld woanders geändert: beides gilt; dasselbe Feld: alter Ausgang
   two.discard();
   assert.deepEqual(two.value, page('fremd', 'x', 2)); // Verwerfen zeigt den Stand vom Rahmen, nicht den alten
 });
+test('Widerspruch, verworfen und zurückgeholt: Beim Speichern wird weiter gefragt', () => {
+  const d = reopen('s5', page('a', 'x', 1)); d.set({ elements: page('meins', 'x').elements }); d.flush();
+  const two = reopen('s5', page('fremd', 'x', 2));
+  two.restore(two.discard());
+  assert.equal(two.value.elements[0].text, 'meins');
+  assert.equal(two.saved.updated_at, 1);
+  two.discard();
+  assert.deepEqual(two.value, page('fremd', 'x', 2));
+});
 test('kam das Speichern trotz fehlender Antwort an, bleibt nichts übrig', () => {
   const d = reopen('s3', page('a', 'x', 1)); d.set({ name: 'Neu' }); d.flush();
   const again = reopen('s3', { ...page('a', 'x', 2), name: 'Neu' });

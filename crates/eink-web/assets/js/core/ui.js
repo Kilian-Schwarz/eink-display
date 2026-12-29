@@ -186,6 +186,8 @@ export function openDialog({ title, text, body, actions, wide = false, mayClose 
     el.remove();
     settle(value);
     if (before?.isConnected) before.focus({ preventScroll: true });
+    // Das close des Browsers kommt erst, wenn der Dialog schon aus der Seite ist, und erreicht document nie.
+    document.dispatchEvent(new Event('dialogzu'));
   };
   const content = h('div', { class: 'dialog__inhalt' }, text && h('p', null, text), typeof body === 'function' ? body(handle) : body);
   const buttons = actions?.(handle);

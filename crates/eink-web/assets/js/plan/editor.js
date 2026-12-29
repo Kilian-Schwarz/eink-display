@@ -32,7 +32,7 @@ export function entryEditor(data, ctx, id) {
       // Die Felder prüfen mehr als der Eintrag: "kein Wochentag" hieße im Plan "jeden Tag".
       const wrong = form?.check();
       if (wrong) throw new ApiError('invalid', wrong);
-      await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, playlist), entries: replaceIn(plan.entries, before, next) }));
+      await data.save((plan) => ({ ...plan, playlists: withPlaylist(plan, playlist), entries: replaceIn(plan.entries, draft.saved.entry, next) }));
       // So merken, wie der Rahmen ihn abgelegt hat (er darf kürzen), sonst gilt das nächste Speichern als fremd geändert.
       before = data.plan.entries.find((e) => e.id === id) || next;
       return { entry: before, playlist: null };
@@ -132,7 +132,7 @@ export function playlistEditor(data, ctx, id) {
       const text = check(next);
       if (text) throw new ApiError('invalid', text);
       const made = fresh && { ...next, id: freshId };
-      await data.save((plan) => ({ ...plan, playlists: !made ? replaceIn(plan.playlists, before, next)
+      await data.save((plan) => ({ ...plan, playlists: !made ? replaceIn(plan.playlists, draft.saved, next)
         : plan.playlists.some((p) => p.id === freshId) ? plan.playlists.map((p) => (p.id === freshId ? made : p)) : [...plan.playlists, made] }));
       if (!fresh) before = data.plan.playlists.find((p) => p.id === id) || next;
       return next;

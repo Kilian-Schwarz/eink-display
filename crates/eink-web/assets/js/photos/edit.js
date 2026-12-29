@@ -55,7 +55,12 @@ function editor(ctx, photo, back) {
   const draft = ctx.draft({
     key: `foto:${name}`, label: t('Photo “{shorten}”', { shorten: shorten(titleOf(photo), 28) }),
     value: settings(photo),
-    save: async (v) => { await patch({ ...v, adjust: same(v.adjust, PLAIN) ? null : v.adjust }); },
+    // Nur Geändertes: Was ein anderes Gerät inzwischen eingestellt hat, bleibt.
+    save: async (v) => {
+      const change = Object.fromEntries(Object.entries(v).filter(([k, x]) => !same(x, draft.saved[k])));
+      if (change.adjust && same(change.adjust, PLAIN)) change.adjust = null;
+      await patch(change);
+    },
   });
   const extra = () => ({ ...draft.value, adjust: same(draft.value.adjust, PLAIN) ? null : draft.value.adjust, hidden: photo.hidden, taken_at: photo.taken_at, no_memory: photo.no_memory });
 

@@ -46,6 +46,7 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
   let current = copy(value);
   let running = null;
   let newer = null; // Stand am Rahmen, wenn er dem zurückgeholten Entwurf widerspricht. Verwerfen führt dorthin.
+  let thrown = null; // verworfen trotz Widerspruch: Zurückgeholt gilt wieder der alte Ausgangsstand, sonst überschriebe er Neueres ohne Frage
   let timer;
   const draft = {
     label, scope, restored: false, savedAt: null, error: null,
@@ -61,14 +62,15 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
     },
     /** Verwirft und kehrt zum gespeicherten Stand zurück. Liefert den verworfenen Stand (für Rückgängig). */
     discard() {
-      const thrown = current;
+      const old = current;
+      thrown = newer && { value: old, saved };
       if (newer) saved = newer;
       newer = null;
       current = copy(saved);
       draft.error = null;
       emit();
       events.dispatchEvent(new Event('reset'));
-      return thrown;
+      return old;
     },
     /** Der Rahmen hat inzwischen einen neueren Stand. Nur, solange hier nichts geändert ist; liefert true, wenn übernommen. */
     adopt(next) {
@@ -81,6 +83,8 @@ export function createDraft({ key = randomId(), label = t('Your changes'), value
     },
     /** Holt einen verworfenen Stand zurück und befüllt die Felder neu. */
     restore(old) {
+      if (thrown?.value === old) { newer = saved; saved = thrown.saved; }
+      thrown = null;
       current = copy(old);
       emit();
       events.dispatchEvent(new Event('reset'));

@@ -74,6 +74,13 @@ await run('phone slept, frame reports wrong password', async (c) => {
   await c.page.fill('#wlanpass', 'geheim-wlan-2'); await c.page.reload(); await c.page.locator('#wlanpass').waitFor();
   assert.equal(await c.page.inputValue('#wlanpass'), 'geheim-wlan-2');
 });
+await run('second try never arrived: the old problem is no answer', async (c) => {
+  await toSend(c); c.srv.problem = 'wrong_password';
+  await c.page.getByText('Das WLAN-Passwort war falsch.').waitFor({ timeout: 8000 });
+  c.srv.finish = 'unsent'; await c.page.fill('#wlanpass', 'geheim-wlan-2'); await c.page.getByRole('button', { name: 'Verbinden' }).click();
+  await c.page.getByText('nicht beim Rahmen angekommen').waitFor({ timeout: 14000 });
+  assert.equal(await c.page.inputValue('#wlanpass'), 'geheim-wlan-2');
+});
 await run('passwords leave the storage after success', async (c) => {
   await toSend(c); await c.page.waitForTimeout(500);
   const s = await c.page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));

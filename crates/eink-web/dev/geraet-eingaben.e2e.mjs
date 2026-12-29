@@ -221,6 +221,14 @@ await run('notices: home shows them and a closed one stays closed', '', async ({
   await pause(1500);
   assert.equal(await tip.count(), 0);
 });
+await run('a smaller window is no keyboard: the menu comes back', 'geraet/name', async ({ page, open }) => {
+  await open();
+  await page.getByLabel('Name des Rahmens').focus();
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.locator('.haupt').waitFor({ state: 'hidden' });
+  await page.evaluate(() => document.activeElement.blur());
+  await page.locator('.haupt').waitFor({ state: 'visible', timeout: 3000 });
+});
 console.log(res.join('\n'));
 await browser.close();
 process.exitCode = res.some((r) => r.startsWith('FAIL')) ? 1 : 0;

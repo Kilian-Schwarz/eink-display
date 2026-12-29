@@ -455,17 +455,19 @@ function doneStep(unsure) {
 }
 /* Kommt der Hotspot mit einer Fehlermeldung zurück, führt die Seite wieder zum WLAN.
    unsure: Auf das Abschicken kam keine Antwort. Ist der Hotspot unverändert da, kam nichts an. */
+var reported; // was der Rahmen zuletzt gemeldet hat, auch wenn es hier schon weggetippt ist
 function watch(shown, unsure) {
-  var lost = false, quiet = 0;
+  var lost = false, moved = false, quiet = 0;
   (function tick() {
     setTimeout(function () {
       if (step !== shown) return;
       request('GET', '/api/setup/state').then(function (s) {
         if (step !== shown) return;
-        if (s.state !== 'hotspot') return tick();
-        var problem = shown === 8 && s.problem;
-        if (unsure && !problem && !s.hotspot_problem && s.needs_password === info.needs_password && (lost || ++quiet >= 3)) { info = s; return notArrived(); }
-        if (lost || problem) { info = s; return again(); }
+        if (s.state !== 'hotspot') { moved = true; return tick(); }
+        /* Ohne Antwort und ohne Bewegung ist die Meldung von vorhin keine neue. */
+        var problem = shown === 8 && (!unsure || lost || moved || s.problem !== reported) && s.problem;
+        if (unsure && !problem && !s.hotspot_problem && s.needs_password === info.needs_password && (lost || ++quiet >= 3)) { info = s; reported = s.problem; return notArrived(); }
+        if (lost || problem) { info = s; reported = s.problem; return again(); }
         tick();
       }, function () { lost = true; tick(); });
     }, 3000);
@@ -505,7 +507,7 @@ function load(tries, wifi) {
     if (s.state === 'connecting') return doneStep();
     if (s.state === 'online') forget();
     if (s.state === 'online') return show({ de: 'Der Rahmen ist schon im WLAN', en: 'The frame is already on Wi-Fi' }, [p({ de: 'Er muss nicht neu eingerichtet werden.', en: 'It does not need to be set up again.' }), h('p', null, h('a', { href: '/designer', text: { de: 'Zu den Einstellungen', en: 'Go to settings' } }))]);
-    info = s;
+    info = s; reported = s.problem;
     if (wifi) wifiStep();
     else if (s.problem && (data.sent || !data.at)) again();
     else resume();

@@ -139,7 +139,8 @@ export async function slideshowDialog({ title = t('New slideshow'), submit = t('
     const list = photosOf(memory ? ALL : state.album, data, 'date');
     if (!list.length && !empty) { complain(t('No photos yet. Upload some or pick a few.')); return; }
     const result = { ...state, first: list[0]?.filename, name: memory ? t('Memories') : state.album === ALL ? t('All photos') : data.albums.find((a) => a.id === state.album)?.name || t('Slideshow'), albums: data.albums, photos: data.photos };
-    await apply?.(result);
+    // Aus der eigenen Auswahl ist jetzt ein Album geworden. Scheitert das Speichern, muss auch der Dialog das Album zeigen: Die alten Kästchen zählten nicht mehr.
+    try { await apply?.(result); } catch (error) { paint(); throw error; }
     d.close(result);
   };
 

@@ -79,6 +79,8 @@ export function watchKeyboard() {
     look(); show();
     for (const child of scroller(target).children) grown.observe(child);
   });
+  // Kein Feld mehr und der Platz kommt nicht wieder: Das Fenster selbst ist kleiner geworden, es war keine Tastatur.
+  document.addEventListener('focusout', () => setTimeout(() => { if (open && !document.activeElement?.matches(TYPED)) { full = 0; look(); } }, 1000));
   document.addEventListener('input', () => { typed = performance.now(); if (open) show(); });
   look();
 }

@@ -5,7 +5,7 @@ import { ApiError } from '../core/api.js';
 import { selectField, textField } from '../core/fields.js';
 import { ONLY_HOME, byDate, dayText, peopleDialog, peopleHere } from '../core/people.js';
 import { button, buttonRow, notice } from '../core/ui.js';
-import { SUGGESTIONS, conflicts, conflictText, insertEntry, showText, theShow, suggestion, weekName, whenText, isOccasion, moveBefore } from './model.js';
+import { SUGGESTIONS, conflicts, conflictText, entryProblems, insertEntry, showText, theShow, suggestion, weekName, whenText, isOccasion, moveBefore } from './model.js';
 import * as way from '../core/way.js';
 import { contentPicker } from './pick.js';
 import { whenForm } from './when.js';
@@ -26,7 +26,8 @@ export function wizard(data, ctx) {
   const draft = ctx.draft({ key: `plan:neu:${preset?.kind || ''}`, label: t('New schedule entry'), scope: 'plan/neu', value: empty, save: commit });
   const state = () => draft.value;
   const kept = {}; // Zeiten je Anlass, falls jemand zu einem zurückkehrt
-  const complete = () => state().show && state().when;
+  /** Auch eine halbe Uhrzeit oder ein fehlender Tag heißt: noch nicht fertig. */
+  const complete = () => { const s = state(); if (!s.show || !s.when) return false; const p = entryProblems(entry(s)); return !p.dates && !p.time; };
   const go = (schritt, replace) => ctx.navigate(ctx.link('plan', 'neu', { ...(preset && { vorlage: preset.kind }), schritt }), { replace });
 
   const autoName = (s) => {
