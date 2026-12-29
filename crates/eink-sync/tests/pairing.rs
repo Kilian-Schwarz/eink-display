@@ -39,7 +39,6 @@ fn strangers() -> Arc<Net> {
 fn ask(net: &Arc<Net>) -> Arc<Node> {
     let b = net.node(1).unwrap();
     let to = net.devices[0].host.id.clone();
-    net.node(0).unwrap().allow(true);
     // Der Testlink kennt nur Kennungen, `:80` hängt das Koppeln an.
     let r = b.pair(&to, false, &mut PortLink(net.link(1))).unwrap();
     assert!(matches!(r, Pairing::Waiting { .. }));
@@ -64,7 +63,7 @@ fn coupled() -> Arc<Net> {
     let net = strangers();
     let b = ask(&net);
     let r = b.pair_code(&code(&net), &mut PortLink(net.link(1))).unwrap();
-    let Pairing::Choose { id: _, mine, theirs, name } = r else { panic!("{r:?}") };
+    let Pairing::Choose { mine, theirs, name, .. } = r else { panic!("{r:?}") };
     let theirs = theirs.expect("Anzahl bekannt");
     assert_eq!((mine.pages, mine.photos, theirs.pages, theirs.photos), (2, 2, 2, 2));
     assert_eq!(name, "Rahmen 0");
@@ -275,7 +274,6 @@ fn codes_expire_and_are_rare() {
         assert!(net.devices[0].host.code.lock().unwrap().is_none());
     }
     let to = net.devices[0].host.id.clone();
-    net.node(0).unwrap().allow(true);
     assert_eq!(b.pair(&to, false, &mut link), Err(PeerError::TooMany), "höchstens 3 je Stunde");
     net.advance(3600 * 1000);
     for _ in 0..3 {
@@ -283,7 +281,6 @@ fn codes_expire_and_are_rare() {
         b.pair_cancel(&mut link);
     }
     net.advance(3600 * 1000);
-    net.node(0).unwrap().allow(true);
     assert_eq!(b.pair(&to, false, &mut link), Err(PeerError::TooMany), "höchstens 6 am Tag");
     // Wer am Rahmen steht, kann ihn neu starten und gleich koppeln.
     net.start(0);
@@ -300,7 +297,6 @@ fn one_code_at_a_time() {
     let a = net.node(0).unwrap();
     assert_eq!(a.on_pair(start(&card, &"09".repeat(32))), Err(PeerError::TooMany));
     net.advance(601_000);
-    a.allow(true);
     // Schlüssel, die jedes Ergebnis auf null zwingen, unbrauchbare Angaben.
     assert_eq!(a.on_pair(start(&card, &"00".repeat(32))), Err(PeerError::Unknown));
     assert_eq!(a.on_pair(start(&card, "kurz")), Err(PeerError::Unknown));
@@ -353,8 +349,7 @@ fn tampering_with_the_exchange_fails() {
         let net = strangers();
         let b = net.node(1).unwrap();
         let mut evil = Evil(PortLink(net.link(1)), what);
-        net.node(0).unwrap().allow(true);
-        b.pair(&net.devices[0].host.id, false, &mut evil).unwrap();
+            b.pair(&net.devices[0].host.id, false, &mut evil).unwrap();
         let r = b.pair_code(&code(&net), &mut evil);
         assert!(r.is_err(), "{what}: {r:?}");
         assert!(!b.coupled(), "{what}");
@@ -555,38 +550,31 @@ fn adopt_is_refused_later() {
     assert!(net.devices[0].host.disk().docs.contains_key("design/a"));
 }
 
+/// Der Code auf dem Display ist der Nachweis; erlauben muss niemand etwas.
+/// Dafür gibt es höchstens drei Codes je Stunde und immer nur einen zugleich.
 #[test]
-fn only_someone_who_was_let_in_gets_a_code() {
+fn a_code_needs_no_permission_but_is_rationed() {
     let net = strangers();
     let (a, b) = (net.node(0).unwrap(), net.node(1).unwrap());
-    let to = net.devices[0].host.id.clone();
-    let mut link = PortLink(net.link(1));
     let dark = || net.devices[0].host.code.lock().unwrap().is_none();
-    let card = net.devices[1].host.card();
-    let start = PairRequest::Start { proto: 1, from: card, pk: "09".repeat(32) };
-    assert_eq!(a.on_pair(start.clone()), Err(PeerError::NotAllowed));
-    assert!(dark());
-    assert_eq!((a.allow(true), a.frames().allowed_s), (600, 600));
-    net.advance(599_000);
-    assert_eq!(a.frames().allowed_s, 1);
-    net.advance(1_000);
-    assert_eq!((a.frames().allowed_s, a.on_pair(start.clone())), (0, Err(PeerError::NotAllowed)));
-    // Zurückgenommen gilt auch ein schon gezeigter Code nicht mehr.
-    ask(&net);
-    let shown = code(&net);
-    a.allow(false);
-    assert!(dark());
-    assert_eq!(b.pair_code(&shown, &mut link), Err(PeerError::Expired));
-    // Ein neues Passwort schließt die Tür ebenso.
-    ask(&net);
+    let start = PairRequest::Start { proto: 1, from: net.devices[1].host.card(), pk: "09".repeat(32) };
+    for _ in 0..3 {
+        let Ok(PairResponse::Started { session, .. }) = a.on_pair(start.clone()) else { panic!() };
+        assert!(!dark());
+        assert_eq!(a.on_pair(start.clone()), Err(PeerError::TooMany), "keiner verdrängt den gezeigten");
+        a.on_pair(PairRequest::Cancel { session }).unwrap();
+        assert!(dark(), "das Bild kommt zurück");
+    }
+    assert_eq!(a.on_pair(start.clone()), Err(PeerError::TooMany));
+    net.advance(3_601_000);
+    let shown = {
+        ask(&net);
+        code(&net)
+    };
+    // Ein neues Passwort nimmt einen gezeigten Code weg.
     a.renew();
     assert!(dark());
-    assert_eq!(a.on_pair(start.clone()), Err(PeerError::NotAllowed));
-    // Einmal erlaubt ist ein Rahmen, nicht mehrere.
-    ask(&net);
-    b.pair_code(&code(&net), &mut link).unwrap();
-    assert_eq!((a.frames().allowed_s, a.on_pair(start)), (0, Err(PeerError::NotAllowed)));
-    let _ = to;
+    assert_eq!(b.pair_code(&shown, &mut PortLink(net.link(1))), Err(PeerError::Expired));
 }
 
 fn keys(net: &Net, i: usize) -> Vec<serde_json::Value> {

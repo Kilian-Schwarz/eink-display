@@ -517,10 +517,7 @@ impl System for FakeSystem {
         Ok(Some(UpdateInfo {
             version: "2.1.0".into(),
             notes: "Schnellere Vorschau.".into(),
-            url: String::new(),
-            signature: String::new(),
-            size: 0,
-            sha256: String::new(),
+            ..UpdateInfo::default()
         }))
     }
     fn install_update(&mut self, v: &UpdateInfo) -> Result<(), eink_core::Say> {

@@ -43,7 +43,7 @@ fn aus(buch: &Diary, heute: Date) -> Diagnose {
     }
     let zuviel = eintraege.len().saturating_sub(MAX_EREIGNISSE);
     eintraege.drain(..zuviel);
-    Diagnose { fassung: env!("CARGO_PKG_VERSION").into(), eintraege }
+    Diagnose { fassung: eink_core::VERSION.into(), eintraege }
 }
 
 #[cfg(test)]
@@ -61,7 +61,7 @@ pub(crate) mod tests {
         let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
         assert_eq!(keys(v), ["eintraege", "fassung"]);
         let fassung = v["fassung"].as_str().unwrap();
-        assert!(fassung.len() <= 20 && fassung.starts_with(|c: char| c.is_ascii_digit()) && fassung == env!("CARGO_PKG_VERSION"));
+        assert!(fassung.len() <= 20 && fassung.starts_with(|c: char| c.is_ascii_digit()) && fassung == eink_core::VERSION);
         for e in v["eintraege"].as_array().unwrap() {
             assert_eq!(keys(e), ["anzahl", "art", "zeit"]);
             assert!(ERLAUBT.contains(&e["art"].as_str().unwrap()), "{e}");

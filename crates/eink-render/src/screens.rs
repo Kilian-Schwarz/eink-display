@@ -141,6 +141,40 @@ pub fn label(canvas: &mut Canvas, fonts: &mut Fonts<'_>, caption: &str, field: A
     );
 }
 
+/// Was in einem Feld einer übernommenen Seite noch fehlt.
+pub fn gap(what: &str, l: eink_core::Lang) -> Option<&'static str> {
+    Some(match what {
+        "calendar" => l.pick("Hier deinen Kalender eintragen", "Add your calendar here"),
+        "devices" | "hass" => l.pick("Hier dein Gerät auswählen", "Choose your device here"),
+        "place" => l.pick("Hier fehlt noch dein Ort", "Your place is still missing here"),
+        "feed" | "url" => l.pick("Hier eine Internetadresse eintragen", "Add a web address here"),
+        "date" => l.pick("Hier dein Datum eintragen", "Add your date here"),
+        "wifi" => l.pick("Hier dein WLAN eintragen", "Add your Wi-Fi here"),
+        "photo" => l.pick("Hier ein eigenes Foto wählen", "Choose your own photo here"),
+        _ => return None,
+    })
+}
+
+/// Rahmen mit einem kurzen Satz in der Mitte.
+pub fn to_fill_in(canvas: &mut Canvas, fonts: &mut Fonts<'_>, words: &str, field: Area) {
+    let (w, h) = (field.w, field.h);
+    if w < 40 || h < 20 {
+        return;
+    }
+    canvas.fill_pure(field, BLACK);
+    canvas.fill_pure(Area { x: field.x + 2, y: field.y + 2, w: w - 4, h: h - 4 }, WHITE);
+    let hard = canvas.hard_edges();
+    let style = Style { family: String::new(), bold: false, italic: false, align: Align::Center, valign: VAlign::Middle };
+    let block = Block::rows(vec![Row::line(vec![text(words)]).max_lines(4)]);
+    let mut setter = Setter { fonts, hard, style, least: u32::MAX, rough: false, trial: Trial::No };
+    let room = (w - 16, h - 8);
+    let size = (canvas.size().1 as f32 / 20.0).round().max(14.0) as u32;
+    let (placed, ..) = setter.fit(&block, room, size, 10, Fit::Shrink, false);
+    let (ox, oy) = ((w - placed.ink.w) / 2, (h - placed.ink.h) / 2);
+    let pivot = Pivot::new(field.x, field.y, 0.0);
+    Pen { canvas, fonts, pivot, color: BLACK, hard, strike: false, tints: Tints::default() }.draw(&placed, ox - placed.ink.x, oy - placed.ink.y);
+}
+
 /// Großes Datum. Ohne gültige Uhr nur, wie der Rahmen zu erreichen ist.
 pub fn builtin(input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Canvas, Result) {
     let mut canvas = Canvas::new(input.panel, WHITE);

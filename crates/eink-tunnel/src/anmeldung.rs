@@ -30,6 +30,9 @@ pub struct Gruss {
     pub v: u32,
     pub zufall: String,
     pub ausweis: Brief,
+    /// Was der Server zusätzlich kann. Ältere Rahmen überlesen es.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merkmale: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +46,9 @@ pub struct Hallo {
     pub schnittstelle: u16,
     /// Abstand der Lebenszeichen in Sekunden.
     pub takt: u16,
+    /// Nur, was der Server eben genannt hat: Ein älterer lehnt Unbekanntes ab.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merkmale: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +142,7 @@ where
         fassung: r.fassung.into(),
         schnittstelle: SCHNITTSTELLE,
         takt: r.takt,
+        merkmale: gruss.merkmale.iter().filter(|m| *m == crate::partner::MERKMAL).take(1).cloned().collect(),
     };
     let g = summe(&t);
     let brief = Brief::schreiben(r.ich, VOM_RAHMEN, &[server.as_bytes(), &g], &hallo).map_err(io::Error::from)?;
@@ -161,7 +168,7 @@ pub async fn begruessen<S>(ws: &mut WebSocketStream<S>, server: &str, ausweis: &
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let gruss = Gruss { v: PROTOKOLL, zufall: hex(&random::<32>()?), ausweis: ausweis.clone() };
+    let gruss = Gruss { v: PROTOKOLL, zufall: hex(&random::<32>()?), ausweis: ausweis.clone(), merkmale: vec![crate::partner::MERKMAL.into()] };
     let g = summe(&serde_json::to_string(&gruss).map_err(io::Error::from)?);
     send(ws, &gruss).await?;
     let t = text(ws).await?;
@@ -245,6 +252,26 @@ mod tests {
     async fn a_signature_for_another_name_is_worthless() {
         let (_, s) = lauf(1, "anders.example", Antwort::Vorraum { sekunden: 1 }).await;
         assert!(matches!(s, Err(Fehler::Unterschrift)));
+    }
+
+    /// Ein Rahmen oder Server von vorher kennt die Merkmale nicht.
+    #[tokio::test]
+    async fn the_feature_is_named_only_to_who_knows_it() {
+        let (_, s) = lauf(1, NAME, Antwort::Vorraum { sekunden: 1 }).await;
+        assert_eq!(s.unwrap().merkmale, [crate::partner::MERKMAL]);
+        // Der ältere Server nennt nichts und lehnt unbekannte Felder ab: Dann steht auch nichts da.
+        let (mut r, mut s) = paar().await;
+        let ausweis = Ausweis { nummer: 1, adresse: NAME.into(), laufend: wer(1).id(), reserve: wer(2).id() };
+        let gruss = serde_json::json!({ "v": PROTOKOLL, "zufall": hex(&random::<32>().unwrap()), "ausweis": ausweis.unterschreiben(&wer(2)).unwrap() });
+        let ich = wer(7);
+        let rahmen = Rahmen { ich: &ich, fassung: "2.1.0", takt: 55, server: NAME, gemerkt: None, vorgabe: None };
+        let alt = async move {
+            send(&mut s, &gruss).await.unwrap();
+            let brief: Brief = serde_json::from_str(&text(&mut s).await.unwrap()).unwrap();
+            brief.inhalt
+        };
+        let (_, inhalt) = tokio::join!(anmelden(&mut r, &rahmen), alt);
+        assert!(!inhalt.contains("merkmale"), "{inhalt}");
     }
 
     #[test]

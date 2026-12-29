@@ -13,8 +13,6 @@ fn frames_need_a_session_and_hide_documents() {
     for (method, path) in [
         ("GET", "/api/frames"),
         ("POST", "/api/frames/search"),
-        ("POST", "/api/frames/allow"),
-        ("DELETE", "/api/frames/allow"),
         ("POST", "/api/frames/pair"),
         ("DELETE", "/api/frames/pair"),
         ("POST", "/api/frames/pair/code"),
@@ -34,13 +32,6 @@ fn frames_need_a_session_and_hide_documents() {
     assert!(!r.text().contains("geheim"), "{}", r.text());
     let found: Value = serde_json::from_str(&s.call("POST", "/api/frames/search", json!({})).text()).unwrap();
     assert_eq!(found["found"][0]["name"], "Flur");
-}
-
-#[test]
-fn letting_a_frame_in_takes_a_signed_in_person() {
-    let s = Server::signed_in();
-    let left = |m: &str| serde_json::from_str::<Value>(&s.call(m, "/api/frames/allow", json!({})).text()).unwrap()["allowed_s"].clone();
-    assert_eq!((left("POST"), left("DELETE")), (json!(600), json!(0)));
 }
 
 #[test]
@@ -74,6 +65,8 @@ fn pairing_answers() {
     assert_eq!(call("/api/frames/pair/code", json!({ "code": "00000000" })).0, 410);
     let (status, v) = call("/api/frames/pair/code", json!({ "code": "48271935" }));
     assert_eq!((status, &v["step"], &v["theirs"]["photos"]), (200, &json!("choose"), &json!(40)));
+    assert_eq!(v["all"], json!(true));
+    assert_eq!(s.call("POST", "/api/frames/allow", json!({})).status, 405, "Erlauben gibt es nicht mehr");
     assert_eq!(call("/api/frames/pair/keep", json!({ "keep": "mine" })).0, 202);
     let (status, v) = call("/api/frames/pair/keep", json!({ "keep": "theirs" }));
     assert_eq!((status, &v["code"]), (507, &json!("no_space")));
@@ -218,4 +211,65 @@ fn neighbours_are_told_only_at_home() {
     let mut setup = Setup::default();
     setup.config.cloud = true;
     assert_eq!(Server::start(setup).send(ask()).status, 404);
+}
+
+#[test]
+fn browsing_and_copying_has_an_answer_for_every_case() {
+    let mut s = Server::signed_in();
+    s.state.peers = Arc::new(FakePeers::with_cases());
+    s.reload();
+    s.sign_in();
+    let call = |m: &str, path: &str, body: Value| {
+        let r = s.call(m, path, body);
+        (r.status, serde_json::from_str::<Value>(&r.text()).unwrap())
+    };
+    let get = |path: &str| {
+        let r = s.get(path);
+        (r.status, serde_json::from_str::<Value>(&r.text()).unwrap())
+    };
+    let v = get("/api/frames").1;
+    assert_eq!((v["may_look"].clone(), v["ask_look"].clone(), v["peers"].as_array().unwrap().len()), (Value::Null, json!(true), 7));
+    let shelf = |id: &str, q: &str| get(&format!("/api/frames/00000000000000{id}/shelf/photos{q}"));
+    assert_eq!(shelf("bb", "").1["list"].as_array().unwrap().len(), 200);
+    assert_eq!(shelf("bb", "?page=1").1["list"].as_array().unwrap().len(), 30);
+    assert_eq!(shelf("d0", "").1["total"], 0);
+    for (id, status, code) in [("d1", 502, "unreachable"), ("d2", 409, "needs_update"), ("d3", 403, "closed"), ("ff", 404, "not_found")] {
+        let (got, v) = shelf(id, "");
+        assert_eq!((got, v["code"].as_str().unwrap()), (status, code), "{id}");
+    }
+    assert_eq!(get("/api/frames/00000000000000bb/shelf/designs").0, 400);
+    let (status, v) = get("/api/frames/00000000000000bb/shelf/pages");
+    assert_eq!((status, &v["total"], &v["list"][0]["gaps"], &v["list"][4]["template"]), (200, &json!(5), &json!(["calendar"]), &json!(true)));
+    assert_eq!(get("/api/frames/00000000000000d2/shelf/pages").1["code"], "needs_update");
+    let images = |ids: Value| get(&format!("/api/frames/00000000000000bb/shelf/photos/images?ids={}", ids.to_string().replace('"', "%22")));
+    let (status, v) = images(json!(["foto-00000001.jpg", "gibt-es-nicht.jpg"]));
+    assert_eq!((status, v["images"].as_array().unwrap().len()), (200, 1));
+    assert!(v["images"][0]["src"].as_str().unwrap().starts_with("data:image/jpeg;base64,/9j/"));
+    assert_eq!(images(json!([])).0, 400);
+    assert_eq!(images(json!(vec!["a.jpg"; 13])).0, 400);
+
+    let ids: Vec<String> = (1..=30).map(|n| format!("foto-{n:08x}.jpg")).collect();
+    let take = |id: &str, ids: &[String], show: bool| call("POST", &format!("/api/frames/00000000000000{id}/take"), json!({ "what": "photos", "ids": ids, "show": show }));
+    assert_eq!(take("d4", &ids, false).1["code"], "no_space");
+    assert_eq!(take("bb", &[], false).0, 400);
+    assert_eq!(take("bb", &ids, true).0, 400);
+    assert_eq!(take("bb", &vec!["a.jpg".to_string(); 201], false).0, 400);
+    assert_eq!(call("POST", "/api/frames/take/undo", json!({})).0, 404);
+    assert_eq!(take("d5", &ids, false).0, 202);
+    assert_eq!(take("bb", &ids, false).1["code"], "busy");
+    assert_eq!(call("POST", "/api/frames/take/undo", json!({})).0, 409);
+    let end = || loop {
+        let v = get("/api/frames/take").1;
+        if v["state"] != "running" {
+            break v;
+        }
+    };
+    let v = end();
+    assert_eq!((&v["state"], &v["done"], &v["error"]["code"]), (&json!("broken"), &json!(12), &json!("unreachable")));
+    assert_eq!(call("POST", "/api/frames/take/resume", json!({})).0, 202);
+    let v = end();
+    assert_eq!((&v["state"], &v["done"], &v["here"], v["added"].as_array().unwrap().len()), (&json!("done"), &json!(30), &json!(1), 29));
+    assert_eq!(call("POST", "/api/frames/take/undo", json!({})).1["state"], "undone");
+    assert_eq!(call("PATCH", "/api/frames/shared", json!({ "on": false })).1["may_look"], false);
+    assert_eq!(get("/api/frames").1["ask_look"], false);
 }

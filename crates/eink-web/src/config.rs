@@ -42,7 +42,7 @@ impl Default for Config {
             hass_token: String::new(),
             hotspot_ip: IpAddr::from([10, 42, 0, 1]),
             bcrypt_cost: 10,
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: eink_core::VERSION.into(),
             direkt: true,
             port: 80,
         }

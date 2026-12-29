@@ -30,7 +30,7 @@ pub(super) const FONTS: &str = "fonts";
 /// So viel Platz bleibt für alles andere, wenn ein Bild dazukommt.
 const KEEP_FREE: u64 = 50 << 20;
 
-const MAX_IMAGE: usize = 10 << 20;
+pub(super) const MAX_IMAGE: usize = 10 << 20;
 const MAX_FONT: usize = 5 << 20;
 pub(super) const THUMB: u32 = 300;
 
@@ -172,6 +172,69 @@ impl Store {
         }
         self.count("photo_added", 1);
         Ok(Added { meta, dark, duplicate_of })
+    }
+
+    /// Übernimmt ein Foto von einem anderen Rahmen, geprüft und verkleinert wie ein
+    /// Upload. Es behält seinen Namen, daran ist es später wiederzuerkennen; ein
+    /// vorhandenes Foto wird nie überschrieben. `false`: war schon hier. Liegt es
+    /// im Papierkorb, kommt es zurück.
+    pub fn take_photo(&self, name: &str, path: &Path, from: &PhotoExtra, now: Timestamp) -> Result<bool, StoreError> {
+        let ext = extension(safe_name(name)?);
+        if !["png", "jpg", "jpeg"].contains(&ext.as_str()) || super::is_bundled(name) {
+            return Err(StoreError::BadName);
+        }
+        if self.path(IMAGES).join(name).exists() {
+            return Ok(false);
+        }
+        if self.path(TRASH).join(name).exists() {
+            return self.untrash(name).map(|()| true);
+        }
+        if std::fs::metadata(path)?.len() > MAX_IMAGE as u64 {
+            return Err(StoreError::TooLarge);
+        }
+        if fs::space(&self.0.dir)?.0 < KEEP_FREE {
+            return Err(StoreError::Full);
+        }
+        let Intake { bytes, mime, width, height, thumb, .. } = intake(std::fs::read(path)?)?;
+        let short = |s: &str| s.chars().filter(|c| !c.is_control() || *c == '\n').take(200).collect::<String>();
+        let unit = |v: f32| (0.0..=1.0).contains(&v);
+        // Nur bekannte Angaben mit gültigen Werten; ausgeblendet kommt nichts herüber.
+        let extra = PhotoExtra {
+            focus: from.focus.filter(|f| unit(f.x) && unit(f.y)),
+            fit: from.fit,
+            rotate: if [90, 180, 270].contains(&from.rotate) { from.rotate } else { 0 },
+            taken_at: from.taken_at,
+            title: short(&from.title),
+            caption: short(&from.caption),
+            ..PhotoExtra::default()
+        };
+
+        self.before_write()?;
+        let _guard = self.lock_files();
+        let to = self.path(IMAGES).join(name);
+        if to.exists() || self.path(TRASH).join(name).exists() {
+            return Ok(false);
+        }
+        fs::write_new(&to, &bytes, fs::PUBLIC)?;
+        fs::write_new(&self.path(THUMBS).join(name), &thumb, fs::PUBLIC)?;
+        let meta = ImageMeta {
+            filename: name.into(),
+            original_name: name.into(),
+            uploaded_at: now,
+            size: bytes.len() as u64,
+            width,
+            height,
+            mime_type: mime.into(),
+            has_thumb: true,
+            extra: Props::new(),
+        };
+        self.edit_media(|m| put_image(m, meta))?;
+        if extra != PhotoExtra::default() {
+            self.edit_book(|b| {
+                b.photos.insert(name.into(), extra);
+            })?;
+        }
+        Ok(true)
     }
 
     /// Ein vorhandenes Bild mit genau diesem Inhalt.
@@ -626,7 +689,7 @@ pub(super) fn extension(name: &str) -> String {
 }
 
 /// Dateien mit einer der Endungen und zulässigem Namen, sortiert.
-fn file_names(dir: &Path, extensions: &[&str]) -> Vec<String> {
+pub(super) fn file_names(dir: &Path, extensions: &[&str]) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

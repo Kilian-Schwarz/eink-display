@@ -136,7 +136,7 @@ fn new_name_for_new_frames_only() {
     let dir = TempDir::new();
     let i = Identity::load(&dir.0, Some("00000000abcdef01")).unwrap();
     let end = i.name().strip_prefix("eink-display-").unwrap().to_string();
-    assert_eq!((end.len(), i.ssid()), (4, format!("E-Ink-Display-{end}")));
+    assert_eq!((end.len(), i.ssid()), (4, format!("Paper-Pictures-{end}")));
     let again = TempDir::new();
     assert_eq!(Identity::load(&again.0, Some("00000000abcdef01")).unwrap().name(), i.name(), "neue Karte, gleicher Name");
 

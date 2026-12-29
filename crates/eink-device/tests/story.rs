@@ -21,7 +21,7 @@ fn first_start_to_first_picture() {
     let Seen::Show(Screen::Hotspot { ssid, password, url, problem: None, own: false, code: None, .. }) = r.last() else {
         panic!("{:?}", r.last())
     };
-    assert!(ssid.starts_with("E-Ink-Display-") && password.len() == 10);
+    assert!(ssid.starts_with("Paper-Pictures-") && password.len() == 10);
     assert_eq!(url, "http://10.42.0.1");
     assert!(r.device.hotspot_active());
     let p = r.device.setup_progress().unwrap();

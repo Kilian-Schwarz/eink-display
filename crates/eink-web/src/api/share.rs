@@ -25,6 +25,7 @@ use allowed::{keep, rules};
 use words::{is_address, is_home, is_wifi, Words};
 
 mod allowed;
+pub mod shelf;
 mod words;
 
 use crate::http::{blocking, file, multipart, next_field, ok, save_field, ApiError, ApiResult};
@@ -461,7 +462,11 @@ fn source(store: &Store, id: &str) -> Result<Design, StoreError> {
 }
 
 fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> {
-    let mut design = source(store, id)?;
+    Ok(gather(store, source(store, id)?, private, &BTreeSet::new()))
+}
+
+/// `without`: Fotos, die nicht mitgehen dürfen.
+fn gather(store: &Store, mut design: Design, private: bool, without: &BTreeSet<String>) -> Parts {
     if !private {
         strip_private(&mut design);
     }
@@ -474,7 +479,7 @@ fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> 
     design.keep_alive = false;
     design.id.clear();
 
-    let images: BTreeSet<String> = store.images().into_iter().map(|m| m.filename).collect();
+    let images: BTreeSet<String> = store.images().into_iter().map(|m| m.filename).filter(|n| !without.contains(n)).collect();
     let fonts: BTreeMap<String, String> =
         store.fonts().into_iter().map(|f| (f.filename, f.original_name)).collect();
     let book = store.photos();
@@ -533,7 +538,7 @@ fn collect(store: &Store, id: &str, private: bool) -> Result<Parts, StoreError> 
     for album in &mut albums {
         album.photos.retain(|p| wanted.contains(p));
     }
-    Ok(Parts { design, photos: wanted, fonts: used_fonts, albums, notes })
+    Parts { design, photos: wanted, fonts: used_fonts, albums, notes }
 }
 
 fn too_big() -> ApiError {
@@ -541,7 +546,10 @@ fn too_big() -> ApiError {
 }
 
 fn build(store: &Store, id: &str, private: bool) -> ApiResult<(String, Vec<u8>)> {
-    let mut parts = collect(store, id, private)?;
+    bundle(store, collect(store, id, private)?, private)
+}
+
+fn bundle(store: &Store, mut parts: Parts, private: bool) -> ApiResult<(String, Vec<u8>)> {
     let book = store.photos();
     // Auch ein Dateiname kann einen Menschen nennen.
     let shown: HashMap<String, String> = parts
@@ -847,8 +855,10 @@ fn personal_gap(p: &Props) -> bool {
 
 /// Was nach dem Einlesen noch fehlt, damit alles zu sehen ist.
 fn missing(store: &Store, design: &Design) -> Vec<&'static str> {
-    let hass = store.hass().is_some_and(|h| h.configured());
-    let place = store.prefs().place.is_some();
+    missing_with(store.hass().is_some_and(|h| h.configured()), store.prefs().place.is_some(), design)
+}
+
+fn missing_with(hass: bool, place: bool, design: &Design) -> Vec<&'static str> {
     let empty = |p: &Props, k: &str| p.get(k).and_then(Value::as_str).is_none_or(|s| s.trim().is_empty());
     let mut out = BTreeSet::new();
     for el in &design.elements {
@@ -926,6 +936,7 @@ fn check(store: &Store, path: &Path, private: bool) -> ApiResult<Value> {
 struct Added {
     photos: Vec<String>,
     fonts: Vec<String>,
+    albums: Vec<String>,
 }
 
 fn unique(name: &str, taken: &[String]) -> String {
@@ -937,9 +948,19 @@ fn unique(name: &str, taken: &[String]) -> String {
 }
 
 fn apply(store: &Store, path: &Path, private: bool, home: bool, now: jiff::Timestamp, added: &mut Added) -> ApiResult<Value> {
-    let upload = read(path)?;
-    let mut photos = known_photos(store, path, &upload)?;
-    let mut fonts = known_fonts(store, path, &upload)?;
+    let design = place(store, &read(path)?, path, private, home, now, added)?;
+    let taken: Vec<String> = store.designs().into_iter().map(|d| d.name).collect();
+    let name = unique(&design.name, &taken);
+    let gaps = missing(store, &design);
+    let canvas: Canvas = design.canvas;
+    let made = store.create_design(&name, design.elements, canvas, now)?;
+    Ok(json!({ "id": made.id, "name": made.name, "missing": gaps, "photos": added.photos.len() }))
+}
+
+/// Legt Fotos, Schriften und Alben ab und liefert die Seite, die sie benutzt.
+fn place(store: &Store, upload: &Upload, path: &Path, private: bool, home: bool, now: jiff::Timestamp, added: &mut Added) -> ApiResult<Design> {
+    let mut photos = known_photos(store, path, upload)?;
+    let mut fonts = known_fonts(store, path, upload)?;
     let broken = |e: io::Error| ApiError::internal(e);
     for (name, entry) in &upload.fonts {
         if !fonts.contains_key(name) {
@@ -962,7 +983,7 @@ fn apply(store: &Store, path: &Path, private: bool, home: bool, now: jiff::Times
         photos.insert(photo.file.clone(), meta.filename);
     }
 
-    let mut design = prepared(&upload, private, home);
+    let mut design = prepared(upload, private, home);
     let mut albums = HashMap::new();
     let book = store.edit_photos(|book| {
         for (name, extra) in extras {
@@ -980,6 +1001,7 @@ fn apply(store: &Store, path: &Path, private: bool, home: bool, now: jiff::Times
                         .unwrap_or_default();
                     let taken: Vec<String> = book.albums.iter().map(|a| a.name.clone()).collect();
                     book.albums.push(Album { id: id.clone(), name: unique(&name, &taken), photos: members });
+                    added.albums.push(id.clone());
                     id
                 }
             };
@@ -1002,12 +1024,7 @@ fn apply(store: &Store, path: &Path, private: bool, home: bool, now: jiff::Times
             rename(v, &names);
         }
     }
-    let taken: Vec<String> = store.designs().into_iter().map(|d| d.name).collect();
-    let name = unique(&design.name, &taken);
-    let gaps = missing(store, &design);
-    let canvas: Canvas = design.canvas;
-    let made = store.create_design(&name, design.elements, canvas, now)?;
-    Ok(json!({ "id": made.id, "name": made.name, "missing": gaps, "photos": added.photos.len() }))
+    Ok(design)
 }
 
 /// Nimmt die Datei aus dem Formular auf die Karte.

@@ -51,7 +51,7 @@ async fn jetzt(ctx: &Ctx, vorraum: bool) -> Stand {
     let nr = u64::from_str_radix(&crate::auth::digest(&kern)[..13], 16).unwrap_or(1);
     Stand {
         nr,
-        name: name.filter(|n| ist_anzeigename(n)).unwrap_or_else(|| "E-Ink Display".into()),
+        name: name.filter(|n| ist_anzeigename(n)).unwrap_or_else(|| "Paper Pictures".into()),
         bild,
         zustand,
         angebot,

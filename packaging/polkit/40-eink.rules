@@ -1,4 +1,5 @@
-// Nach /etc/polkit-1/rules.d/. Der Dienst läuft nicht als root und darf genau
+// Nach /etc/polkit-1/rules.d/. Die 40 im Namen ist wichtig: Auf älteren Systemen verbietet
+// 49-polkit-pkla-compat.rules sonst zuerst das Anlegen des Hotspots. Der Dienst läuft nicht als root und darf genau
 // das: WLAN einrichten, den Rahmen umbenennen, neu starten und ausschalten.
 polkit.addRule(function (action, subject) {
     if (subject.user !== "eink") {

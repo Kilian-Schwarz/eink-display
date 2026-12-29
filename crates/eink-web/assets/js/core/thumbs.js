@@ -2,6 +2,7 @@
 // auch wenn es veraltet ist, und still ersetzt, sobald das neue da ist.
 import { api } from './api.js';
 import { at, key } from './basis.js';
+import { mended } from './bilder.js';
 import { h, icon, setImage } from './dom.js';
 import { frame } from './status.js';
 import { t } from './sprache.js';
@@ -109,6 +110,7 @@ export function guardImages() {
     const img = event.target;
     if (!(img instanceof HTMLImageElement) || img.closest('.seitenbild')) return; // die kümmern sich selbst
     event.stopImmediatePropagation();
+    if (mended(img)) return; // unterwegs holt bilder.js es neu
     if (!img.dataset.nochmal) {
       img.dataset.nochmal = 'ja';
       const { src } = img;

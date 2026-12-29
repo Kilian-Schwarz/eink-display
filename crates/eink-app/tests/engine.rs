@@ -135,7 +135,7 @@ impl Rig {
                     self.core.handle(Msg::PanelDone(r));
                     self.wakes += 1;
                 }
-                Job::Ticks(_) | Job::Halt => unreachable!("nur in seconds.rs"),
+                Job::Ticks(_) | Job::Malen(_) | Job::Halt => unreachable!("nur in seconds.rs"),
                 Job::Detect => {}
             }
         }

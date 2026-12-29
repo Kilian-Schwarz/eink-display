@@ -158,7 +158,12 @@ impl<T: Transport + Send> PanelPort for Epd<T> {
     }
 
     fn ticks(&mut self, ticker: &mut dyn Ticker) -> Result<(), PanelError> {
-        self.panel.run_ticks(ticker).map(drop).map_err(failed)
+        let n = self.panel.run_ticks(ticker).map_err(failed)?;
+        if n > 0 {
+            let [load, on, drive, off] = self.panel.tick_times().map(|d| d.as_millis());
+            log::info!("panel: {n} quick updates, on average {load} ms transfer, {on} ms voltage on, {drive} ms image, {off} ms voltage off");
+        }
+        Ok(())
     }
 
     fn limits(&self, m: PanelMode) -> PanelLimits {

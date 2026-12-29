@@ -15,7 +15,7 @@ packaging/image/pruefen.py ausgabe/bilderrahmen-2.1.0.img.xz --programm eink --v
 
 ## Warum so
 
-Grundlage ist das fertige Raspberry Pi OS Lite, festgelegt mit Datum und Prüfsumme in `basis.json`. `bau.py` ändert darin nur Dateien. pi-gen würde bei jedem Lauf die dann aktuellen Pakete aus dem Netz holen: Zwei Läufe ergäben nie dasselbe Image. Hier kommt aus gleicher Eingabe das gleiche Image heraus, und die Prüfsumme aus GitHub lässt sich auf dem Mac nachrechnen.
+Grundlage ist das fertige Raspberry Pi OS Lite, festgelegt mit Datum und Prüfsumme in `basis.json`. `bau.py` ändert darin nur Dateien. pi-gen würde bei jedem Lauf die dann aktuellen Pakete aus dem Netz holen: Zwei Läufe ergäben nie dasselbe Image. Hier kommt aus gleicher Eingabe das gleiche Image heraus, und die Prüfsumme lässt sich auf einem zweiten Rechner nachrechnen.
 
 Pakete, die nicht in `pakete.txt` stehen und von keinem gebraucht werden, entfallen. `pruefen.py` rechnet Abhängigkeiten und Bibliotheken danach noch einmal nach.
 
@@ -35,11 +35,10 @@ Eigen je Karte sind Rechnerkennung, SSH-Schlüssel (erst mit `ssh-schluessel.txt
 
 ## Veröffentlichen
 
-1. Version wie in `../release/README.md` bauen, signieren und in den Kanal „Vorschau“ stellen.
-2. In GitHub den Ablauf `image` von Hand starten, zuerst ohne „hochladen“.
-3. Auf dem Mac mit demselben Programm `bau.py --roh` laufen lassen. Die ausgegebene Prüfsumme muss die von `bilderrahmen-….img` in `SHA256SUMS-image` sein. Der gepackten Datei sieht man das nicht an, xz packt je nach Fassung anders.
-4. Image auf eine Karte schreiben und auf einem Zero W und einem 3B einrichten.
-5. Ablauf noch einmal mit „hochladen“ starten.
+1. Version wie in `../release/README.md` bauen und mit `mysvc release` in den Kanal `beta` stellen.
+2. `release.sh image <version>` baut das Image mit demselben armv6-Programm nach `dist/`. Ein zweiter Lauf mit `bau.py --roh` muss dieselbe Prüfsumme für `bilderrahmen-….img` ergeben. Der gepackten Datei sieht man das nicht an, xz packt je nach Fassung anders.
+3. Image auf eine Karte schreiben und auf einem Zero W und einem 3B einrichten.
+4. `mysvc release` lädt es als Paket der Art `install` mit hoch (`release.toml`); im Portal steht es dann zum Laden.
 
 Neue Grundlage: Name, Adresse und beide Prüfsummen in `basis.json` ändern (`…img.xz.sha256` neben dem Download, `extract_sha256` in der Liste des Raspberry Pi Imager), dann bauen und prüfen. Das ist der einzige Weg, wie Sicherheitsupdates von Debian in neue Karten kommen; laufende Rahmen aktualisieren nur das Programm.
 

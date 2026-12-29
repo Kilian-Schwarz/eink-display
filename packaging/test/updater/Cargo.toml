@@ -1,5 +1,5 @@
-# Nur für den Fehlertest: der echte SignedUpdater mit Testschlüssel, der statt
-# GitHub einen Server auf diesem Rechner fragt. Kommt nie auf einen Rahmen.
+# Nur für den Fehlertest: der echte SignedUpdater mit Testschlüssel, der einen
+# Server auf diesem Rechner fragt. Kommt nie auf einen Rahmen.
 [package]
 name = "eink-testupdater"
 version = "0.0.0"

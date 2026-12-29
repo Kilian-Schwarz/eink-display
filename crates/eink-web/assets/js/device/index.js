@@ -36,7 +36,7 @@ const optional = (path, signal) => api.get(path, { signal }).catch((error) => {
 /** Name und Zeichen je Abschnitt, in der Übersicht und als Seitentitel. */
 const NAMES = {
   ruhezeit: [t('Quiet hours and refresh'), 'moon'], display: [t('Display|panel'), 'monitor'], name: [t('Name and place'), 'map-pin'], sprache: [t('Language'), 'pencil'],
-  wlan: [t('Wi-Fi'), 'wifi'], zentrale: [t('Use away from home'), 'lock-open'], passwort: [t('Password'), 'key-round'], rahmen: [t('Second frame'), 'frame'], unterwegs: [t('Connect through a VPN'), 'lock'],
+  wlan: [t('Wi-Fi'), 'wifi'], zentrale: [t('Use away from home'), 'lock-open'], passwort: [t('Password'), 'key-round'], rahmen: [t('More frames'), 'frame'], unterwegs: [t('Connect through a VPN'), 'lock'],
   geburtstage: [t('Birthdays and anniversaries'), 'gift'], kalender: [t('Connect calendar'), 'calendar-days'], muell: [t('Connect trash collection'), 'trash-2'], homeassistant: [t('Home Assistant'), 'house'], schriften: [t('Your own fonts'), 'type'],
   update: [t('Updates'), 'refresh-cw'], sicherung: [t('Backup'), 'save'], speicher: [t('Storage'), 'folder'], energie: [t('Energy'), 'battery'], zustand: [t('Status'), 'info'], neustart: [t('Restart and turn off'), 'power'], zuruecksetzen: [t('Reset'), 'undo-2'], lizenzen: [t('Licenses'), 'newspaper'],
 };

@@ -27,6 +27,8 @@ fn art(r: &Route) -> Option<(&'static str, usize, Duration)> {
     let (zahl, je) = match name {
         "vorschau" => (90, MIN),
         "abruf" => (40, MIN),
+        // Alle 0,6 s eine Nachricht, schneller zeichnet das Display nicht.
+        "malen" => (120, MIN),
         "geraet" => (6, STD),
         _ => (240, STD),
     };
@@ -255,7 +257,7 @@ fn zu_viel() -> ApiError {
 /// was die Anzeige braucht, keine Geburtstage und keinen Ort.
 pub fn prefs(v: &mut Value, gast: bool) {
     const GAST: &[&str] = &["timezone", "holiday_state", "device_name", "panel_mode"];
-    const MEHR: &[&str] = &["place", "people", "clock_quiet", "nearby_hidden", "energy", "panel_type", "gray_levels", "rotate180", "fast_wifi", "auto_update", "update_channel"];
+    const MEHR: &[&str] = &["place", "people", "clock_quiet", "nearby_hidden", "energy", "panel_type", "gray_levels", "rotate180", "fast_wifi", "auto_update", "update_channel", "usage_reports"];
     let Value::Object(m) = v else { return };
     m.retain(|k, _| GAST.contains(&k.as_str()) || (!gast && MEHR.contains(&k.as_str())));
     if let Some(Value::Object(ort)) = m.get_mut("place") {

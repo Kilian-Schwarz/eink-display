@@ -94,3 +94,12 @@
 .plan-alt { display: grid; gap: var(--a4); min-width: 0; overflow-wrap: anywhere; }
 .plan-alt > span { color: var(--tinte-leise); }
 .plan-alt > .plan-alt__marke { justify-self: start; padding: 0 var(--a8); border-radius: var(--rund-klein); background: var(--akzent-flaeche); color: var(--tinte); font-size: var(--t-klein); }
+
+.plan-fremde:has(> :not([hidden])) { display: grid; gap: var(--a12); margin-bottom: var(--a24); }
+.plan-eintrag--fremd { border: 1px solid var(--messing); }
+.plan-fremdkopf { width: 100%; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.plan-fremdkopf[aria-expanded="true"] > .symbol:last-child { transform: rotate(180deg); }
+.plan-fremddetail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a12); }
+.plan-fremddetail[hidden] { display: none; }
+.plan-fremdteile { display: grid; gap: var(--a8); margin: 0; padding: 0; list-style: none; }
+.plan-fremdteile li { display: flex; gap: var(--a8); overflow-wrap: anywhere; }

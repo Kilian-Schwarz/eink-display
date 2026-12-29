@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>E-Ink Display einrichten</title>
+<title>Paper Pictures einrichten</title>
 <link rel="icon" href="data:,">
 <style>
 :root{--wand:#e6ebe9;--flaeche:#fbfcfb;--tinte:#17211f;--leise:#4a5753;--linie:#c5cfcb;--kontur:#6f7d78;--akzent:#0e5a5e;--auf:#fff;--hell:#cfe3e0;--gefahr:#a2262b;--gefahr-h:#f8e3e2;--warn-h:#f7e8c8;--rahmen:#232e2b}
@@ -61,7 +61,7 @@ summary{padding:.75rem 0;cursor:pointer;color:var(--akzent)}
 <body>
 <main>
 <div class="kopf"><p id="schritt" class="schritt"></p><button id="sprache" type="button" class="leise-knopf" hidden></button></div>
-<div id="app"><noscript><h1>E-Ink Display</h1><p>Damit die Einrichtung geht, muss JavaScript eingeschaltet sein.</p><p lang="en">Setup needs JavaScript. Please turn it on.</p></noscript></div>
+<div id="app"><noscript><h1>Paper Pictures</h1><p>Damit die Einrichtung geht, muss JavaScript eingeschaltet sein.</p><p lang="en">Setup needs JavaScript. Please turn it on.</p></noscript></div>
 </main>
 <script>
 (function () {
@@ -90,7 +90,7 @@ function keep() {
 
 /* Jeder Satz steht als { de, en } an seiner Stelle. Beim Umschalten werden nur die
    Texte neu geschrieben: Eingaben, Auswahl und laufende Anfragen bleiben. */
-var TITLE = { de: 'E-Ink Display einrichten', en: 'Set up E-Ink Display' };
+var TITLE = { de: 'Paper Pictures einrichten', en: 'Set up Paper Pictures' };
 var stepLine = document.getElementById('schritt');
 var switcher = document.getElementById('sprache');
 var lang = firstLanguage();
@@ -218,7 +218,7 @@ function minutes(t) { var p = t.split(':'); return p[0] * 60 + +p[1]; }
 function ownSteps() { return info.needs_password ? 3 : 2; }
 function hotspotStep() {
   step = 5; data.mode = 'hotspot';
-  var name = field({ de: 'Name des Hotspots', en: 'Hotspot name' }, { type: 'text', id: 'hotname', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: data.hotName || 'E-Ink Display' }, { de: 'So heißt das WLAN dann auf deinem Handy.', en: 'This is the Wi-Fi name you will see on your phone.' });
+  var name = field({ de: 'Name des Hotspots', en: 'Hotspot name' }, { type: 'text', id: 'hotname', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: data.hotName || 'Paper Pictures' }, { de: 'So heißt das WLAN dann auf deinem Handy.', en: 'This is the Wi-Fi name you will see on your phone.' });
   var pass = field({ de: 'WLAN-Passwort', en: 'Wi-Fi password' }, { type: 'text', id: 'hotpass', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: data.hotPassword || suggest() }, { de: 'Ein Vorschlag, du kannst ihn ändern. Das Display zeigt es dir gleich mit QR-Code. Vergisst du es später, zeigt es das Display wieder: dreimal Stecker ziehen.', en: 'This is a suggestion, you can change it. The display will show it in a moment with a QR code. If you forget it later, unplug the frame three times and the display shows it again.' });
   var from = field({ de: 'Von', en: 'From' }, { type: 'time', id: 'von', value: data.from });
   var to = field({ de: 'Bis', en: 'Until' }, { type: 'time', id: 'bis', value: data.to });

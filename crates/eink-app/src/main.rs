@@ -9,7 +9,7 @@ use eink_app::serve::{self, Options, Output};
 use eink_core::settings::DISPLAY_7IN5_V2;
 use eink_core::{PanelMode, Store};
 
-const HELP: &str = "eink, the program for the E-Ink Display
+const HELP: &str = "eink, the program for Paper Pictures
 
 eink serve [--data FOLDER] [--port 5000] [--panel auto|none|png:FOLDER]
 eink client                       fetch pictures from EINK_SERVER_URL and show them
@@ -299,6 +299,7 @@ fn main() -> ExitCode {
         "warn" => log::LevelFilter::Warn,
         _ => log::LevelFilter::Info,
     });
+    eink_app::report::watch_panics();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest = args.get(1..).unwrap_or(&[]);
     let result = match args.first().map(String::as_str) {
@@ -309,9 +310,10 @@ fn main() -> ExitCode {
         Some("check") => run_check(rest),
         Some("optimize") => run_optimize(rest),
         Some("update") => run_update(rest),
+        Some("released") => eink_app::update::released().map(|()| println!("Version {} is released and signed.", eink_core::VERSION)),
         Some("healthcheck") => run_healthcheck(rest),
         Some("--version") => {
-            println!("eink {}", env!("CARGO_PKG_VERSION"));
+            println!("eink {}", eink_core::VERSION);
             Ok(())
         }
         Some("--help" | "help") | None => {

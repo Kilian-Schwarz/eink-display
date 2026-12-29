@@ -1,6 +1,7 @@
 //! Wann ein Rahmen von selbst aktualisiert: einmal je Nacht nachsehen, und erst
 //! einspielen, wenn sich die Version anderswo bewährt haben kann.
 //!
+//! Sicherheitsupdates und abgelaufene Fristen warten gar nicht (`update.rs`).
 //! Reine Rechnung, damit sie sich
 //! ohne Uhr und Netz prüfen lässt. „Jetzt aktualisieren“ geht daran vorbei.
 

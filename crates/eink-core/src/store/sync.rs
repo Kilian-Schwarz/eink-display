@@ -12,7 +12,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use super::doc::Doc as File;
 use super::{is_bundled, BUNDLED_ALBUM};
 use super::photos::{
-    extension, meta_path, move_if_there, put_image, remove_if_there, FONTS, IMAGES, THUMB, THUMBS,
+    extension, meta_path, move_if_there, put_image, remove_if_there, FONTS, IMAGES, MAX_IMAGE, THUMB, THUMBS,
     TRASH, TRASH_THUMBS,
 };
 use super::{fs, safe_name, PageBook, Store, StoreError};
@@ -543,13 +543,13 @@ impl Store {
             return puts.iter().map(|_| Err(e.clone())).collect();
         }
         // Dekodieren dauert auf kleinen Geräten Sekunden, also vor der Sperre.
-        let thumbs: Vec<_> = puts.iter().map(|p| p.blob.as_deref().and_then(make_thumb)).collect();
+        let thumbs: Vec<_> = puts.iter().map(|p| p.blob.as_deref().filter(|b| b.exists()).map(make_thumb).transpose()).collect();
         let _guard = self.lock_files();
         let (media, book) = (self.0.media.get(), self.0.photos.get());
         let mut out: Vec<Result<Option<Doc>, StoreError>> = puts
             .iter()
             .zip(thumbs)
-            .map(|(p, thumb)| self.place_photo(p, thumb, &media, &book))
+            .map(|(p, thumb)| self.place_photo(p, thumb?.flatten(), &media, &book))
             .collect();
 
         let done: Vec<(usize, String, Option<PhotoDoc>)> = puts
@@ -709,14 +709,20 @@ fn only_untouched<'a>(mut designs: impl Iterator<Item = &'a Design>) -> bool {
 }
 
 /// Vorschaubild; ein für uns unlesbares Bild bekommt keins.
-fn make_thumb(path: &Path) -> Option<Vec<u8>> {
-    let bytes = std::fs::read(path).ok()?;
-    match decode_small(&bytes) {
-        Ok(d) => Some(thumbnail(&d, THUMB)),
-        Err(e) => {
-            log::warn!("übertragenes Bild ohne Vorschau: {e}");
-            None
+/// Prüft ein übertragenes Foto wie beim Hochladen: Größe, Format, vollständig
+/// lesbar. Was kein Bild ist, kommt nicht in die Sammlung. Nur zu viele Punkte
+/// sind erlaubt, solche Fotos gibt es aus älteren Fassungen; sie bleiben ohne Vorschau.
+fn make_thumb(path: &Path) -> Result<Option<Vec<u8>>, StoreError> {
+    if std::fs::metadata(path)?.len() > MAX_IMAGE as u64 {
+        return Err(StoreError::TooLarge);
+    }
+    match decode_small(&std::fs::read(path)?) {
+        Ok(d) => Ok(Some(thumbnail(&d, THUMB))),
+        Err(crate::ImageError::TooLarge) => {
+            log::warn!("übertragenes Bild ohne Vorschau: zu viele Punkte");
+            Ok(None)
         }
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -748,11 +754,59 @@ mod tests {
         e.set_color(png::ColorType::Grayscale);
         e.set_depth(png::BitDepth::One);
         e.write_header().unwrap().write_image_data(&vec![0; 650 * 5000]).unwrap();
-        assert!(make_thumb(&big).is_some(), "große PNG werden zeilenweise gelesen");
+        assert!(make_thumb(&big).unwrap().is_some(), "große PNG werden zeilenweise gelesen");
+        let bad = dir.join("falsch.png");
+        for bytes in [&b"<svg onload=alert(1)>"[..], b"\x89PNG\r\n\x1a\nkaputt"] {
+            std::fs::write(&bad, bytes).unwrap();
+            assert!(make_thumb(&bad).is_err());
+        }
+        std::fs::File::create(&bad).unwrap().set_len(MAX_IMAGE as u64 + 1).unwrap();
+        assert!(matches!(make_thumb(&bad), Err(StoreError::TooLarge)));
         // Kopf eines progressiven JPEG mit 4800 x 4900 Punkten in voller Farbauflösung.
         let (w, h) = (4800u16.to_be_bytes(), 4900u16.to_be_bytes());
         let jpeg = [&[0xff, 0xd8, 0xff, 0xc2, 0, 17, 8, h[0], h[1], w[0], w[1], 3][..], &[1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0], &[0xff, 0xda, 0, 12, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0, 0xff, 0xd9]].concat();
         assert!(matches!(decode_small(&jpeg), Err(crate::ImageError::TooLarge)), "{:?}", decode_small(&jpeg).err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod take_tests {
+    use super::*;
+
+    #[test]
+    fn a_taken_photo_is_checked_like_an_upload_and_replaces_nothing() {
+        let dir = std::env::temp_dir().join(format!("eink-nehmen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).unwrap();
+        let now: Timestamp = "2027-03-01T10:00:00Z".parse().unwrap();
+        let file = dir.join("neu");
+        let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&file).unwrap()), 40, 30);
+        e.set_color(png::ColorType::Grayscale);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(&[90; 1200]).unwrap();
+        let mut from = PhotoExtra { caption: "Meer".into(), hidden: true, rotate: 45, ..PhotoExtra::default() };
+        from.focus = Some(crate::photos::Focus { x: f32::NAN, y: 9.0 });
+        let take = |name: &str, path: &Path| store.take_photo(name, path, &from, now);
+
+        for name in ["../a.png", "a/b.png", ".a.png", "a.svg", "a", ""] {
+            assert!(take(name, &file).is_err(), "{name}");
+        }
+        assert_eq!(take("meer-00000001.png", &file), Ok(true));
+        assert_eq!(take("meer-00000001.png", &file), Ok(false));
+        let extra = store.photos().photos["meer-00000001.png"].clone();
+        assert_eq!((extra.caption.as_str(), extra.hidden, extra.rotate, extra.focus), ("Meer", false, 0, None));
+        store.trash_image("meer-00000001.png", now).unwrap();
+        assert_eq!(take("meer-00000001.png", &file), Ok(true), "aus dem Papierkorb zurück");
+        assert!(store.photos().trash.is_empty());
+
+        let bad = dir.join("falsch");
+        std::fs::write(&bad, b"<svg onload=alert(1)>").unwrap();
+        assert!(take("b.png", &bad).is_err());
+        std::fs::File::create(&bad).unwrap().set_len(MAX_IMAGE as u64 + 1).unwrap();
+        assert_eq!(take("b.png", &bad), Err(StoreError::TooLarge));
+        let names: Vec<String> = store.images().into_iter().map(|m| m.filename).filter(|n| !is_bundled(n)).collect();
+        assert_eq!(names, ["meer-00000001.png"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

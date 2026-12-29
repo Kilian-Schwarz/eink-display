@@ -16,6 +16,7 @@ eink-tunnel.workspace = true
 http-body.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
+libc.workspace = true
 # Spurmeldungen liest hier niemand, sie machen das Programm nur größer. Die
 # feinste Stufe des Rahmens ist „debug“ (`EINK_LOG`).
 log = { workspace = true, features = ["release_max_level_debug"] }
@@ -29,3 +30,8 @@ tokio = { workspace = true, features = ["macros"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+# Messstrecke für den Durchsatz, siehe progress/o11-upload.md.
+[[example]]
+name = "strecke"
+required-features = ["gegenstelle"]

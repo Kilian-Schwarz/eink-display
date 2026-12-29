@@ -146,7 +146,7 @@ const png = async (name) => readFile(join(DEV, 'bilder', `${name}.png`));
 const routes = {
   'GET /health': () => ({ status: 'ok', version: '0.1.0-dev' }),
   // GET /dev/nachbarn?n=0|1|3|gleich&suche=1 stellt die anderen Rahmen im Netz ein.
-  'GET /api/neighbours': () => ({ searching: nachbarn.get('suche') === '1', frames: ({ 1: ['Flur'], 3: ['Flur', '<b>Gästezimmer</b> im Obergeschoss neben', 'Wohnzimmer'], gleich: ['E-Ink Display', 'E-Ink Display'] }[nachbarn.get('n')] || []).map((name, i) => ({ name, url: `http://192.168.1.${21 + i}${i === 1 ? ':5000' : ''}` })) }),
+  'GET /api/neighbours': () => ({ searching: nachbarn.get('suche') === '1', frames: ({ 1: ['Flur'], 3: ['Flur', '<b>Gästezimmer</b> im Obergeschoss neben', 'Wohnzimmer'], gleich: ['Paper Pictures', 'Paper Pictures'] }[nachbarn.get('n')] || []).map((name, i) => ({ name, url: `http://192.168.1.${21 + i}${i === 1 ? ':5000' : ''}` })) }),
   'GET /api/auth/status': () => ({ name: 'Küche', password_set: true, authenticated: signedIn, away: geraet.zentrale.away }),
   'POST /api/auth/login': (b) => { if (b.password !== 'rahmen') return [401, { message: 'invalid password' }]; signedIn = true; if (mode === 'abgemeldet') mode = 'normal'; return { ok: true }; },
   'POST /api/auth/logout': () => { signedIn = false; return { ok: true }; },

@@ -317,6 +317,7 @@ checksum = "635a2c55660028df17abb43c09bcf7b7e04cad40f7cd4c6faf2f5edc8b0b7843"
 name = "eink-app"
 version = "2.0.0-dev"
 dependencies = [
+ "base64 0.22.1",
  "eink-core",
  "eink-device",
  "eink-image",
@@ -366,6 +367,7 @@ version = "2.0.0-dev"
 dependencies = [
  "ed25519-compact",
  "eink-core",
+ "eink-release",
  "flate2",
  "libc",
  "log",
@@ -383,6 +385,7 @@ dependencies = [
  "http-body",
  "http-body-util",
  "hyper",
+ "libc",
  "log",
  "ring",
  "serde",
@@ -405,6 +408,16 @@ name = "eink-panel"
 version = "2.0.0-dev"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "eink-release"
+version = "2.0.0-dev"
+dependencies = [
+ "ed25519-compact",
+ "ring",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

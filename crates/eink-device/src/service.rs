@@ -607,7 +607,7 @@ impl Runner {
                 let result = match found {
                     Ok(found) => {
                         view.update.available = found.as_ref().map(|u| u.version.clone());
-                        view.update.notes = found.as_ref().map(|u| u.notes.clone()).unwrap_or_default();
+                        view.update.notes = found.as_ref().map(|u| eink_core::Say::from(u.notes.clone())).unwrap_or_default();
                         view.found = found;
                         Ok(())
                     }

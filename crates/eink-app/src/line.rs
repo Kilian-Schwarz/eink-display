@@ -13,6 +13,7 @@ use eink_panel::{Unknown, Verdict};
 
 use crate::detect::{judge, Known};
 use crate::engine::Msg;
+use crate::malen::{Brett, Gang, Takt};
 use crate::panel::{self, How, PanelPort, PngFile};
 use crate::seconds::{Pace, Plan, Progress, Run};
 use crate::watchdog::Beat;
@@ -40,6 +41,10 @@ pub enum PanelJob {
     Show(Arc<Frame>, How, bool),
     /// Uhr mit Sekunden. Jeder andere Auftrag beendet sie nach dem laufenden Takt.
     Ticks(Plan),
+    /// Live malen, bis die Malfläche ein ganzes Bild oder eine Pause braucht.
+    Malen(Arc<Brett>),
+    /// Neue Striche liegen bereit. Beendet nichts.
+    Weiter,
     /// Nur aufhören. Kommt es zu spät, bedeutet es nichts.
     Halt,
     /// Wer fragt, bekommt das Ergebnis; die Engine erfährt es in jedem Fall.
@@ -121,6 +126,7 @@ impl Pace for Between<'_> {
         match self.rx.recv_timeout(d) {
             Err(RecvTimeoutError::Timeout) => true,
             Err(RecvTimeoutError::Disconnected) => false,
+            Ok(PanelJob::Weiter) => true,
             Ok(job) => {
                 *self.next = Some(job);
                 false
@@ -131,6 +137,21 @@ impl Pace for Between<'_> {
     fn report(&mut self, p: Progress) {
         self.beat.busy(BUSY);
         let _ = self.tx.send(Msg::Ticked(p));
+    }
+}
+
+impl Takt for Between<'_> {
+    fn mono(&self) -> Duration {
+        self.clock.mono()
+    }
+
+    fn rast(&mut self, d: Duration) -> bool {
+        self.rest(d)
+    }
+
+    fn lebt(&mut self) {
+        self.beat.busy(BUSY);
+        let _ = self.tx.send(Msg::Malen);
     }
 }
 
@@ -319,7 +340,15 @@ pub fn run<B: Bench>(bench: B, store: Store, clock: Arc<dyn Clock>, rx: Receiver
                 log::info!("panel: {r:?} after {:.1} s", begin.elapsed().as_secs_f32());
                 Msg::PanelDone(r)
             }
-            PanelJob::Halt => continue,
+            PanelJob::Halt | PanelJob::Weiter => continue,
+            PanelJob::Malen(brett) => {
+                let clock = line.clock.clone();
+                let pace = Between { clock: &*clock, rx: &rx, next: &mut waiting, tx: &tx, beat: &beat };
+                Msg::MalenDone(match line.port.as_mut() {
+                    Some(port) => port.ticks(&mut Gang::new(brett, pace)),
+                    None => Err(PanelError::Hardware("no display found".into())),
+                })
+            }
             PanelJob::Ticks(plan) => {
                 let clock = line.clock.clone();
                 let pace = Between { clock: &*clock, rx: &rx, next: &mut waiting, tx: &tx, beat: &beat };

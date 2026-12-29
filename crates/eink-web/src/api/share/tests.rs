@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::*;
 
-struct Dir(std::path::PathBuf, Store);
+pub(super) struct Dir(pub(super) std::path::PathBuf, pub(super) Store);
 
 impl Drop for Dir {
     fn drop(&mut self) {
@@ -14,7 +14,7 @@ impl Drop for Dir {
     }
 }
 
-fn frame() -> Dir {
+pub(super) fn frame() -> Dir {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let path = std::env::temp_dir().join(format!("eink-share-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::create_dir_all(&path).unwrap();
@@ -23,15 +23,15 @@ fn frame() -> Dir {
     Dir(path, store)
 }
 
-fn png(level: u8) -> Vec<u8> {
+pub(super) fn png(level: u8) -> Vec<u8> {
     eink_core::Frame::filled(64, 48, eink_core::PanelMode::Mono, level).to_png(eink_core::Look::Nominal)
 }
 
-fn element(kind: &str, props: Value) -> Element {
+pub(super) fn element(kind: &str, props: Value) -> Element {
     serde_json::from_value(json!({ "id": format!("el-{kind}"), "type": kind, "x": 0, "y": 0, "width": 200, "height": 100, "properties": props })).unwrap()
 }
 
-fn now() -> jiff::Timestamp {
+pub(super) fn now() -> jiff::Timestamp {
     "2026-12-25T12:00:00Z".parse().unwrap()
 }
 
@@ -61,7 +61,7 @@ fn source() -> (Dir, String) {
     (d, id)
 }
 
-fn write(d: &Dir, bytes: &[u8]) -> std::path::PathBuf {
+pub(super) fn write(d: &Dir, bytes: &[u8]) -> std::path::PathBuf {
     let p = d.0.join("eingang.rahmenseite");
     std::fs::write(&p, bytes).unwrap();
     p
@@ -134,7 +134,7 @@ fn a_foreign_address_is_dropped_on_the_way_in() {
     assert!(!private_parts(&b.1.design(kept["id"].as_str().unwrap()).unwrap()).is_empty());
 }
 
-fn archive(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub(super) fn archive(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut out = Vec::new();
     for (name, data) in entries {
         tar::append(&mut out, name, data).unwrap();
@@ -143,7 +143,7 @@ fn archive(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-fn manifest(design: Value, photos: &[&str]) -> Vec<u8> {
+pub(super) fn manifest(design: Value, photos: &[&str]) -> Vec<u8> {
     json!({ "format": "rahmen-seite", "version": 1, "design": design, "photos": photos.iter().map(|p| json!({ "file": p })).collect::<Vec<_>>() }).to_string().into_bytes()
 }
 

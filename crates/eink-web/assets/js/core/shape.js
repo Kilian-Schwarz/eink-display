@@ -152,12 +152,25 @@ const share = one('all', 'lead', 'follow');
 const frameCard = object({ id, name, addr: () => '', panel: object({ model: or(id, ''), mode: or(one('mono', 'gray4', 'color6'), 'mono') }) });
 const linkState = (v) => (isObject(v) ? object({ needs_update: object({ who: id }) })(v) : one('same', 'transferring', 'unreachable', 'unknown', 'low_space')(v));
 const frames = object({
-  me: frameCard, lost: () => [], pairing: () => null, allowed_s: () => 0,
+  me: frameCard, lost: () => [], pairing: () => null, may_look: or(flag, null), ask_look: () => false,
   peers: list(object({
     card: frameCard, state: linkState, last_ok: or(when), waiting: or(count, 0), done: or(count, 0), total: or(count, 0), showing: or(name),
+    held: or(count, 0),
     mode: or(share, 'all'), switching: or(share, undefined), kept: or(one('wifi', 'hidden', 'missing', 'too_big'), undefined), paused: or(flag, false), ended: or(flag, false),
+    apart: or(flag, false), way: or(one('wifi', 'internet')), shelf: or(one('open', 'closed', 'needs_update'), undefined),
   }), 10),
 });
+const picture = (v) => (typeof v === 'string' && v.length < 6e5 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(v) ? v : bad());
+const gap = one('calendar', 'hass', 'devices', 'place', 'feed', 'url', 'date', 'wifi', 'photo');
+const part = object({ kind: one('page', 'photo', 'album', 'all'), id: (v) => (v === '' ? '' : name(v)), title: or(text(200), ''), size: or(num(0, 1e15), 0), count: or(count, 0), memory: or(flag, undefined), gaps: or(list(gap, 9), []), lacks: or(one('hidden', 'gone'), undefined) });
+const clockSpan = object({ from: text(10), to: text(10) });
+const foreign = object({ id: text(40), name: text(200), enabled: flag, every_minutes: or(num(1, 1e6), undefined), order: or(one('listed', 'shuffle', 'date'), 'listed'), parts: list(part, 60),
+  when: object({ dates: or(object({ from: text(10), to: text(10), yearly: flag }), null), weekdays: list(one('mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'), 7), time: or(clockSpan, null) }) });
+const shelf = object({ entries: or(list(foreign, 500), undefined), id, name, total: count, page: count, pages: count, room: num(0, 1e15),
+  list: list(object({ id: name, title: or(text(200), ''), width: count, height: count, size: num(0, 1e15), count: or(count, undefined), added: when, here: flag, template: or(flag, undefined), gaps: or(list(gap, 9), undefined) }), 200) });
+const take = object({ what: or(one('', 'photos', 'pages', 'albums', 'plan'), ''), gaps: or(list(gap, 9), []), nr: count, state: one('none', 'running', 'done', 'stopped', 'broken', 'undone'), id: or(id, ''), name: or(name, ''),
+  total: count, done: count, fresh: or(count, 0), open: or((v) => (v === '' ? '' : name(v)), ''), added: list(name, 200), here: count, failed: count, shown: flag,
+  error: or(object({ code: text(40), message: text(300) }), undefined) });
 const SHAPES = {
   'GET /api/status': status,
   'GET /api/panel': object({ state: one('ready', 'checking', 'confirm', 'choose', 'unsupported', 'no_hardware'), display_type: or(id, undefined) }),
@@ -199,10 +212,14 @@ Object.assign(SHAPES, {
 Object.assign(SHAPES, {
   'POST /api/media/images/upload': facts, 'POST /api/trigger_refresh': facts, 'POST /api/clock/seconds': facts, 'DELETE /api/clock/seconds': facts,
   'POST /api/pickups': facts, 'GET /api/frames': frames, 'POST /api/frames/{f}/mirror': object({}),
+  'GET /api/frames/{f}/shelf/{f}': shelf, 'GET /api/frames/{f}/shelf/{f}/images': object({ images: list(object({ id: name, src: picture }), 12) }),
+  'POST /api/frames/{f}/take': take, 'GET /api/frames/take': take, 'DELETE /api/frames/take': take,
+  'GET /api/malen': facts, 'POST /api/malen': facts,
+  'POST /api/frames/take/resume': take, 'POST /api/frames/take/undo': take,
 });
 SHAPES['DELETE /api/show_now'] = SHAPES['POST /api/show_now'];
 
-const pattern = (path) => path.replace(/^(\/api\/(?:photos|albums|designs|templates|gone-designs|gone-templates|page-folders|widget_layouts|frames|plan\/history))\/(?!bulk$)[^/]+/, '$1/{f}').replace(/(\/history)\/(?!\{f\})[^/]+/, '$1/{f}');
+const pattern = (path) => path.replace(/^(\/api\/(?:photos|albums|designs|templates|gone-designs|gone-templates|page-folders|widget_layouts|frames|plan\/history))\/(?!bulk$)[^/]+/, '$1/{f}').replace(/(\/history|\/shelf)\/(?!\{f\})[^/]+/, '$1/{f}');
 /** Antwort eines Rahmens in brauchbarer Form; wirft, wenn sie im Ganzen nicht passt. Unbekannte Wege ergeben null. */
 export function check(method, path, data) {
   const at = new URL(path, 'http://rahmen');

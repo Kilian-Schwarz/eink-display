@@ -174,7 +174,7 @@ impl Identity {
             return name.clone();
         }
         if let Some(end) = self.saved.name.strip_prefix(NEW_NAME) {
-            return format!("E-Ink-Display-{end}").chars().take(32).collect();
+            return format!("Paper-Pictures-{end}").chars().take(32).collect();
         }
         let mut c = self.saved.name.chars();
         let name: String = c.next().map(|f| f.to_ascii_uppercase()).into_iter().chain(c).collect();

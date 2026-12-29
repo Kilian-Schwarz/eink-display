@@ -12,7 +12,7 @@ pub enum Recht {
 
 /// Stand dieser Liste. Der Rahmen meldet ihn in `Stand::wege`; der Server lässt
 /// einen Weg nur durch, wenn der Rahmen mindestens `Route::seit` meldet.
-pub const WEGE: u32 = 3;
+pub const WEGE: u32 = 5;
 
 /// Ein Rahmen, der nichts meldet, kennt nur die erste Liste.
 pub const fn erste() -> u32 {
@@ -54,6 +54,7 @@ impl Route {
     pub fn art(&self) -> Option<&'static str> {
         match (self.methode, self.pfad) {
             (_, "/api/render") => Some("vorschau"),
+            ("POST", "/api/malen") => Some("malen"),
             // Holt Kalender, Nachrichten und Orte aus dem Internet.
             (_, "/api/widget_content" | "/location_search") => Some("abruf"),
             (_, "/api/device/restart" | "/api/device/update/install" | "/api/device/update/check") => Some("geraet"),
@@ -89,6 +90,17 @@ const fn neu(methode: &'static str, pfad: &'static str, recht: Recht, anfrage: u
 /// Mit Stand 3 dazugekommen: was ein zweiter Rahmen zeigt.
 const fn zweiter(methode: &'static str, pfad: &'static str, anfrage: u64) -> Route {
     Route { methode, pfad, recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage, seit: 3 }
+}
+
+/// Live malen: viele kleine Nachrichten.
+const fn malen(methode: &'static str, anfrage: u64) -> Route {
+    Route { methode, pfad: "/api/malen", recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage, seit: 5 }
+}
+
+/// Mit Stand 4 dazugekommen: beim anderen Rahmen stöbern und übernehmen. Der
+/// Schalter `/api/frames/shared` fehlt mit Absicht.
+const fn stoebern(methode: &'static str, pfad: &'static str, anfrage: u64) -> Route {
+    Route { methode, pfad, recht: Recht::Aendern, inhalt: Inhalt::Json, anfrage, seit: 4 }
 }
 
 /// Eine ganze Seite; Bilder stehen darin nur mit Namen.
@@ -171,6 +183,15 @@ pub static ROUTEN: &[Route] = &[
     neu("POST", "/api/device/restart", Recht::Besitzer, KB),
     zweiter("GET", "/api/frames", 0),
     zweiter("POST", "/api/frames/{id}/mirror", KB),
+    stoebern("GET", "/api/frames/{id}/shelf/{what}", 0),
+    stoebern("GET", "/api/frames/{id}/shelf/{what}/images", 0),
+    stoebern("POST", "/api/frames/{id}/take", 64 * KB),
+    stoebern("GET", "/api/frames/take", 0),
+    stoebern("DELETE", "/api/frames/take", KB),
+    stoebern("POST", "/api/frames/take/resume", KB),
+    stoebern("POST", "/api/frames/take/undo", KB),
+    malen("GET", 0),
+    malen("POST", 32 * KB),
 ];
 
 /// Ein Pfadteil, der für einen Platzhalter stehen darf: entschlüsselt weder
@@ -227,7 +248,7 @@ mod tests {
     #[test]
     fn every_route_finds_itself_and_only_reading_is_free() {
         for (i, r) in ROUTEN.iter().enumerate() {
-            let pfad = r.pfad.replace("{f}", "sommer%20am%20See.jpg").replace("{id}", "a1").replace("{ts}", "t1").replace("{type}", "x");
+            let pfad = r.pfad.replace("{f}", "sommer%20am%20See.jpg").replace("{id}", "a1").replace("{ts}", "t1").replace("{type}", "x").replace("{what}", "photos");
             let g = finden(r.methode, &pfad).unwrap();
             assert!(std::ptr::eq(g, &ROUTEN[i]), "{pfad} trifft {}", g.pfad);
             assert!(r.recht != Recht::Ansehen || r.methode == "GET", "{}", r.pfad);
@@ -248,6 +269,8 @@ mod tests {
             ("GET", "/api/device/wifi"),
             ("POST", "/api/auth/password"),
             ("POST", "/api/frames/pair"),
+            ("PATCH", "/api/frames/shared"),
+            ("DELETE", "/api/frames/a1"),
             ("POST", "/api/trash/erase"),
             ("DELETE", "/api/trash"),
             ("POST", "/api/device/power_off"),

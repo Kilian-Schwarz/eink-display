@@ -8,6 +8,7 @@ mod doc;
 mod fs;
 mod pages;
 mod photos;
+mod shelf;
 mod space;
 mod spiegel;
 mod sync;
@@ -41,6 +42,7 @@ use doc::Doc;
 pub use fs::{write_atomic, SECRET};
 pub use pages::{PageBook, PageFolder};
 pub use photos::{Added, PhotoUses, TempUpload};
+pub use shelf::{valid_album_id, valid_page_id, valid_photo_name};
 pub use spiegel::{Ended, Mirrored};
 pub use space::{Share, Storage, StorageLevel};
 #[cfg(feature = "testing")]

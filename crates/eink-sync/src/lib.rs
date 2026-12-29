@@ -9,10 +9,12 @@ mod mirror;
 mod model;
 mod node;
 mod pair;
+mod shelf;
 mod wire;
 
 pub use crypto::{open, seal, unhex};
 pub use model::{digest, merge, next_stamp, scan, Entry, Merge, Peer, Scan, SyncFile};
+pub use shelf::{valid_id as valid_shelf_id, Opened, ALBUM, ALBUMS, PAGES, PHOTOS, PLAN};
 pub use node::{Finder, Host, LinkError, Node, Outcome, PeerLink};
 pub use wire::{Envelope, Head, PeerMsg, PeerReply, ReplyEnvelope};
 

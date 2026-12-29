@@ -3,6 +3,7 @@
 //   #seiten/ordner/<id>   ein Ordner
 //   #seiten/neu           Vorlagen, Baukasten, leere Seite
 //   #seiten/neu/<vorlage> ausfüllen, auch "baukasten" und "leer"
+//   #seiten/rahmen/<id>   Seiten eines verbundenen Rahmens
 //   #seiten/<id>          ausfüllen, wenn die Seite Felder dafür hat, sonst freier Editor
 //   #seiten/<id>/ausfuellen, #seiten/<id>/gestalten  ausdrücklich eins von beiden
 //   #seiten/<id>/verlauf  frühere Fassungen
@@ -14,6 +15,10 @@ export async function mount(root, ctx) {
   await ctx.loadCss(import.meta.url, './pages.css');
   const [first, second] = ctx.route.path;
   if (!first || first === 'ordner') return (await import('./list.js')).listView(root, ctx, second);
+  if (first === 'rahmen' && second) {
+    await ctx.loadCss(import.meta.url, '../photos/photos.css');
+    return (await import('../photos/shelf.js')).shelfView(root, ctx, second, 'pages');
+  }
   if (first === 'neu') {
     // Kam jemand aus einer Auswahl hierher, bleibt der Weg zurück sichtbar.
     const back = way.pending();

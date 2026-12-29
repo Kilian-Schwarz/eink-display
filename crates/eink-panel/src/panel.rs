@@ -49,7 +49,7 @@ pub enum Source {
     Auto,
     /// Always from memory, as the reference driver does.
     Memory,
-    /// Always from the registers.
+    /// 4 gray, and partial refreshes over it, always from the registers.
     Registers,
 }
 
@@ -230,6 +230,7 @@ pub struct Panel<T: Transport> {
     own_gray: Option<bool>,
     /// The last full refresh used the 4 gray waveform.
     gray_frame: bool,
+    tick_times: [Duration; 4],
     /// 2 bit image currently visible, if known.
     shown: Option<Vec<u8>>,
 }
@@ -256,6 +257,7 @@ impl<T: Transport> Panel<T> {
             over_gray_waveform: crate::PARTIAL_OVER_GRAY,
             own_gray: None,
             gray_frame: false,
+            tick_times: [Duration::ZERO; 4],
             shown: None,
         }
     }
@@ -477,6 +479,12 @@ impl<T: Transport> Panel<T> {
         self.partial(pack_levels(mode, pixels), windows)
     }
 
+    /// Over plain black and white the panel's own partial waveform always does:
+    /// 0.34 s instead of 0.68 s.
+    fn partial_registers(&self) -> bool {
+        self.gray_frame && self.source != Source::Memory
+    }
+
     /// Reason why no partial refresh at all is possible right now.
     fn partial_blocked(&self) -> Option<NeedsFull> {
         if self.model != Model::Epd7in5V2 {
@@ -528,10 +536,7 @@ impl<T: Transport> Panel<T> {
         // images, so it is "unchanged" for the controller.
         let bits: Vec<_> = steps.iter().map(|s| gray4_planes(s).1).collect();
         let over_gray = self.over_gray_waveform;
-        let registers = match self.source {
-            Source::Auto => self.gray_frame,
-            other => other == Source::Registers,
-        };
+        let registers = self.partial_registers();
         // Unknown until the refresh has succeeded.
         self.shown = None;
         session(&mut self.transport, |t| {
@@ -567,11 +572,9 @@ impl<T: Transport> Panel<T> {
             return Err(Error::NeedsFull(NeedsFull::UnknownImage));
         };
         let over_gray = self.over_gray_waveform;
-        let registers = match self.source {
-            Source::Auto => self.gray_frame,
-            other => other == Source::Registers,
-        };
+        let registers = self.partial_registers();
         let partials = &mut self.partials;
+        let mut spent = [Duration::ZERO; 4];
         let count = session(&mut self.transport, |t| {
             let mut epd = Epd7in5V2(t);
             if registers {
@@ -589,11 +592,18 @@ impl<T: Transport> Panel<T> {
                 if has_gray(&levels, w) {
                     return Err(Error::NeedsFull(NeedsFull::Gray));
                 }
+                let mut at = Instant::now();
+                let mut lap = |i: usize| {
+                    let now = Instant::now();
+                    spent[i] += now - std::mem::replace(&mut at, now);
+                };
                 epd.load_tick(&read_black(&levels, w), &tick.black, w)?;
+                lap(0);
                 if !ticker.wait(Phase::Power) {
                     continue;
                 }
                 epd.voltages_on()?;
+                lap(1);
                 if !ticker.wait(Phase::Drive) {
                     epd.voltages_off()?;
                     continue;
@@ -602,7 +612,9 @@ impl<T: Transport> Panel<T> {
                 *partials += 1;
                 count += 1;
                 epd.drive_tick()?;
+                lap(2);
                 epd.voltages_off()?;
+                lap(3);
                 write_black(&mut levels, w, &tick.black);
                 ticker.shown(&tick);
             }
@@ -610,7 +622,14 @@ impl<T: Transport> Panel<T> {
             Ok(count)
         })?;
         self.shown = Some(levels);
+        self.tick_times = spent.map(|d| d / count.max(1));
         Ok(count)
+    }
+
+    /// Mean per step of the last [`Self::run_ticks`]: transfer, voltages on
+    /// (and waiting for the beat), image change, voltages off.
+    pub fn tick_times(&self) -> [Duration; 4] {
+        self.tick_times
     }
 
     /// Full refresh to white.

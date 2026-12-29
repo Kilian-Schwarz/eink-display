@@ -47,7 +47,7 @@ static STORE: OnceLock<Store> = OnceLock::new();
 
 /// Ab jetzt zählt das Tagesprotokoll dieses Datenordners mit.
 pub fn attach(store: &Store) {
-    let version = env!("CARGO_PKG_VERSION");
+    let version = eink_core::VERSION;
     let known = store.diary().periods.values().rev().find_map(|p| Some(p.get("start")?.note.clone()));
     store.note("start", version);
     if known.is_some_and(|v| v != version) {

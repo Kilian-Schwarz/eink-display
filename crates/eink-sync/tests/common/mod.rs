@@ -82,6 +82,8 @@ pub struct FakeHost {
     pub changes: AtomicU32,
     pub full: AtomicBool,
     pub given: Mutex<Option<Shown>>,
+    pub look: Mutex<Option<bool>>,
+    store: std::sync::OnceLock<Store>,
 }
 
 pub fn sha(bytes: &[u8]) -> String {
@@ -110,7 +112,14 @@ impl FakeHost {
             changes: AtomicU32::new(0),
             full: AtomicBool::new(false),
             given: Mutex::new(None),
+            look: Mutex::new(None),
+            store: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Eine echte Sammlung, erst beim ersten Stöbern angelegt.
+    pub fn store(&self) -> &Store {
+        self.store.get_or_init(|| Store::open(&self.dir.join("karte")).unwrap())
     }
 
     /// Das steht jetzt am Display.
@@ -236,6 +245,21 @@ pub fn photo(name: &str, v: Value) -> Value {
 }
 
 impl Host for FakeHost {
+    fn home_only(&self, key: &str, doc: &Doc) -> bool {
+        key == "hass" || serde_json::to_string(doc).is_ok_and(|s| s.contains("geheim"))
+    }
+    fn may_look(&self) -> Option<bool> {
+        *self.look.lock().unwrap()
+    }
+    fn shelf(&self) -> Vec<ShelfPhoto> {
+        self.store().shelf_photos()
+    }
+    fn shelf_photo(&self, id: &str) -> Option<(PathBuf, Doc)> {
+        self.store().shelf_photo(id).map(|(p, e)| (p, serde_json::to_value(e).unwrap()))
+    }
+    fn shelf_thumb(&self, id: &str, _: bool) -> Option<Vec<u8>> {
+        self.store().thumb_path(id).ok().and_then(|p| std::fs::read(p).ok())
+    }
     fn clock(&self) -> Arc<dyn Clock> {
         self.clock.clone()
     }
@@ -450,6 +474,8 @@ impl Net {
                 wish: None,
                 mode: PeerMode::All,
                 paused: false,
+                apart: false,
+                wish_apart: false,
             });
             host.disk().sync = Some(serde_json::to_vec(&f).unwrap());
         }

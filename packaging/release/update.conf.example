@@ -1,0 +1,10 @@
+# Built into the frame program: EINK_UPDATE_CONFIG=/absolute/path cargo build ...
+# Addresses in the file can later be replaced by a signed address document;
+# keys can only change with a signed update.
+app = eink
+component = device
+update = https://update.example.com
+mirror = https://mirror.example.net
+# 2 to 8 different public root keys (64 hex digits each); `mirror` may be missing
+key = 0000000000000000000000000000000000000000000000000000000000000000
+key = 0000000000000000000000000000000000000000000000000000000000000000

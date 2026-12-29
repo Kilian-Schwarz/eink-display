@@ -238,6 +238,14 @@ pub fn design(d: &Design, input: &RenderInput<'_>, fonts: &mut Fonts<'_>) -> (Ca
                 words(p, k, pivot, size, to.k, input, fonts, &mut canvas, &mut entry, &mut out, &mut still);
             }
         }
+        // Aus einer übernommenen Seite: sagt, was hier noch einzutragen ist.
+        if entry.state == BoxState::Hidden {
+            if let Some(words) = crate::screens::gap(&p.str_or("todo", ""), input.lang) {
+                let field = pivot.bounds(Area { x: 0, y: 0, w: size.0, h: size.1 });
+                crate::screens::to_fill_in(&mut canvas, fonts, words, field);
+                words.hash(&mut still);
+            }
+        }
         if fonts.spent() {
             entry.state = BoxState::Truncated;
         }

@@ -16,7 +16,7 @@ value() { sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$DATA/device.json" 2>
 access() {
     grep -q '^ *"own_hotspot": true' "$DATA/device.json" 2>/dev/null || return 0
     {
-        printf 'Zugang zum E-Ink Display\r\n\r\n'
+        printf 'Zugang zu Paper Pictures\r\n\r\n'
         printf 'WLAN: %s\r\nPasswort: %s\r\n' "$(value hotspot_name)" "$(value hotspot_password)"
         printf 'Adresse: http://10.42.0.1\r\n\r\n'
         printf 'Handy mit diesem WLAN verbinden, die Adresse im Browser öffnen und ein\r\n'

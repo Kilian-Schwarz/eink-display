@@ -1,0 +1,43 @@
+# Release description for `mysvc release eink <version>` (frame program).
+# No `provides`/`requires`: a demand on the server could keep frames from updating.
+# EINK_UPDATE_CONFIG must name the file with addresses and public keys.
+app = "eink"
+component = "device"
+# The number is only in VERSION; the build passes it on as EINK_VERSION.
+version_files = [{ file = "VERSION", pattern = '^(\S+)' }]
+# The full test, unless it already passed on exactly this commit (EINK_TESTED_COMMIT).
+checks = ['[ -n "$EINK_TESTED_COMMIT" ] && [ "$EINK_TESTED_COMMIT" = "$(git rev-parse HEAD)" ] || cargo test --locked --workspace']
+sign_notes = true
+
+[[package]]
+platform = "linux"
+arch = "armv6"
+build = "bash packaging/release/release.sh paket armv6 {version}"
+file = "dist/eink-armv6.tar.gz"
+file_name = "eink-{version}-armv6.tar.gz"
+
+[[package]]
+platform = "linux"
+arch = "aarch64"
+build = "bash packaging/release/release.sh paket aarch64 {version}"
+file = "dist/eink-aarch64.tar.gz"
+file_name = "eink-{version}-aarch64.tar.gz"
+
+[[package]]
+platform = "linux"
+arch = "x86_64"
+build = "bash packaging/release/release.sh paket x86_64 {version}"
+file = "dist/eink-x86_64.tar.gz"
+file_name = "eink-{version}-x86_64.tar.gz"
+
+# SD card image for the first installation, not part of the first release.
+# To add it, remove the `# ` in the lines below. The build checks the finished
+# image (packaging/image/pruefen.py) and stops on any error; mysvc takes the
+# image unopened (from 9eaf77e on).
+# [[package]]
+# platform = "linux"
+# arch = "armv6"
+# install_kind = "install"
+# build = "bash packaging/release/release.sh image {version}"
+# file = "dist/bilderrahmen.img.xz"
+# file_name = "eink-{version}-sd-image.img.xz"

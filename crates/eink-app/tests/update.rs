@@ -60,10 +60,8 @@ fn info(version: &str) -> UpdateInfo {
     UpdateInfo {
         version: version.into(),
         notes: "x".repeat(900),
-        url: "https://example.org/a".into(),
-        signature: String::new(),
         size: 1,
-        sha256: String::new(),
+        ..UpdateInfo::default()
     }
 }
 
@@ -112,7 +110,8 @@ fn looks_once_a_night_and_installs_after_the_wait() {
     assert!(r.server.lock().unwrap().installed.is_empty());
     let s = r.updates.status();
     assert_eq!(s.available.as_deref(), Some("99.0.0"));
-    assert_eq!(s.notes.len(), 500);
+    assert_eq!(s.notes.de.len(), s.notes.en.len());
+    assert!(s.notes.de.len() > 500);
     let promised = s.next_try.unwrap();
     assert!(promised > r.clock.now());
     r.days(3);
@@ -187,4 +186,15 @@ fn with_its_own_hotspot_nothing_is_asked_until_it_is_back() {
     r.days(3);
     let s = r.server.lock().unwrap();
     assert_eq!((s.checks, s.installed.len()), (2, 0));
+}
+
+#[test]
+fn notes_show_only_the_language_of_the_reader() {
+    use eink_app::update::by_language;
+    let n = by_language("Schneller.\nRuhiger.\n---\nFaster.\nCalmer.\n");
+    assert_eq!((n.de.as_str(), n.en.as_str()), ("Schneller.\nRuhiger.", "Faster.\nCalmer."));
+    for whole in ["Nur Deutsch", "---\nNur ein Teil", "Eins\n---\n"] {
+        let n = by_language(whole);
+        assert_eq!((n.de.as_str(), n.en.as_str()), (whole.trim(), whole.trim()));
+    }
 }

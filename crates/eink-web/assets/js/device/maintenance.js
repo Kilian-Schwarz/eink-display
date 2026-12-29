@@ -22,6 +22,9 @@ export function updateBody(update, draft, signal, done) {
   const early = switchField({ label: t('Take new versions right away'), hint: t('Otherwise the frame waits a few days.'), value: draft.value.update_channel === 'preview', onChange: (v) => draft.set({ update_channel: v ? 'preview' : 'stable' }) });
   draft.onReset(() => { early.value = draft.value.update_channel === 'preview'; });
 
+  const reports = switchField({ label: t('Send counts and errors'), hint: t('Once a day: version, display type, Pi model, how many updates worked, and the place in the program if it crashes. Never photos, texts, names, place or Wi-Fi.'), value: draft.value.usage_reports === true, onChange: (v) => draft.set({ usage_reports: v }) });
+  draft.onReset(() => { reports.value = draft.value.usage_reports === true; });
+
   const follow = async (target) => {
     const until = Date.now() + 10 * 60000;
     for (;;) {
@@ -43,7 +46,7 @@ export function updateBody(update, draft, signal, done) {
   function show(u) {
     if (!u.enabled) {
       fill(box, h('p', null, t('The frame runs version {current}.', { current: u.current })),
-        h('p', { class: 'feld__hinweis' }, t('This version can’t load updates yet.')));
+        h('p', { class: 'feld__hinweis' }, t('This version doesn’t update itself. Whoever built the frame can install a newer one.')));
       return;
     }
     const busy = u.state in STEPS;
@@ -54,7 +57,7 @@ export function updateBody(update, draft, signal, done) {
       h('p', null, u.available ? t('Version {available} is here. You have {current}.', { available: u.available, current: u.current }) : t('You have version {current}. Nothing newer is known.', { current: u.current })),
       u.available && u.next_try && h('p', null, t('It will be installed during the night before {next_try}.', { next_try: morning(u.next_try) })),
       h('p', { class: 'feld__hinweis' }, u.last_check ? t('Last checked: {last_check}', { last_check: dayTime(u.last_check) }) : t('Not checked yet.')),
-      u.available && u.notes && h('p', { class: 'feld__hinweis' }, u.notes),
+      u.available && u.notes && h('p', { class: 'feld__hinweis zeilen' }, u.notes),
       !busy && h('div', { class: 'knopfreihe' }, u.available && can('POST /api/device/update/install') && button({ label: t('Update to {available}', { available: u.available }), icon: 'download', onClick: () => { confirmDialog({
         title: t('Update to version {available}?', { available: u.available }), text: t('This takes a few minutes. Your photos and pages stay.'),
         confirm: t('Update now'), busy: t('Starting'),
@@ -64,7 +67,7 @@ export function updateBody(update, draft, signal, done) {
   }
   show(update);
   if (update.state in STEPS && update.available) follow(update.available);
-  return remote ? [box] : [box, auto, early]; // ob und wann er selbst sucht, steht nur zu Hause zur Wahl
+  return remote ? [box] : [box, auto, early, update.enabled && reports]; // ob und wann er selbst sucht, steht nur zu Hause zur Wahl
 }
 
 /** Knopf und die Zeile, die danach sagt, wo die Datei liegt. */

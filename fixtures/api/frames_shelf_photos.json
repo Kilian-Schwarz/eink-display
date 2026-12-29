@@ -1,0 +1,64 @@
+{
+  "id": "00000000000000bb",
+  "name": "Wohnzimmer",
+  "list": [
+    {
+      "id": "foto-00000001.jpg",
+      "title": "Am See",
+      "width": 1600,
+      "height": 1200,
+      "size": 401000,
+      "added": "2027-02-20T12:00:00Z",
+      "here": false
+    },
+    {
+      "id": "foto-00000002.jpg",
+      "title": "",
+      "width": 1600,
+      "height": 1200,
+      "size": 402000,
+      "added": "2027-02-20T06:00:00Z",
+      "here": true
+    },
+    {
+      "id": "foto-00000003.jpg",
+      "title": "",
+      "width": 960,
+      "height": 1280,
+      "size": 403000,
+      "added": "2027-02-20T00:00:00Z",
+      "here": false
+    },
+    {
+      "id": "foto-00000004.jpg",
+      "title": "",
+      "width": 1600,
+      "height": 1200,
+      "size": 404000,
+      "added": "2027-02-20T18:00:00Z",
+      "here": false
+    },
+    {
+      "id": "foto-00000005.jpg",
+      "title": "",
+      "width": 1600,
+      "height": 1200,
+      "size": 405000,
+      "added": "2027-02-19T12:00:00Z",
+      "here": false
+    },
+    {
+      "id": "foto-00000006.jpg",
+      "title": "",
+      "width": 960,
+      "height": 1280,
+      "size": 406000,
+      "added": "2027-02-19T06:00:00Z",
+      "here": false
+    }
+  ],
+  "total": 230,
+  "page": 0,
+  "pages": 2,
+  "room": 9000000000
+}

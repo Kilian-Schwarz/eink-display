@@ -278,6 +278,14 @@ pub struct Prefs {
     /// Im Heimnetz nicht auf der Cloud-Seite anzeigen.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub nearby_hidden: bool,
+    /// Ob verbundene Rahmen Fotos und Seiten ansehen dürfen. Leer: noch nicht
+    /// gefragt, bis dahin sehen sie nichts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frames_may_look: Option<bool>,
+    /// Whether the frame may report counts and errors to the update service.
+    /// Empty: not asked yet, until then it reports nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_reports: Option<bool>,
     #[serde(skip_serializing_if = "EnergyPrefs::is_empty")]
     pub energy: EnergyPrefs,
     #[serde(flatten)]
@@ -302,6 +310,8 @@ impl Default for Prefs {
             update_channel: UpdateChannel::Stable,
             clock_quiet: true,
             nearby_hidden: false,
+            frames_may_look: None,
+            usage_reports: None,
             energy: EnergyPrefs::default(),
             extra: Props::new(),
         }

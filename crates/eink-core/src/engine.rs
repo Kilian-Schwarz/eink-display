@@ -37,6 +37,10 @@ pub trait Engine: Send + Sync {
     fn seconds(&self, _wish: Option<SecondsWish>) -> Result<ClockTicks, PortError> {
         Err(PortError::unavailable())
     }
+    /// Live malen; ohne Auftrag nur der Stand, `sitzung` hält die eigene am Leben.
+    fn malen(&self, _auftrag: Option<crate::malen::Auftrag>, _sitzung: Option<&str>) -> Result<crate::malen::Malstand, PortError> {
+        Err(PortError::unavailable())
+    }
     /// Ein neues Display hängt am Rahmen: Zähler auf null. `zurueck` nimmt das
     /// wieder zurück. Wartet auf die Antwort der Engine.
     fn display_getauscht(&self, _zurueck: bool) -> Result<(), PortError> {

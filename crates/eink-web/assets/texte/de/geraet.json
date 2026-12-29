@@ -268,7 +268,6 @@
   "Scan the code on the display. Then open {ADDRESS} and sign in with the frame’s password within 10 minutes.": "Scanne den Code auf dem Display. Öffne dann {ADDRESS} und melde dich innerhalb von 10 Minuten mit dem Passwort des Rahmens an.",
   "Search place": "Ort suchen",
   "Searching": "Wird gesucht",
-  "Second frame": "Zweiter Rahmen",
   "Send photos and see what it shows without being at home.": "Fotos schicken und nachsehen, was er zeigt, ohne zu Hause zu sein.",
   "Set up": "Einrichten",
   "Settings": "Gerät",
@@ -476,5 +475,6 @@
   "{source}: There is nothing at this address anymore. Check the link.": "{source}: Unter der Adresse gibt es nichts mehr. Prüfe den Link.",
   "{source}: not reachable since {time}. Check the internet connection. Until then the frame shows the last data.": "{source}: nicht erreichbar seit {time}. Prüfe das Internet. Der Rahmen zeigt solange den letzten Stand.",
   "{source}: not reachable. Check the internet connection. Until then the frame shows the last data.": "{source}: nicht erreichbar. Prüfe das Internet. Der Rahmen zeigt solange den letzten Stand.",
-  "“{name}”": "„{name}“"
+  "“{name}”": "„{name}“",
+  "More frames": "Weitere Rahmen"
 }

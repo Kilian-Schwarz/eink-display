@@ -260,6 +260,31 @@ fn refreshing_from_away_is_limited_and_uploads_arrive() {
     assert_eq!(tut(&s, &t[2], "POST", "/api/clock/seconds", json!({})).status, 403);
 }
 
+/// Live malen: Besitzer und Mitglieder, Gäste nicht. Unsinn kommt nie bis zur Engine (die hier 503 sagt).
+#[test]
+fn painting_from_away_is_for_members_and_checked() {
+    let (s, t) = drei();
+    let strich = |p: Value, d: u32, f: u32| json!({ "was": "schritte", "sitzung": "a", "nr": 1, "schritte": [{ "t": "s", "neu": true, "f": f, "d": d, "p": p }] });
+    for wer in [&t[0], &t[1]] {
+        assert_eq!(tut(&s, wer, "POST", "/api/malen", strich(json!([1, 2]), 8, 0)).status, 503);
+    }
+    assert_eq!(tut(&s, &t[2], "POST", "/api/malen", strich(json!([1, 2]), 8, 0)).status, 403);
+    assert_eq!(away(&s, Request::new("GET", "/api/malen").header("X-Eink-Sitzung", &t[2])).status, 403);
+    let viele = json!({ "was": "schritte", "sitzung": "a", "nr": 1, "schritte": vec![json!({ "t": "l" }); 65] });
+    for b in [
+        strich(json!([1]), 8, 0), strich(json!([1, 2]), 0, 0), strich(json!([1, 2]), 61, 0), strich(json!([1, 2]), 8, 6),
+        strich(json!([99999, 2]), 8, 0), strich(json!(["a", 2]), 8, 0), strich(json!(null), 8, 0), strich(json!(vec![1; 2002]), 8, 0),
+        viele, json!({ "was": "loeschen" }), json!([]), json!({ "was": "schritte", "sitzung": "a", "nr": -1, "schritte": [] }),
+    ] {
+        let r = tut(&s, &t[1], "POST", "/api/malen", b);
+        assert!([400, 422].contains(&r.status), "{} {}", r.status, r.text());
+    }
+    assert_eq!(tut(&s, &t[1], "POST", "/api/malen", json!({ "was": "laden", "sitzung": "x".repeat(40_000) })).status, 413);
+    // Die Bremse: 120 Nachrichten je Minute, dann ist kurz Pause.
+    let n = (0..200).filter(|_| tut(&s, &t[0], "POST", "/api/malen", strich(json!([1, 2]), 8, 0)).status == 503).count();
+    assert_eq!(n, 119);
+}
+
 fn texte(n: usize) -> Vec<Value> {
     (0..n).map(|i| json!({ "id": format!("t{i}"), "type": "text", "x": 0, "y": 0, "width": 50, "height": 20, "properties": { "text": "Hallo" } })).collect()
 }

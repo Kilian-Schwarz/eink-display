@@ -4,6 +4,7 @@
 //   #plan/neu?vorlage=…    Neuer Eintrag (Was? Wann? Fertig)
 //   #plan/abfolge/<id|neu> Abfolge
 //   #plan/verlauf/<zeit>   Frühere Pläne
+//   #plan/rahmen/<id>      Plan eines verbundenen Rahmens
 //   #plan/<id>             Eintrag ändern
 import { t } from '../core/sprache.js';
 import { can } from '../core/basis.js';
@@ -15,16 +16,19 @@ import { calendar } from './calendar.js';
 import { wizard } from './wizard.js';
 import { entryEditor, playlistEditor } from './editor.js';
 import { historyView } from './history.js';
+import { otherPlan, others } from './other.js';
 
 export async function mount(root, ctx) {
   await ctx.loadCss(import.meta.url, './plan.css'); await ctx.loadCss(import.meta.url, '../diashow/diashow.css');
   const [first, second] = ctx.route.path;
+  if (first === 'rahmen' && second) { await otherPlan(root, ctx, second); return undefined; }
   if (first === 'verlauf') { await historyView(root, ctx, second); return undefined; }
   const listing = !first || first === 'kalender';
   if (listing) ctx.setHeader({ title: t('Schedule'), actions: [can('PUT /api/plan') && button({ label: t('New entry'), icon: 'calendar-plus', kind: 'main', href: '#plan/neu' })] });
 
   const body = h('div');
-  root.append(...(listing ? [tabs(first || ''), body] : [body]));
+  const fremd = !first && await others(ctx, () => begin());
+  root.append(...(listing ? [tabs(first || ''), fremd, body].filter(Boolean) : [body]));
   let data;
   let current = null;
   let shown;

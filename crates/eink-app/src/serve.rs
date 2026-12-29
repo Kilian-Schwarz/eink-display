@@ -19,6 +19,8 @@ use eink_panel::Unknown;
 
 use crate::backup::{Backups, Unmanaged};
 use crate::engine::{lock, Core, Job, Msg, Shared};
+use crate::engine::malen::base64;
+use eink_core::malen::{Auftrag, Malstand};
 use crate::line::{self, Answer, Ask, PanelJob};
 use crate::own::Own;
 use crate::oldport::{self, OLD_PORT};
@@ -163,6 +165,51 @@ impl Engine for Handle {
         let (reply, rx) = Reply::channel();
         self.send(Msg::Seconds(wish, reply));
         rx.wait(Duration::from_secs(60)).ok_or_else(PortError::unavailable)?
+    }
+
+    fn malen(&self, auftrag: Option<Auftrag>, sitzung: Option<&str>) -> Result<Malstand, PortError> {
+        let (now, brett) = (self.clock.mono(), &self.shared.malen);
+        let mode = lock(&self.shared.view).status.panel.mode;
+        let id = match auftrag {
+            Some(Auftrag::Anfangen { auf }) => {
+                let (reply, rx) = Reply::channel();
+                self.send(Msg::MalenAnfang(auf, reply));
+                return rx.wait(Duration::from_secs(60)).ok_or_else(PortError::unavailable)?;
+            }
+            Some(Auftrag::Schritte { sitzung, nr, schritte }) => {
+                brett.innen().meine(&sitzung)?.schritte(nr, &schritte, now)?;
+                let _ = self.panel.send(PanelJob::Weiter);
+                self.send(Msg::Malen);
+                sitzung
+            }
+            Some(Auftrag::Laden { sitzung }) => {
+                let mut innen = brett.innen();
+                let bild = innen.meine(&sitzung)?.laden();
+                innen.gehoert(&sitzung, now);
+                return Ok(Malstand { bild: Some(base64(&bild)), ..innen.stand(Some(&sitzung), mode, now) });
+            }
+            Some(Auftrag::Zeigen { sitzung }) => {
+                brett.innen().zeigen(&sitzung, now)?;
+                self.send(Msg::Malen);
+                sitzung
+            }
+            Some(Auftrag::Ende { sitzung, behalten }) => {
+                brett.innen().meine(&sitzung)?.ende = Some(behalten);
+                self.send(Msg::Malen);
+                // Das Ablegen dauert einen Augenblick, danach steht der Name des Fotos fest.
+                for _ in 0..500 {
+                    if brett.innen().sitzung.is_none() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                sitzung
+            }
+            None => sitzung.unwrap_or_default().to_string(),
+        };
+        let mut innen = brett.innen();
+        innen.gehoert(&id, now);
+        Ok(innen.stand(Some(&id), mode, now))
     }
 
     fn display_getauscht(&self, zurueck: bool) -> Result<(), PortError> {
@@ -451,6 +498,7 @@ fn engine_loop(mut core: Core, rx: Receiver<Msg>, fetch: Sender<Vec<SourceKey>>,
                     panel.send(PanelJob::Show(frame, how, manual)).is_ok()
                 }
                 Job::Ticks(plan) => panel.send(PanelJob::Ticks(plan)).is_ok(),
+                Job::Malen(brett) => panel.send(PanelJob::Malen(brett)).is_ok(),
                 Job::Halt => panel.send(PanelJob::Halt).is_ok(),
                 Job::Detect => panel.send(PanelJob::Ask(Ask::Detect, None)).is_ok(),
             };
@@ -498,7 +546,8 @@ fn virtual_loop(mut port: impl PanelPort, record: PanelRecord, rx: Receiver<Pane
         let m = match job {
             PanelJob::Show(f, how, manual) => Msg::PanelDone(port.show(&f, how, manual)),
             // Ohne echtes Display bietet die Engine keine Sekunden an.
-            PanelJob::Ticks(_) | PanelJob::Halt => continue,
+            PanelJob::Ticks(_) | PanelJob::Halt | PanelJob::Weiter => continue,
+            PanelJob::Malen(_) => Msg::MalenDone(Ok(())),
             PanelJob::Ask(_, reply) => {
                 if let Some(reply) = reply {
                     let _ = reply.send(Ok(PanelFound::Ready(record.clone())));
@@ -611,6 +660,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
     }
     let fetcher = Box::new(HttpFetcher::new(store.clone()));
     let sync = Sync::new(store.clone(), clock.clone(), tx.clone(), shared.clone(), fetcher, o.port, seed(&hostname), own.clone());
+    let partner = sync.partner();
     let (s, sh, t) = (sync.clone(), shared.clone(), tx.clone());
     spawn("fetch", Box::new(move || fetch_loop(fetch_rx, s, sh, t)))?;
     let (p, b) = (panel_tx.clone(), beat_engine.clone());
@@ -677,7 +727,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
                 let listener = tokio::net::TcpListener::from_std(listener)?;
                 let stop = async { drop(stop_rx.await) };
                 let router = eink_web::router(state);
-                tokio::spawn(zentrale.run(router.clone()));
+                tokio::spawn(zentrale.run(router.clone(), partner));
                 eink_web::serve(listener, router, stop).await
             })
         });
@@ -686,7 +736,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
             std::process::exit(1);
         }
     }))?;
-    log::info!("eink {} on port {}, data in {}", env!("CARGO_PKG_VERSION"), o.port, o.data.display());
+    log::info!("eink {} on port {}, data in {}", eink_core::VERSION, o.port, o.data.display());
 
     if o.port == 80 && oldport::enabled(&std::env::var("EINK_OLD_PORT").unwrap_or_default()) {
         match bind(OLD_PORT) {
@@ -805,7 +855,7 @@ fn device(o: &Options, config: &Config, store: &Store, handle: &Arc<Handle>, hos
         Some(Arc::new(backups(o))),
         identity,
         eink_device::Options {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: eink_core::VERSION.into(),
             port: o.port,
             ready: store.auth_hash().is_some() || !config.admin_password.is_empty(),
             rescue,

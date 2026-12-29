@@ -2,6 +2,11 @@
 //! Schnittstellen zwischen den übrigen Crates. Kein Netz, keine Threads,
 //! kein Rendern.
 
+/// The version this program reports everywhere (`crates/version.rs`).
+pub const VERSION: &str = env!("EINK_VERSION");
+/// How it introduces itself to weather and calendar servers.
+pub const USER_AGENT: &str = concat!("eink-display/", env!("EINK_VERSION"));
+
 pub mod clock;
 pub mod decode;
 pub mod design;
@@ -31,6 +36,7 @@ pub mod store;
 pub mod testing;
 /// Both languages, see `eink-text`.
 pub use eink_text as text;
+pub mod malen;
 pub mod ticks;
 pub mod view;
 pub mod wear;
@@ -56,7 +62,7 @@ pub use source::*;
 pub use text::{say, Lang, Say};
 pub use ticks::{ClockTicks, SecondsFor, SecondsWish, TickOption};
 pub use zentrale::*;
-pub use store::{bundled_bytes, is_bundled, BUNDLED_ALBUM};
+pub use store::{valid_album_id, valid_page_id, valid_photo_name, bundled_bytes, is_bundled, BUNDLED_ALBUM};
 pub use store::{OwnTemplate, TemplatePatch, OWN_TEMPLATE, Added, DesignCard, DesignPatch, Diary, DiaryEvent, GonePage, HistoryEntry, HistoryPage, HistorySnapshot, PhotoUses, Share, Storage, StorageLevel, PageBook, PageFolder, Local, LocalBlob, Ended, Mirrored, Put, State, Store, StoreError, TempUpload};
 pub use view::*;
 pub use wear::{

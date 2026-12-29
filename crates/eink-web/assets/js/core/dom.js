@@ -2,7 +2,7 @@
 import { ICONS } from './icons.js';
 
 let image = null;
-/** direkt.js hinterlegt hier, wie Bilder vom Rahmen kommen, wenn er direkt zu erreichen ist: (img, src, lazy) => übernommen? */
+/** bilder.js hinterlegt hier, wie Bilder vom Rahmen kommen, wenn die Seite vom Server ist: (img, src, lazy) => übernommen? */
 export function onImage(handler) { image = handler; }
 /** Setzt die Adresse eines <img>. */
 export function setImage(img, src, lazy = false) { if (!image?.(img, src, lazy)) img.src = src; }

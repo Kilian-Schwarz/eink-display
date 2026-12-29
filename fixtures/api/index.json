@@ -105,5 +105,9 @@
   {"method": "POST", "route": "/api/device/restart", "path": "/api/device/restart", "access": "S C", "status": 409, "file": "post_device_restart_409.json"},
   {"method": "POST", "route": "/api/auth/password", "path": "/api/auth/password", "access": "S C", "status": 200, "file": "post_auth_password.json"},
   {"method": "ANY", "route": "*", "path": "*", "access": "", "status": 401, "file": "error_401.json"},
-  {"method": "ANY", "route": "*", "path": "*", "access": "", "status": 403, "file": "error_403.json"}
+  {"method": "ANY", "route": "*", "path": "*", "access": "", "status": 403, "file": "error_403.json"},
+  {"method": "GET", "route": "/api/frames/{id}/shelf/{what}", "path": "/api/frames/00000000000000bb/shelf/photos", "access": "S", "status": 200, "file": "frames_shelf_photos.json"},
+  {"method": "GET", "route": "/api/frames/{id}/shelf/{what}/images", "path": "/api/frames/00000000000000bb/shelf/photos/images?ids=%5B%22foto-00000001.jpg%22%5D", "access": "S", "status": 200, "file": "frames_shelf_photos_images.json"},
+  {"method": "POST", "route": "/api/frames/{id}/take", "path": "/api/frames/00000000000000bb/take", "access": "S C", "status": 202, "file": "post_frames_take.json"},
+  {"method": "PATCH", "route": "/api/frames/shared", "path": "/api/frames/shared", "access": "S C", "status": 200, "file": "patch_frames_shared.json"}
 ]

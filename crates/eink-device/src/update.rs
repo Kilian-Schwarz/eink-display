@@ -12,27 +12,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ed25519_compact::{PublicKey, Signature};
-use ring::digest::{Context, SHA256};
 use eink_core::{say, Say, UpdateInfo};
+use eink_release::addresses::{self, AddressState, SignedAddresses};
+use eink_release::{Checked, Client, Manifest, Offer, Outcome, PackageError, Sha256, SignedDelegation};
 use flate2::read::GzDecoder;
+use serde::{Deserialize, Serialize};
 
 use crate::system::Updater;
-
-/// Öffentlicher Schlüssel der Veröffentlichungen. Solange er fehlt, sucht und
-/// installiert der Rahmen keine Updates.
-pub const PUBLIC_KEY: Option<[u8; 32]> = None;
-/// Zweiter Schlüssel für einen Wechsel. Der private Teil liegt getrennt vom
-/// ersten; geht der verloren, lassen sich die Rahmen weiter erreichen.
-pub const NEXT_KEY: Option<[u8; 32]> = None;
-/// Beide zusammenhängend im Programm, damit `release/check_elf.py` sie findet:
-/// Ein Programm ohne Schlüssel nähme nie wieder ein Update an.
-static KEYS: [Option<[u8; 32]>; 2] = [PUBLIC_KEY, NEXT_KEY];
-/// Je Kanal eine feste Veröffentlichung mit `update-<kanal>-<ziel>.json` je Bauziel.
-/// Nicht `releases/latest`: Darauf zeigt auch jede andere Veröffentlichung.
-pub const CHANNEL_BASE: &str = "https://github.com/Kilian-Schwarz/eink-display/releases/download/kanal-";
 
 pub const TARGET: &str = if cfg!(target_arch = "arm") {
     "armv6"
@@ -42,25 +30,22 @@ pub const TARGET: &str = if cfg!(target_arch = "arm") {
     "x86_64"
 };
 
-const MAX_MANIFEST: u64 = 64 << 10;
+/// Antworten größer als das gelten als Störung.
+const MAX_RESPONSE: u64 = eink_release::MAX_RESPONSE as u64;
 /// Gepackt und ausgepackt.
 const MAX_ARCHIVE: u64 = 32 << 20;
 const MAX_UNPACKED: u64 = 64 << 20;
 /// So viel bleibt auf der Karte frei.
 const RESERVE: u64 = 16 << 20;
+/// Nach so vielen Fehlschlägen in Folge wird die Ersatzadresse gefragt …
+const MIRROR_AFTER: u32 = 3;
+/// … und außerdem in diesem Abstand, was auch immer die Adresse sagt.
+const MIRROR_EVERY: u64 = 7 * 24 * 3600;
+const GENERIC_NOTES: &str = "Neue Version verfügbar.";
 
-/// Kanäle, wie sie in Adresse und Unterschrift stehen.
-pub const STABLE: &str = "stabil";
-pub const PREVIEW: &str = "vorschau";
-
-/// Die signierte Nachricht. Version und Bauziel verhindern, dass ein alter
-/// oder fremder Bau als neuer gilt, der Kanal, dass eine Vorschau bei allen
-/// landet, die Prüfsumme bindet das Archiv. Der Hinweistext steht am Ende und
-/// mit Länge davor. Nur die Adresse ist frei: Was dort liegt, muss passen.
-pub fn signed_message(info: &UpdateInfo, target: &str, channel: &str) -> Vec<u8> {
-    let UpdateInfo { version, notes, size, sha256, .. } = info;
-    format!("eink-update-v2\n{version}\n{target}\n{channel}\n{size}\n{sha256}\n{}\n{notes}", notes.len()).into_bytes()
-}
+/// Kanäle, wie sie in Adresse und Manifest stehen.
+pub const STABLE: &str = "stable";
+pub const PREVIEW: &str = "beta";
 
 /// tar in der GNU-Form: nur gewöhnliche Dateien, lange Namen als `L`-Eintrag.
 pub mod tar {
@@ -292,19 +277,10 @@ pub fn valid_version(v: &str) -> bool {
         && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c))
 }
 
-/// Ob `a` neuer ist als `b` (`x.y.z` mit optionalem `-vorab`).
+/// Ob `a` neuer ist als `b`, nach der Nummer des Releases. Unlesbares ist nie neuer.
 pub fn newer(a: &str, b: &str) -> bool {
-    fn parts(v: &str) -> ([u64; 3], bool, Vec<(u64, &str)>) {
-        let v = v.split('+').next().unwrap_or_default();
-        let (core, pre) = v.split_once('-').map_or((v, ""), |(c, p)| (c, p));
-        let mut n = [0; 3];
-        for (slot, part) in n.iter_mut().zip(core.split('.')) {
-            *slot = part.parse().unwrap_or(0);
-        }
-        let pre_parts = pre.split('.').map(|p| (p.parse().unwrap_or(u64::MAX), p)).collect();
-        (n, pre.is_empty(), pre_parts)
-    }
-    parts(a) > parts(b)
+    let number = |v: &str| eink_release::number_of(v.split('+').next().unwrap_or_default());
+    number(a) > number(b)
 }
 
 fn sync_dir(dir: &Path) -> io::Result<()> {
@@ -386,47 +362,82 @@ pub struct Config {
     pub root: PathBuf,
     /// Laufende Version.
     pub current: String,
-    pub key: Option<[u8; 32]>,
-    pub next_key: Option<[u8; 32]>,
-    pub manifest_url: String,
-    pub target: String,
-    /// Kanal, für den die Unterschrift gelten muss.
+    /// Öffentliche Prüfschlüssel, aktiv und Reserve.
+    pub keys: Vec<[u8; 32]>,
+    pub app: String,
+    pub component: String,
+    pub arch: String,
+    /// Kanal, der in der signierten Liste stehen muss.
     pub channel: &'static str,
-}
-
-fn manifest_url(channel: &str) -> String {
-    format!("{CHANNEL_BASE}{channel}/update-{channel}-{TARGET}.json")
+    /// Startadressen. Sie bleiben letzter Rückfall, wenn die Adressdatei
+    /// unbrauchbar ist oder keine ihrer Adressen antwortet.
+    pub updates: Vec<String>,
+    pub mirrors: Vec<String>,
+    /// Nur für Tests: `http://` und die öffentlich bekannten Beispielschlüssel.
+    pub insecure: bool,
 }
 
 impl Config {
+    /// Knows no addresses and no keys, so it asks nobody. The program puts in
+    /// its own (`eink-app/build.rs`).
     pub fn new(root: &Path, current: &str) -> Self {
-        let keys = std::hint::black_box(&KEYS);
         Config {
             root: root.into(),
             current: current.into(),
-            key: keys[0],
-            next_key: keys[1],
-            manifest_url: manifest_url(STABLE),
-            target: TARGET.into(),
+            keys: Vec::new(),
+            app: String::new(),
+            component: String::new(),
+            arch: TARGET.into(),
             channel: STABLE,
+            updates: Vec::new(),
+            mirrors: Vec::new(),
+            insecure: false,
         }
     }
 
     /// Kanal „Vorschau“ statt „stabil“.
     pub fn preview(mut self) -> Self {
-        self.manifest_url = manifest_url(PREVIEW);
         self.channel = PREVIEW;
         self
     }
 }
+
+/// Was sich der Updater zwischen zwei Suchen merkt (`update-state.json`).
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Memory {
+    /// Los für die Staffel, lokal gewürfelt, nie gesendet.
+    secret: String,
+    /// Fehlschläge der Updateadresse in Folge.
+    failures: u32,
+    /// Letzte Antwort der Ersatzadresse, Sekunden.
+    mirror_at: u64,
+}
+
+/// Ein Angebot samt der Datei, aus der es kam.
+type Found = (Offer, String);
 
 pub struct SignedUpdater {
     config: Config,
     fetch: Box<dyn Fetch>,
     probe: Probe,
     restart: Box<dyn FnMut() + Send>,
+    manual: bool,
+    clock_unreliable: bool,
     /// Nur für Tests: `true` bricht nach dem Schritt ab wie ein Stromausfall.
     pub cut: Box<dyn FnMut(Step) -> bool + Send>,
+}
+
+fn bad_signature() -> Say {
+    say!(de: "Die Unterschrift des Updates stimmt nicht.", en: "The update’s signature doesn’t match.")
+}
+
+fn unusable() -> Say {
+    say!(de: "Die Angaben zum Update sind unbrauchbar.", en: "The details about the update can’t be used.")
+}
+
+fn withdrawn() -> Say {
+    say!(de: "Die neue Version wurde zurückgezogen.", en: "The new version has been withdrawn.")
 }
 
 fn no_space() -> Say {
@@ -445,9 +456,39 @@ fn io_text(e: io::Error) -> Say {
     )
 }
 
+/// Ein Release des Servers braucht eine sichere Uhr, der Pi hat keine Batterie
+/// dafür. „Später noch einmal“ ist nie endgültig, gemerkt wird dabei nichts.
+fn clock_not_set() -> Say {
+    say!(de: "Die Uhr des Rahmens ist noch nicht gestellt. Er versucht es später noch einmal.", en: "The frame’s clock isn’t set yet. It will try again later.")
+}
+
+fn not_yet() -> Say {
+    say!(de: "Die neue Version lässt sich gerade nicht prüfen. Der Rahmen versucht es später noch einmal.", en: "The new version can’t be checked right now. The frame will try again later.")
+}
+
+fn wait_reason(why: eink_release::Reject) -> Option<Say> {
+    match why {
+        eink_release::Reject::Clock => Some(clock_not_set()),
+        eink_release::Reject::DelegationTime => Some(not_yet()),
+        _ => None,
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn append(list: &mut Vec<String>, more: &[String]) {
+    for a in more {
+        if !list.contains(a) {
+            list.push(a.clone());
+        }
+    }
+}
+
 impl SignedUpdater {
     pub fn new(config: Config, fetch: Box<dyn Fetch>, restart: Box<dyn FnMut() + Send>) -> Self {
-        SignedUpdater { config, fetch, probe: Box::new(run_version), restart, cut: Box::new(|_| false) }
+        SignedUpdater { config, fetch, probe: Box::new(run_version), restart, manual: false, clock_unreliable: false, cut: Box::new(|_| false) }
     }
 
     fn at(&mut self, step: Step) -> Result<(), Say> {
@@ -501,25 +542,320 @@ impl SignedUpdater {
         Ok(())
     }
 
-    fn download(&mut self, info: &UpdateInfo, to: &Path) -> Result<(), Say> {
-        let mut from = self.fetch.open(&info.url)?;
-        let mut file = File::create(to).map_err(io_text)?;
-        let n = io::copy(&mut (&mut from).take(info.size + 1), &mut file).map_err(io_text)?;
-        if n != info.size {
-            return Err(say!(de: "Die Datei kam nicht vollständig an.", en: "The file didn’t arrive completely."));
+    fn get(&mut self, url: &str) -> Result<Vec<u8>, Say> {
+        if !eink_release::is_allowed_url(url, self.config.insecure) {
+            return Err(unusable());
         }
-        file.sync_all().map_err(io_text)
+        let mut body = Vec::new();
+        let from = self.fetch.open(url)?;
+        from.take(MAX_RESPONSE + 1).read_to_end(&mut body).map_err(|e| Say::name(e.to_string()))?;
+        if body.len() as u64 > MAX_RESPONSE {
+            return Err(unusable());
+        }
+        Ok(body)
     }
 
-    /// Gilt die Unterschrift eines der beiden Schlüssel für genau diese
-    /// Angaben, dieses Bauziel und den eingestellten Kanal?
-    fn verify(&self, info: &UpdateInfo, key: [u8; 32]) -> Result<(), Say> {
-        let message = signed_message(info, &self.config.target, self.config.channel);
-        let signature = unhex(&info.signature).and_then(|b| Signature::from_slice(&b).ok());
-        let good = signature.is_some_and(|s| {
-            [Some(key), self.config.next_key].into_iter().flatten().any(|k| PublicKey::new(k).verify(&message, &s).is_ok())
+    fn memory(&self) -> Memory {
+        let text = fs::read(self.config.root.join("update-state.json")).unwrap_or_default();
+        let mut memory: Memory = serde_json::from_slice(&text).unwrap_or_default();
+        if memory.secret.is_empty() {
+            let mut b = [0u8; 8];
+            // Ohne Zufall bleibt das Los leer und für alle gleich; nur die Staffel litte.
+            let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b);
+            memory.secret = eink_release::hex(&b);
+        }
+        memory
+    }
+
+    fn remember(&self, memory: &Memory) {
+        if let Ok(text) = serde_json::to_vec(memory) {
+            let _ = write_file(&self.config.root.join("update-state.json"), &text);
+        }
+    }
+
+    /// Die änderbare Adressdatei `addresses.json`. Sie liest auch die
+    /// Grundversion, wenn `eink-rescue` sie startet.
+    fn address_state(&self) -> AddressState {
+        let file = fs::read(self.config.root.join("addresses.json")).ok();
+        file.and_then(|b| serde_json::from_slice::<AddressState>(&b).ok())
+            .filter(|s| !s.updates.is_empty())
+            .unwrap_or_else(|| AddressState {
+                updates: self.config.updates.clone(),
+                mirrors: self.config.mirrors.clone(),
+                ..AddressState::default()
+            })
+    }
+
+    fn save_addresses(&self, state: &AddressState) {
+        if let Ok(text) = serde_json::to_vec_pretty(state) {
+            let _ = write_file(&self.config.root.join("addresses.json"), &text);
+        }
+    }
+
+    /// Updateadressen und Ersatzadressen in der Reihenfolge, in der sie
+    /// gefragt werden.
+    fn candidates(&self, state: &AddressState) -> (Vec<String>, Vec<String>) {
+        let mut updates = state.update_candidates();
+        append(&mut updates, &self.config.updates);
+        let mut mirrors = state.mirror_candidates();
+        append(&mut mirrors, &self.config.mirrors);
+        (updates, mirrors)
+    }
+
+    /// Where reports go: the update addresses. Empty without keys and addresses.
+    pub fn addresses(&self) -> Vec<String> {
+        if self.config.keys.is_empty() || self.config.updates.is_empty() {
+            return Vec::new();
+        }
+        let (mut updates, _) = self.candidates(&self.address_state());
+        updates.retain(|u| eink_release::is_allowed_url(u, self.config.insecure));
+        updates
+    }
+
+    /// Holt das signierte Adressdokument. Nur eines mit höherer Nummer ändert
+    /// die Liste; alles andere wird übergangen.
+    fn refresh_addresses(&mut self, state: AddressState) -> AddressState {
+        let (mut bases, mirrors) = self.candidates(&state);
+        append(&mut bases, &mirrors);
+        for base in bases {
+            let url = format!("{base}{}", eink_release::addresses_path(&self.config.app));
+            let Ok(body) = self.get(&url) else { continue };
+            let Ok(signed) = serde_json::from_slice::<SignedAddresses>(&body) else { continue };
+            let Ok(doc) = addresses::open(&signed, &self.config.keys, self.config.insecure) else { continue };
+            if let Ok(new) = state.apply(&doc, &self.config.app, self.config.insecure) {
+                self.save_addresses(&new);
+                return new;
+            }
+        }
+        state
+    }
+
+    /// Die neueste Vollmacht des Serverschlüssels, wie sie ankam. Der Client prüft
+    /// sie bei jedem Lauf neu. Fehlt sie, gehen Updates trotzdem weiter.
+    fn delegation(&self) -> Option<SignedDelegation> {
+        let file = fs::read(self.config.root.join("delegation.json")).ok()?;
+        serde_json::from_slice(&file).ok()
+    }
+
+    fn client(&self, secret: &str) -> Client {
+        let c = &self.config;
+        // Neuer als das laufende Programm und als die eingespielte Version. Beide
+        // unterscheiden sich, wenn gerade die Grundversion läuft.
+        let mut own = c.current.clone();
+        if let Some(installed) = self.installed().filter(|i| newer(i, &own)) {
+            own = installed;
+        }
+        let failed = fs::read_to_string(c.root.join("failed")).unwrap_or_default();
+        Client {
+            app: c.app.clone(),
+            component: c.component.clone(),
+            platform: "linux".into(),
+            arch: c.arch.clone(),
+            channel: c.channel.into(),
+            own_number: eink_release::number_of(&own).unwrap_or(0),
+            keys: c.keys.clone(),
+            allow_test_keys: c.insecure,
+            secret: secret.into(),
+            os_version: None,
+            runtime_version: None,
+            blocked: failed.lines().filter_map(|l| eink_release::number_of(l.trim())).collect(),
+            require_signed_notes: true,
+            security_only: false,
+            // Rahmen brauchen keine Lizenz.
+            licensed: false,
+            updates_until: None,
+            delegation: self.delegation(),
+            clock_unreliable: self.clock_unreliable,
+            sha256: eink_release::sha256,
+        }
+    }
+
+    /// Eine Antwort lesen. Eine Quelle mit falscher Unterschrift oder
+    /// unbrauchbaren Angaben zählt wie eine gestörte.
+    fn read_offers(&mut self, client: &Client, url: &str, step: Option<u64>) -> Result<Vec<Offer>, Say> {
+        let body = self.get(url)?;
+        let mut client = Client { delegation: self.delegation(), ..client.clone() };
+        if client.learn(&body) {
+            if let Some(text) = client.delegation.as_ref().and_then(|d| serde_json::to_vec(d).ok()) {
+                let _ = write_file(&self.config.root.join("delegation.json"), &text);
+            }
+        }
+        let offers = eink_release::parse_response(&body).map_err(|_| unusable())?;
+        if let Outcome::Nothing(Some(why)) = client.select(&offers, now(), step) {
+            if why == eink_release::Reject::DelegationTime {
+                return Err(not_yet());
+            }
+            if why.is_fault() {
+                use eink_release::Reject as R;
+                let signature = matches!(why, R::Signature | R::UnknownKey | R::TestKey);
+                return Err(if signature { bad_signature() } else { unusable() });
+            }
+        }
+        for o in &offers {
+            let manifest = client.check(o, now(), step).ok().map(|c| c.manifest);
+            if manifest.is_some_and(|m| !acceptable(&m, &o.notes)) {
+                return Err(unusable());
+            }
+        }
+        Ok(offers)
+    }
+
+    /// Erste brauchbare Antwort einer Liste von Adressen.
+    fn ask(&mut self, client: &Client, bases: &[String], paths: &[String], step: Option<u64>) -> Result<(String, Vec<Found>), Say> {
+        let mut last = say!(de: "Der Updateserver ist gerade nicht erreichbar.", en: "The update server can’t be reached right now.");
+        for base in bases {
+            for path in paths {
+                let url = format!("{base}{path}");
+                match self.read_offers(client, &url, step) {
+                    Ok(offers) => return Ok((base.clone(), offers.into_iter().map(|o| (o, url.clone())).collect())),
+                    Err(e) => last = e,
+                }
+            }
+        }
+        Err(last)
+    }
+
+    fn search(&mut self) -> Result<Option<UpdateInfo>, Say> {
+        let mut memory = self.memory();
+        let state = self.address_state();
+        let mut state = self.refresh_addresses(state);
+        let client = self.client(&memory.secret);
+        let (updates, mirrors) = self.candidates(&state);
+        let parts = (client.app.clone(), client.component.clone(), client.arch.clone(), client.channel.clone());
+        let (app, component, arch, channel) = (&parts.0, &parts.1, &parts.2, &parts.3);
+        let current = [eink_release::current_path(app, component, "linux", arch, channel)];
+
+        let mut offers = Vec::new();
+        let mut answered = Vec::new();
+        let mut error = None;
+        match self.ask(&client, &updates, &current, None) {
+            Ok((base, found)) => {
+                memory.failures = 0;
+                answered.push(base);
+                offers.extend(found);
+            }
+            Err(e) => {
+                memory.failures = memory.failures.saturating_add(1);
+                error = Some(e);
+            }
+        }
+        let down = error.is_some() && (self.manual || memory.failures >= MIRROR_AFTER);
+        if down || now().abs_diff(memory.mirror_at) >= MIRROR_EVERY {
+            // Ist der aktuelle Stand dort gelöscht, liegt noch der vorige da.
+            let paths = [current[0].clone(), eink_release::previous_path(app, component, "linux", arch, channel)];
+            if let Ok((base, found)) = self.ask(&client, &mirrors, &paths, None) {
+                memory.mirror_at = now();
+                answered.push(base);
+                offers.extend(found);
+            }
+        }
+        self.remember(&memory);
+        if answered.is_empty() {
+            return Err(error.unwrap_or_else(unusable));
+        }
+        let genuine = |base: &&String| offers.iter().any(|(o, url)| url.starts_with(base.as_str()) && client.check(o, now(), None).map_or_else(|why| !why.is_fault(), |_| true));
+        let confirmed = answered.iter().filter(genuine).fold(state.clone(), |s, base| s.confirmed(base));
+        if confirmed != state {
+            self.save_addresses(&confirmed);
+            state = confirmed;
+        }
+
+        let list: Vec<Offer> = offers.iter().map(|(o, _)| o.clone()).collect();
+        let (updates, mirrors) = self.candidates(&state);
+        let mut bases = answered;
+        append(&mut bases, &updates);
+        append(&mut bases, &mirrors);
+        // Was eben gelernt wurde, gilt schon für diese Auswahl.
+        let client = Client { delegation: self.delegation(), ..client.clone() };
+        let outcome = client.resolve(&list, now(), |n| {
+            let path = [eink_release::step_path(app, component, "linux", arch, channel, n)];
+            let (_, found) = self.ask(&client, &bases, &path, Some(n)).ok()?;
+            let step = found.iter().map(|(o, _)| o.clone()).collect();
+            offers.extend(found);
+            Some(step)
         });
-        good.then_some(()).ok_or_else(|| say!(de: "Die Unterschrift des Updates stimmt nicht.", en: "The update’s signature doesn’t match."))
+        // Beleg für `eink-rescue`: Diese Version findet noch Updates. Nur nach
+        // einer gültigen Unterschrift.
+        let signed = list.iter().any(|o| client.check(o, now(), None).map_or_else(|why| !why.is_fault(), |_| true));
+        if signed {
+            let _ = write_file(&self.config.root.join("checked"), b"");
+        }
+        match outcome {
+            Outcome::Install(c) => {
+                let source = offers.iter().find(|(o, _)| *o == c.offer).map_or_else(String::new, |f| f.1.clone());
+                Ok(Some(info(*c, source)))
+            }
+            Outcome::Nothing(Some(eink_release::Reject::Step)) => Err(say!(de: "Ein nötiger Zwischenschritt fehlt.", en: "A version in between is missing.")),
+            Outcome::Nothing(Some(why)) => wait_reason(why).map_or(Ok(None), Err),
+            _ => Ok(None),
+        }
+    }
+
+    /// Direkt vor dem Einspielen: Bietet dieselbe Quelle genau das noch an?
+    fn confirm(&mut self, wanted: &UpdateInfo) -> Result<UpdateInfo, Say> {
+        let mut client = self.client(&self.memory().secret);
+        let step = wanted.source.contains("/v1/step/").then(|| {
+            serde_json::from_str::<Manifest>(&wanted.manifest).map_or(0, |m| m.number)
+        });
+        let offers = self.read_offers(&client, &wanted.source, step)?;
+        client.delegation = self.delegation();
+        let offer = offers
+            .iter()
+            .find(|o| o.manifest == wanted.manifest && o.signature == wanted.signature && o.key_id == wanted.key_id)
+            .ok_or_else(withdrawn)?;
+        let checked = client.check(offer, now(), step).map_err(|why| wait_reason(why).unwrap_or_else(|| say!(de: "Diese Version wird nicht installiert.", en: "This version won’t be installed.")))?;
+        if checked.manifest.min_number > client.own_number {
+            return Err(say!(de: "Vorher ist ein Zwischenschritt nötig.", en: "Another version has to be installed first."));
+        }
+        if !acceptable(&checked.manifest, &offer.notes) {
+            return Err(unusable());
+        }
+        Ok(info(checked, wanted.source.clone()))
+    }
+
+    /// Orte der Reihe nach, bis eine Datei in Größe und Prüfsumme stimmt.
+    fn download(&mut self, info: &UpdateInfo, to: &Path) -> Result<(), Say> {
+        let mut places = info.locations.clone();
+        if let Some((base, _)) = info.source.split_once("/v1/") {
+            append(&mut places, &[format!("{base}{}", eink_release::package_path(&info.sha256))]);
+        }
+        // Die Orte stehen nicht in der Unterschrift. Danach kommen deshalb die
+        // Ersatzadressen; geprüft werden ohnehin die Bytes.
+        let (_, mirrors) = self.candidates(&self.address_state());
+        let package = eink_release::package_path(&info.sha256);
+        append(&mut places, &mirrors.iter().map(|b| format!("{b}{package}")).collect::<Vec<_>>());
+        let mut last = say!(de: "Die Datei kam nicht vollständig an.", en: "The file didn’t arrive completely.");
+        for url in places.iter().filter(|u| eink_release::is_allowed_url(u, self.config.insecure)) {
+            let from = match self.fetch.open(url) {
+                Ok(from) => from,
+                Err(e) => {
+                    last = e;
+                    continue;
+                }
+            };
+            let mut file = File::create(to).map_err(io_text)?;
+            match eink_release::copy_package(from, &mut file, info.size, &info.sha256, Sha256::default()) {
+                Ok(()) => return file.sync_all().map_err(io_text),
+                Err(PackageError::Io(e)) if e.raw_os_error() == Some(libc::ENOSPC) => return Err(io_text(e)),
+                Err(PackageError::Io(e)) => last = io_text(e),
+                Err(PackageError::Hash) => last = say!(de: "Die geladene Datei ist nicht das angekündigte Update.", en: "The downloaded file isn’t the announced update."),
+                Err(_) => last = say!(de: "Die Datei kam nicht vollständig an.", en: "The file didn’t arrive completely."),
+            }
+        }
+        Err(last)
+    }
+
+    /// Is `program`, version `version`, exactly what the update service has
+    /// released with a valid signature? Installs nothing; the folder of this
+    /// updater is a throwaway one with a very old `current`.
+    pub fn released(&mut self, version: &str, program: &Path) -> Result<(), Say> {
+        let no = || say!(de: "Diese Version ist noch nicht freigegeben.", en: "This version hasn’t been released yet.");
+        let info = self.check()?.filter(|i| i.version == version).ok_or_else(no)?;
+        let (archive, dir) = (self.config.root.join("package"), self.config.root.join("unpacked"));
+        self.download(&info, &archive)?;
+        Self::unpack(&archive, &dir)?;
+        let same = fs::read(dir.join("eink")).and_then(|a| fs::read(program).map(|b| a == b)).map_err(io_text)?;
+        same.then_some(()).ok_or_else(|| say!(de: "Freigegeben ist ein anderes Programm mit derselben Version.", en: "A different program with the same version has been released."))
     }
 
     fn unpack(archive: &Path, into: &Path) -> Result<(), Say> {
@@ -607,9 +943,9 @@ impl SignedUpdater {
 
     /// Laden, prüfen, auspacken, ausprobieren.
     fn fill(&mut self, info: &UpdateInfo, archive: &Path, staging: &Path) -> Result<(), Say> {
+        // Größe und Prüfsumme prüft schon das Laden.
         self.download(info, archive)?;
         self.at(Step::Downloaded)?;
-        same_hash(info, archive)?;
         self.at(Step::Verified)?;
         Self::unpack(archive, staging)?;
         self.at(Step::Unpacked)?;
@@ -617,46 +953,61 @@ impl SignedUpdater {
         self.at(Step::Probed)
     }
 
-    fn valid(&self, info: &UpdateInfo) -> Result<(), Say> {
-        if !valid_version(&info.version)
-            || !info.url.starts_with("https://")
-            || info.size == 0
-            || info.size > MAX_ARCHIVE
-            || info.sha256.len() != 64
-        {
-            return Err(say!(de: "Die Angaben zum Update sind unbrauchbar.", en: "The details about the update can’t be used."));
-        }
-        Ok(())
-    }
 }
 
 impl Updater for SignedUpdater {
     fn check(&mut self) -> Result<Option<UpdateInfo>, Say> {
-        let Some(key) = self.config.key else { return Ok(None) };
-        let from = self.fetch.open(&self.config.manifest_url)?;
-        let mut text = Vec::new();
-        from.take(MAX_MANIFEST).read_to_end(&mut text).map_err(|e| Say::name(e.to_string()))?;
-        let info: UpdateInfo = serde_json::from_slice(&text).map_err(|e| Say::name(e.to_string()))?;
-        self.valid(&info)?;
-        // Schon hier: Version und Hinweistext erscheinen in der Oberfläche.
-        self.verify(&info, key)?;
-        // Beleg für `eink-rescue`: Diese Version findet noch Updates.
-        let _ = write_file(&self.config.root.join("checked"), b"");
-        Ok(self.wanted(&info.version).then_some(info))
+        if self.config.keys.is_empty() || self.config.updates.is_empty() {
+            return Ok(None);
+        }
+        let found = self.search()?;
+        Ok(found.filter(|i| self.wanted(&i.version)))
+    }
+
+    fn by_hand(&mut self) {
+        self.manual = true;
+    }
+
+    fn clock_reliable(&mut self, yes: bool) {
+        self.clock_unreliable = !yes;
     }
 
     fn install(&mut self, info: &UpdateInfo) -> Result<(), Say> {
-        let key = self.config.key.ok_or_else(|| say!(de: "Updates sind auf diesem Rahmen abgeschaltet.", en: "Updates are turned off on this frame."))?;
-        self.valid(info)?;
-        self.verify(info, key)?;
+        if self.config.keys.is_empty() || self.config.updates.is_empty() {
+            return Err(say!(de: "Diese Version aktualisiert sich nicht selbst.", en: "This version doesn’t update itself."));
+        }
+        let info = self.confirm(info)?;
         if !self.wanted(&info.version) {
             return Err(say!(de: "Diese Version wird nicht installiert.", en: "This version won’t be installed."));
         }
-        let done = self.steps(info);
+        let done = self.steps(&info);
         if done.is_ok() {
             (self.restart)();
         }
         done
+    }
+}
+
+/// Was der Rahmen über die allgemeinen Regeln hinaus verlangt.
+/// Ein Hinweistext ist beim Rahmen nur signiert erlaubt (`notes_sha256`). Ein
+/// Release ganz ohne Text braucht die Prüfsumme nicht.
+fn acceptable(m: &Manifest, notes: &str) -> bool {
+    valid_version(&m.version) && m.size <= MAX_ARCHIVE && (m.notes_sha256.is_some() || notes.is_empty())
+}
+
+fn info(c: Checked, source: String) -> UpdateInfo {
+    let urgent = c.manifest.kind == "security" || c.offer.required_from.is_some_and(|t| now() >= t);
+    UpdateInfo {
+        version: c.manifest.version,
+        notes: c.notes.unwrap_or_else(|| GENERIC_NOTES.into()),
+        size: c.manifest.size,
+        sha256: c.manifest.sha256,
+        manifest: c.offer.manifest,
+        key_id: c.offer.key_id,
+        signature: c.offer.signature,
+        source,
+        locations: c.offer.locations,
+        urgent,
     }
 }
 
@@ -703,29 +1054,4 @@ fn run_version(program: &Path, version: &str) -> Result<(), Say> {
     } else {
         Err(broken())
     }
-}
-
-/// Ist das geladene Archiv das unterschriebene?
-fn same_hash(info: &UpdateInfo, file: &Path) -> Result<(), Say> {
-    let mut file = File::open(file).map_err(io_text)?;
-    let mut sum = Context::new(&SHA256);
-    let mut buf = vec![0u8; 64 << 10];
-    loop {
-        match file.read(&mut buf).map_err(io_text)? {
-            0 => break,
-            n => sum.update(&buf[..n]),
-        }
-    }
-    if unhex(&info.sha256).as_deref() == Some(sum.finish().as_ref()) {
-        Ok(())
-    } else {
-        Err(say!(de: "Die geladene Datei ist nicht das angekündigte Update.", en: "The downloaded file isn’t the announced update."))
-    }
-}
-
-fn unhex(s: &str) -> Option<Vec<u8>> {
-    if !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
 }

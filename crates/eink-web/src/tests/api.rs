@@ -22,6 +22,8 @@ fn case(method: &str, route: &str, expected: u16, file: &str) -> (Setup, Request
     let plan = fixture("plan.json");
     let jpeg = png(90, 60, 1);
     request = match (method, route, expected) {
+        ("POST", "/api/frames/{id}/take", _) => request.json(&json!({ "what": "photos", "ids": ["foto-00000001.jpg"] })),
+        ("PATCH", "/api/frames/shared", _) => request.json(&json!({ "on": true })),
         ("POST", "/api/auth/login", _) => request.json(&json!({ "password": PASSWORD })),
         ("POST", "/api/auth/setup", _) => {
             setup.password = false;

@@ -111,6 +111,13 @@ impl SupportedDtls13CipherSuite for Drei {
 
 static VERFAHREN: &[&dyn SupportedDtls12CipherSuite] = &[&CHACHA, &AES];
 
+/// Bei zweien wählt dimpl, was der Browser zuerst nennt, und das ist AES. Einem
+/// 32-Bit-ARM wie dem Pi Zero W fehlen dafür die Befehle; er bietet nur ChaCha20
+/// an, gleich stark und dort viel billiger. Chromium und Safari können beides.
+fn verfahren(nur_chacha: bool) -> &'static [&'static dyn SupportedDtls12CipherSuite] {
+    if nur_chacha { &VERFAHREN[..1] } else { VERFAHREN }
+}
+
 // --- Schlüsseltausch ---
 
 #[derive(Debug)]
@@ -287,7 +294,7 @@ fn dtls() -> DtlsKrypto {
         secure_random: &Ring,
         hash_provider: &Ring,
         hmac_provider: &Ring,
-        cipher_suites: VERFAHREN,
+        cipher_suites: verfahren(cfg!(target_arch = "arm")),
         dtls13_cipher_suites: &[&Drei],
     }
 }
@@ -485,6 +492,14 @@ mod tests {
     fn everything_offered_proves_itself() {
         // Rechnet Prüfwerte für Summen, Unterschrift und Schlüsseltausch nach.
         dimpl::Config::builder().with_crypto_provider(dtls()).build().unwrap();
+    }
+
+    #[test]
+    fn a_small_pi_offers_only_what_it_computes_fast() {
+        let namen = |nur| verfahren(nur).iter().map(|v| v.suite()).collect::<Vec<_>>();
+        assert_eq!(namen(true), [Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256]);
+        assert_eq!(namen(false).len(), 2);
+        dimpl::Config::builder().with_crypto_provider(DtlsKrypto { cipher_suites: verfahren(true), ..dtls() }).build().unwrap();
     }
 
     #[test]

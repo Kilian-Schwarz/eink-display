@@ -10,6 +10,8 @@ use eink_core::ports::PortError;
 use eink_core::store::{write_atomic, SECRET};
 use eink_core::{say, Say, ZentralePort, ZentraleState, ZentraleStatus};
 use eink_tunnel::anmeldung::Nein;
+use eink_tunnel::partner::{Partner, PFAD};
+use hyper::{body::Incoming, Request};
 use eink_tunnel::frame::{self, Gedaechtnis, Lage, Target, Woher, Ziel};
 use eink_tunnel::login::{hex, random, unhex, Identity};
 use eink_tunnel::server::{Ausweis, AusweisFehler, Brief, SERVER, SERVER_RESERVE};
@@ -122,13 +124,23 @@ impl Zentrale {
 
     /// Hält die Verbindung, solange sie gewollt ist. Schläft ohne Wecker, bis
     /// jemand den Rahmen zum ersten Mal einrichtet.
-    pub async fn run(self: Arc<Self>, router: eink_web::Router) {
+    pub async fn run(self: Arc<Self>, router: eink_web::Router, partner: Arc<Partner>) {
         let mut ich = self.ich.subscribe();
         if ich.wait_for(Option::is_some).await.is_err() {
             return;
         }
-        let serve = move |w: Woher, request| eink_web::answer_away(router.clone(), Via { host: w.server, vorraum: w.vorraum }, request);
-        let version = env!("CARGO_PKG_VERSION").to_string();
+        let serve = move |w: Woher, request: Request<Incoming>| {
+            // Auf der Leitung spricht nur der Server; im Vorraum gibt es das nicht.
+            let fuer_partner = !w.vorraum && request.method() == hyper::Method::POST && request.uri().path() == PFAD;
+            let (router, partner) = (router.clone(), partner.clone());
+            async move {
+                if fuer_partner {
+                    return hyper::Response::new(eink_web::Body::new(partner.verbinden(request.into_body())));
+                }
+                eink_web::answer_away(router, Via { host: w.server, vorraum: w.vorraum }, request).await
+            }
+        };
+        let version = eink_core::VERSION.to_string();
         let mut lage = self.lage.subscribe();
         let eintragen = async {
             let mut war = false;

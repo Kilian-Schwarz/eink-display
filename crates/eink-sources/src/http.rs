@@ -15,7 +15,7 @@ use ureq::Agent;
 
 use crate::way::{self, Guard, Refused};
 
-const USER_AGENT: &str = concat!("eink-display/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = eink_core::USER_AGENT;
 const MAX_REDIRECTS: u32 = 5;
 
 /// Grenzen eines Abrufs.

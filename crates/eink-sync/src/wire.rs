@@ -1,6 +1,6 @@
 //! Nachrichten im Umschlag.
 
-use eink_core::{Amount, BlobRef, DeviceId, Fetched, FrameCard, Item, ItemKey, Shown, SourceKey, Stamp};
+use eink_core::{Amount, BlobRef, DeviceId, Doc, Fetched, FrameCard, Item, ItemKey, ShelfEntry, ShelfPhoto, Shown, SourceKey, Stamp};
 use serde::{Deserialize, Serialize};
 
 /// So viel Rohdaten je Stück einer Datei.
@@ -36,10 +36,17 @@ pub struct Envelope {
     /// Der Absender hat das Folgen beendet. Ältere Fassungen überlesen das Feld.
     #[serde(default)]
     pub paused: bool,
+    /// Mit `paused`: Jeder zeigt seins, es hat niemand etwas beendet.
+    #[serde(default)]
+    pub apart: bool,
     /// Die Kennung aus der letzten Antwort des Empfängers. Er lehnt alles ab,
     /// was seine jetzige nicht nennt: So nützt ein Mitschnitt nichts.
     #[serde(default)]
     pub run: String,
+    /// Ob der Empfänger beim Absender stöbern darf. Fehlt bei Fassungen, die das
+    /// noch nicht kennen.
+    #[serde(default)]
+    pub shelf: Option<bool>,
     pub msg: PeerMsg,
 }
 
@@ -72,6 +79,22 @@ pub enum PeerMsg {
     },
     /// Der Folgende fragt; `rev` ist, was er hat.
     Given { rev: Option<String> },
+    /// Stöbern: eine Seite der Liste, `page` ab 0. `what`: `photos`, `pages`,
+    /// `albums`, `album:<id>` oder `plan` (dort zählt `page` Einträge), anderes wird wie eine unbekannte Nachricht beantwortet.
+    Look { what: String, page: u32 },
+    /// Vorschaubilder, höchstens [`eink_core::SHELF_IMAGES`].
+    Peek { what: String, ids: Vec<String> },
+    /// Prüfsumme, Größe und Angaben eines Fotos.
+    Open { what: String, id: String },
+    /// Ein Stück davon. Ohne die Prüfsumme aus `Opened` gibt es nichts.
+    Piece { what: String, id: String, sha256: String, offset: u64 },
+}
+
+impl PeerMsg {
+    /// Gehört zum Stöbern: gilt in jeder Art der Kopplung, solange der Schalter an ist.
+    pub fn browses(&self) -> bool {
+        matches!(self, PeerMsg::Look { .. } | PeerMsg::Peek { .. } | PeerMsg::Open { .. } | PeerMsg::Piece { .. })
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -88,9 +111,13 @@ pub struct ReplyEnvelope {
     pub blocked: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
     /// Gehört in die nächste Anfrage.
     #[serde(default)]
     pub run: String,
+    #[serde(default)]
+    pub shelf: Option<bool>,
     pub reply: PeerReply,
 }
 
@@ -113,6 +140,12 @@ pub enum PeerReply {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kept: Option<String>,
     },
+    Shelf { list: Vec<ShelfPhoto>, total: u32 },
+    /// Der Plan ab dem gefragten Eintrag; `more`: Es kommen noch welche.
+    Plan { entries: Vec<ShelfEntry>, more: bool },
+    /// Name und Bild. Es können weniger sein als gefragt.
+    Peeks { found: Vec<(String, String)> },
+    Opened { sha256: String, size: u64, doc: Doc },
     Refused { code: String },
 }
 
@@ -125,6 +158,9 @@ pub struct Head {
     pub deleted: bool,
     #[serde(default)]
     pub blob: Option<BlobRef>,
+    /// Kommt nur im gemeinsamen WLAN mit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub home: bool,
 }
 
 /// Gemeinsame Version, `None` = zu weit auseinander.

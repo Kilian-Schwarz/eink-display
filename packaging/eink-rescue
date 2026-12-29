@@ -3,6 +3,8 @@
 # Wöchentlich von eink-rescue.timer gestartet. Hat die laufende Version seit
 # drei Wochen keine Antwort vom Updateserver bekommen, sucht die Grundversion
 # selbst. Startwächter und Probe gelten dabei wie immer.
+# Sie liest dieselbe Adressdatei $ROOT/addresses.json wie die laufende Version
+# und fällt auf die beim Bau eingesetzten Adressen zurück.
 ROOT=${EINK_ROOT:-/opt/eink}
 BASE=${EINK_BASE:-/usr/lib/eink/eink}
 DATA=${EINK_DATA_DIR:-/var/lib/eink}

@@ -8,8 +8,6 @@ use std::time::Duration;
 use eink_core::ports::{DevicePort, HotspotConfig, HotspotStatus, InstalledVersion, PortError, RestoreReport, SetupProgress, UpdateStatus};
 use eink_core::{say, Clock, Credentials, NetStatus, Say, Store, UpdateChannel, UpdateInfo};
 use eink_device::update::{newer, valid_version, write_file, Config, Fetch, SignedUpdater, Step};
-#[cfg(not(feature = "updatetest"))]
-use eink_device::update::PUBLIC_KEY;
 use eink_device::Updater;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
@@ -18,6 +16,7 @@ use ureq::Agent;
 
 use crate::engine::lock;
 use crate::own::{refused, Own};
+use crate::report;
 use crate::rollout::{self, Seen};
 
 /// So viele eingespielte Versionen bleiben in der Liste.
@@ -34,9 +33,9 @@ pub fn confirm_healthy() -> io::Result<()> {
     let root = root();
     // Steht dort eine andere, läuft gerade die Grundversion nach einem Rückfall.
     let pending = std::fs::read_to_string(root.join("pending")).unwrap_or_default();
-    if pending.trim() == env!("CARGO_PKG_VERSION") {
-        eink_device::update::confirm_healthy(&root, env!("CARGO_PKG_VERSION"))?;
-        note_installed(&root, env!("CARGO_PKG_VERSION"), Timestamp::now())?;
+    if pending.trim() == eink_core::VERSION {
+        eink_device::update::confirm_healthy(&root, eink_core::VERSION)?;
+        note_installed(&root, eink_core::VERSION, Timestamp::now())?;
     }
     Ok(())
 }
@@ -71,6 +70,7 @@ impl Https {
         let config = Agent::config_builder()
             .tls_config(tls)
             .https_only(cfg!(not(feature = "updatetest")))
+            .user_agent(format!("eink-device/{}", eink_core::VERSION))
             .max_redirects(5)
             .timeout_resolve(Some(Duration::from_secs(15)))
             .timeout_connect(Some(Duration::from_secs(30)))
@@ -81,13 +81,17 @@ impl Https {
     }
 }
 
+impl Https {
+    fn post(&mut self, url: &str, body: &str) -> bool {
+        self.0.post(url).header("content-type", "application/json").send(body).is_ok()
+    }
+}
+
 impl Fetch for Https {
     fn open(&mut self, url: &str) -> Result<Box<dyn Read>, Say> {
-        #[cfg(feature = "updatetest")]
-        let url = &testweg::url(url);
         let response = self.0.get(url).call().map_err(|e| {
             log::warn!("update server: {e}");
-            if matches!(e, ureq::Error::StatusCode(404)) {
+            if matches!(e, ureq::Error::StatusCode(403 | 404)) {
                 return say!(de: "Für diesen Rahmen ist noch keine neue Version veröffentlicht.", en: "No new version has been released for this frame yet.");
             }
             say!(de: "Der Updateserver ist gerade nicht erreichbar.", en: "The update server can’t be reached right now.")
@@ -96,38 +100,79 @@ impl Fetch for Https {
     }
 }
 
-/// Für den Durchlauf am Rechner (`packaging/test/durchlauf.py`): eigener
-/// Schlüssel und ein Server auf diesem Rechner statt GitHub. Gibt es nur in
-/// Entwicklungsbauten; `check_elf.py` sucht zusätzlich nach den Namen.
+/// Für den Durchlauf am Rechner (`packaging/test/`): eigener Schlüssel und
+/// eigene Adressen, auch ohne TLS. Gibt es nur in Entwicklungsbauten;
+/// `check_elf.py` sucht zusätzlich nach den Namen.
 #[cfg(feature = "updatetest")]
 mod testweg {
     #[cfg(any(feature = "betrieb", not(debug_assertions)))]
     compile_error!("updatetest must never end up in a build for frames.");
 
-    pub fn key() -> Option<[u8; 32]> {
+    fn key() -> Option<[u8; 32]> {
         let hex = std::env::var("EINK_TEST_UPDATE_KEY").ok()?;
         let bytes: Option<Vec<u8>> = (0..32).map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()).collect();
         bytes?.try_into().ok()
     }
 
-    pub fn url(url: &str) -> String {
-        let base = std::env::var("EINK_TEST_UPDATE_BASE").unwrap_or_default();
-        url.replacen("https://github.com", &base, 1)
+    fn list(name: &str) -> Vec<String> {
+        let value = std::env::var(name).unwrap_or_default();
+        value.split(',').filter(|a| !a.is_empty()).map(String::from).collect()
     }
+
+    /// Ersetzt Schlüssel und Adressen; ohne gesetzte Variablen bleibt alles aus.
+    pub fn apply(config: &mut eink_device::update::Config) {
+        config.keys = key().into_iter().collect();
+        config.updates = list("EINK_TEST_UPDATE_ADDRESSES");
+        config.mirrors = list("EINK_TEST_UPDATE_MIRRORS");
+        if config.app.is_empty() {
+            (config.app, config.component) = ("eink".into(), "device".into());
+        }
+        config.insecure = true;
+    }
+
+    pub fn configured() -> bool {
+        key().is_some() && !list("EINK_TEST_UPDATE_ADDRESSES").is_empty()
+    }
+}
+
+/// App, Teil, Startadressen und Root-Schlüssel, beim Bau aus der Datei in
+/// `EINK_UPDATE_CONFIG` eingesetzt (`build.rs`). Sie stehen nur hier im
+/// Endprogramm: Ein Wechsel baut die übrigen Crates nicht neu. Ohne die Datei
+/// sucht und installiert der Rahmen keine Updates und meldet nichts.
+mod built_in {
+    include!(concat!(env!("OUT_DIR"), "/update_config.rs"));
+}
+
+/// Ob dieses Programm Updates finden kann.
+pub fn configured() -> bool {
+    std::hint::black_box(built_in::KEY_LIST);
+    !std::hint::black_box(built_in::KEYS).is_empty() && !built_in::UPDATES.is_empty()
+}
+
+fn config(root: &Path) -> Config {
+    let own = |l: &[&str]| l.iter().map(|s| (*s).to_string()).collect();
+    #[allow(unused_mut)]
+    let mut c = Config {
+        app: built_in::APP.into(),
+        component: built_in::COMPONENT.into(),
+        keys: std::hint::black_box(built_in::KEYS).to_vec(),
+        updates: own(built_in::UPDATES),
+        mirrors: own(built_in::MIRRORS),
+        ..Config::new(root, eink_core::VERSION)
+    };
+    #[cfg(feature = "updatetest")]
+    testweg::apply(&mut c);
+    c
 }
 
 type Progress = Box<dyn FnMut(Step) + Send>;
 type Make = Box<dyn Fn(&Path, UpdateChannel, Progress) -> Box<dyn Updater> + Send + Sync>;
 
-/// Ohne öffentlichen Schlüssel findet er nie etwas.
+/// Ohne eingebaute Schlüssel und Adressen findet er nie etwas.
 fn signed(root: &Path, channel: UpdateChannel, mut progress: Progress, restart: Box<dyn FnMut() + Send>) -> SignedUpdater {
-    let mut config = Config::new(root, env!("CARGO_PKG_VERSION"));
+    let mut config = config(root);
     if channel == UpdateChannel::Preview {
         config = config.preview();
-    }
-    #[cfg(feature = "updatetest")]
-    {
-        config.key = testweg::key();
     }
     let mut u = SignedUpdater::new(config, Box::new(Https::new()), restart);
     u.cut = Box::new(move |step| {
@@ -140,9 +185,35 @@ fn signed(root: &Path, channel: UpdateChannel, mut progress: Progress, restart: 
 /// `eink update`: suchen und einspielen, ohne Neustart. Den macht der Aufrufer.
 pub fn once(channel: UpdateChannel) -> Result<Option<String>, String> {
     let mut u = signed(&root(), channel, Box::new(|_| {}), Box::new(|| {}));
+    u.by_hand();
+    u.clock_reliable(from_network(&eink_core::clock::SystemClock::new()));
     let Some(info) = u.check().map_err(|e| e.en)? else { return Ok(None) };
     u.install(&info).map_err(|e| e.en)?;
     Ok(Some(info.version))
+}
+
+/// `eink released`: whether this very program has been released and signed. The
+/// scripts that switch a frame over ask this before they install it.
+pub fn released() -> Result<(), String> {
+    if !configured() && cfg!(not(feature = "updatetest")) {
+        return Err("this version doesn’t update itself".into());
+    }
+    let dir = std::env::temp_dir().join(format!("eink-released-{}", std::process::id()));
+    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    let ask = |channel| {
+        let mut c = config(&dir);
+        c.current = "0.0.0-dev".into();
+        if channel == UpdateChannel::Preview {
+            c = c.preview();
+        }
+        let mut u = SignedUpdater::new(c, Box::new(Https::new()), Box::new(|| {}));
+        u.by_hand();
+        u.clock_reliable(from_network(&eink_core::clock::SystemClock::new()));
+        u.released(eink_core::VERSION, &std::env::current_exe().map_err(|e| Say::name(e.to_string()))?)
+    };
+    let done = ask(UpdateChannel::Stable).or_else(|first| ask(UpdateChannel::Preview).map_err(|_| first));
+    let _ = std::fs::remove_dir_all(&dir);
+    done.map_err(|e| e.en)
 }
 
 #[derive(Default)]
@@ -175,9 +246,9 @@ impl Updates {
     pub fn system(store: Store, clock: Arc<dyn Clock>, seed: u64, own: Own) -> Arc<Self> {
         let make: Make = Box::new(|root, channel, progress| Box::new(signed(root, channel, progress, Box::new(restart_soon))));
         #[cfg(not(feature = "updatetest"))]
-        let enabled = PUBLIC_KEY.is_some();
+        let enabled = configured();
         #[cfg(feature = "updatetest")]
-        let enabled = testweg::key().is_some();
+        let enabled = testweg::configured();
         Self::with(root(), store, clock, seed, enabled, make, own)
     }
 
@@ -196,7 +267,9 @@ impl Updates {
                 _ => "installing",
             });
         };
-        (self.make)(&self.root, self.store.prefs().update_channel, Box::new(progress))
+        let mut u = (self.make)(&self.root, self.store.prefs().update_channel, Box::new(progress));
+        u.clock_reliable(from_network(&*self.clock));
+        u
     }
 
     fn seen(&self) -> Option<Seen> {
@@ -205,7 +278,7 @@ impl Updates {
 
     fn failed(&self) -> Vec<String> {
         let text = std::fs::read_to_string(self.root.join("failed")).unwrap_or_default();
-        let fits = |v: &&str| valid_version(v) && newer(v, env!("CARGO_PKG_VERSION"));
+        let fits = |v: &&str| valid_version(v) && newer(v, eink_core::VERSION);
         text.lines().map(str::trim).filter(fits).map(String::from).collect()
     }
 
@@ -232,9 +305,9 @@ impl Updates {
         mtime(&self.root.join("healthy")).map(|t| t.as_second())
     }
 
-    fn next_try(&self, seen: &Seen, channel: UpdateChannel) -> Option<Timestamp> {
+    fn next_try(&self, seen: &Seen, channel: UpdateChannel, urgent: bool) -> Option<Timestamp> {
         let now = self.clock.now();
-        let from = rollout::from(seen, now.as_second(), channel, self.seed, self.running_since());
+        let from = if urgent { now.as_second() } else { rollout::from(seen, now.as_second(), channel, self.seed, self.running_since()) };
         let (slot, tz) = self.night();
         let at = Timestamp::from_second(from).ok()?.max(now).to_zoned(tz);
         let wait = rollout::until(slot, minute_of(&at));
@@ -246,20 +319,20 @@ impl Updates {
         let failed = self.failed();
         // Nach einem Neustart steht nur noch die Version fest, nicht der Text.
         let seen = self.seen().filter(|s| {
-            self.enabled && valid_version(&s.version) && newer(&s.version, env!("CARGO_PKG_VERSION")) && !failed.contains(&s.version)
+            self.enabled && valid_version(&s.version) && newer(&s.version, eink_core::VERSION) && !failed.contains(&s.version)
         });
         let v = lock(&self.view);
         let notes = v.found.as_ref().filter(|f| seen.as_ref().is_some_and(|s| s.version == f.version));
         UpdateStatus {
-            current: env!("CARGO_PKG_VERSION").into(),
-            notes: notes.map(|f| f.notes.chars().take(500).collect()).unwrap_or_default(),
+            current: eink_core::VERSION.into(),
+            notes: notes.map(|f| by_language(&f.notes)).unwrap_or_default(),
             state: v.state.unwrap_or("idle").into(),
             error: v.error.clone(),
             enabled: self.enabled,
             auto: p.auto_update,
             channel: p.update_channel,
             last_check: mtime(&self.root.join("checked")),
-            next_try: seen.as_ref().filter(|_| p.auto_update).and_then(|s| self.next_try(s, p.update_channel)),
+            next_try: seen.as_ref().filter(|_| p.auto_update).and_then(|s| self.next_try(s, p.update_channel, notes.is_some_and(|f| f.urgent))),
             available: seen.map(|s| s.version),
             failed,
             history: self.history(),
@@ -267,8 +340,12 @@ impl Updates {
     }
 
     /// Fragt den Server und merkt sich, seit wann es die Version gibt.
-    fn look(self: &Arc<Self>) -> Result<Option<UpdateInfo>, Say> {
-        let found = self.updater().check()?;
+    fn look(self: &Arc<Self>, by_hand: bool) -> Result<Option<UpdateInfo>, Say> {
+        let mut updater = self.updater();
+        if by_hand {
+            updater.by_hand();
+        }
+        let found = updater.check()?;
         let path = self.root.join("seen");
         match &found {
             Some(f) => {
@@ -288,7 +365,7 @@ impl Updates {
             if self.own.offline() {
                 return Err(refused());
             }
-            self.look().map_err(|e| PortError::new(502, "update_failed", e))?;
+            self.look(true).map_err(|e| PortError::new(502, "update_failed", e))?;
         }
         let mut v = lock(&self.view);
         (v.state, v.error) = (None, None);
@@ -325,7 +402,7 @@ impl Updates {
         let run = move || {
             let _job = lock(&me.job);
             let known = lock(&me.view).found.clone();
-            let info = known.map_or_else(|| me.look(), |i| Ok(Some(i)));
+            let info = known.map_or_else(|| me.look(true), |i| Ok(Some(i)));
             let done = info.and_then(|i| me.apply(&i.ok_or_else(|| say!(de: "Die neue Version wurde zurückgezogen.", en: "The new version has been withdrawn."))?));
             if let Err(e) = done {
                 log::error!("update: {}", e.en);
@@ -345,16 +422,51 @@ impl Updates {
             return;
         }
         let _job = lock(&self.job);
-        let done = self.look().and_then(|found| {
+        let done = self.look(false).and_then(|found| {
             let (Some(info), Some(seen)) = (found, self.seen()) else { return Ok(()) };
             let now = self.clock.now().as_second();
-            if rollout::due(&seen, now, p.update_channel, self.seed, self.running_since()) {
+            // Sicherheit und abgelaufene Frist warten nicht.
+            if info.urgent || rollout::due(&seen, now, p.update_channel, self.seed, self.running_since()) {
                 self.apply(&info)?;
             }
             Ok(())
         });
         if let Err(e) = done {
             log::warn!("nightly update: {}", e.en);
+        }
+    }
+
+    /// Counts and errors, only after a yes and only from a program that knows
+    /// the update service. A failed attempt is not repeated before tomorrow.
+    fn report(&self) {
+        if !self.enabled {
+            return;
+        }
+        let p = self.store.prefs();
+        let old = report::read(&self.root);
+        let history: Vec<i64> = self.history().iter().map(|h| h.installed_at.as_second()).collect();
+        // Off: the places noted meanwhile go too.
+        let places = report::take_places();
+        let panel = self.store.panel_record().map(|r| r.display_type).unwrap_or_default();
+        let facts = report::Facts {
+            app: built_in::APP,
+            component: built_in::COMPONENT,
+            version: eink_core::VERSION,
+            panel: &panel,
+            pi: &crate::energy::model(Path::new("/")),
+            history: &history,
+            failed: &self.failed(),
+            places: &places,
+        };
+        let (messages, new) = report::today(p.usage_reports, &old, self.clock.now().as_second(), &facts);
+        report::save(&self.root, &old, &new);
+        let mut http = Https::new();
+        let bases = SignedUpdater::new(config(&self.root), Box::new(Https::new()), Box::new(|| {})).addresses();
+        for (path, body) in messages {
+            if !bases.iter().any(|b| http.post(&format!("{b}{path}"), &body)) {
+                log::info!("report to the update service failed");
+                return;
+            }
         }
     }
 
@@ -371,6 +483,7 @@ impl Updates {
         if rollout::tonight(slot, minute) && last.is_none_or(|l| mono.saturating_sub(l) > 12 * HOUR) {
             *last = Some(mono);
             self.tonight();
+            self.report();
         }
         match rollout::until(slot, minute) {
             0 => HOUR,
@@ -388,6 +501,22 @@ impl Updates {
             std::thread::sleep(self.step(&mut last));
         }
     }
+}
+
+/// Release notes are one text, German first. A line that holds only `---`
+/// separates the English part; without it both languages see everything.
+pub fn by_language(notes: &str) -> Say {
+    let lines: Vec<&str> = notes.lines().collect();
+    let part = |l: &[&str]| l.join("\n").trim().to_string();
+    match lines.iter().position(|l| l.trim() == "---") {
+        Some(at) if !part(&lines[..at]).is_empty() && !part(&lines[at + 1..]).is_empty() => Say { de: part(&lines[..at]), en: part(&lines[at + 1..]) },
+        _ => part(&lines).into(),
+    }
+}
+
+/// The time of a phone runs the display, but proves nothing about a release.
+fn from_network(clock: &dyn Clock) -> bool {
+    clock.synced() && !clock.from_phone()
 }
 
 fn minute_of(z: &jiff::Zoned) -> u16 {
@@ -480,5 +609,19 @@ impl DevicePort for WithUpdates {
     }
     fn restore(&self, tar: &mut dyn Read) -> Result<RestoreReport, PortError> {
         self.device.restore(tar)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Without the file named in EINK_UPDATE_CONFIG the program knows nobody to ask.
+    #[test]
+    #[cfg(not(feature = "updatetest"))]
+    fn a_plain_build_knows_no_address() {
+        if option_env!("EINK_UPDATE_CONFIG").is_none() {
+            assert!(!super::configured());
+            let c = super::config(std::path::Path::new("/nowhere"));
+            assert!(c.keys.is_empty() && c.updates.is_empty() && c.mirrors.is_empty());
+        }
     }
 }

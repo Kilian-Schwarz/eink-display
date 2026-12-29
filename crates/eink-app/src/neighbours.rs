@@ -106,7 +106,7 @@ fn name(s: &str) -> String {
     };
     let clean: String = s.chars().filter(|c| !hidden(*c)).take(MAX_NAME).collect();
     let clean = clean.trim();
-    if clean.is_empty() { "E-Ink Display".into() } else { clean.into() }
+    if clean.is_empty() { "Paper Pictures".into() } else { clean.into() }
 }
 
 #[cfg(test)]
@@ -179,7 +179,7 @@ mod tests {
             plain,
             [
                 ("<img src=x onerror=alert(1)>", "http://192.168.1.5"),
-                ("E-Ink Display", "http://192.168.1.6:8080"),
+                ("Paper Pictures", "http://192.168.1.6:8080"),
                 (&*"ä".repeat(MAX_NAME), "http://192.168.1.11"),
             ],
             "Name bleibt Text, die Adresse aus der Auskunft zählt nicht"

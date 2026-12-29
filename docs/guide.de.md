@@ -1,4 +1,4 @@
-# E-Ink Display: Rahmen bauen und weitergeben
+# Paper Pictures: Rahmen bauen und weitergeben
 
 [English](guide.md) · Deutsch
 

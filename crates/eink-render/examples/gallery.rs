@@ -212,11 +212,11 @@ fn pages() -> Vec<(&'static str, Page)> {
             url_ip: "http://192.168.178.42".into(),
             url_name: "http://eink-display-7f3a.local".into(), start: Some("Zq3vN8xKfT0aLwR5uYb7HsJd2EoCgM9iPnXl4QzV1kA".into()),
         })),
-        ("hotspot-eigen", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", None, None))),
-        ("hotspot-eigen-meldung", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", None,
+        ("hotspot-eigen", Page::Screen(own("Paper-Pictures-7f3a", "sonne-4821", None, None))),
+        ("hotspot-eigen-meldung", Page::Screen(own("Paper-Pictures-7f3a", "sonne-4821", None,
             Some("Der neue Hotspot wurde nicht benutzt, es gilt wieder der alte.")))),
         ("hotspot-eigen-lang", Page::Screen(own(LONG_NAME, LONG_PASSWORD, None, None))),
-        ("hotspot-code", Page::Screen(own("E-Ink-Display-7f3a", "sonne-4821", Some("482 193"), None))),
+        ("hotspot-code", Page::Screen(own("Paper-Pictures-7f3a", "sonne-4821", Some("482 193"), None))),
         ("hotspot-code-lang", Page::Screen(own(LONG_NAME, LONG_PASSWORD, Some("482 193"),
             Some("Der Hotspot startet nicht, neuer Versuch in einer Minute.")))),
         ("kopplung", notice("4827 1935",
@@ -255,7 +255,7 @@ fn both(mut s: Screen, say: Option<Say>) -> Screen {
 
 fn hotspot(problem: Option<&str>) -> Screen {
     Screen::Hotspot {
-        ssid: "E-Ink-Display-7f3a".into(),
+        ssid: "Paper-Pictures-7f3a".into(),
         password: "sonne-4821".into(),
         url: "http://10.42.0.1".into(),
         problem: problem.map(Say::name),

@@ -183,6 +183,13 @@ pub fn renewed(old: &[u8; 32], fresh: &[u8; 32], a: &str, b: &str) -> [u8; 32] {
     out
 }
 
+/// Name, unter dem sich zwei gekoppelte Rahmen am Server finden. Aus ihm folgt
+/// nichts über den Schlüssel.
+pub fn place(key: &[u8; 32]) -> [u8; 16] {
+    let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), b"eink-gleichlauf-ort-1");
+    *tag.as_ref().first_chunk().expect("32 Byte")
+}
+
 pub fn sha256(bytes: &[u8]) -> String {
     hex(digest::digest(&digest::SHA256, bytes).as_ref())
 }

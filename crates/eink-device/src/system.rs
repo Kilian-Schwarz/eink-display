@@ -19,6 +19,12 @@ const PHOTOS: [&str; 3] = ["uploaded_images", "photos.json", "media_meta.json"];
 /// Sucht und installiert neue Versionen (`update.rs`).
 pub trait Updater: Send {
     fn check(&mut self) -> Result<Option<UpdateInfo>, Say>;
+    /// Die Suche wurde von Hand ausgelöst: Fällt die Adresse aus, gleich die
+    /// Ersatzadresse fragen.
+    fn by_hand(&mut self) {}
+    /// Ob die Zeit bestätigt ist. Ohne das wartet ein Release, das der Server
+    /// unterschrieben hat.
+    fn clock_reliable(&mut self, _yes: bool) {}
     fn install(&mut self, v: &UpdateInfo) -> Result<(), Say>;
 }
 

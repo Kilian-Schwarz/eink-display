@@ -33,10 +33,12 @@ fn sound(s: &Shown) -> bool {
         && serde_json::to_vec(&s.doc).is_ok_and(|b| b.len() <= MAX_DOC)
 }
 
-/// Keine Ketten: Wer folgt, gibt nichts weiter, und folgt nur einem.
+/// Keine Ketten: Wer folgt, gibt nichts weiter, und folgt nur einem. Wo jeder
+/// seins zeigt, gibt niemand etwas vor; solche Partner zählen nicht.
 fn fits(st: &State, id: &str, mode: PeerMode) -> bool {
     !st.file.peers.iter().any(|p| {
         p.id != id
+            && !p.apart
             && match mode {
                 PeerMode::All => false,
                 PeerMode::Follow => p.mode != PeerMode::All,
@@ -55,19 +57,23 @@ impl Node {
     /// Rahmen zeigt, was der andere zeigt. Zurück zu „Alles gleich“ geht es nur
     /// über neues Koppeln mit Code, denn dabei wird viel mehr geteilt.
     pub fn set_mirror(&self, id: &str, follow: bool, link: &mut dyn PeerLink) -> Result<(), PeerError> {
+        self.set_mirror_by(id, follow, false, link)
+    }
+
+    fn set_mirror_by(&self, id: &str, follow: bool, apart: bool, link: &mut dyn PeerLink) -> Result<(), PeerError> {
         let mode = if follow { PeerMode::Follow } else { PeerMode::Lead };
         {
             let st = self.lock();
             let p = st.file.peers.iter().find(|p| p.id == id).ok_or(PeerError::NotFound)?;
             // Wer folgt, macht den anderen nicht zum Folgenden.
-            if !fits(&st, id, mode) || (p.mode, mode) == (PeerMode::Follow, PeerMode::Lead) {
+            if !apart && !fits(&st, id, mode) || !p.apart && (p.mode, mode) == (PeerMode::Follow, PeerMode::Lead) {
                 return Err(PeerError::Chain);
             }
             if st.file.joining.is_some() || st.given_at.is_some() {
                 return Err(PeerError::Busy);
             }
         }
-        self.set_wish(id, Some(mode));
+        self.set_wish(id, Some(mode), apart);
         let lead = if follow { id.to_string() } else { self.me.clone() };
         if let Err(e) = self.call(id, PeerMsg::Mode { lead }, link, CALL) {
             let e = match e {
@@ -83,35 +89,56 @@ impl Node {
                 self.link(id, |l| l.next_at = Duration::ZERO);
                 self.host.wake();
             } else {
-                self.set_wish(id, None);
+                self.set_wish(id, None, false);
             }
             return Err(e);
         }
-        if !self.set_mode(&mut self.lock(), id, mode) {
+        if !self.set_mode(&mut self.lock(), id, mode, apart) {
             return Err(PeerError::Io);
         }
-        self.host.mirror_mode(id, mode);
+        // Nie dazwischen folgen: Sonst stünde kurz das Bild des anderen auf dem Display.
+        self.host.mirror_mode(id, if apart { PeerMode::All } else { mode });
         self.host.wake();
         Ok(())
+    }
+
+    /// „Jeder Rahmen zeigt seins“. Der andere führt es als angehaltenes Folgen.
+    pub fn set_apart(&self, id: &str, link: &mut dyn PeerLink) -> Result<(), PeerError> {
+        let now = self.lock().file.peers.iter().find(|p| p.id == id).map(|p| (p.mode, p.apart)).ok_or(PeerError::NotFound)?;
+        if now.1 {
+            return Ok(());
+        }
+        if now.0 == PeerMode::Follow {
+            return self.pause(id, true, true);
+        }
+        self.set_mirror_by(id, true, true, link)
     }
 
     /// Beendet das Folgen oder nimmt es wieder auf. Nur hier, der andere muss
     /// dafür nicht erreichbar sein.
     pub fn set_paused(&self, id: &str, paused: bool) -> Result<(), PeerError> {
+        self.pause(id, paused, false)
+    }
+
+    fn pause(&self, id: &str, paused: bool, apart: bool) -> Result<(), PeerError> {
         {
             let mut st = self.lock();
+            if !paused && !fits(&st, id, PeerMode::Follow) {
+                return Err(PeerError::Chain);
+            }
             let p = st.file.peers.iter_mut().find(|p| p.id == id).ok_or(PeerError::NotFound)?;
             if p.mode != PeerMode::Follow {
                 return Err(PeerError::NotFollowing);
             }
-            if p.paused == paused {
+            let was = (p.paused, p.apart);
+            if was == (paused, apart) {
                 return Ok(());
             }
-            p.paused = paused;
+            (p.paused, p.apart) = (paused, apart);
             st.dirty = true;
             if !self.save(&mut st) {
                 if let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id) {
-                    p.paused = !paused;
+                    (p.paused, p.apart) = was;
                 }
                 return Err(PeerError::Io);
             }
@@ -140,19 +167,20 @@ impl Node {
             return Err("busy");
         }
         // Wer hier nur mitschaut, darf nicht bestimmen, was dieser Rahmen zeigt.
-        if (p.mode, mode) == (PeerMode::Lead, PeerMode::Follow) || !fits(st, from, mode) {
+        // Zeigt jeder seins, darf der andere es vorschlagen: Beide sind am Display verbunden worden.
+        if !p.apart && (p.mode, mode) == (PeerMode::Lead, PeerMode::Follow) || !fits(st, from, mode) {
             return Err("chain");
         }
-        if p.mode != mode && !self.set_mode(st, from, mode) {
+        if (p.mode != mode || p.apart) && !self.set_mode(st, from, mode, false) {
             return Err("busy");
         }
         Ok(mode)
     }
 
-    fn set_wish(&self, id: &str, wish: Option<PeerMode>) {
+    fn set_wish(&self, id: &str, wish: Option<PeerMode>, apart: bool) {
         let mut st = self.lock();
-        if let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id && p.wish != wish) {
-            p.wish = wish;
+        if let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id && (p.wish, p.wish_apart) != (wish, apart)) {
+            (p.wish, p.wish_apart) = (wish, apart);
             st.dirty = true;
             self.save(&mut st);
         }
@@ -163,32 +191,35 @@ impl Node {
     pub(crate) fn settle(&self, id: &str, was: PeerMode, r: &Result<Outcome, Fail>) -> bool {
         let theirs = match r {
             Ok(_) => {
-                self.set_wish(id, None);
+                self.set_wish(id, None, false);
                 return false;
             }
             Err(Fail::Mode(m)) => *m,
             Err(_) => return false,
         };
         let mode = if theirs == PeerMode::Lead { PeerMode::Follow } else { PeerMode::Lead };
-        {
+        let apart = {
             let mut st = self.lock();
             let Some(p) = st.file.peers.iter().find(|p| p.id == id && p.mode == was) else { return false };
             // Aus „Alles gleich“ darf der andere umstellen (`on_mode`). Die Richtung
             // dreht nur, wer es hier selbst verlangt hat: Sonst genügte eine Behauptung.
-            if !(was.is_all() || p.wish == Some(mode)) || !fits(&st, id, mode) || !self.set_mode(&mut st, id, mode) {
+            let apart = p.wish_apart && p.wish == Some(mode);
+            if !(was.is_all() || p.wish == Some(mode)) || !apart && !fits(&st, id, mode) || !self.set_mode(&mut st, id, mode, apart) {
                 return false;
             }
-        }
-        self.host.mirror_mode(id, mode);
+            apart
+        };
+        self.host.mirror_mode(id, if apart { PeerMode::All } else { mode });
         self.host.wake();
         true
     }
 
-    fn set_mode(&self, st: &mut State, id: &str, mode: PeerMode) -> bool {
+    fn set_mode(&self, st: &mut State, id: &str, mode: PeerMode, apart: bool) -> bool {
         let Some(at) = st.file.peers.iter().position(|p| p.id == id) else { return false };
         let before = st.file.peers[at].clone();
         let p = &mut st.file.peers[at];
-        (p.mode, p.ready, p.choose, p.same_ms, p.wish, p.paused) = (mode, true, false, None, None, false);
+        (p.mode, p.ready, p.choose, p.same_ms, p.wish, p.paused, p.apart) = (mode, true, false, None, None, apart, apart);
+        p.wish_apart = false;
         // Stempel ohne Partner veralten; beim nächsten „Alles gleich“ entstehen sie neu.
         let entries = (!Self::sharing(st)).then(|| std::mem::take(&mut st.file.entries));
         st.dirty = true;

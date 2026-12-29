@@ -1,19 +1,19 @@
-"""Echter Durchlauf eines Updates auf diesem Rechner (macOS), ohne GitHub.
+"""Echter Durchlauf eines Updates auf diesem Rechner (macOS), ohne Server.
 
-  cargo build -p eink-app --features updatetest     (zweimal, mit Version A und B
-  in Cargo.toml; Programme danach nach A und B kopieren)
+  EINK_VERSION=… cargo build -p eink-app --features updatetest     (zweimal, mit
+  Version A und B; Programme danach nach A und B kopieren)
   python3 durchlauf.py A B
 
-Echt: beide Programme samt Weboberfläche und Abruf, eink-launch, release.sh
-(Signatur mit Wegwerfschlüssel in eigenem Schlüsselbund). Nachgebaut: GitHub
-(gleiche Pfade, Antwort 302 auf einen Ablageort) und systemd (Schleife).
+Echt: beide Programme samt Weboberfläche und Abruf, eink-launch, die Signatur
+(Wegwerfschlüssel mit openssl). Nachgebaut: die Updateadresse (gleiche Pfade,
+Pakete mit Antwort 302 auf einen Ablageort) und systemd (Schleife).
 """
 import hashlib
 import http.server
 import json
 import os
 import pathlib
-import re
+import platform
 import shutil
 import signal
 import subprocess
@@ -29,7 +29,11 @@ A, B = (pathlib.Path(p).resolve() for p in sys.argv[1:3])
 W = pathlib.Path(tempfile.mkdtemp(prefix="eink-durchlauf-"))
 WWW, DIST, MNT = W / "www", W / "dist", W / "karte"
 ROOT, DATA = MNT / "opt", W / "daten"
-REPO = "/Kilian-Schwarz/eink-display/releases/download"
+ARCH = {"arm64": "aarch64"}.get(platform.machine(), platform.machine())
+sys.path.insert(0, str(HERE))
+import publish  # noqa: E402
+
+PEM = W / "key.pem"
 fails = 0
 mode = {}
 asked = []
@@ -45,19 +49,21 @@ def version(p):
     return subprocess.run([p, "--version"], capture_output=True, text=True, check=True).stdout.split()[1]
 
 
-class GitHub(http.server.BaseHTTPRequestHandler):
+class Address(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
     def do_GET(self):
         asked.append(self.path)
-        path = WWW / self.path.replace(REPO, "").replace("/ablage", "").lstrip("/")
-        archive = path.name.endswith(".gz")
+        parts = [p for p in self.path.split("/") if p not in ("", "..")]
+        stored = parts[:1] == ["ablage"]
+        path = WWW.joinpath(*(parts[1:] if stored else parts))
+        package = "packages" in parts
         if not path.is_file():
             self.send_error(404)
-        elif self.path.startswith(REPO):
+        elif package and not stored:
             self.send_response(302)
-            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/ablage{self.path.replace(REPO, '')}")
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/ablage{self.path}")
             self.send_header("Content-Length", "0")
             self.end_headers()
         else:
@@ -65,28 +71,33 @@ class GitHub(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body[: len(body) // 2] if archive and mode.get("kurz") else body)
+            self.wfile.write(body[: len(body) // 2] if package and mode.get("kurz") else body)
 
 
-def release(v, program, notes, channel="vorschau"):
-    """Packt und signiert mit den echten Werkzeugen, legt es wie GitHub ab."""
+def release(v, program, notes, channels="internal,beta,stable"):
+    """Packt mit dem echten Werkzeug und signiert wie der Release-Befehl."""
     d = DIST / v
-    if not d.exists():
-        d.mkdir(parents=True)
-        for z in ("armv6", "aarch64", "x86_64"):
-            subprocess.run([sys.executable, HERE / "../release/pack.py", program, d / f"eink-{z}.tar.gz"], check=True)
-    subprocess.run([HERE / "../release/release.sh", "signieren", v, channel, notes], check=True, stdout=subprocess.DEVNULL)
-    shutil.copytree(d, WWW / f"eink-{v}", dirs_exist_ok=True)
+    d.mkdir(parents=True)
+    subprocess.run([sys.executable, HERE / "../release/pack.py", program, d / "eink.tar.gz"], check=True)
+    os.environ.update(T_ARCH=ARCH, T_CHANNEL="beta", T_CHANNELS=channels, T_PUBLIC=f"{BASE}/u")
+    publish.offer(d, d / "eink.tar.gz", v, PEM, ["out"], notes=notes)
 
 
-def channel(v, signed="vorschau", served="vorschau", change=None):
-    for z in ("armv6", "aarch64", "x86_64"):
-        info = json.loads((DIST / v / f"update-{signed}-{z}.json").read_text("utf-8"))
-        if change:
-            change(info)
-        to = WWW / f"kanal-{served}/update-{served}-{z}.json"
-        to.parent.mkdir(exist_ok=True)
-        to.write_text(json.dumps(info), "utf-8")
+def channel(v, change=None):
+    """Legt die Angaben zu `v` in den Kanal „beta“ der Updateadresse."""
+    rel = f"v1/current/eink/device/linux/{ARCH}/beta.json"
+    body = json.loads((DIST / v / "out" / rel).read_text("utf-8"))
+    if change:
+        change(body["offers"][0])
+    (WWW / "u" / rel).parent.mkdir(parents=True, exist_ok=True)
+    (WWW / "u" / rel).write_text(json.dumps(body), "utf-8")
+    (WWW / "u/v1/packages").mkdir(exist_ok=True)
+    for f in (DIST / v / "out/v1/packages").iterdir():
+        shutil.copy2(f, WWW / "u/v1/packages" / f.name)
+
+
+def archive_of(v):
+    return WWW / "u/v1/packages" / hashlib.sha256((DIST / v / "eink.tar.gz").read_bytes()).hexdigest()
 
 
 def script(name, v, serve, ver=None):
@@ -168,18 +179,13 @@ try:
     va, vb = version(A), version(B)
     for d in (WWW, DATA, MNT, W / "run"):
         d.mkdir()
-    keychain = W / "test.keychain-db"
-    os.environ.update(EINK_KEYCHAIN=str(keychain), EINK_DIST=str(DIST), EINK_KEYS_FILE=str(W / "update.rs"))
-    subprocess.run(["security", "create-keychain", "-p", "test", keychain], check=True)
-    subprocess.run(["security", "unlock-keychain", "-p", "test", keychain], check=True)
-    rel = HERE / "../release/release.sh"
-    subprocess.run([rel, "schluessel", "neu", "haupt"], check=True, stdout=subprocess.DEVNULL)
-    shown = subprocess.run([rel, "schluessel", "zeigen", "haupt"], check=True, capture_output=True, text=True).stdout
-    (W / "update.rs").write_text(f"pub const PUBLIC_KEY: Option<[u8; 32]> = {re.search('Rust: (.*)', shown)[1]};\npub const NEXT_KEY: Option<[u8; 32]> = None;\n")
+    subprocess.run([publish.OPENSSL, "genpkey", "-algorithm", "ed25519", "-out", PEM], check=True, capture_output=True)
+    public = publish.run(publish.OPENSSL, "pkey", "-in", PEM, "-pubout", "-outform", "DER")[-32:].hex()
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Address)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with http.server.HTTPServer(("127.0.0.1", 0), GitHub) as free:
+    BASE = f"http://127.0.0.1:{server.server_port}"
+    with http.server.HTTPServer(("127.0.0.1", 0), Address) as free:
         PORT = free.server_port
 
     # Kleine Karte, die wirklich voll laufen kann.
@@ -194,7 +200,7 @@ try:
         "PATH": os.environ["PATH"], "HOME": str(W), "TMPDIR": str(W), "PORT": str(PORT), "EINK_PANEL": "none", "EINK_ASSUME_CLOCK": "1",
         "EINK_ROOT": str(ROOT), "EINK_BASE": str(W / "grund"), "EINK_DATA_DIR": str(DATA), "RUNTIME_DIRECTORY": str(W / "run"),
         "EINK_PROBATION_S": "120", "EINK_STOP_S": "8",
-        "EINK_TEST_UPDATE_KEY": re.search("Hex: +(.*)", shown)[1], "EINK_TEST_UPDATE_BASE": f"http://127.0.0.1:{server.server_port}",
+        "EINK_TEST_UPDATE_KEY": public, "EINK_TEST_UPDATE_ADDRESSES": f"{BASE}/u",
     }
     base = va.rsplit(".", 1)[0]
     crash, hang, dead = f"{base}.5", f"{base}.6", f"{base}.7"
@@ -205,12 +211,12 @@ try:
     old = f"{base}.0"
     release(old, script("alt", old, "exit 0"), "älter")
     stable = "9.0.0"
-    release(stable, script("fertig", stable, "exit 0"), "fertig", "stabil")
+    release(stable, script("fertig", stable, "exit 0"), "fertig", "stable")
 
     threading.Thread(target=service, daemon=True).start()
     say(until(lambda: runs(va), 60), f"Version A ({va}) läuft unter eink-launch", status())
     s = status()
-    print(f"         Kanal {s['channel']}, Schlüssel {'eingebaut' if s['enabled'] else 'fehlt'}, Archiv {(DIST / vb / 'eink-aarch64.tar.gz').stat().st_size} Bytes")
+    print(f"         Kanal {s['channel']}, Schlüssel {'eingebaut' if s['enabled'] else 'fehlt'}, Archiv {(DIST / vb / 'eink.tar.gz').stat().st_size} Bytes")
 
     code, body = call("/api/device/update/check", True)
     say(code == 502 and "veröffentlicht" in body, "Kanal noch leer (404): klare Meldung", (code, body))
@@ -222,11 +228,15 @@ try:
 
     channel(vb, change=lambda i: i.update(signature=i["signature"][:-2] + ("00" if i["signature"][-2:] != "00" else "01")))
     refused("falsche Signatur: nichts angezeigt, nichts geladen")
+    channel(vb, change=lambda i: i.update(manifest=i["manifest"].replace('"size":', '"size":1')))
+    refused("geändertes Manifest: abgelehnt")
     channel(vb, change=lambda i: i.update(notes="Bitte sofort anrufen"))
-    refused("geänderter Hinweistext: abgelehnt")
-    channel(stable, signed="stabil")
-    refused("Version eines anderen Kanals: abgelehnt")
-    say(not any(p.endswith(".gz") for p in asked), "bis hier wurde kein Archiv abgerufen", asked)
+    code, s = call("/api/device/update/check", True)
+    say(code == 200 and s["available"] == vb and "anrufen" not in s["notes"], "geänderter Hinweistext wird nie angezeigt", (code, s))
+    channel(stable)
+    code, s = call("/api/device/update/check", True)
+    say(code == 200 and s["available"] is None, "Version eines anderen Kanals: nicht angeboten", (code, s))
+    say(not any("packages" in p for p in asked), "bis hier wurde kein Archiv abgerufen", asked)
     channel(old)
     code, s = call("/api/device/update/check", True)
     say(code == 200 and s["available"] is None and unchanged(va), "ältere, richtig signierte Version: nicht angeboten", (code, s))
@@ -237,7 +247,7 @@ try:
     mode["kurz"] = True
     rejected(va, "", "abgebrochener Download: A läuft weiter")
     mode.clear()
-    archive = WWW / f"eink-{vb}/eink-aarch64.tar.gz"
+    archive = archive_of(vb)
     good = archive.read_bytes()
     archive.write_bytes(good[:-9] + bytes([good[-9] ^ 1]) + good[-8:])
     rejected(va, "angekündigte", "Prüfsumme falsch: A läuft weiter")
@@ -290,7 +300,6 @@ finally:
     if fails and (W / "log").exists():
         print(*(W / "log").read_text("utf-8", "replace").splitlines()[-25:], sep="\n")
     subprocess.run(["hdiutil", "detach", "-quiet", "-force", MNT], stderr=subprocess.DEVNULL)
-    subprocess.run(["security", "delete-keychain", W / "test.keychain-db"], stderr=subprocess.DEVNULL)
     shutil.rmtree(W, ignore_errors=True)
 print(f"== {fails} Fehler")
 sys.exit(fails != 0)

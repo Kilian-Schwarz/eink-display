@@ -1,4 +1,4 @@
-# E-Ink Display: building a frame and passing it on
+# Paper Pictures: building a frame and passing it on
 
 English · [Deutsch](guide.de.md)
 

@@ -52,7 +52,10 @@ export async function listView(root, ctx, folderId = null) {
   const { signal } = ctx;
   const message = h('div', { class: 'stapel' });
   const area = h('div', { class: 'stapel' });
-  root.append(message, area);
+  // Seiten verbundener Rahmen und ein laufendes Übernehmen, nur in der Übersicht.
+  const others = !folderId && h('div', { class: 'stapel pages-fremde' });
+  if (others) Promise.all([import('../photos/shelf.js'), import('../photos/take.js'), ctx.loadCss(import.meta.url, '../photos/photos.css')]).then(([{ shelfTiles }, { takePanel, SHELF }]) => { if (can(SHELF)) others.append(takePanel({ signal, onEnd: () => { refresh(); } }), shelfTiles({ signal, what: 'pages' })); }).catch(() => { /* Die eigenen Seiten gehen vor. */ });
+  root.append(message, ...(others ? [others] : []), area);
   let designs = [];
   let folders = [];
   let view = null;

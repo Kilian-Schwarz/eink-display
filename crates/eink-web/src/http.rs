@@ -88,11 +88,19 @@ impl ApiError {
     }
 }
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
+impl ApiError {
+    /// Dasselbe wie in der Antwort, um es in einen Stand einzusetzen.
+    pub fn body(self) -> Value {
         let mut body = self.body;
         body.insert("message".into(), Value::String(self.message.get(lang()).into()));
-        reply(self.status, &body)
+        Value::Object(body)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let status = self.status;
+        reply(status, &self.body())
     }
 }
 

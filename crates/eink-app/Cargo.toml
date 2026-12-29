@@ -16,6 +16,8 @@ betrieb = []
 updatetest = []
 
 [dependencies]
+base64.workspace = true
+png.workspace = true
 eink-core.workspace = true
 eink-device.workspace = true
 eink-image.workspace = true
@@ -26,6 +28,7 @@ eink-sources.workspace = true
 eink-sync.workspace = true
 eink-tunnel = { workspace = true, features = ["frame"] }
 eink-web.workspace = true
+hyper.workspace = true
 jiff.workspace = true
 libc.workspace = true
 log.workspace = true
@@ -41,5 +44,4 @@ hyper = { workspace = true, features = ["client", "http2"] }
 hyper-util.workspace = true
 tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-png.workspace = true
 eink-core = { workspace = true, features = ["testing"] }

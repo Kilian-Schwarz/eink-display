@@ -4,7 +4,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::{Error, Result, Transport, SPI_MODE, SPI_SPEED_HZ};
 
@@ -147,6 +147,8 @@ fn find_gpio_chip() -> Result<File> {
     Err(denied.unwrap_or(Error::NoGpioChip))
 }
 
+const BUSY_LINE: Duration = Duration::from_secs(3);
+
 /// One requested GPIO line.
 struct Line(File);
 
@@ -159,8 +161,16 @@ impl Line {
         req.num_lines = 1;
         req.consumer[..10].copy_from_slice(b"eink-panel");
         req.config.flags = flags;
-        // SAFETY: GET_LINE takes a gpio_v2_line_request.
-        unsafe { ioctl(chip, GET_LINE, &mut req, &format!("request GPIO {offset}"))? };
+        // A process being started at this moment (nmcli) briefly holds a copy of
+        // the line we just gave back. Seen once at boot: the display was gone until the next start.
+        let end = Instant::now() + BUSY_LINE;
+        loop {
+            // SAFETY: GET_LINE takes a gpio_v2_line_request.
+            match unsafe { ioctl(chip, GET_LINE, &mut req, &format!("request GPIO {offset}")) } {
+                Err(Error::Io(_, e)) if e.raw_os_error() == Some(libc::EBUSY) && Instant::now() < end => thread::sleep(Duration::from_millis(50)),
+                r => break r?,
+            }
+        }
         // SAFETY: on success the kernel returns a new descriptor we now own.
         Ok(Line(unsafe { File::from_raw_fd(req.fd) }))
     }

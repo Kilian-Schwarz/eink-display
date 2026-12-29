@@ -11,6 +11,9 @@ import { launchSlideshow } from '../diashow/launch.js';
 import { photoSource } from './source.js';
 import { add, uploadPanel } from './upload.js';
 import { bundledOffer } from './bundled.js';
+import { paintTile } from './paint.js';
+import { shelfTiles } from './shelf.js';
+import { SHELF, takePanel } from './take.js';
 import { t, tn } from '../core/sprache.js';
 
 const STEP = 60;
@@ -53,6 +56,7 @@ export async function listView(root, ctx, albumId) {
   const gridHost = h('div', { class: 'stapel' });
   const content = h('div', { class: 'stapel' });
   const offerHost = h('div');
+  const others = !albumId && !onlyHidden && shelfTiles({ signal: ctx.signal });
   const grid = tileGrid({
     label: t('Photos'),
     tile: (p) => ({
@@ -169,12 +173,12 @@ export async function listView(root, ctx, albumId) {
 
   if (picker && ctx.route.path[0] === 'hinzufuegen') queueMicrotask(() => picker.querySelector('button').focus());
   const area = h('div');
-  fill(root, h('div', { class: 'stapel photos-liste-ansicht' }, picker, can('POST /api/photos') && uploadPanel({ signal: ctx.signal, onStored: refresh }), area));
+  fill(root, h('div', { class: 'stapel photos-liste-ansicht' }, picker, can('POST /api/photos') && uploadPanel({ signal: ctx.signal, onStored: refresh }), !albumId && !onlyHidden && paintTile(), can(SHELF) && takePanel({ signal: ctx.signal, onEnd: refresh }), area));
   await load(area, fetchAll, {
     signal: ctx.signal, keep: `fotos:${albumId || ''}:${onlyHidden}`, placeholder: () => skeleton('kacheln', 8),
     render: (data) => {
       if (albumId && !data.albums.some((a) => a.id === albumId)) return emptyState({ icon: 'folder', title: t('This album doesn’t exist anymore'), action: button({ label: t('All photos'), kind: 'main', href: '#fotos' }) });
-      fill(content, problemLine, chips, albumBar, gridHost, offerHost);
+      fill(content, problemLine, chips, albumBar, others, gridHost, offerHost);
       apply(data);
       return content;
     },

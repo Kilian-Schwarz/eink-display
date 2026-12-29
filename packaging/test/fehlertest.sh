@@ -3,12 +3,13 @@
 #
 #   strom      Stromausfall nach jedem Schritt des Einspielens
 #   probe      Stromausfall zu zufälligen Zeiten während der Probe
-#   abruf      GitHub gestört, Datei kaputt, falsch signiert, falsches Gerät
+#   abruf      Updateserver gestört, Datei kaputt, falsch signiert, falsches Gerät
 #   start      neue Version stürzt ab, hängt, beendet sich, startet neu
 #   daten      neue Version hat Daten umgeschrieben und fällt zurück
 #   spaet      Absturz erst nach der Freigabe, alle Versionen kaputt
 #   karte      Karte voll, Programmdatei verfault
 #   rettung    der Updater selbst ist kaputt; Panelbild beim Beenden
+#   kette      zwei Updates hintereinander, kaputte dritte, nur Ersatzadresse
 #
 # Ohne Angabe laufen alle Teile gleichzeitig, jeder für sich etwa eine Minute.
 # Der Testupdater wird einmal gebaut:
@@ -16,7 +17,7 @@
 #   EINK_TESTUPDATER=…/debug/eink-testupdater ./fehlertest.sh
 # Kürzer oder länger: EINK_TEST_PROBE_S (5), EINK_TEST_RUNDEN (8).
 # Punkte mit OFFEN warten auf andere Pakete; EINK_STRENG=1 macht sie zu Fehlern.
-PARTS="strom probe abruf start daten spaet karte rettung"
+PARTS="strom probe abruf start daten spaet karte rettung kette"
 if [ $# -ne 1 ]; then
     [ $# -gt 0 ] || set -- $PARTS
     out=$(mktemp -d "${TMPDIR:-/tmp}/eink-out.XXXXXX")
@@ -102,7 +103,7 @@ abruf)
     rm -f "${W:?}/ersatz"
     update 1.0.0
     check "falsche Architektur: vor dem Umschalten bemerkt" '[ $rc = 1 ] && [ ! -e "$R/pending" ]'
-    rm -f "${W:?}/www/update-test.json"
+    withdraw
     update 1.0.0
     check "zurückgezogen: nichts zu tun" '[ $rc != 0 ] && [ ! -e "$R/pending" ]'
     endet_mit 1.0.0 "nach allen Störungen"
@@ -296,7 +297,7 @@ rettung)
     power_on
     settled 1.0.0
     # Die Grundversion ruft hier den echten Updater.
-    printf '#!/bin/sh\n[ "$1" = update ] && exec "%s" "%s" 0.9.0 %s %s\n' "$UPDATER" "$R" "$PORT" "$(cat "$W/key.pub")" >"$W/base/eink"
+    printf '#!/bin/sh\n[ "$1" = update ] && T_HAND=1 exec "%s" "%s" 0.9.0\n' "$UPDATER" "$R" >"$W/base/eink"
     publish 1.1.0 gut
     rescue() { EINK_ROOT=$R EINK_BASE=$W/base/eink EINK_DATA_DIR=$D "$SH" "$HERE/../eink-rescue" 2>/dev/null; }
     touch "$R/checked"
@@ -333,6 +334,38 @@ rettung)
     power_on
     endet_mit 1.0.0 "Rückfall während eines Panelbilds"
     check "Bild wurde fertig" 'grep -q fertig "$W/bild"'
+    ;;
+kette)
+    frame
+    power_on
+    settled 1.0.0
+    publish 1.1.0 gut
+    update 1.0.0
+    check "alt -> neu installiert" '[ $rc = 0 ]'
+    restart
+    endet_mit 1.1.0 "erstes Update"
+    publish 1.2.0 gut
+    update 1.1.0
+    check "neu -> übernächste installiert" '[ $rc = 0 ]'
+    restart
+    endet_mit 1.2.0 "zweites Update"
+    publish 1.3.0 absturz
+    update 1.2.0
+    restart
+    endet_mit 1.2.0 "kaputte Fassung"
+    check "kaputte Fassung gesperrt" 'grep -qx 1.3.0 "$R/failed"'
+    update 1.2.0
+    check "kaputte Fassung kommt nicht wieder" '[ $rc = 3 ]'
+    # Updateadresse tot (nichts lauscht dort), nur die Ersatzadresse hat die nächste.
+    rm -rf "${W:?}/www/u" "${R:?}/update-state.json"
+    addresses "http://127.0.0.1:9/u" "http://127.0.0.1:$PORT/m"
+    publish 1.4.0 gut
+    mv "$W/www/u" "$W/www/m"
+    T_PUBLIC=http://127.0.0.1:9/u
+    T_HAND=1 update 1.2.0
+    check "nur über die Ersatzadresse installiert" '[ $rc = 0 ]'
+    restart
+    endet_mit 1.4.0 "Update nur über die Ersatzadresse"
     ;;
 *)
     echo "unbekannter Teil: $1 ($PARTS)"

@@ -64,6 +64,15 @@ const FAR = {
     'DELETE /api/clock/seconds',
     'GET /api/frames',
     'POST /api/frames/{id}/mirror',
+    'GET /api/frames/{id}/shelf/{what}',
+    'GET /api/frames/{id}/shelf/{what}/images',
+    'POST /api/frames/{id}/take',
+    'GET /api/frames/take',
+    'DELETE /api/frames/take',
+    'POST /api/frames/take/resume',
+    'POST /api/frames/take/undo',
+    'GET /api/malen',
+    'POST /api/malen',
   ],
   besitzer: [
     'POST /api/device/update/check',
@@ -71,8 +80,8 @@ const FAR = {
     'POST /api/device/restart',
   ],
 };
-/** So viele Wege am Ende jeder Liste fehlen einem Rahmen mit Stand 1 und mit Stand 2 (far.wege). */
-const NEU = { ansehen: [1, 0], aendern: [47, 2], besitzer: [3, 0] };
+/** So viele Wege am Ende jeder Liste fehlen einem Rahmen mit Stand 1, 2, 3 und 4 (far.wege). */
+const NEU = { ansehen: [1, 0, 0, 0], aendern: [56, 11, 9, 2], besitzer: [3, 0, 0, 0] };
 const kennt = (teil, way) => FAR[teil].slice(0, FAR[teil].length - (NEU[teil][far.wege - 1] || 0)).includes(way);
 /** Darf hier geändert werden? Gäste sehen nur an. */
 export const mayChange = () => !remote || far.role === 'besitzer' || far.role === 'mitglied';

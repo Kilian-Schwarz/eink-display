@@ -58,6 +58,8 @@ const ALL: Fields = &[
     ("onColor", Object(STYLE)),
     ("shown", Object(&[("from", Look), ("to", Look), ("days", List(&Look)), ("part", Look)])),
     ("slot", Look),
+    // Hinweis in einer übernommenen Seite; gilt nur auf diesem Rahmen.
+    ("todo", Never),
     ("fixed", Look),
     ("ask", Text),
     ("askHint", Text),

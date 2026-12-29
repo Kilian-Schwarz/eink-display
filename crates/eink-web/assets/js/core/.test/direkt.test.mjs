@@ -230,11 +230,15 @@ test('Zeitlimits: gestörter Weg nach 4 s, stockender Upload nach stall', async 
   ctx.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
   frame.answer = () => null;
   const running = direct.fetch('/api/status');
+  const writing = direct.fetch('/api/plan', { method: 'PUT', body: '{}' });
   await wait(5);
   pcs.at(-1).iceConnectionState = 'disconnected';
-  ctx.mock.timers.tick(3500); assert.deepEqual(server, []);
+  ctx.mock.timers.tick(2000); assert.deepEqual(server, []);
+  ctx.mock.timers.tick(1500); assert.deepEqual(server, ['GET /r/abc12345/api/status'], 'Lesendes fragt schon den Server');
+  assert.equal(pcs.at(-1).channel.readyState, 'open');
   ctx.mock.timers.tick(1000);
   assert.deepEqual(await (await running).json(), { server: true });
+  await assert.rejects(writing, { done: true });
   ctx.mock.timers.reset();
   await fresh();
   ctx.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
@@ -283,23 +287,70 @@ test('Unsinn vom Rahmen beendet die Verbindung', async () => {
     assert.ok(l.closed);
   }
 });
-test('Bilder kommen als Blob, nur PNG und JPEG, sonst bleibt die gewöhnliche Adresse', async () => {
+test('Bilder: nur PNG und JPEG als Blob; Absagen und Unsinn kommen als Angabe', async () => {
   await fresh();
-  globalThis.document.createElement = (tag) => ({ tag, append() {}, setAttribute(k, v) { this[k] = v; } });
   frame.answer = () => ({ s: 200, t: 'image/png', body: PNG });
-  const src = '/r/abc12345/api/media/images/thumb/a.jpg?r=0';
-  const [a, b] = [h('img', { src }), h('img', { src })];
-  await wait(20);
-  assert.ok(/^blob:/.test(a.src) && a.src === b.src);
-  assert.equal(frame.done.length, 1);
-  assert.equal(h('img', { src }).src, a.src, 'sofort aus dem Zwischenspeicher');
+  const { blob } = await direct.picture('/api/media/images/thumb/a.jpg?r=0');
+  assert.deepEqual([blob.type, blob.size, server.length], ['image/png', PNG.length, 0]);
+  frame.answer = () => ({ s: 503, t: 'application/json', r: 7, body: '{"code":"busy"}' });
+  assert.deepEqual(await direct.picture('/image/b.jpg'), { status: 503, code: 'rahmen', after: 7 });
   frame.answer = () => ({ s: 200, t: 'image/png', body: '<svg onload=1>' });
-  const c = h('img', { src: '/r/abc12345/image/b.jpg' });
-  await wait(20);
-  assert.equal(c.src, '/r/abc12345/image/b.jpg');
-  assert.equal(h('img', { src: '/static/x.webp' }).src, '/static/x.webp');
+  assert.deepEqual(await direct.picture('/image/b.jpg'), { status: 502, code: 'falsche_antwort' });
+});
+test('Die Leitung schweigt, der Browser merkt nichts: Lesen geht nach kurzer Frist über den Server, dann gilt sie als weg', async () => {
+  for (const [ask, most] of [[() => direct.picture('/image/a.jpg'), 2200], [() => direct.fetch('/api/status'), 3200]]) {
+    await fresh();
+    frame.answer = () => null;
+    const begun = Date.now();
+    await ask();
+    assert.ok(Date.now() - begun < most, String(Date.now() - begun));
+    assert.equal(server.length, 1);
+    await wait(1200);
+    assert.equal(direct.on, false, 'nicht mehr direkt');
+  }
+});
+test('Langsam, aber hörbar: keine zweite Anfrage. Antwortet der Rahmen nach der Frist doch, bleibt die Leitung', async () => {
+  await fresh();
+  const slow = direct.fetch('/api/plan');
+  await wait(5);
+  frame.answer = () => null;
+  const picture = direct.picture('/image/a.jpg');
+  await wait(5);
+  const c = frame.done.at(-1);
+  for (let i = 0; i < 6; i++) { await wait(500); c.ch.say(...(i ? [2, c.nr, PNG] : [1, c.nr, new TextEncoder().encode('{"s":200,"t":"image/png"}')])); }
+  c.ch.say(3, c.nr);
+  assert.ok((await picture).blob && (await slow).ok);
+  assert.equal(server.length, 0);
+  frame.answer = (x) => wait(1700).then(() => ({ s: 200, t: 'image/png', body: PNG, x }));
+  await direct.picture('/image/b.jpg');
+  await wait(1200);
+  assert.deepEqual([server.length, direct.on], [1, true]);
+});
+test('Schweigt die Leitung, wird Schreibendes weder verdoppelt noch abgebrochen', async () => {
+  await fresh();
+  frame.answer = () => null;
+  let over = false;
+  const control = new AbortController();
+  direct.fetch('/api/plan', { method: 'PUT', body: '{}', signal: control.signal }).catch(() => { over = true; });
+  await direct.fetch('/api/status');
+  await wait(1200);
+  assert.deepEqual([over, direct.on, server], [false, false, ['GET /r/abc12345/api/status']]);
+  control.abort();
+  await wait(5);
+  assert.ok(over && pcs.at(-1).channel.readyState === 'closed');
+});
+test('Bilder nehmen den direkten Weg nur, solange er nicht deutlich langsamer ist', async () => {
+  await fresh();
+  const real = globalThis.fetch;
   for (const pc of pcs) pc.close();
-  assert.equal(h('img', { src: '/r/abc12345/image/c.jpg' }).src, '/r/abc12345/image/c.jpg');
+  globalThis.fetch = async (a, i) => { server.push(a); await real(a, i); return new Response(new Blob([new Uint8Array(PNG)], { type: 'image/png' })); };
+  for (let i = 0; i < 4; i++) await direct.picture('/image/x.jpg');
+  globalThis.fetch = real;
+  await fresh();
+  frame.answer = () => wait(200).then(() => ({ s: 200, t: 'image/png', body: PNG }));
+  assert.ok(direct.near);
+  for (let i = 0; i < 6; i++) await direct.picture('/image/x.jpg');
+  assert.deepEqual([direct.on, direct.near], [true, false]);
 });
 test('Verlängern jede Minute; sagt der Server nein, ist Schluss, schweigt er, nicht', async (ctx) => {
   ctx.mock.timers.enable({ apis: ['setInterval'] });

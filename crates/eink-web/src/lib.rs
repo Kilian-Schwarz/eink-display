@@ -24,8 +24,10 @@ mod zuhause;
 #[cfg(test)]
 mod tests;
 
-pub use axum::Router;
-pub use away::{answer_away, Via};
+pub use axum::{body::Body, Router};
+pub use away::{answer_away, Via, SECRET_FIELDS};
+#[cfg_attr(test, allow(unused_imports))]
+pub use api::share::shelf as pages;
 pub use config::Config;
 pub use server::serve;
 

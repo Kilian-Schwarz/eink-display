@@ -261,7 +261,7 @@ impl FakeEngine {
                 name: "eink".into(),
             },
             storage: StorageStatus { free_mb: 1000 },
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: crate::VERSION.into(),
             uptime_s: 60,
             rss_kb: 20_000,
         };

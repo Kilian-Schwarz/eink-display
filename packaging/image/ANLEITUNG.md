@@ -1,4 +1,4 @@
-# E-Ink Display: Karte beschreiben und Rahmen einrichten
+# Paper Pictures: Karte beschreiben und Rahmen einrichten
 
 Passwort vergessen? Weiter unten unter „Passwort vergessen“, dafür brauchst du nur den Stecker.
 

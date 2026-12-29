@@ -57,7 +57,7 @@ pub struct UpdateStatus {
     pub current: String,
     pub available: Option<String>,
     /// Nicht signiert: nur als Text zeigen.
-    pub notes: String,
+    pub notes: Say,
     /// `idle`, `downloading`, `verifying`, `installing`, `restarting`, `failed`.
     pub state: String,
     /// Warum es zuletzt nicht ging.

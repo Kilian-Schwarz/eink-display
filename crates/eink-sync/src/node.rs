@@ -82,7 +82,15 @@ pub trait Host: Send + Sync {
     fn paired(&self);
     /// Code und Name des Anfragenden groß zeigen; `None` = zurück zum Bild.
     fn show_code(&self, code: Option<(&str, &str)>);
+    /// So viele Sekunden steht das Display noch still, bevor es den Code zeichnen
+    /// kann: Zwischen zwei Bildern liegt ein Mindestabstand.
+    fn code_wait_s(&self) -> u32 {
+        0
+    }
     fn sources(&self, keys: &[SourceKey], fresh_since: Timestamp) -> Vec<(SourceKey, Fetched)>;
+    /// Enthält Zugangsdaten (Home Assistant, WLAN-Code, Adresse eines Kalenders).
+    /// Geht nie über das Internet, auch nicht verschlüsselt.
+    fn home_only(&self, key: &str, doc: &Doc) -> bool;
     /// `spiegel.json`: Partner mit „Nur das Gezeigte“.
     fn mirror_load(&self) -> Option<Vec<u8>>;
     fn mirror_save(&self, bytes: Option<&[u8]>) -> Result<(), StoreError>;
@@ -104,6 +112,45 @@ pub trait Host: Send + Sync {
     fn mirror_mode(&self, id: &str, mode: PeerMode);
     /// Es gibt Arbeit für [`Node::work`]. Darf nicht blockieren.
     fn wake(&self);
+    /// Schalter „Andere Rahmen dürfen meine Fotos und Seiten sehen“; leer: nicht gefragt.
+    fn may_look(&self) -> Option<bool> {
+        None
+    }
+    /// Alle Fotos, die andere sehen dürfen, das neueste zuerst.
+    fn shelf(&self) -> Vec<ShelfPhoto> {
+        Vec::new()
+    }
+    /// Datei und Angaben eines Fotos, wenn es jetzt noch zu sehen ist.
+    fn shelf_photo(&self, _id: &str) -> Option<(PathBuf, Doc)> {
+        None
+    }
+    /// Sein Vorschaubild. `make`: fehlt es, darf es gerechnet werden.
+    fn shelf_thumb(&self, _id: &str, _make: bool) -> Option<Vec<u8>> {
+        None
+    }
+    /// Alben, die andere sehen dürfen, und die Fotos eines davon.
+    fn shelf_albums(&self) -> Vec<ShelfPhoto> {
+        Vec::new()
+    }
+    fn shelf_album(&self, _id: &str) -> Vec<ShelfPhoto> {
+        Vec::new()
+    }
+    /// Der Plan, ohne Ausgeblendetes.
+    fn shelf_plan(&self) -> Vec<eink_core::ShelfEntry> {
+        Vec::new()
+    }
+    /// Seiten und eigene Vorlagen, die andere sehen dürfen.
+    fn shelf_pages(&self) -> Vec<ShelfPhoto> {
+        Vec::new()
+    }
+    /// Eine davon als Datei, ohne Zugangsdaten und Ausgeblendetes. Bei jedem
+    /// Aufruf neu geprüft; hat sich etwas geändert, entsteht eine neue Datei.
+    fn shelf_page(&self, _id: &str) -> Option<PathBuf> {
+        None
+    }
+    fn page_thumb(&self, _id: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +170,18 @@ pub trait PeerLink: Send {
     ) -> Result<Vec<u8>, LinkError>;
     /// `GET /api/peer/hello`
     fn hello(&mut self, addr: &str) -> Result<FrameCard, LinkError>;
+    /// Ob die nächste Nachricht an `id` über das Internet geht. Direkt geht vor:
+    /// erst wahr, wenn der direkte Weg gerade gescheitert ist.
+    fn far(&self, _id: &str) -> bool {
+        false
+    }
+    fn post_far(&mut self, _id: &str, _body: &[u8], _limit: Duration) -> Result<Vec<u8>, LinkError> {
+        Err(LinkError::Unreachable)
+    }
+    /// Unter der direkten Adresse antwortet jemand anders.
+    fn stranger(&mut self, _id: &str) {}
+    /// Der andere hat eine neue Adresse: wieder direkt versuchen.
+    fn near(&mut self, _id: &str) {}
 }
 
 pub trait Finder: Send {
@@ -161,6 +220,8 @@ pub(crate) enum Fail {
     /// Kannte die Kennung nicht, etwa nach einem Neustart.
     Again,
     Chain,
+    /// Der andere zeigt seine Fotos nicht.
+    Closed,
     Io,
 }
 
@@ -199,6 +260,17 @@ pub(crate) struct Link {
     pub ended: bool,
     /// Der andere erreicht diesen Rahmen nicht von sich aus.
     blocked: bool,
+    /// Auf welchem Weg der letzte Kontakt lief.
+    way: Option<Way>,
+    /// So viel wartet auf das gemeinsame WLAN, siehe [`Host::home_only`].
+    held: u32,
+    /// Was der andere zum Stöbern sagt.
+    pub shelf: Option<ShelfState>,
+    /// Über das Internet gilt jede Kennung nur einmal: eine Anfrage nach der anderen.
+    turn: Arc<Mutex<()>>,
+    /// Gilt über das Internet für genau eine Anfrage: So kann der Server auch
+    /// nichts zurückhalten und später nach Neuerem abliefern.
+    far_run: String,
 }
 
 impl Default for Link {
@@ -218,6 +290,11 @@ impl Default for Link {
             kept: None,
             ended: false,
             blocked: false,
+            way: None,
+            held: 0,
+            shelf: None,
+            turn: Arc::default(),
+            far_run: new_run(),
         }
     }
 }
@@ -241,8 +318,6 @@ pub(crate) struct State {
     pub links: HashMap<DeviceId, Link>,
     pub guest: Option<Guest>,
     pub asking: Option<Asking>,
-    /// Bis dahin darf ein anderer Rahmen anfragen.
-    pub allowed: Option<Duration>,
     /// Wann zuletzt Codes gezeigt wurden.
     pub codes: Vec<Duration>,
     pub theirs: Option<Amount>,
@@ -364,7 +439,6 @@ impl Node {
                 links: HashMap::new(),
                 guest: None,
                 asking: None,
-                allowed: None,
                 codes: Vec::new(),
                 theirs: None,
                 failed: None,
@@ -841,6 +915,15 @@ impl Node {
     }
 
     pub fn on_message(&self, from: &str, sealed: &[u8]) -> Result<Vec<u8>, PeerError> {
+        self.on_message_by(from, sealed, Way::Wifi)
+    }
+
+    /// Wie [`Node::on_message`], über den Server gekommen.
+    pub fn on_message_far(&self, from: &str, sealed: &[u8]) -> Result<Vec<u8>, PeerError> {
+        self.on_message_by(from, sealed, Way::Internet)
+    }
+
+    fn on_message_by(&self, from: &str, sealed: &[u8], way: Way) -> Result<Vec<u8>, PeerError> {
         let (old, pending) = self.keys_of(from).ok_or(PeerError::Unknown)?;
         let aad = request_aad(from, &self.me);
         let (key, plain) = match (open(&old, &aad, sealed), pending) {
@@ -853,16 +936,19 @@ impl Node {
             (None, None) => return Err(PeerError::Unknown),
         };
         let nonce = sealed.get(..NONCE).and_then(|n| n.try_into().ok()).ok_or(PeerError::Unknown)?;
-        let (reply, proto) = self.answer(from, &plain, nonce);
-        let st = self.lock();
+        let (reply, proto) = self.answer(from, &plain, nonce, way);
+        let mut st = self.lock();
         let blocked = st.links.get(from).is_some_and(|l| l.failures > 0);
         let digest = digest(&st.file.entries, proto);
-        let run = st.run.clone();
+        let run = match way {
+            Way::Wifi => st.run.clone(),
+            Way::Internet => st.links.entry(from.into()).or_default().far_run.clone(),
+        };
         let all = st.file.peers.iter().all(|p| p.id != from || p.mode.is_all());
-        let paused = st.file.peers.iter().any(|p| p.id == from && p.paused);
+        let (paused, apart) = st.file.peers.iter().find(|p| p.id == from).map_or((false, false), |p| (p.paused, p.apart));
         drop(st);
         let showing = self.host.showing().filter(|_| all);
-        let env = ReplyEnvelope { proto, can: crate::PROTO, card: Some(self.own_card()), digest, showing, blocked, paused, run, reply };
+        let env = ReplyEnvelope { proto, can: crate::PROTO, card: Some(self.own_card()), digest, showing, blocked, paused, apart, run, shelf: Some(self.may_look()), reply };
         let bytes = serde_json::to_vec(&env).map_err(|_| PeerError::Io)?;
         Ok(seal(&key, &reply_aad(&self.me, from, sealed), &bytes))
     }
@@ -910,10 +996,9 @@ impl Node {
         Ok(())
     }
 
-    /// Lässt mit allen Partnern neue Schlüssel entstehen und niemanden mehr dazu.
+    /// Lässt mit allen Partnern neue Schlüssel entstehen und nimmt einen gezeigten Code weg.
     pub fn renew(&self) {
         let mut st = self.lock();
-        st.allowed = None;
         let shown = st.guest.take().is_some();
         self.renew_all(&mut st);
         self.save(&mut st);
@@ -949,13 +1034,24 @@ impl Node {
         st.dirty |= new;
     }
 
+    /// Dass jeder seins zeigt, weiß zuerst nur, wer es umgestellt hat.
+    fn learn_apart(st: &mut State, id: &str, apart: bool) {
+        if let Some(p) = st.file.peers.iter_mut().find(|p| p.id == id && p.mode == PeerMode::Lead && p.apart != apart) {
+            p.apart = apart;
+            st.dirty = true;
+        }
+    }
+
     /// Die Antwort und die Fassung, in der sie gilt.
-    fn answer(&self, from: &str, plain: &[u8], nonce: [u8; NONCE]) -> (PeerReply, u32) {
-        let (reply, proto) = self.answer_in(from, plain, nonce);
+    fn answer(&self, from: &str, plain: &[u8], nonce: [u8; NONCE], way: Way) -> (PeerReply, u32) {
+        let (mut reply, proto) = self.answer_in(from, plain, nonce, way);
+        if let (Way::Internet, PeerReply::Items { items }) = (way, &mut reply) {
+            items.retain(|i| !self.stays_home(i));
+        }
         (reply, common_proto(proto).unwrap_or(crate::PROTO))
     }
 
-    fn answer_in(&self, from: &str, plain: &[u8], nonce: [u8; NONCE]) -> (PeerReply, u32) {
+    fn answer_in(&self, from: &str, plain: &[u8], nonce: [u8; NONCE], way: Way) -> (PeerReply, u32) {
         #[derive(Deserialize)]
         struct Version {
             proto: u32,
@@ -965,7 +1061,16 @@ impl Node {
         let (proto, run) = serde_json::from_slice::<Version>(plain).map_or((0, String::new()), |v| (v.proto, v.run));
         let no = |code: &str| (PeerReply::Refused { code: code.into() }, proto);
         let mono = self.mono();
-        let fresh = self.lock().fresh(&run, nonce, mono);
+        let fresh = match way {
+            Way::Wifi => self.lock().fresh(&run, nonce, mono),
+            Way::Internet => self.link(from, |l| {
+                let fresh = l.far_run == run;
+                if fresh {
+                    l.far_run = new_run();
+                }
+                fresh
+            }),
+        };
         if common_proto(proto).is_none() {
             if fresh {
                 self.link(from, |l| l.state = LinkState::NeedsUpdate { who: outdated(proto, from, &self.me) });
@@ -986,10 +1091,13 @@ impl Node {
             st.dirty = true;
         }
         self.learn(&mut st, from, env.proto, env.can, env.card.as_ref());
+        Self::learn_apart(&mut st, from, env.apart);
         let l = st.links.entry(from.into()).or_default();
         l.heard = Some(mono);
+        l.way = Some(way);
         l.last_ok = Some(self.host.clock().now());
         l.showing.clone_from(&env.showing);
+        l.shelf = Some(crate::shelf::state(env.shelf));
         (l.ended, l.blocked) = (env.paused, env.blocked);
         if l.failures > 0 {
             // Er ist wieder da: gleich versuchen statt in einer Stunde.
@@ -1001,6 +1109,11 @@ impl Node {
             return no("busy");
         }
         let mode = st.file.peers.iter().find(|p| p.id == from).map_or(PeerMode::All, |p| p.mode);
+        if env.msg.browses() {
+            self.save(&mut st);
+            drop(st);
+            return (self.answer_shelf(ready, env.msg), proto);
+        }
         // Mit „Nur das Gezeigte“ bleiben Sammlung und Plan für den anderen zu.
         let open = match &env.msg {
             PeerMsg::Mode { .. } | PeerMsg::Rekey { .. } | PeerMsg::Bye => true,
@@ -1054,7 +1167,9 @@ impl Node {
             }
             PeerMsg::Index => match self.refresh(&mut st) {
                 Ok((items, _)) => {
-                    let heads = current(&st.file.entries, env.proto).map(|(k, e)| e.head(k)).collect();
+                    let far = way == Way::Internet;
+                    let home = |k: &ItemKey| far && Self::item(&st, k, &items).is_some_and(|i| self.stays_home(&i));
+                    let heads = current(&st.file.entries, env.proto).map(|(k, e)| Head { home: home(k), ..e.head(k) }).collect();
                     (PeerReply::Index { heads, amount: Self::amount(&items) }, proto)
                 }
                 Err(e) => failed(e),
@@ -1130,6 +1245,9 @@ impl Node {
                     Err(e) => failed(StoreError::Io(e.to_string())),
                 }
             }
+            PeerMsg::Look { .. } | PeerMsg::Peek { .. } | PeerMsg::Open { .. } | PeerMsg::Piece { .. } => no("bad_message"),
+            // Die Fragen nennen Adressen, die Antworten Termine.
+            PeerMsg::Sources { .. } if way == Way::Internet => no("home"),
             PeerMsg::Sources { keys, fresh_since } => {
                 drop(st);
                 let mut size = 0;
@@ -1199,7 +1317,7 @@ impl Node {
             st.dirty = true;
         }
         let l = st.links.entry(id.into()).or_default();
-        (l.state, l.low, l.done, l.total) = (LinkState::Same, false, 0, 0);
+        (l.state, l.low, l.done, l.total, l.held) = (LinkState::Same, false, 0, 0, 0);
     }
 
     pub(crate) fn drop_peer(&self, st: &mut State, id: &str) {
@@ -1230,9 +1348,12 @@ impl Node {
     ) -> Result<ReplyEnvelope, Fail> {
         // Nach einem Neustart des anderen fehlt dessen Kennung; seine Antwort
         // nennt sie, dann gilt der nächste Versuch.
-        for _ in 0..2 {
+        for _ in 0..3 {
+            let far = link.far(id);
             match self.call_once(id, &msg, link, limit) {
                 Err(Fail::Again) => {}
+                // Direkt ging es nicht, über das Internet schon.
+                Err(Fail::Unreachable) if !far && link.far(id) => {}
                 other => return other,
             }
         }
@@ -1256,9 +1377,22 @@ impl Node {
             addr: String,
             blocked: bool,
             paused: bool,
+            apart: bool,
             run: String,
+            shelf: Option<bool>,
             msg: &'a PeerMsg,
         }
+        let far = link.far(id);
+        let open_part = match msg {
+            PeerMsg::Sources { .. } if far => return Err(Fail::Unreachable),
+            PeerMsg::Changed { items } if far => {
+                Some(PeerMsg::Changed { items: items.iter().filter(|i| !self.stays_home(i)).cloned().collect() })
+            }
+            _ => None,
+        };
+        let msg = open_part.as_ref().unwrap_or(msg);
+        let turn = self.link(id, |l| l.turn.clone());
+        let _turn = far.then(|| turn.lock().unwrap_or_else(PoisonError::into_inner));
         let card = self.host.card();
         let (key, new, addr, env) = {
             let st = self.lock();
@@ -1272,7 +1406,9 @@ impl Node {
                 addr: card.addr,
                 blocked: st.links.get(id).is_some_and(|l| l.failures > 0),
                 paused: peer.paused,
+                apart: peer.apart,
                 run: st.links.get(id).map(|l| l.run.clone()).unwrap_or_default(),
+                shelf: Some(self.may_look()),
                 msg,
             };
             let new = peer.pending.as_deref().filter(|_| peer.mine).and_then(unhex);
@@ -1281,7 +1417,12 @@ impl Node {
         };
         let plain = serde_json::to_vec(&env).map_err(|_| Fail::Io)?;
         let sealed = seal(&key, &request_aad(&self.me, id), &plain);
-        let bytes = link.post(&addr, "/api/peer/x", Some(&self.me), &sealed, limit).map_err(|e| match e {
+        let sent = if far {
+            link.post_far(id, &sealed, limit)
+        } else {
+            link.post(&addr, "/api/peer/x", Some(&self.me), &sealed, limit)
+        };
+        let bytes = sent.map_err(|e| match e {
             // Zwei Wechsel haben sich gekreuzt: mit dem alten Schlüssel noch einmal.
             LinkError::Status(401) if new => {
                 let mut st = self.lock();
@@ -1295,7 +1436,12 @@ impl Node {
             _ => Fail::Unreachable,
         })?;
         // Unter der alten Adresse kann inzwischen jemand anders antworten.
-        let plain = open(&key, &reply_aad(id, &self.me, &sealed), &bytes).ok_or(Fail::Unreachable)?;
+        let Some(plain) = open(&key, &reply_aad(id, &self.me, &sealed), &bytes) else {
+            if !far {
+                link.stranger(id);
+            }
+            return Err(Fail::Unreachable);
+        };
         if new {
             self.promote(id, &key);
         }
@@ -1315,7 +1461,9 @@ impl Node {
         self.link(id, |l| {
             l.last_ok = Some(now);
             l.showing.clone_from(&reply.showing);
+            l.shelf = Some(crate::shelf::state(reply.shelf));
             (l.ended, l.blocked) = (reply.paused, reply.blocked);
+            l.way = Some(if far { Way::Internet } else { Way::Wifi });
             l.run.clone_from(&reply.run);
         });
         match &reply.reply {
@@ -1327,6 +1475,9 @@ impl Node {
                 "late" => Fail::Late,
                 "again" => Fail::Again,
                 "chain" => Fail::Chain,
+                "closed" => Fail::Closed,
+                // So antwortet, wer die Nachricht nicht kennt.
+                "bad_message" if msg.browses() => Fail::NeedsUpdate,
                 "mode_lead" => Fail::Mode(PeerMode::Lead),
                 "mode_follow" => Fail::Mode(PeerMode::Follow),
                 _ => Fail::Io,
@@ -1355,7 +1506,7 @@ impl Node {
         match outcome {
             Outcome::Same | Outcome::Busy => l.state = LinkState::Same,
             Outcome::Stuck => {}
-            Outcome::Broken => l.state = LinkState::Unreachable,
+            Outcome::Broken => (l.state, l.way) = (LinkState::Unreachable, None),
             Outcome::Unknown => l.state = LinkState::Unknown,
             Outcome::LowSpace => l.state = LinkState::LowSpace,
             Outcome::NeedsUpdate => {
@@ -1412,8 +1563,28 @@ impl Node {
             let reply = self.call(id, PeerMsg::Index, link, CALL)?;
             (theirs, proto) = (reply.digest, reply.proto);
             let PeerReply::Index { heads, .. } = reply.reply else { return Err(Fail::Io) };
-            let (want, give) = self.compare(&heads, proto);
+            let (mut want, mut give) = self.compare(&heads, proto);
+            if link.far(id) {
+                let all = want.len() + give.len();
+                let items = self.host.items()?;
+                let st = self.lock();
+                want.retain(|h| !h.home);
+                give.retain(|h| Self::item(&st, &h.key, &items).is_none_or(|i| !self.stays_home(&i)));
+                drop(st);
+                let held = (all - want.len() - give.len()) as u32;
+                self.link(id, |l| l.held = held);
+                if held > 0 && want.is_empty() && give.is_empty() {
+                    // Der Rest wartet auf das gemeinsame WLAN und bleibt vorgemerkt.
+                    return Ok(Outcome::Same);
+                }
+            } else {
+                self.link(id, |l| l.held = 0);
+            }
             if before.as_ref() == Some(&(want.clone(), give.clone())) {
+                // Die Standardseite wartet mit, wenn sie zu den zurückgehaltenen gehört.
+                if self.link(id, |l| l.held) > 0 && want.iter().chain(&give).all(|h| h.key == "active") {
+                    return Ok(Outcome::Same);
+                }
                 // Was sich nicht übernehmen lässt, stammt von einer neueren Version.
                 let who = if want.is_empty() { id.into() } else { self.me.clone() };
                 return Ok(self.link(id, |l| {
@@ -1623,6 +1794,10 @@ impl Node {
     /// Übernimmt alle Inhalte des anderen. Bis alles da ist, ändert sich hier
     /// nichts.
     pub(crate) fn join(&self, id: &str, link: &mut dyn PeerLink) -> Result<(), Fail> {
+        // Hier weicht alles Eigene. Das geht nur mit allem vom anderen, also im WLAN.
+        if link.far(id) {
+            return Err(Fail::Unreachable);
+        }
         let PeerReply::Index { heads, .. } = self.call(id, PeerMsg::Index, link, CALL)?.reply else {
             return Err(Fail::Io);
         };
@@ -1795,6 +1970,39 @@ impl Node {
         }
     }
 
+    pub fn addr_of(&self, id: &str) -> Option<String> {
+        self.lock().file.peers.iter().find(|p| p.id == id).map(|p| p.addr.clone())
+    }
+
+    /// Unter diesen Namen treffen sich zwei gekoppelte Rahmen am Server. Nur wer
+    /// den gemeinsamen Schlüssel hat, kennt sie; wer trennt, nennt sie nicht mehr.
+    pub fn places(&self) -> Vec<(DeviceId, [u8; 16])> {
+        let st = self.lock();
+        let ready = st.file.peers.iter().filter(|p| p.ready);
+        ready
+            .flat_map(|p| [Some(&p.key), p.pending.as_ref()].into_iter().flatten().map(|k| (p.id.clone(), unhex(k))))
+            .filter_map(|(id, k)| Some((id, crate::crypto::place(&k?))))
+            .collect()
+    }
+
+    /// Der andere ist über das Internet erreichbar geworden.
+    pub fn reachable(&self, id: &str) {
+        let waits = self.link(id, |l| {
+            let waits = l.failures > 0 || l.state == LinkState::Unreachable;
+            if waits {
+                (l.next_at, l.failures) = (Duration::ZERO, 0);
+            }
+            waits
+        });
+        if waits {
+            self.host.wake();
+        }
+    }
+
+    fn stays_home(&self, i: &Item) -> bool {
+        i.doc.as_ref().is_some_and(|d| self.host.home_only(&i.key, d))
+    }
+
     /// Alle Partner jetzt fragen.
     pub fn contact(&self) {
         self.contact_all(&mut self.lock());
@@ -1842,7 +2050,15 @@ impl Node {
     }
 
     fn meet(&self, id: &str, link: &mut dyn PeerLink, finder: &mut dyn Finder) {
+        let far = link.far(id);
+        // Verlangt während des Kontakts jemand den nächsten, steht hier danach etwas anderes.
+        self.link(id, |l| l.next_at = Duration::MAX);
         let mut outcome = self.exchange(id, link);
+        if !far && link.far(id) && self.search_for(id, link, finder) {
+            // Im selben Netz, nur unter anderer Adresse.
+            link.near(id);
+            outcome = self.exchange(id, link);
+        }
         if outcome == Outcome::Broken && self.link(id, |l| l.failures) > 0 && self.search_for(id, link, finder) {
             outcome = self.exchange(id, link);
         }
@@ -1850,6 +2066,7 @@ impl Node {
         let leads = self.lock().file.peers.iter().any(|p| p.id == id && p.mode == PeerMode::Lead);
         let takt = self.host.interval().max(Duration::from_secs(60));
         self.link(id, |l| match outcome {
+            Outcome::Same if l.next_at != Duration::MAX => l.failures = 0,
             Outcome::Same | Outcome::Stuck | Outcome::LowSpace => {
                 l.failures = 0;
                 // Meldet er sich nie von selbst, erreicht er uns wohl nicht;
@@ -1938,6 +2155,9 @@ impl Node {
             }
             id
         };
+        if link.far(&first) {
+            return Vec::new();
+        }
         let keys: Vec<SourceKey> = keys.iter().filter(|k| **k != SourceKey::System).cloned().collect();
         if keys.is_empty() {
             return Vec::new();
@@ -2005,8 +2225,9 @@ impl Node {
                         paired: true,
                     },
                     mode: p.mode,
-                    paused: p.paused,
-                    ended: p.mode == PeerMode::Lead && l.is_some_and(|l| l.ended),
+                    paused: p.paused && !p.apart,
+                    ended: p.mode == PeerMode::Lead && l.is_some_and(|l| l.ended) && !p.apart,
+                    apart: p.apart,
                     switching: p.wish,
                     kept: match p.mode {
                         PeerMode::All => None,
@@ -2019,6 +2240,9 @@ impl Node {
                     done: l.map_or(0, |l| l.done),
                     total: l.map_or(0, |l| l.total),
                     showing: l.and_then(|l| l.showing.clone()),
+                    way: l.and_then(|l| l.way),
+                    held: l.filter(|_| p.mode.is_all()).map_or(0, |l| l.held),
+                    shelf: l.and_then(|l| l.shelf),
                 }
             })
             .collect();
@@ -2032,7 +2256,10 @@ impl Node {
         });
         let lost = lost.collect();
         let pairing = self.pairing(&st);
-        Frames { allowed_s: self.allowed_s(&st), me, peers, lost, pairing }
+        let may_look = self.host.may_look();
+        // Bei „Alles gleich“ hat der andere ohnehin alles, da gibt es nichts zu fragen.
+        let ask_look = may_look.is_none() && st.file.peers.iter().any(|p| p.ready && !p.mode.is_all());
+        Frames { me, peers, lost, pairing, may_look, ask_look }
     }
 }
 

@@ -16,6 +16,7 @@ eink-render = { path = "crates/eink-render" }
 eink-sources = { path = "crates/eink-sources" }
 eink-schedule = { path = "crates/eink-schedule" }
 eink-device = { path = "crates/eink-device" }
+eink-release = { path = "crates/eink-release" }
 eink-sync = { path = "crates/eink-sync" }
 eink-web = { path = "crates/eink-web" }
 eink-tunnel = { path = "crates/eink-tunnel" }

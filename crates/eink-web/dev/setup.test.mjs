@@ -21,7 +21,7 @@ test('both languages carry the same values', () => {
 
 test('no sentence stands outside of a pair', () => {
   const rest = script.replace(PAIR, '');
-  const known = new Set(['use strict', 'E-Ink Display', 'Deutsch', 'English', 'Content-Type', 'Accept-Language', ', ohne Passwort', ', no password', 'wahl netz']);
+  const known = new Set(['use strict', 'Paper Pictures', 'Deutsch', 'English', 'Content-Type', 'Accept-Language', ', ohne Passwort', ', no password', 'wahl netz']);
   const found = [...rest.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1])
     .filter((s) => /[A-Za-zÄÖÜäöüß]{2,}[ .,?!]+[A-Za-zÄÖÜ„]|[a-zäöüß]{3}[.?!]$|^[A-ZÄÖÜ][a-zäöüß]{2,}/.test(s) && !known.has(s));
   assert.deepEqual(found, []);

@@ -186,8 +186,19 @@ def rootfs(fs, args, disk, check, work):
     if args.programm:
         check(base == args.programm.read_bytes(), "Programm ist das übergebene")
     (work / "eink").write_bytes(base)
-    keys = subprocess.run([bau.PACKAGING / "release/release.sh", "schluessel", "quelle"], capture_output=True, text=True).stdout.split()
-    check(bool(keys), "Update-Schlüssel steht im Quelltext")
+    keys = subprocess.run([bau.PACKAGING / "release/release.sh", "quelle"], capture_output=True, text=True).stdout.split()
+    if args.ohne_updates:
+        check("-dev" in version, "ohne Update-Schlüssel nur als Entwicklungsstand", version)
+    else:
+        check(bool(keys), "Root-Schlüssel stehen in EINK_UPDATE_CONFIG")
+    # Was wirklich im Programm auf dem Image steht, nicht was der Bau bekommen sollte.
+    found = re.findall(rb"eink-root-keys:([0-9a-f,]*);", base)
+    inside = sorted({k for f in found for k in f.decode().split(",") if k})
+    if not args.ohne_updates:
+        check(bool(inside), "im Programm sind Root-Schlüssel eingebaut", "keine: Dieser Rahmen fände nie ein Update")
+    check(inside == sorted(keys), "eingebaute Root-Schlüssel sind genau die der Schlüsseldatei", [k[:8] for k in inside])
+    wanted = args.version or (bau.PACKAGING.parent / "VERSION").read_text().strip()
+    check(version == wanted and wanted.encode() in base, f"Version des Images ist {wanted}", version)
     done = subprocess.run([sys.executable, bau.PACKAGING / "release/check_elf.py", "armv6", work / "eink", *keys], capture_output=True, text=True)
     check(done.returncode == 0, "Programm ist ARMv6, statisch und kennt den Update-Schlüssel", done.stderr.strip())
     for p in ("eink", "eink-boot", "eink-grow"):
@@ -301,6 +312,8 @@ def main():
     p.add_argument("image", type=pathlib.Path)
     p.add_argument("--verboten", type=pathlib.Path)
     p.add_argument("--programm", type=pathlib.Path)
+    p.add_argument("--ohne-updates", action="store_true", help="Entwicklungsstand ohne Update-Schlüssel (bau.py --ohne-updates)")
+    p.add_argument("--version", help="erwartete Version (Vorgabe: rust/VERSION)")
     args = p.parse_args()
     check = Report()
     with tempfile.TemporaryDirectory(dir=args.image.parent, prefix=".pruefung-") as tmp:

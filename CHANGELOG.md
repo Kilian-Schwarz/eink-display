@@ -26,8 +26,20 @@ First version in Rust, will be 2.0.0.
 - Photos have a title and, separately, a caption on the picture
 - The frame brightens dark photos by itself
 - Weather, calendar and other items change on their own on the black and white display, without a full refresh; on photos and gray they wait for the next one
-- Two frames can only be connected after the other one has allowed it
-- The setup Wi-Fi is called `E-Ink-Display-…`. Frames that are already set up keep their name and address
+- Connecting two frames: tap the other one, type the number from its display. After that each frame shows its own pictures
+- See the photos of a connected frame and copy them over, at home directly, from elsewhere through the server. Hidden photos stay private, and you can switch this off
+- The project is now called Paper Pictures, with a new logo
+- Draw in the browser and watch it appear: on the black and white display a line shows up after about 0.6 seconds (measured on a Pi Zero W). The color display takes the drawing when you tap "Show on the display". On the color display the new picture takes about 22 seconds
+- Copy pages, your own templates, whole albums and single schedule entries from a connected frame. Your own schedule is never replaced, and calendar addresses or Wi-Fi details stay with their owner
+- Large photos reach the frame faster at home: 6 instead of 10 seconds for 2.3 MB on a Pi Zero W. Through the server it takes about 5, so that stays the way for large ones
+- The cloud page loads pictures through the server right away and switches to the direct connection once it stands. Before, some pictures stayed empty
+- After a power cut the frame could fail to open its setup Wi-Fi, or find the display busy and stay blank for an hour. Both fixed
+- The clock with seconds changes faster on displays that take their grays from the program
+- Updates come from an update service with its own signature chain instead of GitHub. Without a configured address the frame never asks
+- Usage data and error reports are off. The frame asks once, and you can change the answer
+- Connected frames stay in step over the internet too. Login details such as Wi-Fi or calendar addresses only travel on the shared Wi-Fi
+- A change made while two frames were just talking to each other now arrives right away, before it could take hours
+- The setup Wi-Fi is called `Paper-Pictures-…`. Frames that are already set up keep their name and address
 - Access from away without a VPN, off by default. The server for it is a separate, non-public project running as a trial
 - Away from home you can edit pages, schedule and most settings. Wi-Fi, password, pairing and reset stay at home
 - 16 landscape pictures come with a new frame and step aside for your own photos

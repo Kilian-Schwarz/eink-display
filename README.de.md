@@ -1,4 +1,4 @@
-# E-Ink Display
+# Paper Pictures
 
 [English](README.md) · Deutsch
 
@@ -22,7 +22,7 @@ Andere Displays derselben Größe sehen oft gleich aus und funktionieren trotzde
 
 1. Image aus den Releases mit dem Raspberry Pi Imager auf die SD-Karte schreiben.
 2. Karte in den Pi, Netzteil anschließen, ein paar Minuten warten. Das Display zeigt einen QR-Code.
-3. Code mit dem Handy scannen. Er verbindet dich mit dem WLAN des Rahmens, es heißt `E-Ink-Display-` und vier Zeichen. Eine Seite geht auf: eigenes WLAN antippen, dessen Passwort eingeben, dann ein Passwort für den Rahmen festlegen.
+3. Code mit dem Handy scannen. Er verbindet dich mit dem WLAN des Rahmens, es heißt `Paper-Pictures-` und vier Zeichen. Eine Seite geht auf: eigenes WLAN antippen, dessen Passwort eingeben, dann ein Passwort für den Rahmen festlegen.
 4. Handy zurück ins eigene WLAN, den neuen Code vom Display scannen, Fotos hochladen.
 
 Für alle, die einen fertigen Rahmen haben, gibt es die [Hilfe](docs/help.de.md) mit Bildern, auch für Umzug und vergessenes Passwort.

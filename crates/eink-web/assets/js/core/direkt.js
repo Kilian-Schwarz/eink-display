@@ -1,7 +1,6 @@
 // Unterwegs, aber im selben Netz: Die Seite kommt vom Server und spricht trotzdem direkt mit dem Rahmen, über einen
 // WebRTC-Datenkanal. Alles hier ist Zugabe: Geht es nicht, läuft jede Anfrage wie sonst über den Server.
 import { at, far, remote } from './basis.js';
-import { onImage } from './dom.js';
 
 const [HEAD, PIECE, END, ABORT, ROOM] = [1, 2, 3, 4, 5]; // Art der Nachricht, siehe eink-direkt
 const SIZE = 16384; // Inhalt je Nachricht
@@ -12,6 +11,8 @@ const AT_ONCE = 6; // der Rahmen erlaubt acht
 const PICTURES = 3;
 const OPENING = 6000;
 const SILENT = 4000;
+const DOUBT = { picture: 1500, other: 2500 }; // So lange darf die Leitung ganz schweigen, dann fragt Lesendes auch den Server.
+const GRACE = 1000;
 const RENEW = 60000;
 const HIDDEN = 30000;
 const WAIT = [3000, 15000, 60000, 300000, 900000]; // Nach einem Abriss von vorn, sonst ab einer Minute.
@@ -61,7 +62,7 @@ async function response(head, parts) {
 /** Eine stehende Verbindung. ended(line) meldet genau einmal ihr Ende. */
 export class Line {
   constructor(pc, channel, { id = '', ended = () => {}, changed = () => {} } = {}) {
-    Object.assign(this, { pc, channel, id, ended, closed: false, born: Date.now(), nr: 0, calls: new Map(), queue: [], pictures: 0, low: new Set(), buffered: 0 });
+    Object.assign(this, { pc, channel, id, ended, changed, closed: false, doubted: false, heard: 0, born: Date.now(), nr: 0, calls: new Map(), queue: [], pictures: 0, low: new Set(), buffered: 0 });
     channel.bufferedAmountLowThreshold = FULL / 2;
     channel.onbufferedamountlow = () => this.wake();
     channel.onmessage = (event) => { try { this.hear(event.data); } catch { this.close(); } };
@@ -69,7 +70,7 @@ export class Line {
     pc.oniceconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.iceConnectionState)) this.close(); else changed(); };
   }
 
-  get good() { return !this.closed && this.channel.readyState === 'open' && !['disconnected', 'failed', 'closed'].includes(this.pc.iceConnectionState); }
+  get good() { return !this.closed && !this.doubted && this.channel.readyState === 'open' && !['disconnected', 'failed', 'closed'].includes(this.pc.iceConnectionState); }
 
   close() {
     if (this.closed) return;
@@ -80,6 +81,12 @@ export class Line {
     for (const call of [...this.calls.values()]) call.fail(new Lost('closed', { done: call.done }));
     this.wake();
     this.ended(this);
+  }
+
+  /** Der Server hat geantwortet, hier kam nichts. Schreibendes, das noch läuft, behält seine Zeit: Ob es ankam, weiß nur der Rahmen. */
+  doubt() {
+    this.doubted = true;
+    if ([...this.calls.values()].some((x) => x.writes)) this.changed(); else this.close();
   }
 
   wake() { for (const go of [...this.low]) go(); }
@@ -106,6 +113,7 @@ export class Line {
   }
 
   hear(data) {
+    this.heard = Date.now();
     const view = new DataView(data);
     const call = this.calls.get(view.getUint32(1));
     if (!call) return; // schon abgebrochen
@@ -145,7 +153,7 @@ export class Line {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(aborted()); return; }
       if (this.closed) { reject(new Lost('closed')); return; }
-      const call = { picture, stall, room: START, moved: 0, head: null, parts: [], size: 0, over: false, done: false };
+      const call = { picture, writes: method !== 'GET', stall, room: START, moved: 0, head: null, parts: [], size: 0, over: false, done: false };
       const settle = (then) => {
         if (call.over) return;
         call.over = true;
@@ -155,7 +163,7 @@ export class Line {
         if (!this.calls.size) { clearInterval(this.watch); this.watch = 0; }
         this.wake();
         then();
-        this.next();
+        if (this.doubted && !this.closed) this.doubt(); else this.next();
       };
       const stop = () => { if (call.nr) this.tell(ABORT, call.nr); call.fail(aborted()); };
       call.fail = (error) => settle(() => reject(error));
@@ -240,8 +248,8 @@ let step = 2;
 let shaky = false;
 let listening = false;
 /**
- * most: Größeres geht über den Server. Am Pi Zero gemessen dauerten 2,3 MB direkt 6 s, über den Server 1 bis 2 s;
- * die Ursache (Verluste im Datenkanal) ist offen.
+ * most: Größeres geht über den Server. Am Pi Zero gemessen dauerten 2,3 MB direkt 6 s, über den Server 1 bis 2 s.
+ * Die Ursache (der Rahmen verlor bei Stau jedes 33. Paket) ist behoben; die Grenze fällt erst nach einer neuen Messung dort.
  * 'change', sobald on wechselt. fetch und upload sind an, solange die Verbindung taugt, sonst nehmen sie den Server. */
 export const direct = Object.assign(new EventTarget(), { on: false, most: 256 << 10 });
 
@@ -283,6 +291,8 @@ function connect() {
   opening = open({ ended: gone, changed: show }).then((l) => {
     if (l.closed || document.hidden) { l.close(); if (!document.hidden) later(); return; }
     line = l;
+    times.near = { ms: 0, n: 0 };
+    slowSince = 0;
     renewing = setInterval(renew, RENEW);
     show();
   }, later).finally(() => { opening = null; });
@@ -308,16 +318,52 @@ direct.start = () => {
 };
 
 const direkt = (path) => (line?.good && at(path) !== path ? line : null);
+/**
+ * Lesendes auf dem direkten Weg. Schweigt die ganze Leitung zu lange, ohne dass der Browser sie für gestört hält, geht dieselbe
+ * Frage nebenher über den Server; die erste brauchbare Antwort zählt. Arbeitet der Rahmen nur langsam, aber hörbar, bleibt es bei einer.
+ */
+function ask(now, path, { method = 'GET', body, signal, ...init }, picture = false) {
+  const [here, there] = [new AbortController(), new AbortController()];
+  signal?.addEventListener('abort', () => { here.abort(); there.abort(); }, { once: true });
+  return new Promise((resolve, reject) => {
+    const begun = Date.now();
+    let asked = 0;
+    let lost = null; // Direkt ging es nicht.
+    let said = null; // Der Server hat nichts Brauchbares gesagt.
+    let watch = 0;
+    const end = (then, value) => { clearInterval(watch); then(value); };
+    const server = () => {
+      if (asked) return;
+      asked = Date.now();
+      fetch(at(path), { ...init, method, body, signal: there.signal }).then((response) => {
+        if (!response.ok && !lost) { said = () => end(resolve, response); return; }
+        end(resolve, response);
+        if (lost || now.closed) return;
+        setTimeout(() => { here.abort(); if (now.heard < asked && !now.closed) now.doubt(); }, now.heard < asked ? GRACE : 0);
+      }, (error) => { if (lost) end(reject, error); else said = () => end(reject, error); });
+    };
+    now.ask(path, { method, signal: here.signal, picture, ...(body !== undefined && { type: 'application/json', body: text.encode(body) }) }).then((response) => {
+      end(resolve, response);
+      there.abort();
+    }, (error) => {
+      lost = error;
+      if (signal?.aborted) end(reject, error); else if (said) said(); else server();
+    });
+    watch = setInterval(() => { if (Date.now() - Math.max(begun, now.heard) >= (picture ? DOUBT.picture : DOUBT.other)) { clearInterval(watch); server(); } }, 250);
+  });
+}
 /** Wie fetch(at(path), init). init.again: darf notfalls zweimal ankommen; beim Lesen immer. */
-direct.fetch = async (path, init = {}) => {
+direct.fetch = async (path, { again: twice, ...init } = {}) => {
   const now = direkt(path);
+  if (now && init.signal?.aborted) throw aborted();
+  if (now && (twice || (init.method || 'GET') === 'GET')) return ask(now, path, init);
   if (now) {
-    const { method = 'GET', body, signal } = init;
+    const { method, body, signal } = init;
     try {
       return await now.ask(path, { method, signal, ...(body !== undefined && { type: 'application/json', body: text.encode(body) }) });
     } catch (error) {
       // Nie doppelt schreiben: Über den Server nur, was der Rahmen sicher nicht ganz bekommen hat.
-      if (signal?.aborted || (error.done && method !== 'GET' && !init.again)) throw error;
+      if (signal?.aborted || error.done) throw error;
     }
   }
   return fetch(at(path), init);
@@ -338,40 +384,32 @@ direct.upload = async (path, form, { signal, onProgress, stall } = {}) => {
   }
 };
 
-// --- Bilder: Die Seite darf nur eigene Adressen und Blobs zeigen, darum holt der Kanal sie und legt sie als Blob hin. ---
-const kept = new Map(); // Adresse → { url, size }; nur Adressen, die sich mit dem Bild ändern
-const coming = new Map();
-let weight = 0;
-const release = (url) => setTimeout(() => URL.revokeObjectURL(url), 30000); // bis dahin hat jedes <img> geladen
-function picture(src) {
-  if (kept.has(src)) return Promise.resolve(kept.get(src).url);
-  if (!coming.has(src)) {
-    coming.set(src, (async () => {
-      if (!line?.good) throw new Lost('closed');
-      const said = await line.ask(src.slice(far.base.length), { picture: true });
-      const blob = await said.blob();
-      if (!said.ok || !blob.type.startsWith('image/')) throw new Lost('picture');
-      const url = URL.createObjectURL(blob);
-      if (!/[?&][vr]=/.test(src)) { release(url); return url; }
-      kept.set(src, { url, size: blob.size });
-      weight += blob.size;
-      for (const [key, x] of kept) { if (kept.size <= 300 && weight <= 32 << 20) break; kept.delete(key); weight -= x.size; release(x.url); }
-      return url;
-    })().finally(() => coming.delete(src)));
+// --- Bilder: Die Seite darf nur eigene Adressen und Blobs zeigen, darum kommen sie als Blob. Reihe und Merken macht bilder.js. ---
+const SMALL = 200 << 10; // Nur Vorschaubilder sind untereinander vergleichbar.
+const times = { near: { ms: 0, n: 0 }, server: { ms: 0, n: 0 } };
+let slowSince = 0;
+function took(way, ms) { const x = times[way]; x.ms = x.n ? x.ms * 0.8 + ms * 0.2 : ms; x.n++; }
+/** Direkt messbar langsamer? Dann für eine Minute über den Server, danach ein neuer Vergleich. */
+function slower() {
+  if (slowSince && Date.now() - slowSince > RENEW) { slowSince = 0; times.near = { ms: 0, n: 0 }; }
+  if (!slowSince && times.near.n >= 6 && times.server.n >= 4 && times.near.ms > 150 && times.near.ms > times.server.ms * 1.5) slowSince = Date.now();
+  return !!slowSince;
+}
+/** Nehmen Bilder gerade den direkten Weg? */
+Object.defineProperty(direct, 'near', { get: () => !!line?.good && !slower() });
+/** Ein Bild auf dem gerade besseren Weg: { blob } oder { status, code, after }. Wirft nur bei Netzfehler und Abbruch. */
+direct.picture = async (path, { signal } = {}) => {
+  const now = direct.near ? direkt(path) : null;
+  const begun = Date.now();
+  const init = { method: 'GET', credentials: 'same-origin', signal };
+  const said = now ? await ask(now, path, init, true) : await fetch(at(path), init);
+  const { status } = said;
+  if (!said.ok) {
+    const { code } = await said.json().catch(() => ({})) ?? {};
+    return { status, code, after: Number(said.headers.get('Retry-After')) || 0 };
   }
-  return coming.get(src);
-}
-const loads = new WeakMap();
-let watcher = null;
-function near(img, load) {
-  watcher ||= new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) { watcher.unobserve(e.target); loads.get(e.target)?.(); loads.delete(e.target); } }, { rootMargin: '400px' });
-  loads.set(img, load);
-  watcher.observe(img);
-}
-onImage((img, src, lazy) => {
-  if (!direct.on || !src.startsWith(`${far.base}/`)) return false;
-  if (kept.has(src)) { img.src = kept.get(src).url; return true; }
-  const load = () => picture(src).then((url) => { img.src = url; }, () => { img.src = src; });
-  if (lazy && globalThis.IntersectionObserver) near(img, load); else load();
-  return true;
-});
+  const blob = await said.blob();
+  if (!blob.type.startsWith('image/')) return { status: 502, code: 'falsche_antwort' };
+  if (blob.size <= SMALL) took(now ? 'near' : 'server', Date.now() - begun);
+  return { blob };
+};

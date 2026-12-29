@@ -32,7 +32,7 @@ pub fn build() -> &'static str {
             let at = m.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
             (m.len(), at.map_or(0, |d| d.as_secs()))
         });
-        format!("{}-{len:x}-{at:x}", env!("CARGO_PKG_VERSION"))
+        format!("{}-{len:x}-{at:x}", eink_core::VERSION)
     })
 }
 

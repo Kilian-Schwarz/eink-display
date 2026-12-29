@@ -65,23 +65,7 @@ impl Node {
         }
     }
 
-    /// „Verbinden erlauben“ und „Nicht mehr erlauben“. Antwort: Restzeit in Sekunden.
-    pub fn allow(&self, on: bool) -> u32 {
-        let mut st = self.lock();
-        st.allowed = on.then(|| self.mono() + VALID);
-        let shown = !on && st.guest.take().is_some();
-        let left = self.allowed_s(&st);
-        drop(st);
-        if shown {
-            self.host.show_code(None);
-        }
-        left
-    }
-
-    pub(crate) fn allowed_s(&self, st: &State) -> u32 {
-        st.allowed.map_or(0, |until| until.saturating_sub(self.mono()).as_secs_f64().ceil() as u32)
-    }
-
+    /// Der Code auf dem Display genügt als Nachweis, erlauben muss niemand mehr.
     fn on_start(&self, proto: u32, from: FrameCard, pk: &str) -> Result<PairResponse, PeerError> {
         let proto = common_proto(proto).ok_or(PeerError::NeedsUpdate)?;
         let pk_b: [u8; 32] = unhex(pk).ok_or(PeerError::Unknown)?;
@@ -90,9 +74,6 @@ impl Node {
         }
         let mono = self.mono();
         let mut st = self.lock();
-        if st.allowed.is_none_or(|until| until <= mono) {
-            return Err(PeerError::NotAllowed);
-        }
         if st.file.joining.is_some() || st.asking.as_ref().is_some_and(|a| a.until > mono) {
             return Err(PeerError::Busy);
         }
@@ -110,6 +91,7 @@ impl Node {
         let k0 = once.agree(&pk_b).ok_or(PeerError::Unknown)?;
         let mut me = self.host.card();
         me.addr.clear();
+        me.panel.takes_s = me.panel.takes_s.saturating_add(self.host.code_wait_s());
         let t = Transcript {
             proto,
             id_b: &from.id,
@@ -170,7 +152,6 @@ impl Node {
         st.guest = None;
         self.add_peer(&mut st, &guest.from, &proofs.key(), false, false)?;
         st.codes.clear();
-        st.allowed = None;
         drop(st);
         self.host.show_code(None);
         Ok(PairResponse::Finished { proof: hex(&proofs.make(b"a")) })
@@ -206,6 +187,8 @@ impl Node {
             wish: None,
             mode: PeerMode::All,
             paused: false,
+            apart: false,
+            wish_apart: false,
         });
         st.failed = None;
         st.dirty = true;
@@ -492,7 +475,7 @@ impl Node {
         }
         if let Some(p) = st.file.peers.iter().find(|p| p.choose) {
             let mine = self.host.items().map(|i| Self::amount(&i)).unwrap_or_default();
-            return Some(Pairing::Choose { id: p.id.clone(), mine, theirs: st.theirs, name: p.name.clone() });
+            return Some(Pairing::Choose { id: p.id.clone(), mine, theirs: st.theirs, name: p.name.clone(), all: false });
         }
         if st.given_at.is_some() {
             let total = st.file.entries.values().filter(|e| e.blob.is_some()).count() as u32;

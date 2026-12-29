@@ -186,7 +186,7 @@ fn password_stays_out_of_the_process_list() {
     let (mut net, tape, dir) = rig();
     let ip = net.connect(&login("Heimnetz", "ganzgeheim")).unwrap();
     assert_eq!(ip.to_string(), "192.0.2.10");
-    net.hotspot_start("E-Ink-Display-ab12", "hotspotgeheim", false).unwrap();
+    net.hotspot_start("Paper-Pictures-ab12", "hotspotgeheim", false).unwrap();
     for call in tape.calls() {
         assert!(!call.contains("geheim"), "{call}");
     }
@@ -272,10 +272,10 @@ fn status_in_every_mode() {
     tape.on("device wifi list", yes(Box::leak(format!("no:{}:80:WPA2\nyes:{}:64:WPA2\n", hex("X"), hex("Haus:1")).into_boxed_str())));
     let s = net.status().unwrap();
     assert_eq!((s.mode, s.ssid.as_deref(), s.signal), (NetMode::Online, Some("Haus:1"), Some(64)));
-    net.hotspot_start("E-Ink-Display-ab12", "hotspotgeheim", false).unwrap();
+    net.hotspot_start("Paper-Pictures-ab12", "hotspotgeheim", false).unwrap();
     tape.on("device show wlan0", yes("GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:eink-hotspot\nIP4.ADDRESS[1]:10.42.0.1/24\n"));
     let s = net.status().unwrap();
-    assert_eq!((s.mode, s.ssid.as_deref()), (NetMode::Hotspot, Some("E-Ink-Display-ab12")));
+    assert_eq!((s.mode, s.ssid.as_deref()), (NetMode::Hotspot, Some("Paper-Pictures-ab12")));
     tape.on("device show wlan0", yes("GENERAL.STATE:30 (disconnected)\nGENERAL.CONNECTION:\n"));
     assert_eq!(net.status().unwrap().mode, NetMode::Offline);
     tape.on("device status", yes("eth0:ethernet:connected\nwlan0:wifi:disconnected\n"));
@@ -289,13 +289,13 @@ fn status_in_every_mode() {
 fn hotspot_profile_is_reused() {
     let (mut net, tape, _dir) = rig();
     for _ in 0..3 {
-        net.hotspot_start("E-Ink-Display-ab12", "hotspotgeheim", false).unwrap();
+        net.hotspot_start("Paper-Pictures-ab12", "hotspotgeheim", false).unwrap();
         net.hotspot_stop().unwrap();
     }
     let adds = tape.calls().iter().filter(|c| c.contains("connection add")).count();
     assert_eq!(adds, 1, "schont die Karte");
     tape.on("connection up", no(4, "Error: Connection activation failed: 802.1X supplicant took too long to authenticate\n"));
-    assert!(net.hotspot_start("E-Ink-Display-ab12", "hotspotgeheim", false).is_err());
+    assert!(net.hotspot_start("Paper-Pictures-ab12", "hotspotgeheim", false).is_err());
     tape.on("connection down", no(10, "Error: 'eink-hotspot' is not an active connection.\nError: no active connection provided."));
     net.hotspot_stop().unwrap();
 }

@@ -15,6 +15,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, Zoned};
 
 mod clockwork;
+pub(crate) mod malen;
 use clockwork::{clock_tick, Clockwork};
 
 use crate::decide::{decide, patched, Decision, Shown, WearNow, MANUAL_GAP, MAX_HELD};
@@ -80,6 +81,10 @@ pub enum Msg {
     PanelDone(Result<Refreshed, PanelError>),
     /// Sekundentakt an (`Some`) oder aus.
     Seconds(Option<SecondsWish>, Reply<Result<ClockTicks, PortError>>),
+    /// Live malen: anfangen, etwas nachsehen, Lauf am Display beendet.
+    MalenAnfang(eink_core::malen::Grund, Reply<Result<eink_core::malen::Malstand, PortError>>),
+    Malen,
+    MalenDone(Result<(), PanelError>),
     /// Neues Display von Hand gemeldet oder das zurückgenommen.
     Getauscht { zurueck: bool, reply: Reply<Result<(), PortError>> },
     /// Zwischenstand im Sekundentakt, einmal je Minute.
@@ -94,7 +99,7 @@ pub enum Msg {
 impl Msg {
     /// Darauf wartet ein Mensch: Ein halbes Vorschaubild wird dafür verworfen.
     pub fn urgent(&self) -> bool {
-        matches!(self, Msg::Render(..) | Msg::Text(..) | Msg::Show(_) | Msg::Screen(_) | Msg::Seconds(..) | Msg::Getauscht { .. } | Msg::Stop)
+        matches!(self, Msg::Render(..) | Msg::Text(..) | Msg::Show(_) | Msg::Screen(_) | Msg::Seconds(..) | Msg::MalenAnfang(..) | Msg::Getauscht { .. } | Msg::Stop)
             || matches!(self, Msg::Over { manual: true, .. })
     }
 }
@@ -103,6 +108,7 @@ pub enum Job {
     Fetch(Vec<SourceKey>),
     Show { frame: Arc<Frame>, how: How, manual: bool },
     Ticks(seconds::Plan),
+    Malen(Arc<crate::malen::Brett>),
     Halt,
     Detect,
 }
@@ -124,6 +130,7 @@ pub struct Shared {
     /// Nach jedem neuen `shot`. Darf nicht blockieren.
     pub on_shot: OnceLock<Box<dyn Fn() + Send + Sync>>,
     pub follow: Mutex<Option<Lead>>,
+    pub malen: Arc<crate::malen::Brett>,
 }
 
 /// Stand des Rahmens, dem dieser folgt.
@@ -277,6 +284,7 @@ pub struct Core {
     next: Option<(Timestamp, Option<Resolved>)>,
     busy: Option<Busy>,
     clockwork: Clockwork,
+    malen: malen::Malen,
     failures: u32,
     error: Option<Say>,
     previews: VecDeque<Preview>,
@@ -317,6 +325,7 @@ impl Core {
             shot: Mutex::default(),
             on_shot: OnceLock::new(),
             follow: Mutex::default(),
+            malen: Arc::default(),
         });
         let born = clock.now();
         let base = (born - SignedDuration::try_from(mono).unwrap_or_default(), clock.synced());
@@ -375,6 +384,7 @@ impl Core {
             next: None,
             busy: None,
             clockwork: Clockwork::new(),
+            malen: malen::Malen::default(),
             failures: 0,
             error: None,
             previews: VecDeque::new(),
@@ -405,11 +415,13 @@ impl Core {
 
     /// Fertig, sobald kein Bild mehr läuft.
     pub fn stopped(&self) -> bool {
-        self.stopping && self.busy.is_none() && self.clockwork.running.is_none()
+        self.stopping && self.busy.is_none() && self.clockwork.running.is_none() && self.malen.lauf.is_none()
     }
 
     /// Letzte Schreibvorgänge vor dem Ende.
     pub fn shutdown(&mut self) {
+        // Der Entwurf kommt beim nächsten Start ins Album.
+        self.malen_sichern(true);
         if let (true, Some(f)) = (self.unsaved && self.known, self.shown.clone()) {
             self.save_state(Some(&f));
         }
@@ -475,7 +487,13 @@ impl Core {
                 self.queue_thumbs();
             }
             Msg::Wanted | Msg::Mirror => {}
-            Msg::PanelDone(r) => self.panel_done(r),
+            Msg::PanelDone(r) => {
+                self.panel_done(r);
+                self.malen_voll();
+            }
+            Msg::MalenAnfang(auf, reply) => reply.send(self.malen_anfangen(auf)),
+            Msg::Malen => {}
+            Msg::MalenDone(r) => self.malen_done(r),
             Msg::Seconds(wish, reply) => {
                 let r = self.set_seconds(wish);
                 self.publish();
@@ -955,9 +973,17 @@ impl Core {
             self.queue_thumbs();
         }
         self.news();
-        let sleep = if self.stopping { self.halt() } else { self.ticking_turn() };
+        let mut malt = None;
+        let sleep = if self.stopping {
+            self.malen_halt();
+            self.halt()
+        } else {
+            malt = self.malen_turn();
+            malt.unwrap_or_else(|| self.ticking_turn())
+        };
         let sleep = sleep.min(self.preview_turn()).min(self.text_turn());
-        let sleep = if self.stopping { sleep } else { sleep.min(self.thumb_turn()) };
+        // Beim Malen gehört der eine Kern den Strichen.
+        let sleep = if self.stopping || malt.is_some() { sleep } else { sleep.min(self.thumb_turn()) };
         self.publish();
         sleep.min(MAX_SLEEP)
     }
@@ -1358,6 +1384,21 @@ impl Core {
             clock_ok: true,
             quiet: false,
             seconds: Some(digit),
+            panel: &self.profile(Some(PanelMode::Mono)),
+            sources: &self.feeds,
+            media: &Media { keep: true, ..Media::new(&self.store, &self.prepared) },
+        })
+    }
+
+    /// Seite in reinem Schwarz-Weiß als Grund zum Malen.
+    fn draw_mono(&self, page: &Page, at: &Zoned) -> Rendered {
+        eink_render::render(&RenderInput {
+            lang: self.lang(),
+            page,
+            at,
+            clock_ok: self.clock.synced(),
+            quiet: false,
+            seconds: None,
             panel: &self.profile(Some(PanelMode::Mono)),
             sources: &self.feeds,
             media: &Media { keep: true, ..Media::new(&self.store, &self.prepared) },
@@ -2113,7 +2154,7 @@ fn empty_status(wear: &Wear) -> Status {
         sources: Vec::new(),
         net: NetStatus { mode: NetMode::Unmanaged, ssid: None, ip: None, signal: None, name: String::new() },
         storage: StorageStatus { free_mb: 0 },
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: eink_core::VERSION.into(),
         uptime_s: 0,
         rss_kb: 0,
     }

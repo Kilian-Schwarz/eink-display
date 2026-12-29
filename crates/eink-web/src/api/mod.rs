@@ -6,6 +6,7 @@ mod device;
 mod display;
 mod energy;
 mod hotspot;
+mod malen;
 mod media;
 mod neighbours;
 mod pages;
@@ -157,6 +158,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/thumbs", get(screen::thumbs))
         .route("/api/thumbs/image", get(screen::thumb))
         .route("/api/frame", get(screen::frame))
+        .route("/api/malen", get(malen::stand).post(malen::malen).layer(axum::extract::DefaultBodyLimit::max(32 << 10)))
         .route("/api/clock/seconds", post(clock::seconds).delete(clock::minutes))
         .route("/api/show_now", post(screen::show_now).delete(screen::end_show_now))
         .route("/api/widget_content", post(settings::widget_content))

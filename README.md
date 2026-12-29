@@ -1,4 +1,4 @@
-# E-Ink Display
+# Paper Pictures
 
 English · [Deutsch](README.de.md)
 
@@ -22,7 +22,7 @@ Other displays of the same size often look identical and still do not work. Chec
 
 1. Write the image from the releases to the SD card with the Raspberry Pi Imager.
 2. Put the card into the Pi, connect the power supply and wait a few minutes. The display shows a QR code.
-3. Scan it with your phone. It connects you to the frame's Wi-Fi, which is called `E-Ink-Display-` plus four characters. A page opens: tap your own Wi-Fi, enter its password, then set a password for the frame.
+3. Scan it with your phone. It connects you to the frame's Wi-Fi, which is called `Paper-Pictures-` plus four characters. A page opens: tap your own Wi-Fi, enter its password, then set a password for the frame.
 4. Switch the phone back to your Wi-Fi, scan the new code on the display and upload photos.
 
 If you have a finished frame, the [help page](docs/help.md) explains everything with pictures, including moving house and a forgotten password.

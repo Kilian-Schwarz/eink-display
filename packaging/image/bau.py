@@ -2,7 +2,7 @@
 """Baut das SD-Karten-Image aus dem offiziellen Raspberry Pi OS Lite.
 
   bau.py --programm eink-armv6 --version 2.1.0 --ziel ausgabe [--basis datei.img[.xz]]
-         [--url-ordner https://github.com/…/releases/download/eink-2.1.0]
+         --url-ordner https://… (Ordner, in dem das Image zum Laden liegt)
 
 Lädt die in basis.json festgelegte Grundlage (oder nimmt --basis), prüft ihre
 Prüfsumme und ändert nur Dateien darin. Es läuft kein Programm aus dem Image und
@@ -67,7 +67,7 @@ SHARED = {
     "systemd/eink-rescue.service": (f"{UNITS}/eink-rescue.service", 0o644),
     "systemd/eink-rescue.timer": (f"{UNITS}/eink-rescue.timer", 0o644),
     "systemd/eink-watchdog.conf": ("/etc/systemd/system.conf.d/eink-watchdog.conf", 0o644),
-    "polkit/50-eink.rules": ("/etc/polkit-1/rules.d/50-eink.rules", 0o644),
+    "polkit/40-eink.rules": ("/etc/polkit-1/rules.d/40-eink.rules", 0o644),
     "avahi/eink.service": ("/etc/avahi/services/eink.service", 0o644),
     "journald/eink.conf": ("/etc/systemd/journald.conf.d/eink.conf", 0o644),
     # Fernzugriff: ab Werk aus, wird erst in der Oberfläche eingerichtet.
@@ -446,11 +446,12 @@ def copy(source, target, length):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--programm", type=pathlib.Path, required=True)
-    p.add_argument("--version", required=True)
+    p.add_argument("--version", default=(PACKAGING.parent / "VERSION").read_text().strip())
     p.add_argument("--ziel", type=pathlib.Path, required=True)
     p.add_argument("--basis", type=pathlib.Path)
-    p.add_argument("--url-ordner", default="https://github.com/Kilian-Schwarz/eink-display/releases/download/eink-{version}")
+    p.add_argument("--url-ordner", default="", help="für die Liste des Raspberry Pi Imager; {version} wird ersetzt")
     p.add_argument("--datum", type=int, help="Zeitstempel im Image (Vorgabe: Datum der Grundlage)")
+    p.add_argument("--ohne-updates", action="store_true", help="nur für -dev: ohne Update-Schlüssel, das Image holt nie Updates")
     p.add_argument("--roh", action="store_true", help="nicht packen")
     args = p.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", args.version):
@@ -461,9 +462,11 @@ def main():
         die(f"das Programm ist nicht Version {args.version}")
     # Ohne Schlüssel nähme der Rahmen nie ein Update an; check_elf prüft, dass
     # genau die Schlüssel aus dem Quelltext im Programm stehen.
-    keys = subprocess.run([PACKAGING / "release/release.sh", "schluessel", "quelle"], capture_output=True, text=True).stdout.split()
-    if not keys:
-        die("im Quelltext steht kein Update-Schlüssel (PUBLIC_KEY)")
+    keys = subprocess.run([PACKAGING / "release/release.sh", "quelle"], capture_output=True, text=True).stdout.split()
+    if args.ohne_updates and "-dev" not in args.version:
+        die("--ohne-updates gibt es nur für Entwicklungsstände")
+    if not keys and not args.ohne_updates:
+        die("kein Update-Schlüssel (EINK_UPDATE_CONFIG)")
     run(sys.executable, PACKAGING / "release/check_elf.py", "armv6", args.programm, *keys)
     date = BASE["name"][:10]
     epoch = args.datum or int(datetime.datetime.fromisoformat(date + "T12:00:00+00:00").timestamp())
@@ -510,10 +513,10 @@ def main():
     packed = out.with_suffix(".img.xz")
     # Eigene Liste für den Raspberry Pi Imager (Einstellungen, eigene Quelle).
     entry = {
-        "name": f"E-Ink Display {args.version}",
+        "name": f"Paper Pictures {args.version}",
         "description": "Bilder und Seiten auf einem E-Ink Display. Einrichten per Handy, ohne Tastatur.",
         "icon": "https://downloads.raspberrypi.com/raspios_armhf/Raspberry_Pi_OS_(32-bit).png",
-        "url": args.url_ordner.format(version=args.version) + "/" + packed.name,
+        "url": (args.url_ordner.format(version=args.version) + "/" if args.url_ordner else "") + packed.name,
         "extract_size": out.stat().st_size,
         "extract_sha256": digest,
         "image_download_size": packed.stat().st_size,

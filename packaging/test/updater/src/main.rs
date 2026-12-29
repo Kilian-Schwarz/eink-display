@@ -1,88 +1,72 @@
-//! testupdater ORDNER VERSION PORT SCHLÜSSELHEX [SCHRITT]
+//! testupdater ORDNER VERSION [SCHRITT]
 //!
-//! Sucht und installiert wie der Rahmen. SCHRITT (0 bis 8) beendet den Prozess
-//! nach diesem Schritt ohne Aufräumen, wie ein gezogener Stecker.
-//! Ende: 0 installiert, 3 nichts Neues, 1 Fehler (Text auf stderr).
+//! Sucht und installiert wie der Rahmen (derselbe `SignedUpdater`), mit
+//! Adressen und Schlüsseln aus der Umgebung: `T_UPDATES`, `T_MIRRORS`,
+//! `T_KEYS` (je mit Komma getrennt), `T_APP`, `T_COMPONENT`, `T_ARCH`,
+//! `T_CHANNEL` (`beta`), `T_HAND=1` (wie „von Hand gesucht“). Abgerufen wird
+//! mit `curl`, also auch gegen einen echten Server mit TLS. Kommt nie auf
+//! einen Rahmen.
+//!
+//! SCHRITT (0 bis 8) beendet den Prozess nach diesem Schritt ohne Aufräumen,
+//! wie ein gezogener Stecker. Ende: 0 installiert, 3 nichts Neues, 1 Fehler.
 
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::io::{Cursor, Read};
 use std::path::Path;
-use std::time::Duration;
+use std::process::Command;
 
-use eink_device::update::{Config, Fetch, SignedUpdater, STEPS};
 use eink_core::Say;
+use eink_device::update::{Config, Fetch, SignedUpdater, STEPS};
 use eink_device::Updater;
 
-/// `https://github.com/…` landet auf 127.0.0.1.
-struct Local(u16);
+struct Curl;
 
-struct Body {
-    from: BufReader<TcpStream>,
-    left: u64,
-}
-
-impl Read for Body {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let want = buf.len().min(self.left as usize);
-        if want == 0 {
-            return Ok(0);
-        }
-        match self.from.read(&mut buf[..want])? {
-            0 => Err(io::ErrorKind::UnexpectedEof.into()),
-            n => {
-                self.left -= n as u64;
-                Ok(n)
-            }
-        }
-    }
-}
-
-impl Fetch for Local {
+impl Fetch for Curl {
     fn open(&mut self, url: &str) -> Result<Box<dyn Read>, Say> {
-        let path = url.strip_prefix("https://github.com/").ok_or("fremde Adresse")?;
-        let go = || -> io::Result<(u16, Body)> {
-            let mut s = TcpStream::connect(("127.0.0.1", self.0))?;
-            s.set_read_timeout(Some(Duration::from_secs(2)))?;
-            write!(s, "GET /{path} HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
-            let mut from = BufReader::new(s);
-            let mut line = String::new();
-            from.read_line(&mut line)?;
-            let status = line.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
-            let mut left = 0;
-            loop {
-                line.clear();
-                from.read_line(&mut line)?;
-                let l = line.trim().to_ascii_lowercase();
-                if l.is_empty() {
-                    break;
-                }
-                if let Some(n) = l.strip_prefix("content-length:") {
-                    left = n.trim().parse().unwrap_or(0);
-                }
-            }
-            Ok((status, Body { from, left }))
-        };
-        match go().map_err(|e| Say::from(e.to_string()))? {
-            (200, body) => Ok(Box::new(body)),
-            (code, _) => Err(format!("http status: {code}").into()),
+        let out = Command::new("curl")
+            .args(["-fsS", "--max-time", "2", "--speed-limit", "1", "--", url])
+            .output()
+            .map_err(|e| Say::from(e.to_string()))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string().into());
         }
+        Ok(Box::new(Cursor::new(out.stdout)))
     }
 }
 
-fn main() {
-    let a: Vec<String> = std::env::args().collect();
-    let hex = &a[4];
+fn env(name: &str, default: &str) -> String {
+    std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.into())
+}
+
+fn list(name: &str) -> Vec<String> {
+    env(name, "").split(',').filter(|a| !a.is_empty()).map(String::from).collect()
+}
+
+fn key(hex: &str) -> [u8; 32] {
     let mut key = [0u8; 32];
     for (i, b) in key.iter_mut().enumerate() {
         *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("Schlüssel");
     }
+    key
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
     let mut config = Config::new(Path::new(&a[1]), &a[2]);
-    config.key = Some(key);
-    config.target = "test".into();
-    config.manifest_url = "https://github.com/update-test.json".into();
-    let port = a[3].parse().expect("Port");
-    let mut u = SignedUpdater::new(config, Box::new(Local(port)), Box::new(|| {}));
-    if let Some(at) = a.get(5) {
+    config.keys = list("T_KEYS").iter().map(|k| key(k)).collect();
+    config.updates = list("T_UPDATES");
+    config.mirrors = list("T_MIRRORS");
+    config.app = env("T_APP", "eink");
+    config.component = env("T_COMPONENT", "device");
+    config.arch = env("T_ARCH", "x86_64");
+    if env("T_CHANNEL", "") == "beta" {
+        config = config.preview();
+    }
+    config.insecure = env("T_HTTP", "") == "1";
+    let mut u = SignedUpdater::new(config, Box::new(Curl), Box::new(|| {}));
+    if env("T_HAND", "") == "1" {
+        u.by_hand();
+    }
+    if let Some(at) = a.get(3) {
         let at = STEPS[at.parse::<usize>().expect("Schritt")];
         u.cut = Box::new(move |s| {
             if s == at {

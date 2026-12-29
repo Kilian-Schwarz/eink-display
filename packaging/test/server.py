@@ -1,7 +1,8 @@
-"""Spielt GitHub: liefert Dateien aus ORDNER. ORDNER/MODE stört die Antworten.
+"""Spielt Updateadresse und Ersatzadresse: liefert die Dateien unter ORDNER nach
+ihrem Pfad. ORDNER/MODE stört die Antworten.
 
 ok | 404 | 429 | 500 | kurz (bricht in der Hälfte ab) | haengt (schweigt)
-MODE gilt für alles, MODE.archiv nur für Archive.
+MODE gilt für alles, MODE.archiv nur für Pakete (/v1/packages/).
 """
 import http.server
 import pathlib
@@ -16,16 +17,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        name = pathlib.PurePosixPath(self.path).name
+        parts = [p for p in pathlib.PurePosixPath(self.path).parts[1:] if p != ".."]
         mode = "ok"
-        for f in ("MODE.archiv", "MODE") if name.endswith(".gz") else ("MODE",):
+        for f in ("MODE.archiv", "MODE") if "packages" in parts else ("MODE",):
             if (root / f).exists():
                 mode = (root / f).read_text().strip()
                 break
         if mode == "haengt":
             time.sleep(4)
             return
-        path = root / name
+        path = root.joinpath(*parts)
         if mode.isdigit() or not path.is_file():
             self.send_response(int(mode) if mode.isdigit() else 404)
             self.end_headers()

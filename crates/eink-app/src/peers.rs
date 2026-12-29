@@ -14,6 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use eink_core::*;
+use eink_tunnel::partner::{Ort, Partner};
 use eink_sync::{Finder, Host, LinkError, Node, PeerLink};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,10 @@ const PEER_FRESH: SignedDuration = SignedDuration::from_secs(45);
 /// "Jetzt anzeigen" vom anderen Rahmen gilt so lange als Handgriff.
 const MANUAL: SignedDuration = SignedDuration::from_secs(600);
 const MAX_REPLY: u64 = 4 << 20;
+/// So lange geht nach einem Fehlschlag alles über das Internet.
+const WIEDER_DIREKT: Duration = Duration::from_secs(600);
+/// Ein Stück eines Fotos auf einer langsamen Leitung.
+const FERN: Duration = Duration::from_secs(60);
 const BACKUP: &str = "before-sync.tar";
 
 /// Befehl "Jetzt anzeigen", wie er in `state.json` steht.
@@ -82,6 +87,8 @@ struct Given {
 }
 
 struct AppHost {
+    /// Zuletzt für andere gebaute Seiten: Kennung, Stand, Zeit, Datei.
+    packs: Mutex<Vec<(String, u64, std::time::Instant, eink_core::TempUpload)>>,
     given: Mutex<Given>,
     store: Store,
     clock: Arc<dyn Clock>,
@@ -107,6 +114,14 @@ pub struct Sync {
     neighbours: Arc<crate::neighbours::Cache>,
     own_host: Mutex<Option<String>>,
     seed: u64,
+    /// Beim laufenden Koppeln wurde „Alles gleich“ gewählt, sonst zeigt jeder seins.
+    all: AtomicBool,
+    /// Weg über den Server, siehe [`Sync::partner`].
+    partner: OnceLock<Arc<Partner>>,
+    /// Adressen, unter denen eben niemand direkt zu erreichen war, und seit wann.
+    lost: Mutex<HashMap<String, Duration>>,
+    /// Übernehmen vom anderen Rahmen, siehe `take.rs`.
+    pub(crate) takes: crate::take::Takes,
 }
 
 #[derive(Default)]
@@ -136,6 +151,7 @@ impl Sync {
         let set = |name| std::env::var_os(name).is_some_and(|v: std::ffi::OsString| !v.is_empty());
         let host = Arc::new(AppHost {
             id: own_id(&store),
+            packs: Mutex::default(),
             given: Mutex::default(),
             over: Mutex::new(Over { over: state.over, set_at: state.over_set_at }),
             hub: Hub { fetcher: Mutex::new(fetcher), recent: Mutex::default(), own },
@@ -157,6 +173,10 @@ impl Sync {
             neighbours: Arc::default(),
             own_host: Mutex::default(),
             seed,
+            all: AtomicBool::new(false),
+            partner: OnceLock::new(),
+            lost: Mutex::default(),
+            takes: Default::default(),
         });
         let _ = host.owner.set(Arc::downgrade(&sync));
         let _ = sync.node.set(Node::new(host.clone()));
@@ -173,6 +193,45 @@ impl Sync {
         sync
     }
 
+    /// Für die Leitung zum Server: bringt, was andere Rahmen darüber sagen.
+    pub fn partner(self: &Arc<Self>) -> Arc<Partner> {
+        let (a, b) = (Arc::downgrade(self), Arc::downgrade(self));
+        let id_of = |s: &Sync, ort: Ort| s.places().into_iter().find(|(_, o)| *o == ort).map(|(id, _)| id);
+        let p = Partner::neu(
+            Box::new(move |ort, sealed| {
+                let s = a.upgrade()?;
+                let r = s.node().on_message_far(&id_of(&s, ort)?, &sealed).ok();
+                s.tell_places();
+                r
+            }),
+            Box::new(move |ort| {
+                if let Some(s) = b.upgrade() {
+                    if let Some(id) = id_of(&s, ort) {
+                        s.node().reachable(&id);
+                    }
+                }
+            }),
+        );
+        let p = self.partner.get_or_init(|| p).clone();
+        self.tell_places();
+        p
+    }
+
+    fn places(&self) -> Vec<(DeviceId, Ort)> {
+        self.node().places()
+    }
+
+    /// Neu gekoppelt, getrennt oder ein neuer Schlüssel.
+    fn tell_places(&self) {
+        if let Some(p) = self.partner.get() {
+            p.orte(self.places().into_iter().map(|(_, o)| o).collect());
+        }
+    }
+
+    pub(crate) fn link(&self) -> AppLink<'_> {
+        AppLink { http: HttpLink::new(), sync: self }
+    }
+
     /// Aus dem Faden der Engine: weckt nur, wenn überhaupt jemand gekoppelt ist.
     fn shot(&self) {
         self.new_shot.store(true, Ordering::SeqCst);
@@ -183,11 +242,11 @@ impl Sync {
         }
     }
 
-    fn own(&self) -> &Own {
+    pub(crate) fn own(&self) -> &Own {
         &self.host.hub.own
     }
 
-    fn node(&self) -> &Node {
+    pub(crate) fn node(&self) -> &Node {
         self.node.get().expect("wird in new gesetzt")
     }
 
@@ -212,12 +271,14 @@ impl Sync {
     }
 
     fn run(self: Arc<Self>) {
-        let (mut link, mut finder) = (HttpLink::new(), Network);
+        let mut finder = Network;
         // `wake` aus `Node::new` kommt, bevor der Knoten steht.
         while self.node.get().is_none() {
             std::thread::sleep(Duration::from_millis(10));
         }
+        let mut link = self.link();
         loop {
+            self.tell_places();
             if self.own().offline() {
                 let mut t = lock(&self.thread);
                 t.running = false;
@@ -257,6 +318,63 @@ impl Sync {
         }
     }
 
+    pub(crate) fn me(&self) -> Option<Arc<Sync>> {
+        self.host.owner.get()?.upgrade()
+    }
+
+    pub(crate) fn store(&self) -> &Store {
+        &self.host.store
+    }
+
+    pub(crate) fn now(&self) -> Timestamp {
+        self.host.clock.now()
+    }
+
+    /// Neue oder entfernte Fotos: für die Engine und für „Alles gleich“.
+    pub(crate) fn photos_changed(&self) {
+        lock(&self.host.shared.thumbs).doubt_change(&Change::Photos);
+        let _ = self.host.tx.send(Msg::Changed(Change::Photos));
+        self.changed();
+    }
+
+    /// Neue oder zurückgenommene Seite, samt ihrer Fotos und Schriften.
+    pub(crate) fn pages_changed(&self, id: &str) {
+        let page = if id.starts_with(eink_core::OWN_TEMPLATE) { Change::Templates } else { Change::Design(id.into()) };
+        for c in [Change::Photos, page, Change::All] {
+            lock(&self.host.shared.thumbs).doubt_change(&c);
+            let _ = self.host.tx.send(Msg::Changed(c));
+        }
+        self.changed();
+    }
+
+    /// Neuer oder zurückgenommener Eintrag im Plan.
+    pub(crate) fn plan_changed(&self) {
+        let _ = self.host.tx.send(Msg::Changed(Change::Plan));
+        self.changed();
+    }
+
+    pub(crate) fn shown_album(&self) -> Option<String> {
+        match lock(&self.host.over).over.as_ref()?.show {
+            OverrideShow::Show(Show::Album { ref id }) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn shown_page(&self) -> Option<String> {
+        match lock(&self.host.over).over.as_ref()?.show {
+            OverrideShow::Show(Show::Design { ref id }) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    /// Das mit „Jetzt anzeigen“ gewählte Foto.
+    pub(crate) fn shown_photo(&self) -> Option<String> {
+        match lock(&self.host.over).over.as_ref()?.show {
+            OverrideShow::Show(Show::Photo { ref name }) => Some(name.clone()),
+            _ => None,
+        }
+    }
+
     /// "Jetzt anzeigen" an diesem Rahmen.
     pub fn show(&self, ov: Option<Override>) {
         let over = Over { over: ov, set_at: Some(self.host.clock.now()) };
@@ -267,6 +385,7 @@ impl Sync {
     /// Netz ist wieder da: sofort abgleichen statt nach der Wartezeit.
     pub fn contact(&self) {
         if self.node().coupled() {
+            lock(&self.lost).clear();
             self.node().contact();
         }
     }
@@ -284,7 +403,7 @@ impl Sync {
     pub fn fetch(&self, keys: &[SourceKey], mut done: impl FnMut(SourceKey, Result<Fetched, FetchError>)) {
         let clock = &*self.host.clock;
         let shared = if !self.own().offline() && self.node().smallest().is_some_and(|id| id < self.host.id) {
-            self.node().ask_sources(keys, clock.now() - PEER_FRESH, &mut HttpLink::new())
+            self.node().ask_sources(keys, clock.now() - PEER_FRESH, &mut self.link())
         } else {
             Vec::new()
         };
@@ -378,7 +497,129 @@ fn no_hass() -> Doc {
     json!(HassConfig::default())
 }
 
+/// Zugangsdaten in Seiten: dieselben Felder, die auch der Browser unterwegs nie
+/// sieht, nur Orte sind frei. Adressen (Kalender, Müll, Nachrichten, eigene
+/// Werte) zählen alle dazu, denn der Schlüssel steckt oft im Pfad.
+fn holds_secret(v: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    const FREE: [&str; 3] = ["location", "latitude", "longitude"];
+    let empty = |v: &Value| match v {
+        Value::Null => true,
+        Value::String(s) => s.trim().is_empty(),
+        Value::Array(a) => a.is_empty(),
+        Value::Object(o) => o.is_empty(),
+        _ => false,
+    };
+    match v {
+        Value::Object(o) => o.iter().any(|(k, v)| {
+            let k = k.as_str();
+            let secret = eink_web::SECRET_FIELDS.contains(&k) && !FREE.contains(&k) || k == "password";
+            matches!(k, "qrOf" | "wifi") || secret && !empty(v) || holds_secret(v)
+        }),
+        Value::Array(a) => a.iter().any(holds_secret),
+        // Auch als Text oder in einem QR-Code.
+        Value::String(s) => {
+            let s = s.to_ascii_lowercase();
+            s.contains("wifi:") || s.contains("webcal:") || s.contains(".ics") || s.contains("/ical/")
+        }
+        _ => false,
+    }
+}
+
+/// Ob in `spiegel.json` ein Partner mit „Nur das Gezeigte“ steht.
+fn shows_only(v: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match v {
+        Value::Object(o) if o.get("mode").is_some_and(|m| m == "lead" || m == "follow") => o.get("apart") != Some(&Value::Bool(true)),
+        Value::Object(o) => o.values().any(shows_only),
+        Value::Array(a) => a.iter().any(shows_only),
+        _ => false,
+    }
+}
+
+fn clean_titles(mut list: Vec<ShelfPhoto>) -> Vec<ShelfPhoto> {
+    list.iter_mut().for_each(|p| p.title = eink_web::pages::harmless(&p.title));
+    list
+}
+
 impl Host for AppHost {
+    fn home_only(&self, key: &str, doc: &Doc) -> bool {
+        key == "hass" || holds_secret(doc)
+    }
+
+    fn may_look(&self) -> Option<bool> {
+        self.store.prefs().frames_may_look
+    }
+
+    fn shelf(&self) -> Vec<ShelfPhoto> {
+        clean_titles(self.store.shelf_photos())
+    }
+
+    fn shelf_photo(&self, id: &str) -> Option<(PathBuf, Doc)> {
+        let (path, mut extra) = self.store.shelf_photo(id)?;
+        for s in [&mut extra.title, &mut extra.caption] {
+            if eink_web::pages::harmless(s).is_empty() {
+                s.clear();
+            }
+        }
+        Some((path, serde_json::to_value(extra).ok()?))
+    }
+
+    fn shelf_thumb(&self, id: &str, make: bool) -> Option<Vec<u8>> {
+        let path = if make { self.store.make_thumb(id) } else { self.store.thumb_path(id) };
+        std::fs::read(path.ok()?).ok()
+    }
+
+    fn shelf_albums(&self) -> Vec<ShelfPhoto> {
+        eink_web::pages::albums(&self.store)
+    }
+
+    fn shelf_album(&self, id: &str) -> Vec<ShelfPhoto> {
+        clean_titles(self.store.shelf_album(id))
+    }
+
+    fn shelf_plan(&self) -> Vec<ShelfEntry> {
+        eink_web::pages::plan(&self.store)
+    }
+
+    fn shelf_pages(&self) -> Vec<ShelfPhoto> {
+        eink_web::pages::list(&self.store)
+    }
+
+    fn shelf_page(&self, id: &str) -> Option<PathBuf> {
+        let now = eink_web::pages::state(&self.store, id);
+        let mut packs = lock(&self.packs);
+        packs.retain(|p| p.2.elapsed() < Duration::from_secs(600) && (p.0 != id || Some(p.1) == now));
+        let now = now?;
+        if let Some(p) = packs.iter_mut().find(|p| p.0 == id) {
+            p.2 = std::time::Instant::now();
+            return Some(p.3.path.clone());
+        }
+        let file = eink_web::pages::pack(&self.store, id).map_err(|e| log::warn!("Seite für einen anderen Rahmen: {e}")).ok()?;
+        let path = file.path.clone();
+        if packs.len() > 1 {
+            packs.remove(0);
+        }
+        packs.push((id.into(), now, std::time::Instant::now(), file));
+        Some(path)
+    }
+
+    fn page_thumb(&self, id: &str) -> Option<Vec<u8>> {
+        if !eink_web::pages::may_preview(&self.store, id) {
+            return None;
+        }
+        let page = format!("design:{id}");
+        let (found, wanted) = {
+            let mut t = lock(&self.shared.thumbs);
+            let wanted = t.want(std::slice::from_ref(&page));
+            (t.file(&page), wanted)
+        };
+        if wanted {
+            let _ = self.tx.send(Msg::Wanted);
+        }
+        std::fs::read(found?.1).ok()
+    }
+
     fn clock(&self) -> Arc<dyn Clock> {
         self.clock.clone()
     }
@@ -402,7 +643,7 @@ impl Host for AppHost {
         });
         FrameCard {
             id: self.id.clone(),
-            name: if name.trim().is_empty() { "E-Ink Display".into() } else { name },
+            name: if name.trim().is_empty() { "Paper Pictures".into() } else { name },
             panel: PanelInfo {
                 model: display.kind.into(),
                 width: display.width,
@@ -413,7 +654,7 @@ impl Host for AppHost {
                 takes_s,
             },
             addr: addr.unwrap_or_default(),
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: eink_core::VERSION.into(),
             paired: false,
         }
     }
@@ -539,6 +780,10 @@ impl Host for AppHost {
     }
 
     fn free_bytes(&self) -> u64 {
+        #[cfg(test)]
+        if let Some(n) = crate::take::tests::little_space(self.store.dir()) {
+            return n;
+        }
         eink_device::update::free_bytes(self.store.dir()).unwrap_or(0)
     }
 
@@ -568,6 +813,22 @@ impl Host for AppHost {
                 log::warn!("Zeitzone: {e}");
             }
         }
+        // Wer schon mit „Nur das Gezeigte“ verbunden ist, wird erst gefragt.
+        let partly = self.mirror_load().and_then(|b| serde_json::from_slice(&b).ok()).is_some_and(|v| shows_only(&v));
+        if self.store.prefs().frames_may_look.is_none() && !partly {
+            if let Err(e) = self.store.edit_prefs(|p| p.frames_may_look = Some(true)) {
+                log::warn!("Fotos für andere Rahmen: {e}");
+            }
+        }
+    }
+
+    fn code_wait_s(&self) -> u32 {
+        let v = lock(&self.shared.view);
+        match v.status.panel.state {
+            // Nach dem laufenden Bild beginnt der Abstand von vorn.
+            PanelState::Refreshing => v.takes_s + crate::decide::MANUAL_GAP.as_secs() as u32,
+            _ => v.manual_allowed.saturating_sub(self.clock.mono()).as_secs_f32().ceil() as u32,
+        }
     }
 
     fn show_code(&self, code: Option<(&str, &str)>) {
@@ -578,9 +839,8 @@ impl Host for AppHost {
         let screen = code.map(|(code, name)| Screen::Notice {
             title: code.into(),
             lines: vec![
-                eink_core::say!(de: "„{name}“ möchte sich mit diesem Rahmen verbinden.", en: "“{name}” wants to connect to this frame."),
-                eink_core::say!(de: "Gib den Code an „{name}“ ein. Er gilt 10 Minuten.", en: "Enter the code on “{name}”. It is valid for 10 minutes."),
-                eink_core::say!(de: "Wolltest du das nicht? Dann musst du nichts tun.", en: "Didn’t want this? Then there is nothing to do."),
+                eink_core::say!(de: "Gib diese Zahl bei „{name}“ ein.", en: "Enter this number on “{name}”."),
+                eink_core::say!(de: "Das warst du nicht? Warte einfach 10 Minuten.", en: "Wasn’t you? Just wait 10 minutes."),
             ],
             qr: None,
         });
@@ -688,6 +948,15 @@ impl Host for AppHost {
     }
 }
 
+impl Sync {
+    /// Nach einem Neustart ist der Wunsch vergessen: Dann gilt „jeder seins“, dabei wird nichts ersetzt.
+    fn wanted(&self, step: &mut Pairing) {
+        if let Pairing::Choose { all, .. } = step {
+            *all = self.all.load(Ordering::SeqCst);
+        }
+    }
+}
+
 impl Peers for Sync {
     fn hello(&self) -> FrameCard {
         FrameCard { addr: String::new(), ..self.host.card() }
@@ -696,19 +965,22 @@ impl Peers for Sync {
     fn frames(&self, ask: bool) -> Frames {
         if ask && self.node().coupled() {
             let before = lock(&self.thread).rounds;
+            lock(&self.lost).clear();
             self.node().contact();
             let t = lock(&self.thread);
             // Der laufende Durchgang zählt nicht, er begann vorher.
             drop(self.signal.wait_timeout_while(t, Duration::from_secs(5), |t| t.running && t.rounds < before + 1));
         }
-        self.node().frames()
+        let mut frames = self.node().frames();
+        frames.pairing.iter_mut().for_each(|p| self.wanted(p));
+        frames
     }
 
     fn search(&self) -> Vec<FrameCard> {
         if self.own().offline() {
             return Vec::new();
         }
-        let cards = self.node().search(&mut HttpLink::new(), &mut Network);
+        let cards = self.node().search(&mut self.link(), &mut Network);
         *lock(&self.found) = cards.iter().map(|c| c.addr.clone()).collect();
         cards
     }
@@ -727,7 +999,8 @@ impl Peers for Sync {
         })
     }
 
-    fn pair(&self, addr: &str) -> Result<Pairing, PeerError> {
+    fn pair(&self, addr: &str, apart: bool) -> Result<Pairing, PeerError> {
+        self.all.store(!apart, Ordering::SeqCst);
         let typed = !lock(&self.found).iter().any(|a| a == addr);
         let mut link = HttpLink::home();
         self.node().pair(addr, typed, &mut link).map_err(|e| match e {
@@ -737,7 +1010,21 @@ impl Peers for Sync {
     }
 
     fn pair_code(&self, code: &str) -> Result<Pairing, PeerError> {
-        self.node().pair_code(code, &mut HttpLink::home())
+        let mut step = self.node().pair_code(code, &mut HttpLink::home())?;
+        self.wanted(&mut step);
+        let Pairing::Choose { id, name, all, .. } = &step else { return Ok(step) };
+        if *all {
+            return Ok(step);
+        }
+        match self.node().set_apart(id, &mut HttpLink::home()) {
+            Ok(()) => Ok(Pairing::Done { id: id.clone(), name: name.clone() }),
+            // Der Code hat gestimmt, nur das Umstellen fehlt noch: Die Oberfläche
+            // versucht es mit `MirrorWish::Apart` noch einmal.
+            Err(e) => {
+                log::warn!("Koppeln: {e:?}");
+                Ok(step)
+            }
+        }
     }
 
     fn pair_keep(&self, keep: Keep) -> Result<Pairing, PeerError> {
@@ -748,25 +1035,22 @@ impl Peers for Sync {
         self.node().pair_cancel(&mut HttpLink::home());
     }
 
-    fn allow(&self, on: bool) -> u32 {
-        self.node().allow(on)
-    }
-
     fn renew(&self) {
         self.node().renew();
     }
 
     fn mirror(&self, id: &str, wish: MirrorWish) -> Result<(), PeerError> {
-        let paused = self.node().frames().peers.iter().any(|p| p.card.id == id && p.paused);
+        let paused = self.node().frames().peers.iter().any(|p| p.card.id == id && p.mode == PeerMode::Follow && (p.paused || p.apart));
         match wish {
+            MirrorWish::Apart => self.node().set_apart(id, &mut self.link()),
             MirrorWish::Off => self.node().set_paused(id, true),
             MirrorWish::Follow if paused => self.node().set_paused(id, false),
-            _ => self.node().set_mirror(id, wish == MirrorWish::Follow, &mut HttpLink::new()),
+            _ => self.node().set_mirror(id, wish == MirrorWish::Follow, &mut self.link()),
         }
     }
 
     fn unpair(&self, id: &str) -> Result<(), PeerError> {
-        if self.node().unpair(id, &mut HttpLink::new()) { Ok(()) } else { Err(PeerError::NotFound) }
+        if self.node().unpair(id, &mut self.link()) { Ok(()) } else { Err(PeerError::NotFound) }
     }
 
     fn restore_lost(&self, id: u32) -> Result<(), PeerError> {
@@ -778,7 +1062,42 @@ impl Peers for Sync {
     }
 
     fn leave(&self) {
-        self.node().leave(&mut HttpLink::new());
+        self.node().leave(&mut self.link());
+    }
+
+    fn let_look(&self, on: bool) -> Result<(), PeerError> {
+        self.host.store.edit_prefs(|p| p.frames_may_look = Some(on)).map_err(|_| PeerError::Io)?;
+        // Die anderen sollen es gleich wissen, nicht erst nach Stunden.
+        self.contact();
+        Ok(())
+    }
+
+    fn shelf(&self, id: &str, what: &str, page: u32) -> Result<Shelf, PeerError> {
+        self.look(id, what, page)
+    }
+
+    fn shelf_images(&self, id: &str, what: &str, ids: &[String]) -> Result<Vec<(String, Vec<u8>)>, PeerError> {
+        self.peek(id, what, ids)
+    }
+
+    fn take(&self, id: &str, what: &str, ids: &[String], show: bool) -> Result<Take, PeerError> {
+        self.take_start(id, what, ids, show)
+    }
+
+    fn take_state(&self) -> Take {
+        self.takes.state()
+    }
+
+    fn take_resume(&self) -> Result<Take, PeerError> {
+        self.take_again()
+    }
+
+    fn take_stop(&self) -> Take {
+        self.takes.stop()
+    }
+
+    fn take_undo(&self) -> Result<Take, PeerError> {
+        self.take_back()
     }
 
     fn knows(&self, id: &str) -> bool {
@@ -790,7 +1109,12 @@ impl Peers for Sync {
     }
 
     fn on_message(&self, from: &str, sealed: Vec<u8>) -> Result<Vec<u8>, PeerError> {
-        self.node().on_message(from, &sealed)
+        let r = self.node().on_message(from, &sealed);
+        if r.is_ok() {
+            // Er ist im selben Netz: ab jetzt auch von hier wieder direkt.
+            lock(&self.lost).clear();
+        }
+        r
     }
 }
 
@@ -802,7 +1126,8 @@ fn own_id(store: &Store) -> DeviceId {
     if let Some(id) = fixed {
         return if valid_id(&id) { id } else { device_id(&id) };
     }
-    let machine = || std::fs::read_to_string("/etc/machine-id").ok().map(|s| s.trim().to_string());
+    // In Tests laufen zwei Rahmen auf einem Rechner.
+    let machine = || std::fs::read_to_string("/etc/machine-id").ok().filter(|_| !cfg!(test)).map(|s| s.trim().to_string());
     if let Some(s) = eink_device::identity::serial().or_else(machine).filter(|s| !s.is_empty()) {
         return device_id(&s);
     }
@@ -847,6 +1172,71 @@ fn size(dir: &Path, depth: u32) -> u64 {
 
 /// HTTP zu einem anderen Rahmen, ohne TLS: Der Umschlag schützt den Inhalt.
 struct HttpLink(ureq::Agent, Arc<AtomicBool>);
+
+/// Direkt, solange es geht, sonst über den Server. Ein gescheiterter direkter
+/// Weg wird erst nach [`WIEDER_DIREKT`] erneut versucht, und nur, wenn ohnehin
+/// etwas zu sagen ist: Dafür wacht niemand auf.
+pub(crate) struct AppLink<'a> {
+    http: HttpLink,
+    sync: &'a Sync,
+}
+
+impl AppLink<'_> {
+    fn place(&self, id: &str) -> Option<Ort> {
+        let partner = self.sync.partner.get()?;
+        self.sync.places().into_iter().find(|(p, o)| p == id && partner.da(o)).map(|(_, o)| o)
+    }
+
+    fn lost(&self) -> std::sync::MutexGuard<'_, HashMap<String, Duration>> {
+        lock(&self.sync.lost)
+    }
+}
+
+impl PeerLink for AppLink<'_> {
+    fn post(&mut self, addr: &str, path: &str, from: Option<&str>, body: &[u8], limit: Duration) -> Result<Vec<u8>, LinkError> {
+        let r = self.http.post(addr, path, from, body, limit);
+        let mono = self.sync.host.clock.mono();
+        match &r {
+            // Unter der alten Adresse kann im fremden Netz auch etwas anderes antworten.
+            Err(LinkError::Unreachable | LinkError::Status(300..=400 | 402..=499)) if from.is_some() => {
+                self.lost().insert(addr.into(), mono);
+            }
+            Ok(_) => _ = self.lost().remove(addr),
+            Err(_) => {}
+        }
+        r
+    }
+
+    fn hello(&mut self, addr: &str) -> Result<FrameCard, LinkError> {
+        self.http.hello(addr)
+    }
+
+    fn far(&self, id: &str) -> bool {
+        let Some(addr) = self.sync.node().addr_of(id) else { return false };
+        let mono = self.sync.host.clock.mono();
+        let lost = self.lost().get(&addr).is_some_and(|t| mono.saturating_sub(*t) < WIEDER_DIREKT);
+        lost && self.place(id).is_some()
+    }
+
+    fn post_far(&mut self, id: &str, body: &[u8], limit: Duration) -> Result<Vec<u8>, LinkError> {
+        let place = self.place(id).ok_or(LinkError::Unreachable)?;
+        let partner = self.sync.partner.get().ok_or(LinkError::Unreachable)?;
+        partner.fragen(place, body, limit.max(FERN)).ok_or(LinkError::Unreachable)
+    }
+
+    fn stranger(&mut self, id: &str) {
+        if let Some(addr) = self.sync.node().addr_of(id) {
+            let mono = self.sync.host.clock.mono();
+            self.lost().insert(addr, mono);
+        }
+    }
+
+    fn near(&mut self, id: &str) {
+        if let Some(addr) = self.sync.node().addr_of(id) {
+            self.lost().remove(&addr);
+        }
+    }
+}
 
 /// Lässt beim Koppeln nur Adressen im Heimnetz übrig. Geprüft wird, was gleich
 /// benutzt wird: Ein Name kann beim nächsten Nachschlagen woanders hinzeigen.

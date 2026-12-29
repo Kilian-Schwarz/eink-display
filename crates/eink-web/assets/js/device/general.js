@@ -23,6 +23,7 @@ export const draftValue = (prefs, settings) => ({
   rotate180: prefs.rotate180,
   panel_mode: prefs.panel_mode || 'auto',
   auto_update: prefs.auto_update,
+  usage_reports: prefs.usage_reports ?? null,
   update_channel: prefs.update_channel || 'stable',
   language: settings.language, // missing on older frames
   sleep: settings.sleep_start && settings.sleep_end ? { from: settings.sleep_start, to: settings.sleep_end } : null,
@@ -37,7 +38,7 @@ export async function saveDraft(next, old) {
   const name = netName(next.device_name);
   if (!name) throw new ApiError('rejected', t('Please give the frame a name.'));
   const patch = {};
-  for (const key of ['place', 'timezone', 'holiday_state', 'fast_wifi', 'rotate180', 'panel_mode', 'auto_update', 'update_channel']) if (JSON.stringify(next[key]) !== JSON.stringify(old[key])) patch[key] = next[key];
+  for (const key of ['place', 'timezone', 'holiday_state', 'fast_wifi', 'rotate180', 'panel_mode', 'auto_update', 'update_channel', 'usage_reports']) if (JSON.stringify(next[key]) !== JSON.stringify(old[key])) patch[key] = next[key];
   if (next.device_name !== old.device_name) patch.device_name = name;
   // Unterwegs lehnt der Rahmen die ganze Anfrage ab, wenn etwas dabei ist, das nur zu Hause geht.
   if (remote) for (const key of Object.keys(patch)) if (!FROM_AFAR.includes(key)) delete patch[key];

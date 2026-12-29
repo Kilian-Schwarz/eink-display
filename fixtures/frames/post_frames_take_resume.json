@@ -1,0 +1,27 @@
+{
+  "what": "photos",
+  "gaps": [],
+  "nr": 2,
+  "state": "running",
+  "id": "00000000000000bb",
+  "name": "Wohnzimmer",
+  "total": 30,
+  "done": 13,
+  "added": [
+    "foto-00000001.jpg",
+    "foto-00000003.jpg",
+    "foto-00000004.jpg",
+    "foto-00000005.jpg",
+    "foto-00000006.jpg",
+    "foto-00000007.jpg",
+    "foto-00000008.jpg",
+    "foto-00000009.jpg",
+    "foto-0000000a.jpg",
+    "foto-0000000b.jpg",
+    "foto-0000000c.jpg",
+    "foto-0000000d.jpg"
+  ],
+  "here": 1,
+  "failed": 0,
+  "shown": false
+}

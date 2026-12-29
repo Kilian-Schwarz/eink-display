@@ -114,6 +114,13 @@ pub struct Peer {
     /// Folgt gerade nicht, nur mit [`PeerMode::Follow`]. Weiß nur dieser Rahmen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
+    /// „Jeder Rahmen zeigt seins“: verbunden, aber keiner gibt vor. Technisch ein
+    /// angehaltenes Folgen, damit ältere Rahmen es verstehen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    /// Zu `wish`: Danach soll jeder seins zeigen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wish_apart: bool,
 }
 
 fn first_proto() -> u32 {
@@ -154,7 +161,7 @@ pub struct Entry {
 
 impl Entry {
     pub fn head(&self, key: &str) -> Head {
-        Head { key: key.into(), stamp: self.stamp.clone(), deleted: self.deleted, blob: self.blob.clone() }
+        Head { key: key.into(), stamp: self.stamp.clone(), deleted: self.deleted, blob: self.blob.clone(), home: false }
     }
 }
 

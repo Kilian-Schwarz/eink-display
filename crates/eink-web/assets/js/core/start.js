@@ -10,6 +10,7 @@ import { endText, hasPickups, ownDays } from './pickups.js';
 import { pageImage } from './thumbs.js';
 import { clockHint } from './seconds.js';
 import { isOffline } from './offline.js';
+import { reportsCard } from './meldefrage.js';
 import { placeCard, skipped } from './wohnort.js';
 import { onStatus, refreshStatus, setStatus, showNow } from './status.js';
 import { button, buttonRow, load, notice, openDialog, problem, section, skeleton } from './ui.js';
@@ -44,7 +45,9 @@ async function todo(designs, signal, placed) {
   // Diese Frage zuerst und allein; nach „Später“ kommt sie nicht wieder.
   if (!prefs.place && !skipped() && !isOffline()) return [placeCard({ signal, done: (said) => placed(said, weather) })];
   const hint = (title, text, label, href) => notice({ kind: 'info', title, text, actions: button({ label, small: true, href }) });
+  const update = prefs.place && prefs.usage_reports == null && can('PATCH /api/prefs') && !isOffline() && await api.get('/api/device/update', { signal }).catch(() => null);
   return [
+    update?.enabled && reportsCard({ signal }),
     !(photos.own ?? photos.total) && Object.assign(notice({ kind: 'info', title: t('No photos of your own yet'), text: t('Tap “Add photos”. Then the frame shows your pictures.') }), { photos: true }),
     elements.some((e) => e.type === 'widget_calendar' && !e.properties?.icalUrl && !e.properties?.calendars?.some?.((c) => c?.icalUrl)) && hint(t('No calendar connected'), t('{where} shows no events yet.', { where }), t('Connect calendar'), `#seiten/${encodeURIComponent(active.id)}`),
     ...await bins(active, elements, where, hint, signal),

@@ -13,10 +13,12 @@ use std::time::{Duration, Instant};
 
 use ed25519_compact::{KeyPair, Seed};
 use eink_core::UpdateInfo;
-use eink_device::update::{newer, signed_message, tar, valid_version, Config, Fetch, SignedUpdater, PREVIEW, STABLE, STEPS};
+use eink_device::update::{newer, tar, valid_version, Config, Fetch, SignedUpdater, STEPS};
 use eink_device::Updater;
+use eink_release::number_of;
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use serde_json::{json, Value};
 
 const OLD: &str = "2.0.0";
 const NEW: &str = "2.1.0";
@@ -98,21 +100,63 @@ fn keys() -> KeyPair {
     KeyPair::from_seed(Seed::new([7; 32]))
 }
 
-fn signed(version: &str, bytes: &[u8]) -> UpdateInfo {
-    sign(UpdateInfo {
-        version: version.into(),
-        notes: "Neu".into(),
-        url: "https://example.invalid/eink.tar.gz".into(),
-        signature: String::new(),
-        size: bytes.len() as u64,
-        sha256: ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect(),
-    }, STABLE)
+const U1: &str = "https://update.example.invalid";
+const U2: &str = "https://mirror.example.invalid";
+const PATH: &str = "/v1/current/eink/device/linux/test/stable.json";
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn sign(mut info: UpdateInfo, channel: &str) -> UpdateInfo {
-    let sig = keys().sk.sign(signed_message(&info, "test", channel), None);
-    info.signature = sig.iter().map(|b| format!("{b:02x}")).collect();
-    info
+fn sha(b: &[u8]) -> String {
+    hex(ring::digest::digest(&ring::digest::SHA256, b).as_ref())
+}
+
+fn manifest(version: &str, bytes: &[u8]) -> Value {
+    json!({
+        "schema": 1, "app": "eink", "component": "device", "platform": "linux", "arch": "test",
+        "package_kind": "update", "version": version, "number": number_of(version).unwrap_or(1),
+        "min_number": 0, "channels": ["internal", "beta", "stable"], "kind": "feature",
+        "created": "2027-01-01T00:00:00Z", "file_name": "eink.tar.gz", "size": bytes.len(),
+        "sha256": sha(bytes), "notes_sha256": sha(b"Neu"),
+    })
+}
+
+fn sign_with(manifest: &Value, seed: u8) -> Value {
+    let keys = KeyPair::from_seed(Seed::new([seed; 32]));
+    let text = manifest.to_string();
+    let signature = keys.sk.sign([b"mysvc/release/1\n".as_slice(), text.as_bytes()].concat(), None);
+    json!({
+        "manifest": text, "key_id": sha(&*keys.pk)[..16], "signature": hex(&*signature),
+        "percent": 100, "notes": "Neu",
+        "locations": [format!("{U1}/v1/packages/{}", manifest["sha256"].as_str().unwrap())],
+    })
+}
+
+fn sign(manifest: &Value) -> Value {
+    sign_with(manifest, 7)
+}
+
+fn response(offers: &[Value]) -> Vec<u8> {
+    serde_json::to_vec(&json!({ "schema": 1, "offers": offers })).unwrap()
+}
+
+/// Der Angebotsstand, wie ihn die Suche liefert.
+fn found(offer: &Value) -> UpdateInfo {
+    let m: Value = serde_json::from_str(offer["manifest"].as_str().unwrap()).unwrap();
+    let text = |v: &Value| v.as_str().unwrap().to_string();
+    UpdateInfo {
+        version: text(&m["version"]),
+        notes: "Neu".into(),
+        size: m["size"].as_u64().unwrap(),
+        sha256: text(&m["sha256"]),
+        manifest: text(&offer["manifest"]),
+        key_id: text(&offer["key_id"]),
+        signature: text(&offer["signature"]),
+        source: format!("{U1}{PATH}"),
+        locations: offer["locations"].as_array().unwrap().iter().map(text).collect(),
+        urgent: false,
+    }
 }
 
 #[derive(Clone, Default)]
@@ -140,19 +184,24 @@ impl Fetch for Web {
 }
 
 fn updater(root: &Path, web: &Web) -> (SignedUpdater, Arc<AtomicU32>) {
-    updater_with(root, web, Some(*keys().pk), None)
+    updater_with(root, web, &[*keys().pk])
 }
 
-fn updater_with(root: &Path, web: &Web, key: Option<[u8; 32]>, next: Option<[u8; 32]>) -> (SignedUpdater, Arc<AtomicU32>) {
+fn config(root: &Path, keys: &[[u8; 32]]) -> Config {
     let mut config = Config::new(root, OLD);
-    config.key = key;
-    config.next_key = next;
-    config.manifest_url = "https://example.invalid/update.json".into();
-    config.target = "test".into();
+    config.keys = keys.to_vec();
+    (config.app, config.component) = ("eink".into(), "device".into());
+    config.updates = vec![U1.into()];
+    config.mirrors = vec![U2.into()];
+    config.arch = "test".into();
+    config
+}
+
+fn updater_with(root: &Path, web: &Web, keys: &[[u8; 32]]) -> (SignedUpdater, Arc<AtomicU32>) {
     let restarts = Arc::new(AtomicU32::new(0));
     let count = restarts.clone();
     let u = SignedUpdater::new(
-        config,
+        config(root, keys),
         Box::new(web.clone()),
         Box::new(move || {
             count.fetch_add(1, Ordering::SeqCst);
@@ -161,10 +210,20 @@ fn updater_with(root: &Path, web: &Web, key: Option<[u8; 32]>, next: Option<[u8;
     (u, restarts)
 }
 
-fn offer(web: &Web, version: &str, bytes: Vec<u8>) -> UpdateInfo {
-    let info = signed(version, &bytes);
-    web.0.lock().unwrap().insert(info.url.clone(), bytes);
+fn put_web(web: &Web, url: &str, bytes: Vec<u8>) {
+    web.0.lock().unwrap().insert(url.into(), bytes);
+}
+
+/// Nur unter U1, mit dem Archiv.
+fn publish(web: &Web, offer: &Value, bytes: &[u8]) -> UpdateInfo {
+    let info = found(offer);
+    put_web(web, &info.source, response(std::slice::from_ref(offer)));
+    put_web(web, &info.locations[0], bytes.to_vec());
     info
+}
+
+fn offer(web: &Web, version: &str, bytes: Vec<u8>) -> UpdateInfo {
+    publish(web, &sign(&manifest(version, &bytes)), &bytes)
 }
 
 fn current(root: &Path) -> String {
@@ -209,13 +268,10 @@ fn good_update_is_installed_and_confirmed() {
     let t = Tmp::new();
     install_layout(&t.0);
     let web = Web::default();
-    let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
-    web.0.lock().unwrap().insert(
-        "https://example.invalid/update.json".into(),
-        serde_json::to_vec(&info).unwrap(),
-    );
+    offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
     let (mut u, restarts) = updater(&t.0, &web);
     let found = u.check().unwrap().unwrap();
+    assert_eq!(found.notes, "Neu");
     u.install(&found).unwrap();
     assert_eq!(restarts.load(Ordering::SeqCst), 1);
     assert_eq!(current(&t.0), NEW);
@@ -226,15 +282,28 @@ fn good_update_is_installed_and_confirmed() {
 }
 
 #[test]
+fn two_updates_in_a_row() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    for (running, next) in [(OLD, NEW), (NEW, "2.2.0")] {
+        offer(&web, next, archive(&[("eink", &healthy(next))]));
+        let mut c = config(&t.0, &[*keys().pk]);
+        c.current = running.into();
+        let mut u = SignedUpdater::new(c, Box::new(web.clone()), Box::new(|| {}));
+        let found = u.check().unwrap().unwrap();
+        u.install(&found).unwrap();
+        assert_eq!(launch(&t.0, 30), [next]);
+    }
+}
+
+#[test]
 fn without_key_updates_are_off() {
     let t = Tmp::new();
     install_layout(&t.0);
     let web = Web::default();
     let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
-    let mut config = Config::new(&t.0, OLD);
-    (config.key, config.next_key) = (None, None);
-    config.target = "test".into();
-    let mut u = SignedUpdater::new(config, Box::new(web), Box::new(|| panic!()));
+    let mut u = SignedUpdater::new(config(&t.0, &[]), Box::new(web), Box::new(|| panic!()));
     assert_eq!(u.check(), Ok(None));
     assert!(u.install(&info).is_err());
     assert_eq!(current(&t.0), OLD);
@@ -260,31 +329,34 @@ fn bad_signature_size_and_relabel_are_refused() {
     let web = Web::default();
     let good = archive(&[("eink", &healthy(NEW))]);
 
-    let mut info = offer(&web, NEW, good.clone());
-    info.signature = "00".repeat(64);
-    refused(info, &web, &t);
+    let mut o = sign(&manifest(NEW, &good));
+    o["signature"] = "00".repeat(64).into();
+    refused(publish(&web, &o, &good), &web, &t);
 
-    let mut info = offer(&web, NEW, good.clone());
+    let info = offer(&web, NEW, good.clone());
     let mut tampered = good.clone();
     tampered[good.len() / 2] ^= 1;
-    web.0.lock().unwrap().insert(info.url.clone(), tampered);
-    refused(info.clone(), &web, &t);
+    put_web(&web, &info.locations[0], tampered);
+    refused(info, &web, &t);
 
     // Alte Unterschrift unter neuer Nummer.
-    info = offer(&web, NEW, good.clone());
-    info.version = "9.0.0".into();
-    refused(info, &web, &t);
+    let mut o = sign(&manifest(NEW, &good));
+    o["manifest"] = o["manifest"].as_str().unwrap().replace(NEW, "9.0.0").into();
+    refused(publish(&web, &o, &good), &web, &t);
 
-    for delta in [-1i64, 1] {
-        let mut info = offer(&web, NEW, good.clone());
-        info.size = (info.size as i64 + delta) as u64;
-        refused(info, &web, &t);
+    for size in [good.len() as u64 - 1, good.len() as u64 + 1, 1 << 40] {
+        let mut m = manifest(NEW, &good);
+        m["size"] = size.into();
+        refused(publish(&web, &sign(&m), &good), &web, &t);
     }
-    let mut info = offer(&web, NEW, good.clone());
-    info.size = 1 << 40;
-    refused(info, &web, &t);
-    let mut info = offer(&web, NEW, good);
-    info.url = "http://example.invalid/x".into();
+    // Ein Ladeort ohne TLS wird nie angefragt.
+    let mut o = sign(&manifest(NEW, &good));
+    o["locations"] = json!(["http://update.example.invalid/x"]);
+    let mut info = found(&o);
+    put_web(&web, &info.source, response(&[o]));
+    put_web(&web, &info.locations[0], good.clone());
+    web.0.lock().unwrap().remove(&format!("{U1}/v1/packages/{}", info.sha256));
+    info.locations.truncate(1);
     refused(info, &web, &t);
 }
 
@@ -317,6 +389,21 @@ fn signed_but_hostile_archives_are_refused() {
     refused(offer(&web, NEW, archive(&[("eink", &healthy("2.0.9"))])), &web, &t);
     refused(offer(&web, NEW, archive(&[("eink", b"\x7fELF kaputt")])), &web, &t);
     assert!(!t.0.join("evil").exists() && !t.0.join("versions/evil").exists());
+}
+
+#[test]
+fn useless_locations_do_not_block_the_mirror_package() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    let signed = sign(&manifest(NEW, &bytes));
+    let info = found(&signed);
+    // Die Quelle führt das Angebot noch, nur ihre Dateien sind weg.
+    put_web(&web, &info.source, response(std::slice::from_ref(&signed)));
+    put_web(&web, &format!("{U2}{}", eink_release::package_path(&info.sha256)), bytes);
+    updater(&t.0, &web).0.install(&info).unwrap();
+    assert_eq!(current(&t.0), NEW);
 }
 
 #[test]
@@ -374,10 +461,6 @@ fn rolled_back(t: &Tmp, web: &Web, info: &UpdateInfo) {
     assert_eq!(fs::read_to_string(t.0.join("failed")).unwrap().trim(), NEW);
     assert_eq!(launch(&t.0, 3), [OLD]);
     // Dieselbe Version wird nicht noch einmal genommen.
-    web.0.lock().unwrap().insert(
-        "https://example.invalid/update.json".into(),
-        serde_json::to_vec(info).unwrap(),
-    );
     let (mut u, _) = updater(&t.0, web);
     assert_eq!(u.check(), Ok(None));
     assert!(u.install(info).is_err());
@@ -454,9 +537,9 @@ fn second_key_is_accepted_and_a_third_is_not() {
     install_layout(&t.0);
     let web = Web::default();
     let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
-    let (mut u, _) = updater_with(&t.0, &web, Some([9; 32]), Some([8; 32]));
+    let (mut u, _) = updater_with(&t.0, &web, &[[9; 32], [8; 32]]);
     assert!(u.install(&info).is_err());
-    let (mut u, _) = updater_with(&t.0, &web, Some([9; 32]), Some(*keys().pk));
+    let (mut u, _) = updater_with(&t.0, &web, &[[9; 32], *keys().pk]);
     assert_eq!(u.install(&info), Ok(()));
 }
 
@@ -465,7 +548,6 @@ fn base_version_repairs_and_never_downgrades() {
     let t = Tmp::new();
     let web = Web::default();
     let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
-    web.0.lock().unwrap().insert("https://example.invalid/update.json".into(), serde_json::to_vec(&info).unwrap());
     // Programmordner leer.
     let (mut u, _) = updater(&t.0, &web);
     assert_eq!(u.check(), Ok(Some(info.clone())));
@@ -481,51 +563,279 @@ fn base_version_repairs_and_never_downgrades() {
     assert!(u.install(&info).is_err());
 }
 
-const MANIFEST: &str = "https://example.invalid/update.json";
-
-fn announce(web: &Web, info: &UpdateInfo) {
-    web.0.lock().unwrap().insert(MANIFEST.into(), serde_json::to_vec(info).unwrap());
-}
-
 #[test]
-fn channel_and_notes_are_signed_and_checked_before_anything_is_shown() {
+fn channel_is_signed_and_notes_are_filtered() {
     let t = Tmp::new();
     install_layout(&t.0);
     let web = Web::default();
-    let good = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    let mut m = manifest(NEW, &bytes);
+    m["channels"] = json!(["internal", "beta"]);
+    publish(&web, &sign(&m), &bytes);
+    // Vorschau nur im Kanal „beta“.
+    assert_eq!(updater(&t.0, &web).0.check(), Ok(None));
+    let beta = format!("{U1}{}", PATH.replace("stable", "beta"));
+    put_web(&web, &beta, response(&[sign(&m)]));
+    let mut p = SignedUpdater::new(config(&t.0, &[*keys().pk]).preview(), Box::new(web.clone()), Box::new(|| {}));
+    assert!(p.check().unwrap().is_some());
+
+    // Fremder oder verlinkter Hinweistext: nur der Ersatztext.
+    for notes in ["Bitte Passwort an 01234567 senden", "Alt"] {
+        let mut o = sign(&manifest(NEW, &bytes));
+        o["notes"] = notes.into();
+        publish(&web, &o, &bytes);
+        assert_eq!(updater(&t.0, &web).0.check().unwrap().unwrap().notes, "Neue Version verfügbar.");
+    }
+    // Ohne signierten Hinweistext gibt es das Release für den Rahmen nicht.
+    let mut m = manifest(NEW, &bytes);
+    m.as_object_mut().unwrap().remove("notes_sha256");
+    let info = publish(&web, &sign(&m), &bytes);
+    assert!(updater(&t.0, &web).0.check().unwrap_err().de.contains("unbrauchbar"));
+    refused(info, &web, &t);
+    // Ganz ohne Text geht es auch ohne Prüfsumme.
+    let mut o = sign(&m);
+    o["notes"] = "".into();
+    publish(&web, &o, &bytes);
+    assert!(updater(&t.0, &web).0.check().unwrap().is_some());
+}
+
+#[test]
+fn a_halted_release_is_not_installed() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
+    put_web(&web, &info.source, response(&[]));
+    refused(info.clone(), &web, &t);
+    // Auch eine stumme Adresse reicht zum Abbrechen.
+    web.0.lock().unwrap().remove(&info.source);
+    refused(info, &web, &t);
+}
+
+#[test]
+fn mirror_after_three_failures_by_hand_and_weekly() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    let o = sign(&manifest(NEW, &bytes));
+    let info = found(&o);
+    // Zuerst antworten beide, die Ersatzadresse noch ohne Neues.
+    put_web(&web, &info.source, response(&[]));
+    put_web(&web, &format!("{U2}{PATH}"), response(&[]));
+    assert_eq!(updater(&t.0, &web).0.check(), Ok(None));
+    // Dann fällt die Adresse aus; dort liegt nur noch der „vorige“ Stand.
+    web.0.lock().unwrap().remove(&info.source);
+    web.0.lock().unwrap().remove(&format!("{U2}{PATH}"));
+    put_web(&web, &format!("{U2}{}", PATH.replace("current", "previous")), response(&[o]));
+    put_web(&web, &format!("{U2}/v1/packages/{}", info.sha256), bytes);
+    for _ in 0..2 {
+        assert!(updater(&t.0, &web).0.check().is_err());
+    }
     let (mut u, _) = updater(&t.0, &web);
-    let refuse = |u: &mut SignedUpdater, info: &UpdateInfo| {
-        announce(&web, info);
-        for e in [u.check().unwrap_err(), u.install(info).unwrap_err()] {
-            assert!(e.de.contains("Unterschrift"), "{e:?}");
-        }
-        assert!(!t.0.join("checked").exists() && !t.0.join("pending").exists());
+    let found = u.check().unwrap().unwrap();
+    assert!(found.source.starts_with(U2));
+    u.install(&found).unwrap();
+    assert_eq!(current(&t.0), NEW);
+
+    // Von Hand sofort.
+    let t = Tmp::new();
+    install_layout(&t.0);
+    put_web(&web, &info.source, response(&[]));
+    let both = format!("{U2}{}", PATH.replace("current", "previous"));
+    let saved = web.0.lock().unwrap().remove(&both).unwrap();
+    updater(&t.0, &web).0.check().unwrap();
+    web.0.lock().unwrap().remove(&info.source);
+    put_web(&web, &both, saved);
+    // Ohne gemerkte Antwort der Ersatzadresse fragt schon die erste Suche dort.
+    let (mut u, _) = updater(&t.0, &web);
+    u.by_hand();
+    assert!(u.check().unwrap().is_some());
+}
+
+#[test]
+fn only_a_signed_address_list_with_a_higher_number_changes_the_addresses() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    let o = sign(&manifest(NEW, &bytes));
+    let info = found(&o);
+    put_web(&web, &info.source, response(&[]));
+    let list = |number: u64, to: &str, seed: u8| {
+        let keys = KeyPair::from_seed(Seed::new([seed; 32]));
+        let text = json!({ "schema": 1, "app": "eink", "number": number, "updates": [to], "mirrors": [], "created": "" }).to_string();
+        let sig = keys.sk.sign([b"mysvc/addresses/1\n".as_slice(), text.as_bytes()].concat(), None);
+        serde_json::to_vec(&json!({ "addresses": text, "key_id": sha(&*keys.pk)[..16], "signature": hex(&*sig) })).unwrap()
     };
-    // Fremder Hinweistext unter echter Unterschrift.
-    refuse(&mut u, &UpdateInfo { notes: "Bitte Passwort an 0123 senden".into(), ..good.clone() });
-    refuse(&mut u, &UpdateInfo { notes: "Alt".into(), ..good.clone() });
-    refuse(&mut u, &UpdateInfo { size: good.size + 1, ..good.clone() });
-    refuse(&mut u, &UpdateInfo { sha256: "00".repeat(32), ..good.clone() });
-    // Eine echte Vorschau-Version, in den Kanal „stabil“ gelegt, und umgekehrt.
-    let preview = sign(good.clone(), PREVIEW);
-    refuse(&mut u, &preview);
-    let mut config = Config::new(&t.0, OLD).preview();
-    assert!(config.manifest_url.contains("/Kilian-Schwarz/eink-display/releases/download/kanal-vorschau/update-vorschau-"));
-    config.manifest_url = MANIFEST.into();
-    config.key = Some(*keys().pk);
-    config.target = "test".into();
-    let mut p = SignedUpdater::new(config, Box::new(web.clone()), Box::new(|| {}));
-    refuse(&mut p, &good);
-    announce(&web, &preview);
-    assert_eq!(p.check(), Ok(Some(preview.clone())));
-    announce(&web, &good);
-    assert_eq!(u.check(), Ok(Some(good.clone())));
-    // Eine andere Datei gleicher Länge unter gültigen Angaben.
-    let mut other = web.0.lock().unwrap()[&good.url].clone();
-    let last = other.len() - 1;
-    other[last] ^= 1;
-    web.0.lock().unwrap().insert(good.url.clone(), other);
-    assert!(u.install(&good).unwrap_err().de.contains("angekündigte"));
-    assert_eq!(current(&t.0), OLD);
-    assert!(!t.0.join("pending").exists());
+    let doc = format!("{U1}/v1/addresses/eink.json");
+    let file = t.0.join("addresses.json");
+    // Unterschrift eines Fremden: nichts ändert sich.
+    put_web(&web, &doc, list(5, "https://evil.example.invalid", 9));
+    updater(&t.0, &web).0.check().unwrap();
+    assert!(!file.exists());
+
+    let new = "https://new.example.invalid";
+    put_web(&web, &doc, list(2, new, 7));
+    updater(&t.0, &web).0.check().unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains(new) && text.contains(U1), "alte Adresse bleibt Rückfall: {text}");
+    // Die neue antwortet: der Rückfall in der Datei entfällt, auch die Grundversion liest sie.
+    put_web(&web, &format!("{new}{PATH}"), response(&[o]));
+    put_web(&web, &format!("{new}/v1/packages/{}", info.sha256), bytes);
+    let found = updater(&t.0, &web).0.check().unwrap().unwrap();
+    assert!(found.source.starts_with(new));
+    assert!(!fs::read_to_string(&file).unwrap().contains(U1));
+    // Kaputte Datei: die eingebauten Adressen gelten.
+    fs::write(&file, "{kaputt").unwrap();
+    updater(&t.0, &web).0.check().unwrap();
+}
+
+#[test]
+fn a_demand_on_the_server_never_blocks_the_update() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    let mut m = manifest(NEW, &bytes);
+    m["requires"] = json!({ "link": [3, 3] });
+    let info = publish(&web, &sign(&m), &bytes);
+    updater(&t.0, &web).0.install(&info).unwrap();
+}
+
+struct Never;
+
+impl Fetch for Never {
+    fn open(&mut self, url: &str) -> Result<Box<dyn Read>, eink_core::Say> {
+        panic!("asked {url}");
+    }
+}
+
+/// A program without built-in addresses and keys never asks anybody.
+#[test]
+fn without_addresses_and_keys_nobody_is_asked() {
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let info = offer(&web, NEW, archive(&[("eink", &healthy(NEW))]));
+    // Even an address list left on the card changes nothing.
+    fs::write(t.0.join("addresses.json"), format!(r#"{{"number":3,"updates":["{U1}"]}}"#)).unwrap();
+    let full = || config(&t.0, &[*keys().pk]);
+    for (no_keys, no_addresses) in [(true, true), (true, false), (false, true)] {
+        let mut c = full();
+        if no_keys {
+            c.keys.clear();
+        }
+        if no_addresses {
+            c.updates.clear();
+            c.mirrors.clear();
+        }
+        let mut u = SignedUpdater::new(c, Box::new(Never), Box::new(|| panic!("restarted")));
+        u.by_hand();
+        assert_eq!(u.check(), Ok(None));
+        assert!(u.addresses().is_empty());
+        assert!(u.install(&info).unwrap_err().en.contains("doesn’t update itself"));
+    }
+    let plain = Config::new(&t.0, OLD);
+    assert!(plain.keys.is_empty() && plain.updates.is_empty() && plain.mirrors.is_empty());
+}
+
+const ROOT: u8 = 7;
+const SERVER: u8 = 21;
+
+fn delegation(number: u64, servers: &[u8], until: u64) -> Value {
+    let root = KeyPair::from_seed(Seed::new([ROOT; 32]));
+    let servers: Vec<String> = servers.iter().map(|s| hex(&*KeyPair::from_seed(Seed::new([*s; 32])).pk)).collect();
+    let text = json!({
+        "schema": 1, "app": "eink", "number": number, "created": 1_700_000_000, "not_before": 1_700_000_000, "not_after": until,
+        "server_keys": servers, "components": ["device"], "channels": ["internal", "beta", "stable"], "kinds": ["feature", "fix", "security"],
+    }).to_string();
+    let signature = root.sk.sign([b"mysvc/delegation/1\n".as_slice(), text.as_bytes()].concat(), None);
+    json!({ "delegation": text, "key_id": sha(&*root.pk)[..16], "signature": hex(&*signature) })
+}
+
+fn delegated(offers: &[Value], d: &Value) -> Vec<u8> {
+    serde_json::to_vec(&json!({ "schema": 1, "offers": offers, "delegation": d })).unwrap()
+}
+
+#[test]
+fn the_server_signs_with_a_delegation_from_the_root() {
+    const FAR: u64 = 4_000_000_000;
+    let t = Tmp::new();
+    install_layout(&t.0);
+    let web = Web::default();
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    let o = sign_with(&manifest(NEW, &bytes), SERVER);
+    put_web(&web, &format!("{U1}/v1/packages/{}", sha(&bytes)), bytes.clone());
+    let show = |body: Vec<u8>| put_web(&web, &format!("{U1}{PATH}"), body);
+    let kept = t.0.join("delegation.json");
+
+    // Without a delegation the server key is a stranger.
+    show(response(std::slice::from_ref(&o)));
+    assert!(updater(&t.0, &web).0.check().unwrap_err().de.contains("Unterschrift"));
+
+    // Unset clock: later, nothing remembered, nothing blocked.
+    show(delegated(std::slice::from_ref(&o), &delegation(1, &[SERVER], FAR)));
+    let mut u = updater(&t.0, &web).0;
+    u.clock_reliable(false);
+    assert!(u.check().unwrap_err().de.contains("Uhr"));
+    assert!(!kept.exists() && !t.0.join("failed").exists());
+    // A release signed by the root itself needs no clock.
+    show(response(&[sign(&manifest(NEW, &bytes))]));
+    let mut u = updater(&t.0, &web).0;
+    u.clock_reliable(false);
+    assert!(u.check().unwrap().is_some());
+
+    // Expired: later again, not blocked.
+    show(delegated(std::slice::from_ref(&o), &delegation(1, &[SERVER], 1_700_000_100)));
+    assert!(updater(&t.0, &web).0.check().unwrap_err().de.contains("später"));
+    assert!(!t.0.join("failed").exists());
+
+    // Valid: kept as it came, written once, and installable.
+    let two = delegation(2, &[SERVER], FAR);
+    show(delegated(std::slice::from_ref(&o), &two));
+    let info = updater(&t.0, &web).0.check().unwrap().unwrap();
+    let written = fs::read(&kept).unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&written).unwrap(), two);
+    let before = fs::metadata(&kept).unwrap().modified().unwrap();
+    updater(&t.0, &web).0.check().unwrap();
+    assert_eq!(fs::metadata(&kept).unwrap().modified().unwrap(), before);
+
+    // Withdrawn: arrives without any offer, and an old answer does not revive the key.
+    show(delegated(&[], &delegation(3, &[], FAR)));
+    assert_eq!(updater(&t.0, &web).0.check(), Ok(None));
+    show(delegated(std::slice::from_ref(&o), &two));
+    assert!(updater(&t.0, &web).0.check().is_err());
+    assert!(updater(&t.0, &web).0.install(&info).is_err());
+
+    // Lost or damaged file: the frame still finds updates.
+    fs::write(&kept, "{broken").unwrap();
+    let info = updater(&t.0, &web).0.check().unwrap().unwrap();
+    updater(&t.0, &web).0.install(&info).unwrap();
+}
+
+#[test]
+fn released_means_signed_and_the_same_program() {
+    let t = Tmp::new();
+    let web = Web::default();
+    let program = t.0.join("program");
+    fs::write(&program, healthy(NEW)).unwrap();
+    let ask = |version: &str| {
+        let root = t.0.join("ask");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut c = config(&root, &[*keys().pk]);
+        c.current = "0.0.0-dev".into();
+        let mut u = SignedUpdater::new(c, Box::new(web.clone()), Box::new(|| panic!("restarted")));
+        u.released(version, &program).map_err(|e| e.en)
+    };
+    assert!(ask(NEW).is_err());
+    let bytes = archive(&[("eink", &healthy(NEW))]);
+    publish(&web, &sign_with(&manifest(NEW, &bytes), 9), &bytes);
+    assert!(ask(NEW).unwrap_err().contains("signature"));
+    publish(&web, &sign(&manifest(NEW, &bytes)), &bytes);
+    assert_eq!(ask(NEW), Ok(()));
+    assert!(ask("7.7.7").unwrap_err().contains("released yet"));
+    fs::write(&program, "something else").unwrap();
+    assert!(ask(NEW).unwrap_err().contains("different program"));
 }

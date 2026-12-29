@@ -495,3 +495,54 @@ async fn a_greeting_is_all_a_stranger_gets() {
     let (_b, a) = Browser::neu().await;
     assert!(d.gruessen(a, text).await.is_ok());
 }
+
+/// Mehr Pakete auf einmal als ein Zug fasst: Früher las die Schleife eines zu
+/// viel und warf es weg, bei Rückstau also jedes 33.
+#[tokio::test]
+async fn a_long_queue_loses_no_packet() {
+    let udp = Udp::oeffnen().unwrap();
+    let von = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let viele = 3 * ZUG + 5;
+    for i in 0..viele {
+        von.send_to(&[i as u8], (Ipv4Addr::LOCALHOST, udp.port)).unwrap();
+    }
+    let (mut da, mut puffer) = (Vec::new(), [0; 16]);
+    while da.len() < viele {
+        tokio::time::timeout(S, udp.s.readable()).await.expect("ein Paket fehlt").unwrap();
+        let vorher = da.len();
+        udp.lesen(&mut puffer, |text, _| da.push(text[0] as usize));
+        assert!(da.len() - vorher <= ZUG);
+    }
+    assert_eq!(da, (0..viele).collect::<Vec<_>>());
+}
+
+/// Ein Vermittler, der in beide Richtungen jedes 40. Paket verschluckt.
+#[tokio::test]
+async fn an_upload_survives_lost_packets() {
+    let d = rahmen(Fristen::default());
+    let (dienst, n) = zaehler();
+    let (mut b, a) = Browser::neu().await;
+    let mut r = d.verbinden(a, "a".into(), dienst).await.unwrap();
+    let ziel: SocketAddr = r.adressen[0].parse().unwrap();
+    let (vorn, hinten) = (UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap(), UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap());
+    r.adressen = vec![vorn.local_addr().unwrap().to_string()];
+    let weg = tokio::spawn(async move {
+        let (mut p, mut q, mut nr, mut quelle) = ([0; 2048], [0; 2048], 0, ziel);
+        loop {
+            let (hin, l) = tokio::select! {
+                Ok((l, von)) = vorn.recv_from(&mut p) => { quelle = von; (true, l) }
+                Ok((l, _)) = hinten.recv_from(&mut q) => (false, l),
+            };
+            nr += 1;
+            if nr % 40 == 0 {
+                continue;
+            }
+            let _ = if hin { hinten.send_to(&p[..l], ziel).await } else { vorn.send_to(&q[..l], quelle).await };
+        }
+    });
+    b.antwort(&r);
+    assert!(b.bis(10 * S, |b| b.offen).await);
+    let e = b.fragen("POST", "/api/photos", Some("multipart/form-data; boundary=x"), &vec![1; 600_001]).await.unwrap();
+    assert_eq!((e.json()["n"].as_u64(), n.load(Ordering::SeqCst)), (Some(600_001), 1));
+    weg.abort();
+}

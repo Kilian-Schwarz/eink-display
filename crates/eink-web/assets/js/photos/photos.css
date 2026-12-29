@@ -3,7 +3,7 @@
 .photos-zeigen { display: grid; justify-items: start; gap: var(--a8); }
 .photos-alben { display: flex; flex-wrap: wrap; gap: var(--a8); }
 .photos-alben .knopf { max-width: 100%; overflow-wrap: anywhere; }
-.photos-alben .knopf[aria-current="page"] { background: var(--akzent-flaeche); border-color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
+.photos-alben .knopf:is([aria-current="page"], [aria-pressed="true"]) { background: var(--akzent-flaeche); border-color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
 .photos-zahl { color: var(--tinte-leise); }
 
 .photos-warteschlange { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a12); max-width: 42rem; padding: var(--a16); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten-klein); }
@@ -55,3 +55,57 @@
   .photos-editor__ausschnitt, .photos-editor__regler, .photos-editor__rest { grid-column: 2; }
   .photos-editor > .speicherleiste { grid-column: 1 / -1; }
 }
+
+/* Fotos anderer Rahmen: eigene Fläche mit Bilderrahmen, nie zwischen den eigenen. */
+.photos-fremde { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: var(--a12); }
+.photos-fremde[hidden] { display: none; }
+.pages-fremde:has(> :not([hidden])) { margin-bottom: var(--a24, 1.5rem); }
+.photos-fremd { display: flex; align-items: center; gap: var(--a16); min-height: 5rem; padding: var(--a12) var(--a16); border: 1px solid var(--messing); border-radius: var(--rund); background: var(--flaeche); color: var(--tinte); text-decoration: none; box-shadow: var(--schatten-klein); }
+.photos-fremd > span:nth-child(2) { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.photos-fremd:hover strong { text-decoration: underline; }
+.photos-fremd small { color: var(--tinte-leise); font-size: var(--t-klein); }
+.photos-fremd__rahmen { display: grid; place-items: center; flex: none; width: 4rem; height: 3rem; border: 4px solid var(--leiste); background: var(--passepartout-farbe); color: #4a5753; }
+.photos-fremd--aus { border-color: var(--linie); box-shadow: none; background: none; }
+.photos-fremd--aus .photos-fremd__rahmen { opacity: .5; }
+
+.photos-regal { display: grid; grid-template-columns: minmax(0, 1fr); }
+.photos-fremdkopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a8) var(--a16); }
+.photos-alben[hidden] { display: none; }
+.photos-regal > .photos-alben { margin-bottom: var(--a16); }
+.photos-regal .kachel__bild { margin-bottom: 0; }
+.photos-regal .kachel__knopf { position: relative; align-content: start; min-height: var(--ziel); }
+.photos-haken { position: absolute; top: var(--a8); left: var(--a8); display: grid; place-items: center; width: 2rem; height: 2rem; border: 2px solid var(--kontur); border-radius: 50%; background: var(--flaeche); color: transparent; }
+.kachel--gewaehlt .photos-haken { background: var(--akzent); border-color: var(--akzent); color: var(--auf-akzent); }
+.photos-schonhier { display: none; }
+.photos-hier .photos-schonhier { display: inline-flex; justify-self: start; margin-top: var(--a4); }
+.photos-hier .photos-haken { display: none; }
+.photos-hier .kachel__bild > * { opacity: .45; }
+.photos-hier .kachel__knopf { cursor: default; }
+.photos-hier .kachel__knopf:hover .kachel__titel { text-decoration: none; }
+
+.photos-auftrag { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--a12); max-width: 42rem; padding: var(--a16); border: 1px solid var(--akzent); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten); }
+.photos-auftrag[hidden], .photos-uebernehmen[hidden] { display: none; }
+.photos-fuss { position: sticky; z-index: 15; bottom: calc(var(--unten) + var(--ablage) + var(--a8)); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--a8); margin-top: var(--a24); }
+.photos-fuss > * { width: 100%; max-width: 42rem; }
+.photos-uebernehmen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a8); padding: var(--a12); border: 1px solid var(--akzent); border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten); }
+.photos-uebernehmen > :is(p, .meldung) { flex: 1 0 100%; }
+.photos-uebernehmen > .knopf--main { flex: 1 0 auto; min-height: 3.5rem; white-space: nowrap; }
+.photos-auftrag .photos-zeigen:has(.photos-verlauf:not(:empty)) { flex: 1 0 100%; justify-items: stretch; }
+.photos-auftrag .photos-zeigen > .knopf { justify-self: start; }
+.photos-auftrag .knopfreihe:empty { display: none; }
+.photos-fuss > :empty { display: none; }
+
+.photos-malkachel { display: flex; align-items: center; gap: var(--a12); min-height: var(--ziel); padding: var(--a8) var(--a16); border: 1px solid var(--kontur); border-radius: var(--rund); background: var(--flaeche); color: var(--tinte); text-decoration: none; }
+.photos-malkachel strong { flex: 1; }
+.photos-malkachel:hover strong { text-decoration: underline; }
+.photos-malstart { display: grid; gap: var(--a16); }
+.photos-malbrett { display: grid; gap: var(--a12); max-width: 60rem; margin-inline: auto; }
+.photos-malflaeche { display: block; width: 100%; max-width: calc((100dvh - 18rem) * 5 / 3); min-width: min(100%, 18rem); aspect-ratio: 5 / 3; margin-inline: auto; border: 6px solid var(--leiste); border-radius: var(--rund-klein); background: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.photos-malstand { min-height: 1.5rem; margin: 0; text-align: center; color: var(--tinte-leise); }
+.photos-malleiste { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--a8) var(--a24); }
+.photos-malwahl { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--a4); }
+.photos-malknopf { display: grid; place-items: center; min-width: var(--ziel); min-height: var(--ziel); padding: var(--a4); border: 2px solid transparent; border-radius: var(--rund); background: none; color: var(--tinte); font: inherit; cursor: pointer; }
+.photos-malknopf[aria-pressed="true"] { border-color: var(--akzent); background: var(--akzent-flaeche); }
+.photos-malfarbe { width: 2rem; height: 2rem; border: 1px solid var(--kontur); border-radius: 50%; background: var(--f); }
+.photos-malpunkt { width: var(--d); height: var(--d); border-radius: 50%; background: currentColor; }
+.photos-malradierer { display: flex; align-items: center; gap: var(--a4); padding-inline: var(--a8); }

@@ -313,3 +313,86 @@ fn the_end_is_told_at_once_when_the_other_can_be_reached() {
     assert!(!node(0).frames().peers[0].ended);
     assert_eq!(got(&net, 1).as_deref(), Some("zwei"));
 }
+
+fn apart(net: &Net, i: usize) -> (bool, bool, bool) {
+    let p = net.node(i).unwrap().frames().peers.remove(0);
+    (p.apart, p.paused, p.ended)
+}
+
+/// Jeder zeigt seins: Nie steht dabei das Bild des anderen auf dem Display,
+/// beide wissen es, auch nach einem Neustart, und von hier geht jede Richtung.
+#[test]
+fn each_shows_its_own_and_either_may_start_sharing() {
+    let net = pair();
+    net.devices[0].host.give("eins", &[b"Bild"]);
+    let b = net.node(1).unwrap();
+    b.set_apart(&id(0), &mut net.link(1)).unwrap();
+    for i in [1, 0, 1] {
+        turn(&net, i);
+    }
+    assert_eq!(got(&net, 1), None);
+    assert_eq!((apart(&net, 0), apart(&net, 1)), ((true, false, false), (true, false, false)));
+    net.stop(1);
+    assert!(net.start(1));
+    turn(&net, 1);
+    assert_eq!((apart(&net, 1), got(&net, 1)), ((true, false, false), None));
+    // Auch wer bisher als Folgender geführt wird, darf vorgeben.
+    net.node(1).unwrap().set_mirror(&id(0), false, &mut net.link(1)).unwrap();
+    assert_eq!((mode(&net, 0), mode(&net, 1)), (PeerMode::Follow, PeerMode::Lead));
+    net.devices[1].host.give("zwei", &[b"Neu"]);
+    turn(&net, 1);
+    assert_eq!(got(&net, 0).as_deref(), Some("zwei"));
+    // Danach gilt der alte Schutz wieder: Wer folgt, dreht nichts um.
+    let r = net.node(0).unwrap().set_mirror(&id(1), false, &mut net.link(0));
+    assert_eq!(r, Err(eink_core::PeerError::Chain));
+}
+
+/// Geht die Antwort verloren, darf daraus kein echtes Folgen werden.
+#[test]
+fn a_lost_answer_still_ends_with_each_showing_its_own() {
+    let net = Net::new(2, 9);
+    net.couple(0, 1);
+    for i in 0..2 {
+        assert!(net.start(i));
+    }
+    net.devices[0].host.give("eins", &[b"Bild"]);
+    turn(&net, 1);
+    let mut link = net.link(1);
+    assert!(net.node(1).unwrap().set_apart(&id(0), &mut Deaf(&mut link, true)).is_err());
+    assert!(net.start(1), "Neustart dazwischen");
+    turn(&net, 1);
+    assert_eq!((mode(&net, 1), got(&net, 1)), (PeerMode::Follow, None));
+    for i in [0, 1, 0] {
+        turn(&net, i);
+    }
+    assert_eq!((apart(&net, 0).0, apart(&net, 1).0, got(&net, 1)), (true, true, None));
+}
+
+/// Während eines Kontakts stellt jemand um: Der nächste folgt sofort, nicht erst nach Stunden.
+#[test]
+fn a_change_during_a_contact_is_told_right_away() {
+    struct Between(TestLink, Option<Arc<Net>>);
+    impl PeerLink for Between {
+        fn post(&mut self, addr: &str, path: &str, from: Option<&str>, body: &[u8], limit: Duration) -> Result<Vec<u8>, LinkError> {
+            let r = self.0.post(addr, path, from, body, limit);
+            if let Some(net) = self.1.take() {
+                net.node(1).unwrap().set_apart(&id(0), &mut net.link(1)).unwrap();
+            }
+            r
+        }
+        fn hello(&mut self, addr: &str) -> Result<FrameCard, LinkError> {
+            self.0.hello(addr)
+        }
+    }
+    let net = pair();
+    let b = net.node(1).unwrap();
+    b.work(&mut net.link(1), &mut NoFinder);
+    b.contact();
+    let mut link = Between(TestLink { net: net.clone(), from: 1 }, Some(net.clone()));
+    let next = b.work(&mut link, &mut NoFinder);
+    assert_eq!((apart(&net, 0).0, apart(&net, 1).0), (false, true));
+    assert_eq!(next, Some(Duration::ZERO));
+    let next = b.work(&mut link, &mut NoFinder);
+    assert!(apart(&net, 0).0);
+    assert!(next > Some(Duration::from_secs(60)), "danach ist Ruhe: {next:?}");
+}

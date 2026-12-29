@@ -1,49 +1,24 @@
 # Veröffentlichen
 
-Alles läuft auf dem Mac. GitHub bekommt fertige, signierte Dateien und nie den privaten Schlüssel.
+Gebaut wird mit `release.sh`, signiert, hochgeladen und angehalten wird mit dem Befehl `mysvc` der Zentrale (`release.toml` an der Wurzel des Repos). Freigegeben wird in der Verwaltung.
 
-## Einmalig: Schlüssel anlegen
+## Konfiguration
 
-```
-cd packaging/release
-./release.sh schluessel neu haupt
-./release.sh schluessel neu reserve
-./release.sh schluessel zeigen haupt
-./release.sh schluessel zeigen reserve
-```
+Adressen und öffentliche Schlüssel stehen nicht im Quelltext. Der Bau setzt sie aus der Datei ein, die `EINK_UPDATE_CONFIG` nennt (Vorlage `update.conf.example`). Ohne sie sucht der Rahmen nie nach Updates.
 
-Die beiden `Rust:`-Zeilen kommen nach `PUBLIC_KEY` und `NEXT_KEY` in `crates/eink-device/src/update.rs`. Beim Lesen fragt der Schlüsselbund nach; dort „Erlauben“ wählen, nicht „Immer erlauben“.
-
-Beide Schlüssel in den Passwortmanager übernehmen: Schlüsselbundverwaltung öffnen, nach `eink-update-schluessel` suchen, „Passwort einblenden“. Den Eintrag `reserve` danach im Schlüsselbund löschen, damit nicht beide zusammen gestohlen werden können. Gehen beide verloren, bekommt kein Rahmen mehr ein Update; er läuft weiter, braucht dann aber eine neu beschriebene Karte.
-
-Zum Hochladen gibt es zwei Wege. `./uebergeben.sh` braucht nur den gewöhnlichen git-Zugang: Es schiebt das signierte Paket in einen Zweig `ausgabe/…`, dort prüft und veröffentlicht es `veroeffentlichen.yml` und löscht den Zweig. `./hochladen.sh` macht dasselbe direkt über die Schnittstelle und braucht ein Token. Das GitHub-Token ist ein „Fine-grained token“ nur für dieses Repo mit „Contents: Read and write“:
-
-```
-security add-generic-password -s eink-github-token -a github -T "" -w
-```
+- Auf dem Rahmen liegt die Adressliste änderbar in `/opt/eink/addresses.json`. Ein signiertes Adressdokument mit höherer Nummer ersetzt sie; die alte Adresse bleibt Rückfall, bis die neue einmal geantwortet hat. Die eingebauten Adressen sind immer der letzte Rückfall.
+- Die Grundversion (`/usr/lib/eink/eink`, gestartet von `eink-rescue`) liest dieselbe Datei.
+- Schlüssel ändern sich nur mit einem signierten Update. Die der Grundversion nie: Beide müssen vor dem ersten SD-Image endgültig sein.
 
 ## Eine Version
 
-1. Version in `Cargo.toml` setzen, im `CHANGELOG.md` den Abschnitt `## [2.1.0] - JJJJ-MM-TT` schreiben, committen und zu GitHub bringen.
-2. `EINK_DOPPELT=1 ./release.sh bauen 2.1.0` testet, baut für alle drei Ziele zweimal und vergleicht.
-3. `./release.sh signieren 2.1.0 vorschau "Was ist neu, in einem Satz"`
-4. `./hochladen.sh version 2.1.0 --ja` (ohne Token überall `./uebergeben.sh` statt `./hochladen.sh`)
-   SD-Image: `../image/bau.py` und `../image/pruefen.py` (siehe dort), dann `./hochladen.sh image 2.1.0 <ordner> --ja`.
-5. `./hochladen.sh kanal vorschau 2.1.0 --ja`: Rahmen im Kanal „Vorschau“ nehmen sie in der nächsten Nacht.
-6. Ein paar Tage zusehen, dann `./release.sh signieren 2.1.0 stabil "…"` und `./hochladen.sh kanal stabil 2.1.0 --ja`. Die übrigen Rahmen folgen 3 bis 5 Tage, nachdem sie die Version zuerst gesehen haben.
-
-Signiert sind Version, Gerät, Kanal, Größe, Prüfsumme und Hinweistext. Eine nur für „Vorschau“ signierte Version nimmt kein Rahmen im Kanal „stabil“ an, auch wenn jemand die Dateien bei GitHub vertauscht. Vorabversionen wie `2.1.0-rc.1` lassen sich gar nicht für „stabil“ signieren.
-
-Zurückziehen: `./hochladen.sh kanal stabil 2.0.9 --zurueckziehen --ja`, ebenso für `vorschau`. Wer die Version schon hat, behält sie, bis eine höhere erscheint.
+1. Version in `VERSION` setzen, im `CHANGELOG.md` den Abschnitt `## [2.1.0] - JJJJ-MM-TT` schreiben, committen und zu GitHub bringen. Das ist die einzige Stelle: `release.sh`, `package.sh` und der Image-Bau geben sie als `EINK_VERSION` an den Bau. Ein Bau ohne diese Angabe meldet die Nummer aus `Cargo.toml` (`2.0.0-dev`) und gilt als älter als jede Ausgabe.
+2. `EINK_UPDATE_CONFIG=/pfad/update.conf EINK_DOPPELT=1 ./release.sh bauen 2.1.0` testet, baut für alle drei Ziele zweimal und vergleicht.
+3. `mysvc release eink 2.1.0` signiert und lädt hoch, Freigabe im Browser.
 
 ## Schlüssel wechseln
 
-Ein Rahmen nimmt Updates an, die mit einem der beiden eingebauten Schlüssel signiert sind.
-
-1. Reserveschlüssel aus dem Passwortmanager zurück in den Schlüsselbund, einen neuen Schlüssel `neu` anlegen.
-2. Im Quelltext `PUBLIC_KEY` = bisherige Reserve, `NEXT_KEY` = `neu`.
-3. Diese Version mit `./release.sh signieren <version> vorschau "…" reserve` signieren. Alle Rahmen kennen die Reserve schon.
-4. Ab der nächsten Version gilt der alte Hauptschlüssel nicht mehr. Rahmen, die diese eine Version nie bekommen haben, nehmen ihn weiter an.
+Ein Rahmen nimmt Updates an, die mit einem seiner beiden Schlüssel signiert sind. Für einen Wechsel steht in der Konfiguration die bisherige Reserve als erster und ein neuer Schlüssel als zweiter Eintrag; diese Version wird mit der bisherigen Reserve signiert. Spätere Releases tragen `min_number` mindestens dieser Version.
 
 ## Regel für Datenformate
 
@@ -51,7 +26,7 @@ Eine Version darf ein neues Format erst schreiben, wenn die vorige es schon lese
 
 ## Vorher prüfen
 
-`packaging/test/durchlauf.py` (zwei echte Programme, Update von A nach B samt Rückfall, nur Mac), `packaging/test/fehlertest.sh` (Updates mit Störungen aller Art) und `packaging/test/releasetest.sh` (Signieren und Hochladen gegen eine nachgebaute API) laufen ohne echten Schlüssel und ohne Internet.
+`packaging/test/durchlauf.py` (zwei echte Programme, Update von A nach B samt Rückfall, nur Mac), `packaging/test/fehlertest.sh` (Updates mit Störungen aller Art) und `packaging/test/update-chain.sh` (Kette gegen lokale oder echte Adressen) laufen ohne echten Schlüssel.
 
 ## Auf dem Rahmen
 

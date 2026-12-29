@@ -1,0 +1,13 @@
+[package]
+name = "eink-release"
+version.workspace = true
+# client.rs and addresses.rs are unchanged copies from mysvc-protocol, which is edition 2024.
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Update rules of mysvc (signed offers and address list), no IO"
+
+[dependencies]
+ed25519-compact.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true

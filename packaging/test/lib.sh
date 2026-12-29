@@ -2,7 +2,8 @@
 # Gemeinsames für die Fehlertests. Wird von fehlertest.sh eingebunden.
 #
 # Echt sind eink-launch, eink-rescue und der Updater aus eink-device. Nachgebaut
-# sind GitHub (server.py), systemd (dienst) und die Versionen (kleine Skripte).
+# sind Update- und Ersatzadresse (server.py), systemd (dienst) und die Versionen
+# (kleine Skripte).
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LAUNCH=${EINK_LAUNCH:-$HERE/../eink-launch}
 UPDATER=${EINK_TESTUPDATER:?Pfad zum gebauten testupdater}
@@ -104,7 +105,10 @@ frame() {
     disown "$SERVER"
     until [ -s "$W/www/PORT" ]; do sleep 0.1; done
     PORT=$(cat "$W/www/PORT")
+    addresses "http://127.0.0.1:$PORT/u" "http://127.0.0.1:$PORT/m"
 }
+# addresses <updateadressen> <ersatzadressen>: was der Updater und publish nehmen
+addresses() { export T_UPDATES=$1 T_MIRRORS=$2 T_PUBLIC=$1 T_HTTP=1; }
 
 # --- systemd -------------------------------------------------------------
 
@@ -171,24 +175,23 @@ keygen() {
     "$OPENSSL" pkey -in "$W/$1.pem" -pubout -outform DER | tail -c 32 | xxd -p -c 64 >"$W/$1.pub"
 }
 keygen key
+T_KEYS=$(cat "$W/key.pub")
+export T_KEYS
 
 # publish <version> <verhalten> [format] [schlüssel] [ausgewiesene version]
 publish() {
     place "$W/build" "$1" "$2" "${3:-1}"
     [ ! -e "$W/ersatz" ] || cp "$W/ersatz" "$W/build/eink"
-    offer "$1" "${4:-key}" "${5:-$1}"
+    offer "$1" "${4:-key}" ${5:+"$5"}
 }
 offer() {
-    python3 "$HERE/../release/pack.py" "$W/build/eink" "$W/www/eink-$1.tar.gz"
-    size=$(wc -c <"$W/www/eink-$1.tar.gz" | tr -d ' ')
-    sum=$(shasum -a 256 "$W/www/eink-$1.tar.gz" | cut -d' ' -f1)
-    printf 'eink-update-v2\n%s\ntest\nstabil\n%s\n%s\n4\nTest' "$1" "$size" "$sum" >"$W/msg"
-    sig=$("$OPENSSL" pkeyutl -sign -rawin -inkey "$W/$2.pem" -in "$W/msg" | xxd -p -c 128)
-    printf '{"version":"%s","notes":"Test","url":"https://github.com/eink-%s.tar.gz","signature":"%s","size":%s,"sha256":"%s"}' \
-        "$3" "$1" "$sig" "$size" "$sum" >"$W/www/update-test.json"
+    python3 "$HERE/../release/pack.py" "$W/build/eink" "$W/build/eink-$1.tar.gz"
+    python3 "$HERE/publish.py" "$W/www" "$W/build/eink-$1.tar.gz" "$1" "$W/$2.pem" u ${3:+--als "$3"}
 }
+# Zurückgezogen: an keiner Adresse steht mehr etwas.
+withdraw() { rm -rf "${W:?}/www/u/v1/current" "${W:?}/www/m/v1"; }
 # update <laufende version> [schritt]: Ende des Updaters in $rc, Text in $msg
 update() {
-    msg=$("$UPDATER" "$R" "$1" "$PORT" "$(cat "$W/key.pub")" ${2:+"$2"} 2>&1)
+    msg=$("$UPDATER" "$R" "$1" ${2:+"$2"} 2>&1)
     rc=$?
 }

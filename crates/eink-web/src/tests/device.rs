@@ -31,7 +31,7 @@ impl Default for TestDevice {
             state: Mutex::new(HotspotStatus {
                 own: false,
                 config: HotspotConfig {
-                    ssid: "E-Ink Display".into(),
+                    ssid: "Paper Pictures".into(),
                     password: "sonne-regal-4827".into(),
                     times: HotspotTimes::Daily { from: 1020, to: 1260 },
                 },

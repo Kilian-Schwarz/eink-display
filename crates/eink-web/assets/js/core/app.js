@@ -20,7 +20,7 @@ const AREAS = {
   plan: { title: t('Schedule'), file: '../plan/index.js' },
   geraet: { title: t('Settings'), file: '../device/index.js' },
 };
-const product = 'E-Ink Display';
+const product = 'Paper Pictures';
 /** Unterwegs fehlt manches. Statt toter Knöpfe steht dort, wo es geht. */
 function onlyHome({ area, path }) {
   if (!remote) return null;

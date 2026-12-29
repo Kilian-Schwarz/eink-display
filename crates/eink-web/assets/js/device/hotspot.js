@@ -123,7 +123,7 @@ export function hotspotSection({ state, away, signal }) {
       title: t('Use without internet'), summary: t('Only through the frame’s own hotspot'),
       children: [
         h('p', null, t('Without internet there is no weather, calendar, updates or access away from home.')),
-        h('div', { class: 'knopfreihe' }, button({ label: t('Switch to hotspot'), kind: 'main', onClick: () => firstChange({ ssid: state.config.ssid || 'E-Ink Display', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } }, away) })),
+        h('div', { class: 'knopfreihe' }, button({ label: t('Switch to hotspot'), kind: 'main', onClick: () => firstChange({ ssid: state.config.ssid || 'Paper Pictures', password: suggestPassword(), times: { kind: 'daily', from: 1020, to: 1260 } }, away) })),
       ],
     }));
   }

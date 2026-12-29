@@ -92,14 +92,22 @@ impl std::fmt::Display for NetError {
 
 impl std::error::Error for NetError {}
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateInfo {
     pub version: String,
-    /// Deutsch, für Laien.
+    /// Deutsch, für Laien. Gefiltert: nur reiner Text ohne Adressen.
     pub notes: String,
-    pub url: String,
-    pub signature: String,
     pub size: u64,
     /// SHA-256 des Archivs, 64 kleine Hexziffern.
     pub sha256: String,
+    /// Die signierte Hülle, wie sie ankam.
+    pub manifest: String,
+    pub key_id: String,
+    pub signature: String,
+    /// Datei, aus der das Angebot stammt: Vor dem Einspielen wird sie neu gelesen.
+    pub source: String,
+    /// Ladeorte in ihrer Reihenfolge.
+    pub locations: Vec<String>,
+    /// Sicherheitsupdate oder Frist abgelaufen: keine Wartezeit.
+    pub urgent: bool,
 }

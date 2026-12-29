@@ -9,9 +9,9 @@ use std::time::Duration;
 use axum::extract::{Extension, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
-use eink_core::{say, Keep, MirrorWish, PairRequest, Pairing, PeerError};
+use eink_core::{say, Keep, MirrorWish, PairRequest, Pairing, PeerError, Take, SHELF_IMAGES};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -36,10 +36,16 @@ pub fn routes() -> Router<Ctx> {
     Router::new()
         .route("/api/frames", get(frames))
         .route("/api/frames/search", post(search))
-        .route("/api/frames/allow", post(allow).delete(forbid))
         .route("/api/frames/pair", post(pair).delete(cancel))
         .route("/api/frames/pair/code", post(code))
         .route("/api/frames/pair/keep", post(keep))
+        .route("/api/frames/shared", patch(shared))
+        .route("/api/frames/take", get(take_state).delete(take_stop))
+        .route("/api/frames/take/resume", post(take_resume))
+        .route("/api/frames/take/undo", post(take_undo))
+        .route("/api/frames/{id}/shelf/{what}", get(shelf))
+        .route("/api/frames/{id}/shelf/{what}/images", get(shelf_images))
+        .route("/api/frames/{id}/take", post(take))
         .route("/api/frames/{id}", delete(unpair))
         .route("/api/frames/{id}/mirror", post(mirror))
         .route("/api/frames/lost/{id}", delete(dismiss))
@@ -141,22 +147,22 @@ fn refused(e: PeerError) -> ApiError {
         PeerError::WrongCode { left: 0 } => new(
             StatusCode::BAD_REQUEST,
             "wrong_code",
-            say!(de: "Der Code war dreimal falsch. Bitte beginne noch einmal von vorn.", en: "The code was wrong three times. Please start again."),
+            say!(de: "Die Zahl war dreimal falsch. Bitte beginne noch einmal von vorn.", en: "The number was wrong three times. Please start again."),
         )
         .with("left", 0),
         PeerError::WrongCode { left } => new(
             StatusCode::BAD_REQUEST,
             "wrong_code",
-            say!(de: "Der Code stimmt nicht. Schau noch einmal auf das andere Display.", en: "That code isn’t right. Please look at the other display again."),
+            say!(de: "Die Zahl stimmt nicht. Schau noch einmal auf das andere Display.", en: "That number isn’t right. Please look at the other display again."),
         )
         .with("left", left),
         PeerError::Expired => {
-            new(StatusCode::GONE, "expired", say!(de: "Der Code gilt nicht mehr. Bitte beginne noch einmal von vorn.", en: "The code is no longer valid. Please start again."))
+            new(StatusCode::GONE, "expired", say!(de: "Die Zahl gilt nicht mehr. Bitte beginne noch einmal von vorn.", en: "The number is no longer valid. Please start again."))
         }
         PeerError::TooMany => new(
             StatusCode::TOO_MANY_REQUESTS,
             "too_many",
-            say!(de: "Der andere Rahmen zeigt gerade keinen weiteren Code. Starte ihn neu oder probiere es später noch einmal.", en: "The other frame won’t show another code right now. Restart it or try again later."),
+            say!(de: "Der andere Rahmen zeigt gerade keine neue Zahl. Versuche es in einer Stunde noch einmal oder starte ihn neu.", en: "The other frame won’t show a new number right now. Try again in an hour or restart it."),
         ),
         PeerError::Full => new(
             StatusCode::LOCKED,
@@ -199,8 +205,14 @@ fn refused(e: PeerError) -> ApiError {
         PeerError::NotAllowed => new(
             StatusCode::FORBIDDEN,
             "not_allowed",
-            say!(de: "Am anderen Rahmen ist das Verbinden noch nicht erlaubt. Öffne ihn, geh zu Gerät, Zweiter Rahmen, und tippe auf „Verbinden erlauben“.", en: "The other frame doesn’t allow connecting yet. Open it, go to Settings, Second frame, and tap “Allow connecting”."),
+            say!(de: "Der andere Rahmen hat ein älteres Programm. Öffne ihn, geh zu Gerät, Zweiter Rahmen, und tippe auf „Verbinden erlauben“.", en: "The other frame has older software. Open it, go to Settings, Second frame, and tap “Allow connecting”."),
         ),
+        PeerError::Closed => new(
+            StatusCode::FORBIDDEN,
+            "closed",
+            say!(de: "Der andere Rahmen zeigt seine Fotos nicht.", en: "The other frame doesn’t show its photos."),
+        ),
+        PeerError::Invalid => ApiError::invalid("invalid request"),
         PeerError::Io => ApiError::internal("Gleichlauf"),
     }
 }
@@ -236,18 +248,12 @@ async fn search(State(ctx): State<Ctx>) -> ApiResult {
 #[derive(Deserialize)]
 struct Address {
     addr: String,
+    #[serde(default)]
+    apart: bool,
 }
 
 async fn pair(State(ctx): State<Ctx>, Json(body): Json<Address>) -> ApiResult {
-    ok(&peers(&ctx, move |p| p.pair(&body.addr)).await?.map_err(refused)?)
-}
-
-async fn allow(State(ctx): State<Ctx>) -> ApiResult {
-    ok(&json!({ "allowed_s": peers(&ctx, |p| p.allow(true)).await? }))
-}
-
-async fn forbid(State(ctx): State<Ctx>) -> ApiResult {
-    ok(&json!({ "allowed_s": peers(&ctx, |p| p.allow(false)).await? }))
+    ok(&peers(&ctx, move |p| p.pair(&body.addr, body.apart)).await?.map_err(refused)?)
 }
 
 /// Neues Rahmen-Passwort: Auch die Verbindungen zu anderen Rahmen beginnen neu.
@@ -299,10 +305,153 @@ async fn mirror(State(ctx): State<Ctx>, Path(id): Path<String>, Json(body): Json
         e => refused(e),
     })?;
     message(match body.mode {
+        MirrorWish::Apart => say!(de: "Jeder Rahmen zeigt jetzt seins.", en: "Each frame now shows its own."),
         MirrorWish::Lead => say!(de: "Der andere Rahmen zeigt jetzt, was dieser zeigt.", en: "The other frame now shows what this one shows."),
         MirrorWish::Follow => say!(de: "Dieser Rahmen zeigt jetzt, was der andere zeigt.", en: "This frame now shows what the other one shows."),
         MirrorWish::Off => say!(de: "Dieser Rahmen folgt nicht mehr. Das letzte Bild bleibt, bis er selbst etwas Neues zeigt, höchstens einen Tag.", en: "This frame no longer follows. The last picture stays until it shows something new of its own, for one day at most."),
     })
+}
+
+// --- Stöbern und Übernehmen ---
+
+/// Wie [`refused`], aber gekoppelt wird hier niemand.
+fn not_shown(e: PeerError) -> ApiError {
+    let new = ApiError::new;
+    match e {
+        PeerError::NotFound => ApiError::missing(say!(de: "Mit diesem Rahmen ist keiner mehr verbunden.", en: "That frame is no longer connected.")),
+        PeerError::Unreachable => {
+            new(StatusCode::BAD_GATEWAY, "unreachable", say!(de: "Der andere Rahmen ist gerade nicht erreichbar.", en: "The other frame can’t be reached right now."))
+        }
+        PeerError::NeedsUpdate => {
+            new(StatusCode::CONFLICT, "needs_update", say!(de: "Der andere Rahmen braucht erst ein Update.", en: "The other frame needs an update first."))
+        }
+        PeerError::NoSpace => new(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "no_space",
+            say!(de: "Hier ist kein Platz mehr für weitere Fotos.", en: "There is no more room for photos here."),
+        ),
+        PeerError::Unknown => new(
+            StatusCode::BAD_GATEWAY,
+            "not_trusted",
+            say!(de: "Die beiden Rahmen sind nicht mehr verbunden.", en: "The two frames are no longer connected."),
+        ),
+        PeerError::Busy => {
+            new(StatusCode::CONFLICT, "busy", say!(de: "Es werden gerade schon Fotos übernommen.", en: "Photos are already being copied."))
+        }
+        e => refused(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct PageOf {
+    #[serde(default)]
+    page: u32,
+    /// Bei Fotos: nur die aus diesem Album.
+    #[serde(default)]
+    album: String,
+}
+
+async fn shelf(State(ctx): State<Ctx>, Path((id, what)): Path<(String, String)>, Query(q): Query<PageOf>) -> ApiResult {
+    let what = match what.as_str() {
+        "photos" if !q.album.is_empty() => format!("album:{}", q.album),
+        w if w.contains(':') => return Err(ApiError::invalid("invalid shelf")),
+        _ => what,
+    };
+    ok(&peers(&ctx, move |p| p.shelf(&id, &what, q.page)).await?.map_err(not_shown)?)
+}
+
+#[derive(Deserialize)]
+struct Ids {
+    /// JSON-Liste: In Namen darf ein Komma stehen.
+    ids: String,
+}
+
+async fn shelf_images(State(ctx): State<Ctx>, Path((id, what)): Path<(String, String)>, Query(q): Query<Ids>) -> ApiResult {
+    let ids: Vec<String> = serde_json::from_str(&q.ids).map_err(|_| ApiError::invalid("invalid ids"))?;
+    if ids.is_empty() || ids.len() > SHELF_IMAGES {
+        return Err(ApiError::invalid("1 to 12 ids"));
+    }
+    let found = peers(&ctx, move |p| p.shelf_images(&id, &what, &ids)).await?.map_err(not_shown)?;
+    let images: Vec<_> = found
+        .into_iter()
+        .map(|(id, b)| {
+            let kind = if b.starts_with(b"\x89PNG") { "png" } else { "jpeg" };
+            json!({ "id": id, "src": format!("data:image/{kind};base64,{}", base64(&b)) })
+        })
+        .collect();
+    ok(&json!({ "images": images }))
+}
+
+fn base64(data: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = u32::from(c[0]) << 16 | u32::from(*c.get(1).unwrap_or(&0)) << 8 | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            out.push(if i > c.len() { '=' } else { ABC[(n >> (18 - 6 * i)) as usize & 63] as char });
+        }
+    }
+    out
+}
+
+/// Der Stand, bei einem Abriss mit Grund.
+fn told(t: &Take) -> ApiResult<serde_json::Value> {
+    let mut v = serde_json::to_value(t).map_err(|_| ApiError::internal("Übernehmen"))?;
+    if let Some(e) = t.error {
+        v["error"] = not_shown(e).body();
+    }
+    Ok(v)
+}
+
+#[derive(Deserialize)]
+struct Wanted {
+    what: String,
+    ids: Vec<String>,
+    #[serde(default)]
+    show: bool,
+}
+
+async fn take(State(ctx): State<Ctx>, via: Option<Extension<crate::away::Via>>, Path(id): Path<String>, Json(body): Json<Wanted>) -> ApiResult {
+    if via.is_some() && body.show {
+        ctx.bremse.nehmen(ctx.app.clock.mono())?;
+    }
+    let t = peers(&ctx, move |p| p.take(&id, &body.what, &body.ids, body.show)).await?.map_err(not_shown)?;
+    Ok(reply(StatusCode::ACCEPTED, &told(&t)?))
+}
+
+async fn take_state(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&told(&peers(&ctx, |p| p.take_state()).await?)?)
+}
+
+async fn take_stop(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&told(&peers(&ctx, |p| p.take_stop()).await?)?)
+}
+
+fn nothing_there(e: PeerError) -> ApiError {
+    match e {
+        PeerError::NotFound => ApiError::missing(say!(de: "Da ist nichts mehr zu tun.", en: "There is nothing left to do.")),
+        e => not_shown(e),
+    }
+}
+
+async fn take_resume(State(ctx): State<Ctx>) -> ApiResult {
+    let t = peers(&ctx, |p| p.take_resume()).await?.map_err(nothing_there)?;
+    Ok(reply(StatusCode::ACCEPTED, &told(&t)?))
+}
+
+async fn take_undo(State(ctx): State<Ctx>) -> ApiResult {
+    ok(&told(&peers(&ctx, |p| p.take_undo()).await?.map_err(nothing_there)?)?)
+}
+
+#[derive(Deserialize)]
+struct Switch {
+    on: bool,
+}
+
+/// Steht nicht in `routen.rs`: nur zu Hause.
+async fn shared(State(ctx): State<Ctx>, Json(body): Json<Switch>) -> ApiResult {
+    peers(&ctx, move |p| p.let_look(body.on)).await?.map_err(not_shown)?;
+    ok(&json!({ "may_look": body.on }))
 }
 
 async fn unpair(State(ctx): State<Ctx>, Path(id): Path<String>) -> ApiResult {

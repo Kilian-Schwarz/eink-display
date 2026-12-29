@@ -18,6 +18,7 @@ mod tests;
 use std::future::Future;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::os::fd::AsRawFd;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -210,8 +211,22 @@ impl Udp {
             Err(_) => (std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?, false),
         };
         s.set_nonblocking(true)?;
+        empfang(&s);
         let port = s.local_addr()?.port();
         Ok(Udp { s: UdpSocket::from_std(s)?, beide, port })
+    }
+
+    /// Liest höchstens [`ZUG`] Pakete. Was danach noch da ist, bleibt im Anschluss
+    /// und kommt beim nächsten Mal; hier darf keines gelesen und verworfen werden.
+    fn lesen(&self, puffer: &mut [u8], mut nimm: impl FnMut(&[u8], SocketAddr)) {
+        for _ in 0..ZUG {
+            match self.s.try_recv_from(puffer) {
+                Ok((n, von)) => nimm(&puffer[..n], von),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return,
+                // Etwa eine Absage des Empfängers (ICMP). Der Anschluss bleibt gut.
+                Err(e) => log::debug!("direct connection: {e}"),
+            }
+        }
     }
 
     /// Ist der Puffer voll, geht das Paket verloren; SCTP schickt es noch einmal.
@@ -226,8 +241,27 @@ impl Udp {
     }
 }
 
+/// So viel soll der Kernel für uns aufheben, während der Rahmen anderes tut. Ein
+/// Browser hat bis [`kanal::ANFANG`] unterwegs, und Linux zählt je Paket etwa das
+/// Doppelte. Es nimmt still weniger, wenn das System nicht mehr erlaubt.
+const EMPFANG: libc::c_int = 256 << 10;
+
+fn empfang(s: &std::net::UdpSocket) {
+    let n = EMPFANG;
+    // SAFETY: Der Anschluss ist offen; Zeiger und Länge gehören zu `n`.
+    let r = unsafe { libc::setsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_RCVBUF, (&raw const n).cast(), size_of_val(&n) as libc::socklen_t) };
+    if r != 0 {
+        log::debug!("direct connection: {}", io::Error::last_os_error());
+    }
+}
+
 /// Pakete, die in einem Zug gelesen werden, bevor alles andere drankommt.
 const ZUG: usize = 32;
+
+/// Ab so vielen Paketen in einem Zug staut es sich: Dann genügt eine Bestätigung
+/// je vier statt je zwei. Mehr nicht, denn Chromium schickt auf jede höchstens
+/// vier neue Pakete; bei einer je 16 kam es nicht mehr voran.
+const STAU: usize = 8;
 
 async fn laufen(innen: Arc<Innen>, udp: Udp, mut befehle: mpsc::Receiver<Befehl>) {
     log::info!("direct connection: open");
@@ -263,17 +297,12 @@ async fn laufen(innen: Arc<Innen>, udp: Udp, mut befehle: mpsc::Receiver<Befehl>
                 }
                 None => return,
             },
-            r = udp.s.recv_from(&mut puffer) => {
-                let mut r = r;
-                for _ in 0..ZUG {
-                    match r {
-                        Ok((n, von)) => paket(&innen, &udp, &mut alle, &puffer[..n], von),
-                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                        // Etwa eine Absage des Empfängers (ICMP). Der Anschluss bleibt gut.
-                        Err(e) => log::debug!("direct connection: {e}"),
-                    }
-                    r = udp.s.try_recv_from(&mut puffer);
-                }
+            _ = udp.s.readable() => {
+                let mut n = 0;
+                udp.lesen(&mut puffer, |text, von| {
+                    n += 1;
+                    paket(&innen, &udp, &mut alle, text, von, n <= STAU || n % 4 == 0);
+                });
             }
             () = melder.notified() => {}
             () = tokio::time::sleep_until(wecker.into()) => {}
@@ -290,7 +319,7 @@ fn antreiben(v: &mut Verbindung, jetzt: Instant, innen: &Innen, udp: &Udp) -> In
     })
 }
 
-fn paket(innen: &Innen, udp: &Udp, alle: &mut [Verbindung], text: &[u8], von: SocketAddr) {
+fn paket(innen: &Innen, udp: &Udp, alle: &mut [Verbindung], text: &[u8], von: SocketAddr, treiben: bool) {
     let von = SocketAddr::new(von.ip().to_canonical(), von.port());
     if !(innen.erlaubt)(von.ip()) {
         return;
@@ -306,8 +335,10 @@ fn paket(innen: &Innen, udp: &Udp, alle: &mut [Verbindung], text: &[u8], von: So
         let eingang = Input::Receive(jetzt, r);
         if v.nimmt(&eingang) {
             v.herein(eingang);
-            // Nach jedem Paket: dimpl hält nur 30 zurück und verwirft den Rest.
-            antreiben(v, jetzt, innen, udp);
+            // Bald nach jedem Paket, damit die Bestätigungen fließen; was hier liegen bleibt, treibt `laufen` an.
+            if treiben {
+                antreiben(v, jetzt, innen, udp);
+            }
             return;
         }
         let Input::Receive(_, zurueck) = eingang else { return };
