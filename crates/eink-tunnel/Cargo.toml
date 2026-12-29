@@ -13,6 +13,7 @@ frame = ["hyper/server", "dep:tokio-rustls", "dep:rustls", "dep:webpki-roots"]
 base64.workspace = true
 eink-text.workspace = true
 futures-util.workspace = true
+http-body-util.workspace = true
 hyper = { workspace = true, features = ["http2"] }
 hyper-util.workspace = true
 log.workspace = true
@@ -26,7 +27,6 @@ tokio-tungstenite.workspace = true
 webpki-roots = { workspace = true, optional = true }
 
 [dev-dependencies]
-http-body-util.workspace = true
 eink-tunnel = { path = ".", features = ["frame"] }
 hyper = { workspace = true, features = ["client", "http1", "server"] }
 tokio = { workspace = true, features = ["test-util"] }
