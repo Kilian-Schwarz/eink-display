@@ -60,3 +60,9 @@ First version in Rust, will be 2.0.0.
 - Device page as an overview with subpages
 - Signed updates at night, going back to the old version if the new one does not start
 - A clock on grays changes only its digits, with its own waveform (not yet measured on a frame)
+- With several frames at home, `http://eink.local` first asks which one you want, and every page has a switch to the other frames at the top
+- Put the frame or paperpictures.app on the home screen of your phone, with its own icon
+- Your browser keeps the small previews of your photos and loads them ahead at home
+- "One photo" in the page builder stays one photo when you change another spot, the layout or the style
+- The schedule suggests what is coming up, with a finished page: New Year's Eve, Easter, Halloween, Advent, Christmas and the birthdays on your list. One tap adds it
+- Anniversaries from your list and days of your own are easy to add to the schedule

@@ -78,7 +78,7 @@ fn every_file_arrives_byte_for_byte_with_and_without_gzip() {
             assert_eq!(again.header("etag"), full.header("etag"), "{path}");
         }
     }
-    assert_eq!(same, ASSETS.len() - 9, "bis auf sechs Seiten, zwei Bündel und die deutschen Texte hat alles eine Quelle");
+    assert_eq!(same, ASSETS.len() - 11, "bis auf acht Seiten, zwei Bündel und die deutschen Texte hat alles eine Quelle");
     assert!(packed > 150, "{packed}");
 }
 
@@ -104,7 +104,7 @@ fn only_what_the_bundle_contains_is_left_out() {
     walk(&source(), "", &mut all);
     let mut left_out = 0;
     for name in all.iter().filter(|n| crate::assets::find(n).is_none()) {
-        if name.starts_with("texte/") || ["index.html", "login.html"].contains(&name.as_str()) {
+        if name.starts_with("texte/") || ["index.html", "login.html", "frames.html"].contains(&name.as_str()) {
             continue; // one page per language, tested below
         }
         left_out += 1;
@@ -125,7 +125,7 @@ fn the_page_follows_the_choice_then_the_browser() {
     let ask = |path: &str, cookie: &str, accept: &str| {
         s.send(Request::new("GET", path).header("Cookie", &format!("{}; {cookie}", s.cookie)).header("Accept-Language", accept))
     };
-    for path in ["/designer", "/login"] {
+    for path in ["/designer", "/login", "/frames"] {
         for (cookie, accept, lang) in [("", "", "de"), ("", "de-DE,de;q=0.9,en;q=0.8", "de"), ("", "en-US,en", "en"), ("", "fr-FR", "en"), ("eink_sprache=de", "en", "de"), ("eink_sprache=en", "de", "en")] {
             let r = ask(path, cookie, accept);
             let html = r.text();
@@ -179,5 +179,38 @@ fn unpacking_survives_leaving_and_keeps_the_connection() {
         let mut body = vec![0; want.len()];
         c.read_exact(&mut body).unwrap();
         assert!(body == want);
+    }
+}
+
+/// Auf dem Startbildschirm: Symbol und Name ohne Anmeldung, denn Browser holen beides ohne Cookie.
+#[test]
+fn the_pages_can_be_put_on_the_home_screen() {
+    let s = Server::signed_in();
+    let html = |path: &str| s.get(path).text();
+    let open = |path: &str| s.send(Request::new("GET", path));
+    let href = |html: &str, rel: &str| html.split(&format!("rel=\"{rel}\" href=\"")).nth(1).map(|r| r.split('"').next().unwrap().to_string());
+    for path in ["/designer", "/login", "/frames"] {
+        let page = html(path);
+        assert!(page.contains("name=\"apple-mobile-web-app-title\" content=\"Paper Pictures\""), "{path}");
+        let icon = open(&href(&page, "apple-touch-icon").unwrap());
+        assert_eq!((icon.status, icon.header("content-type")), (200, "image/png"), "{path}");
+        let manifest = href(&page, "manifest");
+        // Sein Anfang ist `/`, also dieser eine Rahmen. Wer die Auswahl ablegt, will die Auswahl.
+        assert_eq!(manifest.is_none(), path == "/frames", "{path}");
+        let Some(manifest) = manifest else { continue };
+        let r = open(&manifest);
+        assert_eq!((r.status, r.header("content-type")), (200, "application/manifest+json"));
+        let m = r.json();
+        assert_eq!((&m["name"], &m["short_name"], &m["start_url"], &m["display"]), (&"Paper Pictures".into(), &"Paper Pictures".into(), &"/".into(), &"standalone".into()));
+        for i in m["icons"].as_array().unwrap() {
+            let r = open(i["src"].as_str().unwrap());
+            let side = u32::from_be_bytes(r.body[16..20].try_into().unwrap());
+            assert_eq!((r.status, r.header("content-type"), format!("{side}x{side}")), (200, "image/png", i["sizes"].as_str().unwrap().to_string()));
+        }
+    }
+    // Der Anfang bleibt auf derselben Adresse, ob Name oder IP.
+    for host in ["kueche.local".to_string(), s.host()] {
+        assert_eq!(s.send(s.authed("GET", "/").header("Host", &host)).header("location"), "/designer", "{host}");
+        assert_eq!(s.send(Request::new("GET", "/designer").header("Host", &host)).header("location"), "/login", "{host}");
     }
 }

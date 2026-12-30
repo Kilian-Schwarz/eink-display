@@ -23,6 +23,15 @@ test('Alles bleibt im Bild, Schrift bleibt groß genug', () => {
     for (const e of r.build(r.setKind(r.start(l, s), c.id, kind)).filter((x) => x.properties.slot === `feld-${c.id}` && x.visible)) { assert.ok(e.x >= 0 && e.y >= 0 && (e.rotation || (e.x + e.width <= 801 && e.y + e.height <= 481)) && e.width > 20 && e.height > 15, `${l} ${s} ${kind} ${c.id} ${JSON.stringify([e.x, e.y, e.width, e.height])}`); if (e.properties.fontSize) assert.ok(e.properties.fontSize >= 20, `${l} ${kind} ${e.properties.fontSize}`); }
   }
 });
+test('„Ein Foto“ bleibt ein Foto, was auch immer danach umgebaut wird', () => {
+  const known = { photo: { first: 'z.jpg' } }; const plain = (x) => JSON.parse(JSON.stringify(x)); // so speichert es der Entwurf
+  const photos = (l) => f.questions(l).filter((q) => q.kind === 'photo'); const values = (l) => photos(l).map((q) => q.value.album || q.value.name);
+  let p = r.rebuild(r.start('vier'), known); for (const c of 'abcd') p = r.rebuild(r.setKind(r.read(p), c, 'photo'), known);
+  for (const [i, name] of ['eins.jpg', 'zwei.jpg'].entries()) p = plain(f.answer(p, photos(p)[i], { name }));
+  const want = ['eins.jpg', 'zwei.jpg', 'alle', 'alle']; assert.deepEqual(values(p), want);
+  const steps = { Stil: (x) => r.setStyle(x, 'karten'), Notiz: (x) => r.setKind(x, 'd', 'note'), 'wieder Foto': (x) => r.setKind(x, 'd', 'photo'), Tausch: (x) => r.swap(r.swap(x, 'a', 'c'), 'a', 'c'), Aufteilung: (x) => r.setLayout(r.setLayout(x, 'gross-zwei'), 'vier') };
+  for (const [step, fn] of Object.entries(steps)) { p = plain(r.rebuild(fn(r.read(p)), known)); assert.deepEqual(values(p), step === 'Notiz' ? want.slice(0, 3) : want, step); }
+});
 test('Inhalt wechseln, tauschen, Aufteilung und Stil ändern verliert nichts, auch Unbekanntes nicht', () => {
   let x = r.setKind(r.start('vier'), 'a', 'note'); let page = r.build(x);
   const q = f.questions(page).find((y) => y.kind === 'text' && y.rows === 4); page = f.answer(page, q, 'Schlüssel liegt bei Kaya');

@@ -202,6 +202,8 @@ fn neighbours_are_told_only_at_home() {
 
     // Über die Leitung nie, auch nicht mit gültiger Sitzung.
     let (s, t) = super::away::with_guests(Setup::default(), &[(1, eink_tunnel::stand::Art::Neu)]);
+    let r = super::away::away(&s, Request::new("GET", "/frames").header("x-eink-sitzung", &t[0]));
+    assert!(r.status >= 400, "{}", r.status);
     for r in [ask(), ask().header("x-eink-sitzung", &t[0])] {
         let r = super::away::away(&s, r);
         assert!(r.status >= 400 && !r.text().contains("Flur"), "{} {}", r.status, r.text());

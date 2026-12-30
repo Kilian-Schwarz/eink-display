@@ -390,9 +390,20 @@ impl Sync {
         }
     }
 
-    /// Siehe [`Peers::own_host`].
+    /// Siehe [`Peers::own_host`]. Steht der Name zum ersten Mal oder nach einer
+    /// Pause wieder fest, gleich einmal nach anderen Rahmen sehen: Sonst wüsste der
+    /// erste Aufruf von `eink.local` nach dem Einschalten nichts von ihnen.
     pub fn set_own_host(&self, name: Option<String>) {
-        *lock(&self.own_host) = name;
+        if self.new_name(name) {
+            self.neighbours();
+        }
+    }
+
+    /// Ob vorher kein Name feststand.
+    fn new_name(&self, name: Option<String>) -> bool {
+        let known = name.is_some();
+        let before = std::mem::replace(&mut *lock(&self.own_host), name);
+        known && before.is_none()
     }
 
     pub fn changed(&self) {
@@ -1435,6 +1446,9 @@ mod own_hotspot {
         let now = clock.now();
         assert!(sync.host.sources(&[json("http://192.168.1.1/admin")], now).is_empty());
         assert!(seen.lock().unwrap().is_empty(), "fremde Adresse wurde abgerufen");
+        // Bei jedem Takt derselbe Name: nur beim ersten Mal nach anderen Rahmen sehen.
+        let name = || Some("kueche.local".to_string());
+        assert_eq!([name(), name(), None, name()].map(|n| sync.new_name(n)), [true, false, false, true]);
         let own_key = json("http://192.168.1.1/eigen");
         let found = sync.host.sources(std::slice::from_ref(&own_key), now);
         assert_eq!(found[0].0, own_key, "die Antwort trägt den Namen aus der Frage");

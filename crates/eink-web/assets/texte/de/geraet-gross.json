@@ -155,7 +155,7 @@
   "Open {name}": "{name} öffnen",
   "Or by name": "Oder mit Namen",
   "Or scan with another phone:": "Oder mit einem anderen Handy scannen:",
-  "Otherwise the frame waits a few days.": "Sonst wartet der Rahmen einige Tage.",
+  "Also installs preview versions, which may still have bugs. Save first, then “Check now” finds them. When off, the frame waits a few days.": "Nimmt auch Vorabversionen, die noch Fehler haben können. Erst speichern, dann findet „Jetzt suchen“ sie. Ist das aus, wartet der Rahmen einige Tage.",
   "Pages, photos, albums and schedule will be replaced with what’s in “{name}”. The frame keeps the current state.": "Seiten, Fotos, Alben und Plan werden durch den Stand aus „{name}“ ersetzt. Den jetzigen Stand hebt der Rahmen auf.",
   "Pages, schedule, Wi-Fi and password will be deleted.": "Seiten, Plan, WLAN und Passwort werden gelöscht.",
   "Past updates": "Bisherige Updates",

@@ -9,7 +9,7 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-use crate::api::Ctx;
+use crate::api::{neighbours, Ctx};
 use crate::assets;
 use crate::away::{self, Via};
 use crate::http::{blocking, ApiError};
@@ -158,7 +158,12 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     let path = request.uri().path();
     let headers = request.headers();
     if !hotspot && !config.cloud && home_name(host_of(headers)) {
-        return Err(to_own_name(ctx, peer, &method, request.uri()));
+        let choose = get
+            && path == "/"
+            && request.uri().query().is_none()
+            && peer.is_some_and(|p| neighbours::home(ctx, p.remote.ip(), Some(p), headers))
+            && !app.peers.neighbours().frames.is_empty();
+        return Err(to_own_name(ctx, peer, &method, request.uri(), choose));
     }
     // Andere Rahmen weisen sich mit ihrem Schlüssel aus, nicht mit Sitzung und Namen.
     // Fragen des Servers kommen nur durch die eigene Verbindung, nie aus dem Netz.
@@ -192,7 +197,7 @@ fn check(ctx: &Ctx, peer: Option<&Peer>, request: &mut Request) -> Result<(), Re
     }
 
     let public = if get {
-        matches!(path, "/health" | "/login" | "/favicon.ico" | "/api/auth/status" | "/api/setup/status" | "/api/neighbours")
+        matches!(path, "/health" | "/login" | "/frames" | "/favicon.ico" | "/api/auth/status" | "/api/setup/status" | "/api/neighbours")
             || path.starts_with("/static/")
     } else {
         method == Method::POST && matches!(path, "/api/auth/login" | "/api/auth/setup" | "/api/auth/reset")
@@ -269,7 +274,8 @@ fn home_name(host: &str) -> bool {
 /// anderer Rahmen. Seiten gehen darum an den Namen, den nur dieser hat, sonst an
 /// die Adresse, an der die Anfrage ankam. Vom Host-Kopf kommt nichts ins Ziel.
 /// Alles andere wird abgelehnt, damit niemand auf dem falschen Rahmen speichert.
-fn to_own_name(ctx: &Ctx, peer: Option<&Peer>, method: &Method, uri: &Uri) -> Response {
+/// `choose`: Es gibt weitere Rahmen, also zuerst die Auswahl.
+fn to_own_name(ctx: &Ctx, peer: Option<&Peer>, method: &Method, uri: &Uri, choose: bool) -> Response {
     let path = uri.path();
     let data = ["/api/", "/leitung/", "/image/", "/font/"].iter().any(|p| path.starts_with(p))
         || matches!(path, "/settings" | "/preview" | "/location_search" | "/display_profiles");
@@ -291,7 +297,8 @@ fn to_own_name(ctx: &Ctx, peer: Option<&Peer>, method: &Method, uri: &Uri) -> Re
         (None, 80) if ip.is_ipv4() => ip.ip().to_string(),
         (None, _) => ip.to_string(),
     };
-    let to = format!("http://{place}{}", uri.path_and_query().map_or("/", |p| p.as_str()));
+    let path = if choose { "/frames" } else { uri.path_and_query().map_or("/", |p| p.as_str()) };
+    let to = format!("http://{place}{path}");
     (StatusCode::FOUND, [(header::LOCATION, to.as_str()), (header::CACHE_CONTROL, "no-store")]).into_response()
 }
 

@@ -1,6 +1,6 @@
 // Rahmen der Oberfläche: Menü, Kopfzeile, Bereiche laden, Störungsanzeige.
 import { h, fill, icon, loadCss } from './dom.js';
-import { ApiError, connection, frameReady, isAway, reach, sending } from './api.js';
+import { api, ApiError, connection, frameReady, isAway, reach, sending } from './api.js';
 import { can, far, mayChange, remote, STATES } from './basis.js';
 import { createDraft, unsavedFor } from './draft.js';
 import { setTimezone } from './format.js';
@@ -10,7 +10,9 @@ import { lendClock, offerCard } from './offline.js';
 import { onStatus, refreshStatus } from './status.js';
 import { watchFrame } from './still.js';
 import { watchKeyboard } from './tastatur.js';
+import { warm } from './vorladen.js';
 import { visit } from './way.js';
+import { frameSwitch } from './switch.js';
 import { guardImages } from './thumbs.js';
 import { askUnsaved, button, closeAllDialogs, emptyState, notice, problem, spinner, standby } from './ui.js';
 import { t } from './sprache.js';
@@ -170,10 +172,13 @@ addEventListener('unhandledrejection', (event) => { if (event.reason?.kind === '
 
 guardImages();
 watchKeyboard();
-if (!remote) { lendClock(); offerCard(); watchSession(); }
+if (!remote) { lendClock(); offerCard(); watchSession(); frameSwitch(document.querySelector('.seite')); }
 // Steht die Störung schon oben, fragt lookAgain.
 else watchFrame({ ask: async () => connection.lost || frameReady(), look: refreshStatus });
-isAway().catch(() => {});
+isAway().then((away) => away || warm({
+  list: async (limit) => (await api.get(`/api/photos?limit=${limit}`)).photos,
+  address: async (...photo) => (await import('../photos/common.js')).thumb(...photo),
+})).catch(() => {});
 startRouter({
   onRoute: show,
   mayLeave: (route) => { const drafts = unsavedFor(route.full); return drafts.length ? askUnsaved(drafts) : true; },

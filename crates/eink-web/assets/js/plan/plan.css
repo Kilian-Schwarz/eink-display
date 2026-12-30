@@ -108,3 +108,13 @@
 [data-eng] :is(.plan-schritte, .plan-reiter, .plan-eintrag__kopf, .plan-teil__kopf) { flex-wrap: wrap; } [data-eng] .plan-reiter a { flex-basis: 100%; } [data-eng] .plan-hinweis--treffen .knopf { margin-left: 0; }
 [data-eng] .plan-eintrag__kopf > span:not(.plan-mini) { flex-basis: 60%; } [data-eng] .plan-eintrag__tun .umschalter label { flex-wrap: wrap; }
 [data-eng] .plan-schritte li { flex-basis: 100%; }
+.plan-offen:empty { display: none; }
+.plan-offen + .knopfreihe { margin-top: var(--a16); }
+.plan-bald { display: grid; gap: var(--a12); margin: 0 0 var(--a16); padding: 0; list-style: none; }
+.plan-bald li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a12) var(--a16); padding: var(--a16); border-radius: var(--rund); background: var(--flaeche); }
+.plan-bald li > :empty { display: none; }
+.plan-bald__bild { flex: none; width: 7.5rem; aspect-ratio: 5 / 3; overflow: hidden; }
+.plan-bald__bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.plan-bald__text { flex: 1 1 10rem; min-width: 0; }
+.plan-bald__text > * { display: block; }
+.plan-bald__text small { color: var(--tinte-leise); }

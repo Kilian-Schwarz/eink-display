@@ -229,10 +229,11 @@ export function suggestion(kind, today) {
   const monday = addDays(today, ((8 - utc(today).getUTCDay()) % 7) || 7);
   const all = {
     geburtstag: { label: t('Birthday'), icon: 'gift', name: t('Birthday'), when: { dates: { from: today.slice(5), to: today.slice(5), yearly: true }, weekdays: [], time: null } },
+    jahrestag: { label: t('Anniversary'), icon: 'gift', name: t('Anniversary'), when: { dates: { from: today.slice(5), to: today.slice(5), yearly: true }, weekdays: [], time: null } },
     advent: { label: t('Advent'), icon: 'star', ready: true, name: t('Advent'), when: { dates: { from: '12-01', to: '12-24', yearly: true }, weekdays: [], time: null } },
     weihnachten: { label: t('Christmas'), icon: 'gift', ready: true, name: t('Christmas'), when: { dates: { from: '12-24', to: '12-26', yearly: true }, weekdays: [], time: null } },
     ferien: { label: t('Vacation'), icon: 'sun', name: t('Vacation'), when: { dates: { from: monday, to: addDays(monday, 13), yearly: false }, weekdays: [], time: null } },
-    tage: { label: t('Other days'), icon: 'calendar-days', name: t('Special day'), when: { dates: { from: today, to: today, yearly: false }, weekdays: [], time: null } },
+    tage: { label: t('Your own day'), icon: 'calendar-days', name: t('Special day'), when: { dates: { from: today, to: today, yearly: false }, weekdays: [], time: null } },
     // Nur für Seiten aus einer Vorlage zum Anlass, nicht in der Auswahl „Wann?“.
     silvester: { label: t('New Year’s Eve'), icon: 'star', ready: true, name: t('New Year’s Eve'), when: { dates: { from: '12-31', to: '01-01', yearly: true }, weekdays: [], time: null } },
     halloween: { label: t('Halloween'), icon: 'star', ready: true, name: t('Halloween'), when: { dates: { from: '10-31', to: '10-31', yearly: true }, weekdays: [], time: null } },
@@ -248,12 +249,16 @@ export function suggestion(kind, today) {
   };
   return all[kind] ? { kind, ...all[kind] } : null;
 }
-export const SUGGESTIONS = ['geburtstag', 'advent', 'weihnachten', 'ferien', 'tage', 'woche'];
+/** Aus der Liste der Geburtstage und Jahrestage: wer an seinem Tag noch keinen Eintrag im Plan hat. */
+export const unplanned = (people, entries) => (people || []).filter((p) => !entries.some((e) => e.when.dates?.yearly && e.when.dates.from === p.day && e.when.dates.to === p.day));
+/** Kurzer Verweis auf jemanden in der Liste, für die Adresse des Assistenten. */
+export const personKey = (p) => `${p.day} ${p.name}`;
+export const SUGGESTIONS = ['geburtstag', 'jahrestag', 'advent', 'weihnachten', 'ferien', 'tage', 'woche'];
 
 /** Vorschlag für den Namen eines Wocheneintrags. */
 export function weekName(when) {
   const at = when.time;
-  const part = !at ? '' : minuteOf(at.from) < 11 * 60 ? 'morgens' : minuteOf(at.from) < 17 * 60 ? t('daytime') : 'abends';
+  const part = !at ? '' : minuteOf(at.from) < 11 * 60 ? t('mornings') : minuteOf(at.from) < 17 * 60 ? t('daytime') : t('evenings');
   const days = when.weekdays?.length ? weekdayText(when.weekdays) : t('Daily');
   return part ? `${days} ${part}` : days;
 }

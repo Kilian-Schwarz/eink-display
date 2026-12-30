@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Paper Pictures",
+  "short_name": "Paper Pictures",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e6ebe9",
+  "theme_color": "#e6ebe9",
+  "icons": [
+    { "src": "/static/css/voll-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/css/voll-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/css/voll-rund-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

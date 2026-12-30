@@ -99,7 +99,7 @@ fn content_type(path: &str) -> &'static str {
 pub fn policy(scripts: &str, styles: &str) -> String {
     format!(
         "default-src 'none'; script-src 'self'{scripts}; style-src 'self'{styles}; font-src 'self'; \
-         img-src 'self' blob: data:; connect-src 'self'; form-action 'self'; \
+         img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; \
          base-uri 'none'; frame-ancestors 'none'"
     )
 }

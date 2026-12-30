@@ -1,14 +1,19 @@
 // "Mein Plan": drei Gruppen in der Reihenfolge, in der sie gelten.
 import { wallNow } from '../core/format.js';
 import { can } from '../core/basis.js';
-import { peopleHere, peopleRow } from '../core/people.js';
+import { byDate, dayText, peopleHere, peopleRow } from '../core/people.js';
 import { h, fill, icon } from '../core/dom.js';
 import { switchField } from '../core/fields.js';
-import { button, buttonRow, problem, row, section, undoBar } from '../core/ui.js';
-import { conflicts, conflictText, isOccasion, isPast, move, moveBefore, periodText, showText, skipReason, suggestion, whenText, lower } from './model.js';
+import { button, buttonRow, notice, problem, row, section, undoBar } from '../core/ui.js';
+import { conflicts, conflictText, isOccasion, isPast, move, moveBefore, periodText, showText, skipReason, personKey, suggestion, unplanned, whenText, lower } from './model.js';
+import { comingUp, filled, inDays, wordsFor } from './bald.js';
+import { insertEntry } from './model.js';
+import { catalog as templateList, template } from '../pages/baukasten/vorlagen.js';
+import { templateImage } from '../core/thumbs.js';
+import { api, errorText, isAborted, url } from '../core/api.js';
 import * as way from '../core/way.js';
 import { pickDialog } from './pick.js';
-import { defaultShow, setDefault } from './store.js';
+import { defaultShow, newId, setDefault } from './store.js';
 import { nowCard } from './now.js';
 import { showImage } from './thumb.js';
 import { t, tn } from '../core/sprache.js';
@@ -16,9 +21,56 @@ import { t, tn } from '../core/sprache.js';
 export const tabs = (current) => h('nav', { class: 'plan-reiter', aria: { label: t('View') } },
   [['', t('My schedule'), 'sliders-horizontal'], ['kalender', t('What runs when'), 'calendar-days']].map(([path, label, symbol]) => h('a', { href: path ? `#plan/${path}` : '#plan', aria: { current: current === path ? 'page' : undefined } }, icon(symbol, { size: 20 }), label)));
 
-export function suggestionRow(today, kinds = ['geburtstag', 'advent', 'weihnachten', 'ferien']) {
+export function suggestionRow(today, kinds = ['geburtstag', 'jahrestag', 'advent', 'weihnachten', 'ferien']) {
   return h('div', { class: 'plan-vorschlaege' }, h('p', null, t('Suggestions')), h('div', { class: 'knopfreihe' },
     kinds.map((k) => { const s = suggestion(k, today); return button({ label: s.label, icon: s.icon, href: `#plan/neu?vorlage=${k}` }); })));
+}
+
+/** Wer in der Liste steht, ist einen Tipp vom Plan entfernt: Tag und Name sind schon da. */
+function fromList(data, today, above = []) {
+  const list = byDate(unplanned(data.people, data.plan.entries).filter((p) => !above.includes(personKey(p))), today).slice(0, 6);
+  return list.length > 0 && h('div', { class: 'plan-vorschlaege' }, h('p', null, t('From your list, not in the schedule yet')), h('div', { class: 'knopfreihe' },
+    list.map((p) => button({ label: t('{name}, {day}', { name: p.name, day: dayText(p.day) }), icon: 'plus', href: `#plan/neu?vorlage=${p.kind === 'anniversary' ? 'jahrestag' : 'geburtstag'}&wer=${encodeURIComponent(personKey(p))}` }))));
+}
+
+/** Legt aus der Vorlage eine Seite an, wie es der Weg über „Neue Seite“ tut, nur ohne Fragen. */
+async function pageFrom(item, signal) {
+  const [{ loadContext, pageMaker }, { applyKnown, complete, greet }, tpl] = await Promise.all([import('../pages/data.js'), import('../pages/baukasten/felder.js'), template(item.template.id, signal)]);
+  const context = await loadContext(signal);
+  const elements = greet(applyKnown(filled(complete(tpl.elements), wordsFor(item)), { place: context.place, state: context.state }), context.quiet);
+  const maker = pageMaker(null, Promise.resolve(null)); const name = item.name;
+  await maker.save({ name, canvas: { ...tpl.canvas }, elements });
+  return { id: maker.id, name };
+}
+
+/** Was bald ist und noch fehlt. Ein Tipp genügt; „Rückgängig“ nimmt Eintrag und neue Seite wieder weg. */
+function soon(data, today, signal, shown) {
+  const host = h('div');
+  const add = (item, say) => async () => {
+    try {
+      const page = item.design || await pageFrom(item, signal);
+      if (!item.design) data.catalog.designs = [...data.catalog.designs, page];
+      const entry = { id: newId('e'), name: item.name, enabled: true, show: { type: 'design', id: page.id }, when: item.when };
+      try { await data.save((plan) => ({ ...plan, entries: insertEntry(plan.entries, entry, today) })); } catch (error) { if (!item.design && !error.uncertain) await api.delete(url`/api/designs/${page.id}`).catch(() => {}); throw error; }
+      undoBar({ text: t('“{name}” is in the schedule', { name: item.name }), undo: async () => { await data.save((plan) => ({ ...plan, entries: plan.entries.filter((e) => e.id !== entry.id) })); if (!item.design) await api.delete(url`/api/designs/${page.id}`); } });
+    } catch (error) { if (!isAborted(error)) fill(say, notice({ kind: 'error', text: errorText(error) })); }
+  };
+  const own = (item) => `#plan/neu?vorlage=${item.kind}${item.person ? `&wer=${encodeURIComponent(item.key)}` : ''}`;
+  const draw = (templates) => {
+    const items = comingUp(data, today, templates);
+    shown(items.map((x) => x.key));
+    fill(host, items.length > 0 && h('ul', { class: 'plan-bald', aria: { label: t('Coming up') } }, items.map((item) => {
+      const say = h('div'); const ready = item.design || item.template;
+      return h('li', { data: { bald: item.key } },
+        ready && h('div', { class: 'plan-bald__bild' }, item.design ? showImage({ type: 'design', id: item.design.id }, data, signal) : h('img', { src: templateImage(item.template), alt: '' })),
+        h('div', { class: 'plan-bald__text' }, h('small', null, inDays(item.days)), h('strong', null, item.name), h('small', null, !ready ? t('Choose a photo or a page for it.') : item.design ? t('With your page “{name}”', { name: item.design.name }) : item.person ? t('With a ready-made page that says “{name}”', { name: wordsFor(item).name }) : t('With a ready-made page. You can change the text later.'))),
+        h('div', { class: 'knopfreihe' }, ready && button({ label: t('Add to schedule'), icon: 'plus', kind: 'main', small: true, busy: t('One moment'), onClick: add(item, say) }), button({ label: ready ? t('Something else') : t('Choose'), small: true, kind: ready ? 'quiet' : 'main', href: own(item) })), say);
+    })));
+  };
+  let known = [];
+  host.redraw = () => draw(known);
+  templateList(signal).then((list) => { known = list; draw(list); }, (error) => { if (!isAborted(error)) draw([]); });
+  return host;
 }
 
 export function overview(data, { signal, view = signal }) {
@@ -81,6 +133,10 @@ export function overview(data, { signal, view = signal }) {
     await setDefault(data, picked.show, picked.playlist);
     if (standard) undoBar({ text: t('Default changed'), undo: () => setDefault(data, standard) });
   };
+  let above = [];
+  const listed = h('div', { class: 'plan-offen' });
+  const drawListed = () => fill(listed, peopleHere() && fromList(data, today, above));
+  const soonBox = edit && soon(data, today, signal, (keys) => { above = keys; drawListed(); });
   const made = way.take('sonst');
   if (made) useStandard(made).catch((error) => { root.prepend(problem(error)); });
   const unused = (p) => !data.plan.entries.some((e) => e.show.id === p.id) && data.plan.default?.id !== p.id;
@@ -88,9 +144,12 @@ export function overview(data, { signal, view = signal }) {
   fill(root,
     nowCard(data, signal, view),
     section({ title: t('On special days'), text: t('Comes before everything else. Entries higher up win.'), children: [
-      list(occasions) || h('p', { class: 'plan-leise' }, t('Nothing entered yet.')), edit && suggestionRow(today),
+      edit && soonBox,
+      list(occasions) || h('p', { class: 'plan-leise' }, t('Nothing entered yet.')),
+      edit && listed,
+      edit && buttonRow(button({ label: t('Add your own day'), icon: 'plus', href: '#plan/neu?vorlage=tage' })), edit && suggestionRow(today),
       // Dieselbe Liste wie unter „Gerät“. Unterwegs gibt es sie nicht.
-      edit && peopleHere() && h('div', { class: 'karte plan-geburtstage' }, peopleRow({ title: t('Birthdays and anniversaries'), known: data.people, signal, onChange: (list) => { data.people = list; } }))] }),
+      edit && peopleHere() && h('div', { class: 'karte plan-geburtstage' }, peopleRow({ title: t('Birthdays and anniversaries'), known: data.people, signal, onChange: (list) => { data.people = list; soonBox?.redraw?.(); drawListed(); } }))] }),
     section({ title: t('Every week'), text: edit ? t('Applies on all other days at the times you choose.') : t('Applies on all other days.'), children: [
       list(weekly) || h('p', { class: 'plan-leise' }, t('Nothing entered yet.')),
       edit && buttonRow(button({ label: t('Plan a time in the week'), icon: 'plus', href: '#plan/neu?vorlage=woche' }))] }),

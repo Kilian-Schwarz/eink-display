@@ -129,10 +129,24 @@ fn unreadable() -> Vec<u8> {
     f.to_png(Look::Nominal)
 }
 
-/// Vorschaubild, so gedreht wie in `PhotoExtra.rotate` eingestellt.
+#[derive(Default, Deserialize)]
+pub struct Turned {
+    #[serde(default)]
+    r: Option<String>,
+}
+
+/// Endet der Name auf die Prüfsumme des Inhalts, wie `Store::add_image` ihn vergibt (`-1a2b3c4d.jpg`, bei Gleichstand `-1a2b3c4d-2.jpg`)?
+fn names_its_content(name: &str) -> bool {
+    let stem = name.rsplit_once('.').map_or("", |(s, _)| s);
+    let sum = |s: &str| s.rsplit_once('-').is_some_and(|(_, h)| h.len() == 8 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    sum(stem) || stem.rsplit_once('-').is_some_and(|(s, n)| !n.is_empty() && n.len() < 8 && n.bytes().all(|b| b.is_ascii_digit()) && sum(s))
+}
+
+/// Vorschaubild, so gedreht wie in `PhotoExtra.rotate` eingestellt. Nennt die Adresse Inhalt und Drehung, fragt der Browser nie wieder nach.
 pub async fn thumb(
     State(ctx): State<Ctx>,
     Path(name): Path<String>,
+    Query(turned): Query<Turned>,
     headers: HeaderMap,
 ) -> ApiResult {
     let store = ctx.app.store.clone();
@@ -145,6 +159,7 @@ pub async fn thumb(
             return Ok(cached(&headers, "\"unlesbar\"", || file("image/png", unreadable())));
         }
     }
+    let lasting = names_its_content(&name);
     let (etag, path, rotate) = blocking(move || {
         let path = store.thumb_path(&name)?;
         let book = store.photos();
@@ -182,9 +197,10 @@ pub async fn thumb(
         .await??
     };
     let mut response = cached(&headers, &etag, || file("image/png", bytes));
-    // Nach dem Drehen bleibt die Adresse gleich: jedes Mal nachfragen.
-    let cache = HeaderValue::from_static("private, no-cache");
-    response.headers_mut().insert(header::CACHE_CONTROL, cache);
+    // Ohne `r`, oder wenn es nicht stimmt, bleibt die Adresse nach dem Drehen gleich: jedes Mal nachfragen.
+    let exact = lasting && turned.r.is_some_and(|r| r == rotate.to_string());
+    let keep = if exact { "private, max-age=31536000, immutable" } else { "private, no-cache" };
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
     Ok(response)
 }
 

@@ -3,7 +3,7 @@
 //! eingebetteten Skripte und Stile für die Inhalts-Sicherheitsrichtlinie.
 //!
 //! Dazu ein Bündel (`pack`): alle ES-Module in `js/alles.js`, alle Stile in
-//! `css/alles.css`. `index.html` und `login.html` verweisen darauf unter
+//! `css/alles.css`. `index.html`, `login.html` und `frames.html` verweisen darauf unter
 //! `/static/v-<kennung>/`; die Kennung ändert sich mit dem Inhalt, darum darf
 //! der Browser alles behalten. Was im Bündel steckt, kommt nicht noch einmal
 //! einzeln ins Programm; der Entwicklungsserver liest die Quellen von der Platte.
@@ -235,7 +235,7 @@ fn pack(all: &mut Files, table: &texte::Table) -> String {
         every.extend_from_slice(data);
     }
     let version = format!("{:016x}", fnv(&every));
-    for (page, start) in [("index.html", "js/core/app.js"), ("login.html", "js/core/login.js")] {
+    for (page, start) in [("index.html", "js/core/app.js"), ("login.html", "js/core/login.js"), ("frames.html", "js/core/choose.js")] {
         let html: String = text(all, page)
             .lines()
             .filter(|l| !l.contains("rel=\"modulepreload\""))

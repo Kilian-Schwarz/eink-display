@@ -321,13 +321,13 @@ fn assets_with_gzip_etag_and_policy() {
         .header("If-None-Match", gz.header("etag")));
     assert_eq!((again.status, again.body.len()), (304, 0));
 
-    for path in ["/designer", "/login"] {
+    for path in ["/designer", "/login", "/frames"] {
         let page = s.get(path);
         assert_eq!(page.status, 200);
         assert_eq!(
             page.header("content-security-policy"),
             "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; \
-             img-src 'self' blob: data:; connect-src 'self'; form-action 'self'; \
+             img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; \
              base-uri 'none'; frame-ancestors 'none'"
         );
         assert_eq!(page.header("x-content-type-options"), "nosniff");
@@ -460,6 +460,10 @@ fn only_names_nobody_can_buy_count_as_local() {
 #[test]
 fn the_shared_name_only_leads_to_the_own_one() {
     let mut s = Server::signed_in();
+    // Ein Rahmen allein zu Hause.
+    s.state.peers = std::sync::Arc::new(Alone);
+    s.reload();
+    s.sign_in();
     let port = s.addr.port();
     let at = |s: &Server, m: &str, p: &str, host: &str| s.send(s.authed(m, p).header("Host", host));
 
@@ -510,4 +514,49 @@ fn the_shared_name_only_leads_to_the_own_one() {
     s.reload();
     let r = at(&s, "GET", "/designer", "eink.local");
     assert_eq!((r.status, r.header("location")), (302, &*format!("http://{}/designer", s.addr)));
+}
+
+/// Gibt es weitere Rahmen, führt die Startseite von `eink.local` zur Auswahl. Alles andere bleibt.
+#[test]
+fn the_shared_name_lets_you_choose_between_several() {
+    let mut s = Server::signed_in();
+    let port = s.addr.port();
+    let to = |r: &Response| (r.status, r.header("location").to_string());
+    let choice = (302, format!("http://kueche.local:{port}/frames"));
+    let start = |s: &Server| Request::new("GET", "/").header("Host", "eink.local").header("Cookie", &s.cookie);
+
+    // Angemeldet oder nicht: Die Sitzung gilt je Hostname, hier zählt sie nie.
+    assert_eq!(to(&s.send(start(&s))), choice);
+    assert_eq!(to(&s.send(Request::new("GET", "/").header("Host", "EINK.local.:80"))), choice);
+    assert_eq!(to(&s.send(Request::new("HEAD", "/").header("Host", "eink.local"))), choice);
+    assert_eq!(s.send(start(&s)).header("cache-control"), "no-store");
+
+    // Tiefe Links und alles andere wie bisher.
+    for path in ["/designer", "/login", "/health", "/?x=1", "//", "/frames", "/static/css/icon.svg"] {
+        let r = s.send(Request::new("GET", path).header("Host", "eink.local"));
+        assert_eq!(to(&r), (302, format!("http://kueche.local:{port}{path}")));
+    }
+    let r = s.send(Request::new("POST", "/").header("Host", "eink.local"));
+    assert_eq!((r.status, r.json()["code"].as_str().unwrap()), (421, "entry_only"));
+    // Unter dem eigenen Namen gibt es keine Auswahl.
+    assert_eq!(to(&s.send(s.authed("GET", "/").header("Host", "kueche.local"))), (302, "/designer".into()));
+
+    // Die Seite steht jedem im Heimnetz offen und nennt selbst niemanden.
+    s.store.edit_prefs(|p| p.device_name = "Küche".into()).unwrap();
+    let r = s.send(Request::new("GET", "/frames").header("Host", "kueche.local"));
+    assert!(r.status == 200 && !r.text().contains("Flur") && !r.text().contains("Küche"), "{}", r.text());
+
+    // Eine fremde Seite erfährt nichts und stößt keine Suche an.
+    let foreign = s.send(start(&s).header("Sec-Fetch-Site", "cross-site"));
+    assert_eq!(to(&foreign), (302, format!("http://kueche.local:{port}/")));
+
+    // Im Hotspot gibt es nur diesen Rahmen.
+    s.device.set_hotspot(true);
+    assert!(!s.send(start(&s)).header("location").contains("/frames"));
+    s.device.set_hotspot(false);
+
+    // Ohne eigenen Namen über die Adresse.
+    s.state.peers = std::sync::Arc::new(eink_core::FakePeers { own_host: None, ..Default::default() });
+    s.reload();
+    assert_eq!(to(&s.send(start(&s))), (302, format!("http://{}/frames", s.addr)));
 }

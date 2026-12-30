@@ -166,6 +166,7 @@ pub const HOME: &[(&str, &str)] = &[
     ("/designer", "GET"),
     ("/media", "GET"),
     ("/login", "GET"),
+    ("/frames", "GET"),
     ("/static/{*path}", "GET"),
     ("/favicon.ico", "GET"),
     ("/health", "GET"),

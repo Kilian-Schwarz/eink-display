@@ -476,5 +476,9 @@
   "Only change the Wi-Fi": "Nur das WLAN ändern",
   "Open “{name}”": "„{name}“ öffnen",
   "You are on “{name}”.": "Du bist gerade auf „{name}“.",
-  "Other frames in your network": "Andere Rahmen in deinem Netz"
+  "Other frames in your network": "Andere Rahmen in deinem Netz",
+  "Choose a frame": "Rahmen auswählen",
+  "Which frame do you want to open?": "Welchen Rahmen möchtest du öffnen?",
+  "Switch frames": "Rahmen wechseln",
+  ", switch frames": ", Rahmen wechseln"
 }

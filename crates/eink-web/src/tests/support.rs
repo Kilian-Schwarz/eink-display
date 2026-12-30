@@ -10,7 +10,7 @@ use eink_core::ports::{FakeDisplay, FakeLookup};
 
 use super::device::TestDevice;
 use eink_core::testing::{FakeClock, FakeEngine};
-use eink_core::{Frame, Look, PanelMode, Store};
+use eink_core::{Frame, FrameCard, Frames, Keep, Look, MirrorWish, PairRequest, PairResponse, Pairing, PanelMode, PeerError, Peers, Shelf, Store, Take};
 use serde_json::{json, Value};
 
 use crate::{AppState, Config};
@@ -330,5 +330,46 @@ impl Response {
 
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
+    }
+}
+
+/// Ein Rahmen allein zu Hause. Mehr als seinen Namen und die leere Liste fragt hier niemand.
+pub struct Alone;
+
+macro_rules! unasked {
+    ($(fn $name:ident($($arg:ty),*) $(-> $out:ty)?;)*) => {
+        $(fn $name(&self, $(_: $arg),*) $(-> $out)? { unreachable!(stringify!($name)) })*
+    };
+}
+
+impl Peers for Alone {
+    fn own_host(&self) -> Option<String> {
+        Some("kueche.local".into())
+    }
+    unasked! {
+        fn hello() -> FrameCard;
+        fn frames(bool) -> Frames;
+        fn search() -> Vec<FrameCard>;
+        fn pair(&str, bool) -> Result<Pairing, PeerError>;
+        fn pair_code(&str) -> Result<Pairing, PeerError>;
+        fn pair_keep(Keep) -> Result<Pairing, PeerError>;
+        fn pair_cancel();
+        fn renew();
+        fn mirror(&str, MirrorWish) -> Result<(), PeerError>;
+        fn unpair(&str) -> Result<(), PeerError>;
+        fn restore_lost(u32) -> Result<(), PeerError>;
+        fn dismiss_lost(u32) -> Result<(), PeerError>;
+        fn leave();
+        fn let_look(bool) -> Result<(), PeerError>;
+        fn shelf(&str, &str, u32) -> Result<Shelf, PeerError>;
+        fn shelf_images(&str, &str, &[String]) -> Result<Vec<(String, Vec<u8>)>, PeerError>;
+        fn take(&str, &str, &[String], bool) -> Result<Take, PeerError>;
+        fn take_state() -> Take;
+        fn take_resume() -> Result<Take, PeerError>;
+        fn take_stop() -> Take;
+        fn take_undo() -> Result<Take, PeerError>;
+        fn knows(&str) -> bool;
+        fn on_pair(PairRequest) -> Result<PairResponse, PeerError>;
+        fn on_message(&str, Vec<u8>) -> Result<Vec<u8>, PeerError>;
     }
 }

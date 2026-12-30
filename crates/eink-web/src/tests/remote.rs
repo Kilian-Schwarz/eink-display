@@ -73,8 +73,13 @@ fn no_password_no_remote_access() {
 fn neighbours_are_not_told_over_the_vpn() {
     let s = open(true);
     assert_eq!(s.get("/api/neighbours").status, 200);
+    let entry = || s.send(s.authed("GET", "/").header("Host", "eink.local"));
+    assert!(entry().header("location").ends_with("/frames"));
     tunnel(&s);
     assert_eq!(s.get("/api/neighbours").status, 404);
+    // Auch nicht, dass es überhaupt welche gibt.
+    let r = entry();
+    assert_eq!((r.status, r.header("location")), (302, &*format!("http://{}/", s.addr)));
 }
 
 #[test]

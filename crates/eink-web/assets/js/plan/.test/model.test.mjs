@@ -88,3 +88,18 @@ test('Grund nennt, wer zurücksteht', () => {
   const list = [e('Advent', yearly('12-01', '12-24')), e('Abends', time('18:00', '22:00'))];
   assert.equal(m.why({ kind: 'occasion', entry: 'Advent' }, list, '2026-12-05', 19 * 60), 'Weil „Advent“ ein besonderer Tag ist. „Advent“ geht vor „Abends“.');
 });
+
+test('Jahrestag und eigener Tag stehen zur Wahl', () => {
+  const j = m.suggestion('jahrestag', '2026-12-30');
+  assert.deepEqual([j.when.dates, m.SUGGESTIONS.includes('jahrestag'), m.SUGGESTIONS.includes('tage')], [{ from: '12-30', to: '12-30', yearly: true }, true, true]);
+  assert.equal(m.suggestion('tage', '2026-12-30').when.dates.yearly, false);
+});
+
+test('Aus der Liste fehlt nur, wer an seinem Tag noch nichts im Plan hat', () => {
+  const people = [{ name: 'Oma', day: '09-16', kind: 'birthday' }, { name: 'Jahrestag', day: '04-21', kind: 'anniversary' }];
+  const names = (entries) => m.unplanned(people, entries).map((p) => p.name);
+  assert.deepEqual(names([]), ['Oma', 'Jahrestag']);
+  assert.deepEqual(names([e('a', yearly('09-16', '09-16'))]), ['Jahrestag']);
+  assert.deepEqual(names([e('a', yearly('09-01', '09-30')), e('b', { dates: { from: '2026-04-21', to: '2026-04-21', yearly: false } })]), ['Oma', 'Jahrestag']);
+  assert.deepEqual(m.unplanned(null, []), []);
+});

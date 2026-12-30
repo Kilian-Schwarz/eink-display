@@ -16,9 +16,9 @@ const DEV = dirname(fileURLToPath(import.meta.url));
 const ASSETS = join(DEV, '../assets');
 const FIXTURES = join(DEV, '../../../fixtures/api');
 const PORT = Number(process.argv[2] || 4173);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 // So streng soll auch der echte Server sein: nichts von außen, keine Skripte im HTML.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 export const CASES = ['normal', 'leer', 'langsam', 'fehler', 'aus', 'stumm', 'abgemeldet', 'display', 'uhr'];
 let mode = 'normal';
@@ -235,6 +235,7 @@ createServer(async (req, res) => {
     if (pathname === '/') { res.writeHead(302, { Location: '/designer' }); return res.end(); }
     if (pathname === '/designer') { if (!signedIn) { res.writeHead(302, { Location: '/login' }); return res.end(); } return send(res, 200, TYPES['.html'], (await page(join(ASSETS, 'index.html'), langOf(req))).replace('data-display="de"', `data-display="${geraet.language()}"`), langOf(req).keep); }
     if (pathname === '/login') return send(res, 200, TYPES['.html'], await page(join(ASSETS, 'login.html'), langOf(req)), langOf(req).keep);
+    if (pathname === '/frames') return send(res, 200, TYPES['.html'], await page(join(ASSETS, 'frames.html'), langOf(req)), langOf(req).keep);
     if (pathname === '/static/js/texte-de.js') return send(res, 200, TYPES['.js'], script([join(ASSETS, 'texte/de')], langOf(req).lang));
     if (pathname.startsWith('/static/')) return await file(res, inside(ASSETS, decodeURIComponent(pathname.slice(8))));
     if (await geraet.setup(req, res, new URL(req.url, 'http://x'), body, ASSETS, json)) return undefined;

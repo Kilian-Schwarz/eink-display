@@ -433,6 +433,7 @@ img[data-laedt] { background: var(--flaeche-tief); }
 .anmeldung__blatt h1 { font-size: var(--t-titel); overflow-wrap: anywhere; }
 .anmeldung__marke { display: flex; align-items: center; gap: var(--a12); font-weight: 700; }
 .anmeldung__marke span { flex: none; width: 32px; height: 32px; background: url(icon.svg) center/contain no-repeat; }
+.anmeldung__blatt .zeile { overflow-wrap: anywhere; }
 .nachbarn { margin: 0; padding-top: var(--a16); border-top: 1px solid var(--linie); }
 .nachbarn h2 { font-size: var(--t-klein); font-weight: 600; color: var(--tinte-leise); }
 
@@ -463,6 +464,19 @@ img[data-laedt] { background: var(--flaeche-tief); }
   .druckt-karte .druckblatt { display: block; }
 }
 /* Unterwegs: Weg zum Gerät, in einer Zeile mit dem Namen des Rahmens (portal/rahmen.js) */
+/* Rahmenwechsel über dem Titel, im Portal dieselben Regeln in portal.css. */
+.rahmenwahl { display: flex; align-items: center; gap: var(--a8); width: fit-content; max-width: 100%; min-height: var(--ziel); margin: var(--a8) auto calc(var(--a4) * -1) 0; padding: 0; border: 0; background: none; color: var(--tinte); font-weight: 700; text-align: left; }
+.rahmenwahl svg { flex: none; }
+.rahmenwahl--knopf { padding: 0 var(--a12); border: 1px solid var(--kontur); border-radius: var(--rund); background: var(--flaeche); cursor: pointer; }
+.rahmenwahl--knopf:hover { background: var(--akzent-flaeche); }
+.rahmenwahl__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rahmenwahl__liste { width: min(22rem, 100vw - 2rem); max-height: calc(100dvh - var(--y, 0px) - var(--unten) - var(--a8)); overflow-y: auto; }
+.rahmenwahl__liste ul { margin: 0; padding: 0; list-style: none; }
+.rahmenwahl__liste a { color: inherit; text-decoration: none; }
+.rahmenwahl__liste [aria-current] { font-weight: 700; }
+.rahmenwahl__liste small { display: block; color: var(--tinte-leise); font-weight: 400; }
+.rahmenwahl__haken { flex: none; width: 20px; height: 20px; }
+@media (min-width: 840px) { .rahmenwahl { margin-top: var(--a16); } }
 .rahmengeraet { display: flex; align-items: center; gap: var(--a8); width: fit-content; min-height: var(--ziel); margin: calc(var(--a4) - var(--ziel)) 0 0 auto; font-weight: 700; }
 .rahmenwahl:has(+ .rahmengeraet) { max-width: calc(100% - 7rem); }
 

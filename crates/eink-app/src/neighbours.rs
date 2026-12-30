@@ -12,8 +12,10 @@ use eink_sync::{Finder, PeerLink};
 use crate::engine::lock;
 
 const EVERY: Duration = Duration::from_secs(60);
-/// Ältere Funde zeigt niemand mehr, dann lieber erst suchen.
-const KEEP: Duration = Duration::from_secs(600);
+/// So lange gilt der letzte Fund als Antwort. Lang, weil jede Frage nach einem
+/// alten Stand sofort neu sucht: Wer weg ist, verschwindet nach Sekunden, und
+/// `eink.local` weiß auch nach Wochen gleich, ob es etwas auszuwählen gibt.
+const KEEP: Duration = Duration::from_secs(30 * 86400);
 const FIND: Duration = Duration::from_secs(3);
 /// Wer viele falsche Antworten schickt, beschäftigt den Rahmen nicht länger.
 const ASK: Duration = Duration::from_secs(10);
@@ -252,10 +254,18 @@ mod tests {
         assert!(ask(65, None).searching);
         settled();
         assert_eq!(count.load(Ordering::SeqCst), 2);
-        assert!(ask(900, None).frames.is_empty(), "Altes verschwindet");
+        let old = ask(86400, None);
+        assert!(old.frames.len() == 1 && old.searching, "der letzte Stand sofort, die Suche nebenher");
         settled();
-        cache.ask(Duration::from_secs(1000), || panic!("Suche stürzt ab"));
+        let late = 86400 + KEEP.as_secs();
+        assert!(ask(late + 1, None).frames.is_empty(), "sehr Altes verschwindet");
         settled();
-        assert!(ask(1100, None).searching, "und die nächste läuft trotzdem");
+        cache.ask(Duration::from_secs(late + 100), || panic!("Suche stürzt ab"));
+        settled();
+        assert!(ask(late + 200, None).searching, "und die nächste läuft trotzdem");
+        settled();
+        cache.ask(Duration::from_secs(late + 300), Vec::new);
+        settled();
+        assert!(ask(late + 301, None).frames.is_empty(), "wer nicht mehr antwortet, ist nach einer Suche weg");
     }
 }

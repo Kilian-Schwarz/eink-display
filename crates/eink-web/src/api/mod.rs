@@ -8,7 +8,7 @@ mod energy;
 mod hotspot;
 mod malen;
 mod media;
-mod neighbours;
+pub(crate) mod neighbours;
 mod pages;
 mod photos;
 mod plan;
@@ -102,6 +102,8 @@ pub fn router(app: AppState) -> Router {
             get(|| async { (StatusCode::FOUND, [(header::LOCATION, "/designer#fotos")]) }),
         )
         .route("/login", get(|h: HeaderMap| async move { assets::start(&h, "login", Lang::De) }))
+        // Nur die leere Seite; wer da ist, erfährt sie über /api/neighbours.
+        .route("/frames", get(|h: HeaderMap| async move { assets::start(&h, "frames", Lang::De) }))
         .route("/static/{*path}", get(assets::static_file))
         .route("/favicon.ico", get(favicon))
         .route("/health", get(health))

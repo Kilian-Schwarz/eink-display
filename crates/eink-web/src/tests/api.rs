@@ -503,6 +503,24 @@ fn rotate_is_checked_and_turns_the_thumbnail_only() {
     assert_eq!(std::fs::read(s.dir.join("uploaded_images/beispiel-1.jpg")).unwrap(), original);
 }
 
+/// Sonst fragt der Browser bei jedem Öffnen für jedes Foto einzeln nach, und auf einem kleinen Pi dauert das.
+#[test]
+fn a_thumbnail_is_kept_when_its_address_names_content_and_turn() {
+    let s = Server::signed_in();
+    for name in ["see-1a2b3c4d.jpg", "see-1a2b3c4d-2.jpg", "see-urlaub.jpg", "see-1a2b3c4.jpg"] {
+        std::fs::write(s.dir.join("uploaded_images").join(name), png(64, 32, 90)).unwrap();
+    }
+    let keep = |name: &str, r: &str| s.get(&format!("/api/media/images/thumb/{name}{r}")).header("cache-control").to_string();
+    let (forever, ask) = ("private, max-age=31536000, immutable", "private, no-cache");
+    assert_eq!(keep("see-1a2b3c4d.jpg", "?r=0"), forever);
+    assert_eq!(keep("see-1a2b3c4d-2.jpg", "?r=0"), forever);
+    for (name, r) in [("see-1a2b3c4d.jpg", ""), ("see-1a2b3c4d.jpg", "?r=90"), ("see-1a2b3c4d.jpg", "?r=x"), ("see-urlaub.jpg", "?r=0"), ("see-1a2b3c4.jpg", "?r=0")] {
+        assert_eq!(keep(name, r), ask, "{name}{r}");
+    }
+    assert_eq!(s.call("PATCH", "/api/photos/see-1a2b3c4d.jpg", json!({ "rotate": 90 })).status, 200);
+    assert_eq!((keep("see-1a2b3c4d.jpg", "?r=0"), keep("see-1a2b3c4d.jpg", "?r=90")), (ask.to_string(), forever.to_string()));
+}
+
 #[test]
 fn a_title_names_a_photo_and_stays_out_of_the_picture_text() {
     let s = Server::signed_in();

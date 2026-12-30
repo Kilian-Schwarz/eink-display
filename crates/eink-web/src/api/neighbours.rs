@@ -21,25 +21,27 @@ fn at_home(ip: IpAddr) -> bool {
     }
 }
 
+/// Wer im Heimnetz sitzt und von selbst fragt, darf die anderen Rahmen kennen.
+pub(crate) fn home(ctx: &Ctx, from: IpAddr, peer: Option<&Peer>, headers: &HeaderMap) -> bool {
+    !ctx.app.config.cloud
+        && at_home(from)
+        && !over_vpn(ctx, peer)
+        && !ctx.app.device.hotspot_active()
+        // Keine fremde Webseite soll hier Suchen anstoßen.
+        && same_origin(headers, host_of(headers), &[])
+}
+
 pub async fn get(
     State(ctx): State<Ctx>,
     Extension(from): Extension<Remote>,
     peer: Option<Extension<ConnectInfo<Peer>>>,
     headers: HeaderMap,
 ) -> ApiResult {
-    let app = &ctx.app;
     let peer = peer.as_ref().map(|p| &p.0 .0);
-    let home = !from.away
-        && !app.config.cloud
-        && at_home(from.ip)
-        && !over_vpn(&ctx, peer)
-        && !app.device.hotspot_active()
-        // Keine fremde Webseite soll hier Suchen anstoßen.
-        && same_origin(&headers, host_of(&headers), &[]);
-    if !home {
+    if from.away || !home(&ctx, from.ip, peer, &headers) {
         return Err(ApiError::old(StatusCode::NOT_FOUND, "not found"));
     }
-    let peers = app.peers.clone();
+    let peers = ctx.app.peers.clone();
     ok(&blocking(move || peers.neighbours()).await?)
 }
 

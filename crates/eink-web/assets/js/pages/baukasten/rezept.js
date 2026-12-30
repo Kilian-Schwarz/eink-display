@@ -47,9 +47,9 @@ function fresh(cell, kind, style, plateIndex, tags) {
     return t.photo && style.photoFrame ? tilt(made, cell) : made;
   });
 }
-/** Alter Inhalt in neuer Lage. */
+/** Alter Inhalt in neuer Lage. Fehlt dort eine Angabe, ist das eine Antwort (ein Foto statt wechselnder): Die Vorgabe kommt nicht zurück. */
 function adopt(old, now) {
-  const properties = { ...now.properties, ...old.properties };
+  const properties = { ...old.properties };
   for (const key of LOOK) if (key in now.properties) properties[key] = now.properties[key]; else delete properties[key];
   return { ...old, type: old.type, x: now.x, y: now.y, width: now.width, height: now.height, rotation: now.rotation, visible: !now.off, properties };
 }
