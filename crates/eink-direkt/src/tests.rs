@@ -477,7 +477,7 @@ async fn a_greeting_is_all_a_stranger_gets() {
     assert!(b.zu && b.eingang.iter().all(|(_, _, t)| !String::from_utf8_lossy(t).contains("\"s\"")));
     ruhig(&d).await;
 
-    // Zwei Plätze zum Grüßen, vier für Angemeldete, getrennt gezählt.
+    // Je vier Plätze zum Grüßen und für Angemeldete, getrennt gezählt.
     let mut halten = Vec::new();
     for i in 0..GRUESSE + 1 {
         let (b, a) = Browser::neu().await;

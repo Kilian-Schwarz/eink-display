@@ -10,6 +10,7 @@ use eink_core::ports::PortError;
 use eink_core::store::{write_atomic, SECRET};
 use eink_core::{say, Say, ZentralePort, ZentraleState, ZentraleStatus};
 use eink_tunnel::anmeldung::Nein;
+use eink_tunnel::direkt::Anschluss;
 use eink_tunnel::partner::{Partner, PFAD};
 use hyper::{body::Incoming, Request};
 use eink_tunnel::frame::{self, Gedaechtnis, Lage, Target, Woher, Ziel};
@@ -460,6 +461,19 @@ impl ZentralePort for Zentrale {
         let brief: Brief = serde_json::from_str(brief).map_err(|_| falsch())?;
         let neu = Ausweis::pruefen(&brief, Some(gemerkt), None).map_err(|_| falsch())?;
         if self.merken(&von, &neu) { Ok(()) } else { Err(PortError::new(500, "internal", say!(de: "Das ließ sich nicht speichern.", en: "That couldn’t be saved."))) }
+    }
+
+    fn anschluss(&self, host: &str, kennwort: &str) -> Result<(), PortError> {
+        let port = self.will.borrow().as_ref().map(|z| z.port).ok_or_else(PortError::unavailable)?;
+        let (host, a) = (host.to_string(), Anschluss { kennwort: kennwort.into() });
+        let laeufer = tokio::runtime::Handle::try_current().map_err(|_| PortError::unavailable())?;
+        laeufer.spawn(async move {
+            match frame::anschluss_zeigen(&host, port, &a, &frame::tls_config).await {
+                Ok(()) => log::info!("Server: kennt jetzt auch den IPv6-Anschluss"),
+                Err(e) => log::debug!("Server: über IPv6 nicht erreicht: {e}"),
+            }
+        });
+        Ok(())
     }
 
     fn einrichten_ende(&self) {

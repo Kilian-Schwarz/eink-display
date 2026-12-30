@@ -50,6 +50,27 @@ pub struct Gruss {
     pub port: u16,
 }
 
+/// Was `Stand::finden` meldet: Der Rahmen kennt auch `/leitung/anschluss`. 1: nur das Grüßen.
+pub const FINDEN: u32 = 2;
+/// Kopf, mit dem der Rahmen seinen IPv6-Anschluss zeigt, siehe [`Anschluss`].
+pub const KOPF_ANSCHLUSS: &str = "x-eink-anschluss";
+
+/// `POST /leitung/anschluss`: Kommt der Rahmen über IPv4, sieht ihn ein Handy
+/// mit IPv6 nicht als Nachbarn. Darum ruft er mit diesem Kennwort einmal kurz
+/// über IPv6 an. Er nennt keine Adresse: Es zählt nur, woher der Anruf kommt.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Anschluss {
+    /// 64 kleine Hexziffern, gilt einmal und kurz.
+    pub kennwort: String,
+}
+
+impl Anschluss {
+    pub fn gueltig(&self) -> bool {
+        klein::<32>(&self.kennwort)
+    }
+}
+
 /// RFC 8839: `ice-char`. Die Obergrenzen sind enger als dort.
 fn ice(s: &str, laenge: std::ops::RangeInclusive<usize>) -> bool {
     laenge.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')

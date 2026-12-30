@@ -69,6 +69,11 @@ pub trait ZentralePort: Send + Sync {
     fn ausweis(&self, _brief: &str) -> Result<(), PortError> {
         Err(PortError::unavailable())
     }
+    /// Zeigt dem Server `host`, mit dem der Rahmen gerade verbunden ist, einmal den
+    /// eigenen IPv6-Anschluss (`eink_tunnel::direkt::Anschluss`). Läuft nebenher.
+    fn anschluss(&self, _host: &str, _kennwort: &str) -> Result<(), PortError> {
+        Err(PortError::unavailable())
+    }
     /// Prüfsumme der Seriennummer des Rechners (`eink_tunnel::stand::hardware`).
     /// Die Nummer selbst verlässt den Rahmen nie.
     fn hardware(&self) -> Option<String> {
@@ -86,7 +91,7 @@ impl ZentralePort for NoZentrale {}
 /// Merkt sich nur, was eingestellt wurde.
 #[cfg(any(test, feature = "testing"))]
 #[derive(Default)]
-pub struct FakeZentrale(pub std::sync::Mutex<ZentraleStatus>);
+pub struct FakeZentrale(pub std::sync::Mutex<ZentraleStatus>, pub std::sync::Mutex<Vec<String>>);
 
 #[cfg(any(test, feature = "testing"))]
 impl ZentralePort for FakeZentrale {
@@ -96,6 +101,11 @@ impl ZentralePort for FakeZentrale {
 
     fn schluessel(&self) -> Option<String> {
         Some("ab".repeat(32))
+    }
+
+    fn anschluss(&self, host: &str, kennwort: &str) -> Result<(), PortError> {
+        self.1.lock().unwrap().push(format!("{host} {kennwort}"));
+        Ok(())
     }
 
     fn hardware(&self) -> Option<String> {

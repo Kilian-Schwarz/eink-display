@@ -318,7 +318,7 @@ fn memory_before_during_after() {
 fn found_at_home_gives_away_only_the_name() {
     let (s, _t) = drei();
     laufen(async {
-        assert_eq!(server(&s, "GET", "/leitung/stand", "", Vec::new(), false).await.1["finden"], 1);
+        assert_eq!(server(&s, "GET", "/leitung/stand", "", Vec::new(), false).await.1["finden"], eink_tunnel::direkt::FINDEN);
         let (mut b, a) = Browser::neu().await;
         let (status, r) = server(&s, "POST", "/leitung/finden", "", serde_json::to_vec(&a).unwrap(), false).await;
         assert_eq!(status, 200, "{r}");
@@ -330,7 +330,15 @@ fn found_at_home_gives_away_only_the_name() {
         assert_eq!(v.as_object().unwrap().keys().collect::<Vec<_>>(), ["name", "port"]);
         // Aus dem Vorraum fragt niemand danach.
         assert_ne!(server(&s, "POST", "/leitung/finden", "", serde_json::to_vec(&a).unwrap(), true).await.0, 200);
+        // Sein IPv6-Netz zeigt er nur dem Server, mit dem er spricht, und nur mit einem echten Kennwort.
+        let gut = json!({ "kennwort": "0f".repeat(32) }).to_string().into_bytes();
+        for schlecht in [json!({ "kennwort": "x\r\nHost: y" }), json!({}), json!({ "kennwort": "0f".repeat(32), "host": "x" })] {
+            assert!(server(&s, "POST", "/leitung/anschluss", "", schlecht.to_string().into_bytes(), false).await.0 >= 400);
+        }
+        assert_ne!(server(&s, "POST", "/leitung/anschluss", "", gut.clone(), true).await.0, 200);
+        assert_eq!(server(&s, "POST", "/leitung/anschluss", "", gut.clone(), false).await.0, 200);
         s.store.edit_prefs(|p| p.nearby_hidden = true).unwrap();
+        assert_eq!(server(&s, "POST", "/leitung/anschluss", "", gut, false).await.0, 404);
         assert_eq!(server(&s, "POST", "/leitung/finden", "", serde_json::to_vec(&a).unwrap(), false).await.0, 404);
         assert_eq!(server(&s, "GET", "/leitung/stand", "", Vec::new(), false).await.1["finden"], Value::Null);
     });

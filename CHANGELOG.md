@@ -45,6 +45,8 @@ First version in Rust, will be 2.0.0.
 - On a phone the text field in the page editor stays visible above the keyboard
 - The page for use away from home has a new address, paperpictures.app. Frames move there by themselves, without connecting again
 - A tap on the start page no longer goes astray when the page finishes loading at that moment
+- The page for use away from home finds every frame on your Wi-Fi, also slow ones
+- A new frame joins the family you already belong to by itself
 - Connected frames stay in step over the internet too. Login details such as Wi-Fi or calendar addresses only travel on the shared Wi-Fi
 - A change made while two frames were just talking to each other now arrives right away, before it could take hours
 - The setup Wi-Fi is called `Paper-Pictures-…`. Frames that are already set up keep their name and address

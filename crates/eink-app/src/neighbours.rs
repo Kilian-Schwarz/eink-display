@@ -1,6 +1,7 @@
 //! Andere Rahmen im Heimnetz, zum Öffnen im Browser. Wer auch immer fragt: Es
 //! läuft höchstens eine Suche, höchstens eine je Minute, und niemand wartet.
 
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -73,12 +74,21 @@ pub fn look(me: &str, finder: &mut dyn Finder, link: &mut dyn PeerLink) -> Vec<N
     let mut found: Vec<(String, Neighbour)> = Vec::new();
     let list = finder.find(FIND);
     let begin = Instant::now();
-    for addr in list.into_iter().take(MAX_ASKED) {
-        if found.len() >= MAX_FRAMES || begin.elapsed() >= ASK {
+    // Wer beim ersten Mal nicht antwortet, malt vielleicht gerade: am Ende noch einmal.
+    let mut open: VecDeque<_> = list.into_iter().map(|a| (a, true)).collect();
+    let mut asked = 0;
+    while let Some((addr, first)) = open.pop_front() {
+        if found.len() >= MAX_FRAMES || asked >= MAX_ASKED || begin.elapsed() >= ASK {
             break;
         }
         let Some(url) = url(addr) else { continue };
-        let Ok(card) = link.hello(&addr.to_string()) else { continue };
+        asked += 1;
+        let Ok(card) = link.hello(&addr.to_string()) else {
+            if first {
+                open.push_back((addr, false));
+            }
+            continue;
+        };
         if card.id == me || !eink_sync::crypto::valid_id(&card.id) || found.iter().any(|(id, _)| *id == card.id) {
             continue;
         }
@@ -120,7 +130,8 @@ mod tests {
 
     use super::*;
 
-    struct Net(Vec<&'static str>, HashMap<&'static str, (&'static str, String)>, Vec<String>);
+    /// Letztes Feld: Wer darin steht, antwortet erst beim zweiten Mal.
+    struct Net(Vec<&'static str>, HashMap<&'static str, (&'static str, String)>, Vec<String>, Vec<&'static str>);
 
     struct Found(Vec<SocketAddr>);
 
@@ -136,6 +147,9 @@ mod tests {
         }
         fn hello(&mut self, addr: &str) -> Result<FrameCard, LinkError> {
             self.2.push(addr.into());
+            if self.3.contains(&addr) && self.2.iter().filter(|a| *a == addr).count() == 1 {
+                return Err(LinkError::Unreachable);
+            }
             let (id, name) = self.1.get(addr).ok_or(LinkError::Unreachable)?;
             Ok(FrameCard {
                 id: (*id).into(),
@@ -172,6 +186,7 @@ mod tests {
                 ("192.168.1.11:80", card("00000000000000ee", &"ä".repeat(5000))),
             ]),
             Vec::new(),
+            Vec::new(),
         );
         let found = run(&mut net);
         let plain: Vec<(&str, &str)> = found.iter().map(|n| (n.name.as_str(), n.url.as_str())).collect();
@@ -188,9 +203,19 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_frame_is_asked_once_more() {
+        let card = |id, name: &str| (id, name.to_string());
+        let all = vec!["10.0.0.2:80", "10.0.0.3:80", "10.0.0.4:80"];
+        let known = HashMap::from([("10.0.0.2:80", card("00000000000000bb", "Bad")), ("10.0.0.3:80", card("00000000000000cc", "Flur"))]);
+        let mut net = Net(all, known, Vec::new(), vec!["10.0.0.2:80"]);
+        assert_eq!(run(&mut net).iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["Bad", "Flur"]);
+        assert_eq!(net.2.len(), 5, "wer gar nicht antwortet, wird genau zweimal gefragt");
+    }
+
+    #[test]
     fn a_flood_of_answers_is_cut_off() {
         let all: Vec<&'static str> = (1..200).map(|i| &*Box::leak(format!("10.0.0.{i}:80").into_boxed_str())).collect();
-        let mut net = Net(all, HashMap::new(), Vec::new());
+        let mut net = Net(all, HashMap::new(), Vec::new(), Vec::new());
         assert!(run(&mut net).is_empty());
         assert_eq!(net.2.len(), MAX_ASKED);
     }

@@ -220,6 +220,8 @@ pub struct Gaeste {
     /// Wer etwas entzieht, verwirft die Proben noch unter der Sperre von `live`;
     /// `passkey` prüft und legt an unter derselben. So gewinnt das Entziehen immer.
     proben: Mutex<Proben>,
+    /// Der Server lässt über den Link niemand Neues herein, nur mit einer Einladung. Sagt er bei jedem Verbinden.
+    nur_einladung: std::sync::atomic::AtomicBool,
 }
 
 /// Kürzel eines Geräts für die Oberfläche.
@@ -235,7 +237,7 @@ impl Gaeste {
             .and_then(|b| serde_json::from_slice::<Datei>(&b).ok())
             .filter(|d| d.version == 1)
             .unwrap_or_default();
-        Gaeste { path, live: Mutex::new(live), proben: Mutex::default() }
+        Gaeste { path, live: Mutex::new(live), proben: Mutex::default(), nur_einladung: Default::default() }
     }
 
     /// Erst auf der Karte, dann gültig: Ein Entfernen, das nicht gespeichert
@@ -471,6 +473,14 @@ impl Gaeste {
             }
         }
         Some(wer)
+    }
+
+    pub fn nur_einladung(&self) -> bool {
+        self.nur_einladung.load(std::sync::atomic::Ordering::Relaxed) && !self.leer()
+    }
+
+    pub fn nur_einladung_setzen(&self, ja: bool) {
+        self.nur_einladung.store(ja, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn personen(&self) -> Vec<PersonZeile> {

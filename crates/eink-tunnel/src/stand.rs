@@ -123,7 +123,7 @@ pub struct Stand {
     #[serde(default, skip_serializing_if = "null")]
     pub direkt: u32,
     /// Darf auf der Anmeldeseite erscheinen, wenn ein Browser ihn zu Hause
-    /// erreicht ([`crate::direkt::Gruss`]); 0: geht nicht oder soll nicht.
+    /// erreicht ([`crate::direkt::Gruss`], [`crate::direkt::FINDEN`]); 0: geht nicht oder soll nicht.
     #[serde(default, skip_serializing_if = "null")]
     pub finden: u32,
 }

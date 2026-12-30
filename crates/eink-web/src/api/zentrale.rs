@@ -22,6 +22,7 @@ fn beschreiben(ctx: &Ctx) -> ApiResult {
     out["sichern"] = json!(ctx.gaeste.sichern());
     out["diagnose"] = json!(ctx.gaeste.diagnose(ctx.app.clock.now(), ctx.app.clock.synced()));
     out["personen"] = json!(ctx.gaeste.personen());
+    out["nur_einladung"] = json!(ctx.gaeste.nur_einladung());
     ok(&out)
 }
 

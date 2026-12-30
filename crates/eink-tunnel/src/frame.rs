@@ -19,7 +19,7 @@ use hyper::{Request, Response, StatusCode, Uri};
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout, Instant};
@@ -28,6 +28,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::WebSocketStream;
 
 use crate::anmeldung::{self, Antwort, Fehler, Nein, Rahmen};
+use crate::direkt::{Anschluss, KOPF_ANSCHLUSS};
 use crate::login::{self, Identity, Refusal};
 use crate::pipe::{self, Pipe};
 use crate::server::{Ausweis, AusweisFehler, PFAD};
@@ -234,24 +235,50 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
 type Dialled = Result<(Pipe<Box<dyn Io>>, String), Refusal>;
 
-async fn oeffnen(host: &str, port: u16, path: &str, agent: &str, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<WebSocketStream<Box<dyn Io>>> {
+/// `v6`: nur über IPv6.
+async fn hin(host: &str, port: u16, v6: bool, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<Box<dyn Io>> {
     let local = host.ends_with(".localhost");
     let tcp = if local {
-        TcpStream::connect(("127.0.0.1", port)).await?
+        TcpStream::connect((if v6 { "::1" } else { "127.0.0.1" }, port)).await?
     } else {
         let all: Vec<_> = tokio::net::lookup_host((host, port))
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::AddrNotAvailable))?
+            .filter(|a| !v6 || a.is_ipv6())
             .collect();
         TcpStream::connect(&all[..]).await?
     };
     tcp.set_nodelay(true)?;
-    let io: Box<dyn Io> = if local {
+    Ok(if local {
         Box::new(tcp)
     } else {
         let name = ServerName::try_from(host.to_string()).map_err(io::Error::other)?;
         Box::new(tokio_rustls::TlsConnector::from(tls()).connect(name, tcp).await?)
+    })
+}
+
+/// Zeigt dem Server einmal den eigenen IPv6-Anschluss, siehe [`Anschluss`].
+/// Ohne IPv6 im Heimnetz ein Fehler, und es bleibt, wie es war.
+pub async fn anschluss_zeigen(host: &str, port: u16, a: &Anschluss, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<()> {
+    if !a.gueltig() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let arbeit = async {
+        let mut io = hin(host, port, true, tls).await?;
+        let stelle = if port == 443 { host.to_string() } else { format!("{host}:{port}") };
+        let frage = format!("POST {PFAD} HTTP/1.1\r\nHost: {stelle}\r\nUser-Agent: eink-display\r\n{KOPF_ANSCHLUSS}: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", a.kennwort);
+        io.write_all(frage.as_bytes()).await?;
+        io.flush().await?;
+        let mut anfang = [0; 12];
+        io.read_exact(&mut anfang).await?;
+        if &anfang == b"HTTP/1.1 204" { Ok(()) } else { Err(io::Error::other("refused")) }
     };
+    timeout(DIAL, arbeit).await.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+}
+
+async fn oeffnen(host: &str, port: u16, path: &str, agent: &str, tls: &impl Fn() -> Arc<ClientConfig>) -> io::Result<WebSocketStream<Box<dyn Io>>> {
+    let local = host.ends_with(".localhost");
+    let io = hin(host, port, false, tls).await?;
     let scheme = if local { "ws" } else { "wss" };
     let port = if !local && port == 443 { String::new() } else { format!(":{port}") };
     let mut request = format!("{scheme}://{host}{port}{path}").into_client_request().map_err(io::Error::other)?;
@@ -639,6 +666,32 @@ mod tests {
         // Gestreut, und nicht im Dauerlauf.
         let ruhig = &abstaende[3..];
         assert!(ruhig.iter().all(|a| *a >= Duration::from_secs(135)) && ruhig.iter().any(|a| *a != ruhig[0]) && ruhig.len() < 24 * 60, "{ruhig:?}");
+    }
+
+    /// Nur über IPv6, nur mit einem echten Kennwort, und nichts über sich selbst.
+    #[tokio::test]
+    async fn the_ipv6_line_is_shown_once_and_only_over_ipv6() {
+        let l = tokio::net::TcpListener::bind("[::1]:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let a = Anschluss { kennwort: "0f".repeat(32) };
+        for (antwort, gut) in [("204 No Content", true), ("404 Not Found", false)] {
+            let zeigen = anschluss_zeigen("eink.localhost", port, &a, &tls_config);
+            let server = async {
+                let (mut s, von) = l.accept().await.unwrap();
+                let mut text = Vec::new();
+                while !text.ends_with(b"\r\n\r\n") {
+                    text.push(s.read_u8().await.unwrap());
+                }
+                s.write_all(format!("HTTP/1.1 {antwort}\r\n\r\n").as_bytes()).await.unwrap();
+                (von, String::from_utf8(text).unwrap())
+            };
+            let (r, (von, text)) = tokio::join!(zeigen, server);
+            assert_eq!((r.is_ok(), von.is_ipv6()), (gut, true));
+            assert!(text.starts_with(&format!("POST {PFAD} HTTP/1.1\r\nHost: eink.localhost:{port}\r\n")) && text.contains(&format!("{KOPF_ANSCHLUSS}: {}\r\n", a.kennwort)), "{text}");
+        }
+        assert!(anschluss_zeigen("eink.localhost", port, &Anschluss { kennwort: "x\r\nCookie: y".into() }, &tls_config).await.is_err());
+        let v4 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        assert!(anschluss_zeigen("eink.localhost", v4.local_addr().unwrap().port(), &a, &tls_config).await.is_err());
     }
 
     #[test]

@@ -196,11 +196,15 @@ export function zentraleBody({ signal, summary }) {
     return el;
   };
 
+  /** Hat der Haushalt mehrere Rahmen, gilt der Link von hier für niemand Neues. Dann geht es gleich zur Einladung. */
+  const add = (s) => (s.nur_einladung
+    ? [button({ label: t('Invite someone new'), href: `https://${s.server}/#personen` }), button({ label: t('Connect your own phone'), busy: t('One moment'), onClick: () => setUp() })]
+    : button({ label: t('Add a person or phone'), busy: t('One moment'), onClick: () => setUp() }));
   const people = (s) => [
     stateNotice(s),
     h('div', { class: 'device-rahmen' }, h('h3', { class: 'device-schritt' }, t('Who has access')), s.personen.map((p) => personRow(p, s.personen.length === 1, s.server))),
     buttonRow(
-      s.an && s.zustand !== 'unbekannt' && button({ label: t('Add a person or phone'), busy: t('One moment'), onClick: () => setUp() }),
+      s.an && s.zustand !== 'unbekannt' && add(s),
       s.an ? button({ label: t('Switch off'), icon: 'power', busy: t('One moment'), onClick: () => patch({ an: false }) })
         : button({ label: t('Switch on'), kind: 'main', busy: t('One moment'), onClick: () => patch({ an: true }) })),
     more(s, h('div', { class: 'stapel' },

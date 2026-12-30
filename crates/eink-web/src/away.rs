@@ -117,6 +117,7 @@ const LEITUNG: &[(&str, &str, bool)] = &[
     ("/leitung/direkt", "POST", false),
     ("/leitung/direkt/{id}/weiter", "POST", false),
     ("/leitung/finden", "POST", false),
+    ("/leitung/anschluss", "POST", false),
 ];
 
 /// Was nur zu Hause geht. Zählt nicht zur Entscheidung, sondern zwingt jede

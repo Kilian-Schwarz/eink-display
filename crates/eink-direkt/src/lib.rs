@@ -62,8 +62,9 @@ where
 pub const ALLE: usize = 4;
 pub const JE_SITZUNG: usize = 2;
 /// Dazu höchstens so viele, die nur grüßen. Eigene Plätze: Wer nicht angemeldet
-/// ist, nimmt den anderen keinen weg.
-pub const GRUESSE: usize = 2;
+/// ist, nimmt den anderen keinen weg. Vier: Ein abgebrochener Versuch belegt
+/// seinen bis zu [`Fristen::gruss`] lang, und wer nichts sieht, lädt neu.
+pub const GRUESSE: usize = 4;
 
 /// Fristen; nur die Tests nehmen andere.
 #[derive(Clone, Copy, Debug)]

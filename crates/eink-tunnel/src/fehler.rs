@@ -56,6 +56,8 @@ codes! {
     LinkBenutzt "link_benutzt" 410 "Dieser Link wurde schon benutzt. Warst du das nicht, trenne die neue Verbindung zu Hause am Rahmen unter „Gerät“." "This link has already been used. If that was not you, disconnect the new person at home on the frame under “Settings”.";
     Abgelehnt "abgelehnt" 403 "Der Rahmen hat die Verbindung nicht angenommen. Wer verbunden ist, steht zu Hause am Rahmen unter „Gerät“." "The frame did not accept the connection. At home, the frame shows who is connected under “Settings”.";
     HaushaltVoll "haushalt_voll" 409 "Euer Haushalt ist voll. Entferne zuerst jemanden." "Your household is full. Remove someone first.";
+    GehoertSchon "gehoert_schon" 409 "Dieser Rahmen gehört schon zu einem Haushalt. Öffne den Link noch einmal." "This frame already belongs to a household. Open the link again.";
+    NurEinladung "nur_einladung" 403 "In diesen Haushalt kommt man nur mit einer Einladung. Bitte jemanden darum, der ihn verwaltet." "You can only join this household with an invitation. Ask someone who manages it.";
     LetzterBesitzer "letzter_besitzer" 409 "Bestimme zuerst, wer den Haushalt weiter verwaltet." "First choose who will manage the household from now on.";
     Wartet "wartet" 403 "Dein Zugang wird noch freigeschaltet. Zu Hause funktioniert dein Rahmen schon ganz." "Your access is still waiting for approval. At home your frame already works fully.";
     Gesperrt "gesperrt" 403 "Dieser Zugang ist gesperrt. Zu Hause funktioniert dein Rahmen weiter." "This access is blocked. At home your frame keeps working.";

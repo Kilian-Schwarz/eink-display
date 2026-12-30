@@ -239,6 +239,7 @@ pub fn router(app: AppState) -> Router {
         .route("/leitung/diagnose", get(leitung::diagnose))
         .route("/leitung/ausweis", post(leitung::ausweis))
         .route("/leitung/finden", post(leitung::finden))
+        .route("/leitung/anschluss", post(leitung::anschluss))
         .route("/leitung/direkt", post(leitung::direkt))
         .route("/leitung/direkt/{id}/weiter", post(leitung::direkt_weiter))
         .route("/api/device/restart", post(device::restart))

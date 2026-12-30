@@ -44,7 +44,7 @@ async fn jetzt(ctx: &Ctx, vorraum: bool) -> Stand {
     // Zählt nicht zur Nummer: Es wechselt nur mit einem Neustart, und danach fragt der Server von vorn.
     let direkt = if ctx.direkt.is_some() && !vorraum { eink_tunnel::direkt::FASSUNG } else { 0 };
     let zeigen = !ctx.app.store.prefs().nearby_hidden;
-    let finden = u32::from(direkt != 0 && zeigen);
+    let finden = if direkt != 0 && zeigen { eink_tunnel::direkt::FINDEN } else { 0 };
     let probe = ctx.gaeste.probe(clock.mono());
     // Die Nummer folgt aus dem Inhalt: gleich, solange sich nichts ändert.
     let kern = json!([name, bild, zustand, angebot.as_ref().map(|a| &a.pruefsumme), diagnose_bis, probe, zeigen]).to_string();
@@ -149,6 +149,9 @@ pub struct Wer {
 pub struct NeueRolle {
     person: String,
     rolle: Rolle,
+    /// Fehlt bei Servern vor rc.5.
+    #[serde(default)]
+    nur_einladung: bool,
 }
 
 pub async fn entfernen(State(ctx): State<Ctx>, Json(w): Json<Wer>) -> ApiResult {
@@ -160,6 +163,7 @@ pub async fn entfernen(State(ctx): State<Ctx>, Json(w): Json<Wer>) -> ApiResult 
 
 pub async fn rolle(State(ctx): State<Ctx>, Json(w): Json<NeueRolle>) -> ApiResult {
     let c = ctx.clone();
+    c.gaeste.nur_einladung_setzen(w.nur_einladung);
     let ok_ = blocking(move || c.gaeste.rolle(&w.person, w.rolle)).await?.map_err(ApiError::internal)?;
     ctx.tuer.wecken();
     ok(&json!({ "ok": ok_ }))
@@ -289,6 +293,19 @@ pub async fn finden(State(ctx): State<Ctx>, body: Bytes) -> ApiResult {
         Ok(a) => ok(&a),
         Err(_) => Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "direkt_voll", say!(de: "Gerade ist keine direkte Verbindung frei.", en: "No direct connection is free right now."))),
     }
+}
+
+/// Der Server kennt diesen Rahmen nur über IPv4 und möchte wissen, von wo er
+/// über IPv6 käme. Nur, solange er sich finden lässt.
+pub async fn anschluss(State(ctx): State<Ctx>, Extension(via): Extension<Via>, Json(a): Json<eink_tunnel::direkt::Anschluss>) -> ApiResult {
+    if ctx.direkt.is_none() || ctx.app.store.prefs().nearby_hidden {
+        return Err(ApiError::old(StatusCode::NOT_FOUND, "not found"));
+    }
+    if !a.gueltig() {
+        return Err(ApiError::invalid(say!(de: "Diese Angaben passen nicht.", en: "These details don’t work.")));
+    }
+    blocking(move || ctx.app.zentrale.anschluss(&via.host, &a.kennwort)).await??;
+    ok(&json!({ "ok": true }))
 }
 
 pub async fn direkt_weiter(State(ctx): State<Ctx>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult {

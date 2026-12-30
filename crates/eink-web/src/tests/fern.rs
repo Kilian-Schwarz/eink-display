@@ -170,6 +170,12 @@ fn more_rights_wait_for_a_yes_at_home() {
     let zeile = || s.get("/api/zentrale").json()["personen"].as_array().unwrap().iter().find(|p| p["person"] == wer.as_str()).unwrap().clone();
     let darf = || tut(&s, &t[2], "POST", "/api/page-folders", json!({ "name": "x" })).status != 403;
     let antwort = |r: &str, ja: bool| s.call("POST", &format!("/api/zentrale/personen/{wer}/rolle"), json!({ "rolle": r, "ja": ja })).status;
+    // Ab zwei Rahmen im Haushalt führt „Person hinzufügen“ zur Einladung. Ein Server vor rc.5 sagt nichts dazu.
+    let einladung = || s.get("/api/zentrale").json()["nur_einladung"].clone();
+    for ja in [true, false] {
+        assert_eq!(away(&s, Request::new("POST", "/leitung/rolle").json(&json!({ "person": wer, "rolle": "gast", "nur_einladung": ja }))).status, 200);
+        assert_eq!(einladung(), ja);
+    }
     sagt("mitglied");
     assert!(!darf() && zeile()["rolle"] == "gast" && zeile()["wunsch"] == "mitglied");
     // Was inzwischen anders lautet, gilt nicht; und von unterwegs sagt niemand Ja.
